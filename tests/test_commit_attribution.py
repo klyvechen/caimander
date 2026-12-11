@@ -2,8 +2,12 @@
 import glob
 import json
 import os
+import shutil
 import sqlite3
+import stat
 import subprocess
+import tempfile
+import time
 import unittest
 from datetime import timedelta
 from unittest import mock
@@ -114,7 +118,7 @@ class RepoTest(CommitCase):
     def refresh(self, paths, since=NOW.timestamp() - 30 * 86400):
         memo = {}
         commits.refresh(memo, paths, NOW.timestamp(), since)
-        return memo["commits"]["by"]
+        return commits.by_project(memo["commits"])
 
     def test_worktrees_are_read_once(self):
         self.commit(5, "[feat-a] first")
@@ -148,6 +152,84 @@ class RepoTest(CommitCase):
     def test_a_commit_older_than_the_window_is_not_read(self):
         self.commit(48, "[feat-a] old")
         self.assertEqual({"acme": []}, self.refresh(((self.repo, "acme"),), since=NOW.timestamp() - 3600))
+
+
+class LimitsTest(CommitCase):
+    """A .git symlink is not followed, and one round of reading has a total time limit."""
+
+    def test_a_dot_git_symlink_is_skipped_but_a_gitfile_is_not(self):
+        self.commit(5, "[feat-a] first")
+        linked = self.home + "/linked"
+        os.makedirs(linked)
+        os.symlink(self.repo + "/.git", linked + "/.git")
+        self.assertEqual([], commits._git_dirs(linked, time.monotonic() + 30))
+        self.assertEqual([], commits._git_dirs(self.home + "/nothing-here", time.monotonic() + 30))
+        self.git("worktree", "add", "-q", "-b", "wt", self.home + "/wt")  # its .git is a file
+        self.assertEqual(1, len(commits._git_dirs(self.home + "/wt", time.monotonic() + 30)))
+        parent = self.home + "/parent"  # one level down: a symlinked .git there is skipped too
+        os.makedirs(parent)
+        os.symlink(self.repo + "/.git", parent + "/.git")
+        self.assertEqual([], commits._git_dirs(parent, time.monotonic() + 30))
+
+    def fake_git(self):
+        """A git whose log sleeps for a directory called slow-repo, but only while the flag file exists."""
+        bin_dir = self.home + "/fakebin"
+        os.makedirs(bin_dir)
+        self.slow = self.home + "/slow-flag"
+        with open(bin_dir + "/git", "w") as f:
+            f.write('#!/bin/sh\ncase "$*" in *slow-repo*" log "*) [ -e "%s" ] && sleep 20;; esac\nexec "%s" "$@"\n'
+                    % (self.slow, shutil.which("git")))
+        os.chmod(bin_dir + "/git", 0o755)
+        patch = mock.patch.dict(os.environ, {"PATH": bin_dir + ":" + os.environ["PATH"]})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_slow_repository_ends_the_round_and_keeps_its_old_data(self):
+        self.fake_git()
+        slow = self.home + "/slow-repo"
+        os.makedirs(slow)
+        self.git("init", "-q", "-b", "main", cwd=slow)
+        commit = lambda cwd, subject, hours: self.git(
+            "commit", "--allow-empty", "-q", "-m", subject + "\n\nAgent: demo-dev", cwd=cwd,
+            when=int((NOW - timedelta(hours=hours)).timestamp()))
+        commit(self.repo, "[fast-1] a", 6)
+        commit(slow, "[slow-1] a", 6)
+        paths = ((self.repo, "acme"), (slow, "acme"), (self.home + "/slow-repo", "other"))
+        since = NOW.timestamp() - 30 * 86400
+        memo = {}
+        commits.refresh(memo, paths, NOW.timestamp(), since)
+        self.assertEqual({"acme": ["fast-1", "slow-1"], "other": ["slow-1"]},
+                         {p: sorted(r[1] for r in rows) for p, rows in commits.by_project(memo["commits"]).items()})
+        commit(self.repo, "[fast-2] b", 3)
+        commit(slow, "[slow-2] b", 3)
+        open(self.slow, "w").close()
+        with mock.patch.object(commits, "TOTAL_SECONDS", 1.5):
+            began = time.monotonic()
+            commits.refresh(memo, paths, NOW.timestamp() + 600, since)
+        self.assertLess(time.monotonic() - began, 10)  # the fake git sleeps 20 s
+        got = {p: sorted(r[1] for r in rows) for p, rows in commits.by_project(memo["commits"]).items()}
+        self.assertEqual(["fast-1", "fast-2", "slow-1"], got["acme"])  # fast one updated, slow one as before
+        self.assertEqual(["slow-1"], got["other"])
+        os.remove(self.slow)  # the next round reads the slow one first, since it was read longest ago
+        commits.refresh(memo, paths, NOW.timestamp() + 1200, since)
+        got = {p: sorted(r[1] for r in rows) for p, rows in commits.by_project(memo["commits"]).items()}
+        self.assertEqual(["fast-1", "fast-2", "slow-1", "slow-2"], got["acme"])
+        self.assertEqual(["slow-1", "slow-2"], got["other"])
+
+    def test_a_finished_round_drops_a_repository_that_is_gone(self):
+        self.commit(5, "[feat-a] first")
+        gone = self.home + "/gone"
+        os.makedirs(gone)
+        self.git("init", "-q", "-b", "main", cwd=gone)
+        self.git("commit", "--allow-empty", "-q", "-m", "[feat-g] x\n\nAgent: demo-dev", cwd=gone,
+                 when=int(NOW.timestamp()) - 60)
+        since = NOW.timestamp() - 86400
+        memo = {}
+        commits.refresh(memo, ((self.repo, "acme"), (gone, "acme")), NOW.timestamp(), since)
+        self.assertEqual(2, len(commits.by_project(memo["commits"])["acme"]))
+        shutil.rmtree(gone)
+        commits.refresh(memo, ((self.repo, "acme"), (gone, "acme")), NOW.timestamp() + 600, since)
+        self.assertEqual(["feat-a"], [r[1] for r in commits.by_project(memo["commits"])["acme"]])
 
 
 class UpgradeTest(CommitCase):
