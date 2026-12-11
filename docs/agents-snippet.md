@@ -12,8 +12,11 @@ something, and at least once an hour.
 
 - Fields: `csf: 0`, `agent` (= file name), `project`, `updated` (now, with UTC
   offset, from the clock), `tasks: [{id, title, status, desc?}]`.
+- `agent`, `project` and task `id`: lowercase `a-z 0-9 . _ -` only, at most
+  64 characters (anything else makes the whole file invalid).
 - `status`: `todo`, `doing`, `waiting`, `done`. `waiting` only when the user
-  must decide. At most one `doing`.
+  must decide. At most one `doing`. Paused work goes back to `todo`;
+  waiting on a build or review stays `doing`.
 - `title` at most 80 characters, the point in the first 20. `desc` at most 200.
 - Name git branches after the task `id`.
 - Never write secrets, links, personal data, conversation text or error output.
