@@ -12,7 +12,9 @@ PATTERNS = [
     ("家目錄路徑", re.compile(r"/(Users|home)/[A-Za-z0-9._-]+")),
     ("金鑰", re.compile(r"(?<![A-Za-z0-9])(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}"
                         r"|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})|-{5}BEGIN")),
+    ("JWT", re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}")),
 ]
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})")
 # shortcut: needs upper+lower+digit and high entropy, so pure-hex keys pass; gitleaks covers more.
 LONG = re.compile(r"[A-Za-z0-9+_=-]{32,}")
 
@@ -23,10 +25,20 @@ def random_looking(s):
     return -sum(s.count(c) / len(s) * math.log2(s.count(c) / len(s)) for c in set(s)) > 4.2
 
 
+def private_address(match):
+    """Any address but GitHub noreply, Anthropic's co-author line and the reserved example domains."""
+    address, domain = match.group().lower(), match.group(1).lower()
+    return not (domain in ("users.noreply.github.com", "example.com", "example.org")
+                or domain.endswith((".example.com", ".example.org"))
+                or address == "noreply@anthropic.com")
+
+
 def reasons(line, words):
     found = [label for label, pattern in PATTERNS if pattern.search(line)]
     if any(random_looking(m) for m in LONG.findall(line)):
         found.append("高熵字串")
+    if any(private_address(m) for m in EMAIL.finditer(line)):
+        found.append("email")
     lowered = line.casefold()
     if any(w in lowered for w in words):
         found.append("私人字詞")
@@ -50,21 +62,23 @@ def git(*args):
 
 
 def pushed(remote, stdin):
-    """Return (commits, annotated tag objects) that the push would publish."""
-    commits, tags = {}, []
+    """Return (commits, annotated tag objects, ref names) that the push would publish."""
+    commits, tags, refs = {}, [], []
     # The remote name narrows what counts as already published; unknown name or URL: all of it is new.
     known = "--remotes=%s" % remote if remote else "--remotes"
     if stdin is None:
-        return git("rev-list", "HEAD", "--not", "--remotes").split(), tags
+        branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        return git("rev-list", "HEAD", "--not", "--remotes").split(), tags, [branch]
     for line in stdin.splitlines():
-        _, local, _, old = line.split()
+        _, local, ref, old = line.split()
         if set(local) == {"0"}:
             continue  # deleting a remote ref
+        refs.append(ref)
         if git("cat-file", "-t", local).strip() == "tag":
             tags.append(local)
         rng = [local, "--not", known] if set(old) == {"0"} else ["%s..%s" % (old, local)]
         commits.update(dict.fromkeys(git("rev-list", *rng).split()))
-    return list(commits), tags
+    return list(commits), tags, refs
 
 
 def scan_commit(sha, words):
@@ -101,8 +115,10 @@ def scan_commit(sha, words):
 def main(argv):
     words = load_words()
     stdin = None if sys.stdin.isatty() else sys.stdin.read()
-    commits, tags = pushed(argv[0] if argv else "", stdin or None)
+    commits, tags, refs = pushed(argv[0] if argv else "", stdin or None)
     hits = []
+    for ref in refs:  # annotated and lightweight tags arrive here by name too
+        hits += ["有一個分支或 tag 名稱: %s" % r for r in reasons(ref, words)]
     for sha in commits:
         hits += scan_commit(sha, words)
     for tag in tags:

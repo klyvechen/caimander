@@ -11,7 +11,7 @@ class FilesSource(Source):
         self.machine = machine
 
     def collect(self):
-        found = {}
+        found, invalid = {}, 0
         for directory in self.dirs:
             try:
                 names = sorted(os.listdir(directory))
@@ -23,6 +23,9 @@ class FilesSource(Source):
                 snap = self._read(directory, name)
                 if snap is None:
                     continue
+                if snap.agent is None:  # numbered, so each shows; the raw name never does
+                    invalid += 1
+                    snap = snap._replace(agent="無效檔名 #%d" % invalid)
                 # Same agent in two directories: readable beats broken, then newest wins.
                 old = found.get(snap.agent)
                 if old is None or _rank(snap) > _rank(old):
@@ -38,7 +41,7 @@ class FilesSource(Source):
             return AgentSnapshot(self.machine, d["agent"], d["project"], d["state"],
                                  tuple(d["tasks"]), d["updated"], stale=d["stale"])
         stem = name[:-5]
-        return AgentSnapshot(self.machine, stem if spec.NAME.fullmatch(stem) else "?",
+        return AgentSnapshot(self.machine, stem if spec.NAME.fullmatch(stem) else None,
                              error=result.status)
 
 

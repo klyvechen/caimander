@@ -8,7 +8,7 @@ import stat
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, Optional
 
-MAX_BYTES = 64 * 1024
+MAX_BYTES = 128 * 1024
 MAX_DEPTH = 8
 MAX_TASKS = 50
 MAX_TITLE = 80
@@ -16,6 +16,8 @@ MAX_DESC = 200
 FUTURE_SLACK = timedelta(minutes=5)
 STALE_AFTER = timedelta(hours=2)
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+# Invisible or direction-changing characters, not allowed in title and desc.
+_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 STATES = ("working", "idle", "blocked", "done")
 STATUSES = ("todo", "doing", "waiting", "done")
 _TIME = re.compile(
@@ -80,7 +82,7 @@ def parse(raw: bytes, stem: str, now=None) -> Result:
 
 def _decode(raw):
     if len(raw) > MAX_BYTES:
-        raise _Bad("檔案超過 64 KiB")
+        raise _Bad("檔案超過 128 KiB")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -165,6 +167,8 @@ def _text(value, limit, field, newlines=False):
         raise _Bad("%s: 必須是字串" % field)
     if len(value) > limit:
         raise _Bad("%s: 超過 %d 字" % (field, limit))
+    if _INVISIBLE.search(value):
+        raise _Bad("%s: 不能有看不見或改變文字方向的字元" % field)
     if any(_is_control(c) and not (newlines and c == "\n") for c in value):
         raise _Bad("%s: 不能有控制字元%s" % (field, "（換行除外）" if newlines else "或換行"))
     return value.replace("\n", " ")
@@ -180,6 +184,8 @@ def _time(value, legacy=False):
     value = re.sub(r"\.(\d+)", lambda m: "." + m.group(1).ljust(6, "0"), value)
     try:
         parsed = datetime.fromisoformat(value)
+        if parsed.year < 2000:  # also keeps later time zone conversions from overflowing
+            raise _Bad("updated: 年份要在 2000 到 9999 之間")
         # Only legacy files get here without a zone: SPEC reads them as this machine's local time.
         return parsed if parsed.tzinfo else parsed.astimezone()
     except (ValueError, OverflowError, OSError):
@@ -232,7 +238,15 @@ def _legacy_title(value, field):
     """Old files had no title rules, so long or odd text is cleaned up instead of rejected."""
     if not isinstance(value, str):
         raise _Bad(field + ": 必須是字串")
+    value = _INVISIBLE.sub(" ", value)
     return "".join(" " if _is_control(c) else c for c in value)[:MAX_TITLE]
+
+
+def _legacy_list(doc, key):
+    items = _required(doc, key)
+    if not isinstance(items, list) or len(items) > MAX_TASKS:
+        raise _Bad("%s: 必須是最多 %d 個的陣列" % (key, MAX_TASKS))
+    return [_legacy_title(item, "%s[%d]" % (key, i)) for i, item in enumerate(items)]
 
 
 def _legacy(doc, stem):
@@ -248,12 +262,15 @@ def _legacy(doc, stem):
         for _, where, task in _task_list(doc["tasks"]):
             add(_legacy_title(_required(task, "title", where), where + "title"),
                 _enum(_required(task, "status", where), STATUSES, where + "status"))
+        if "waiting_user" in doc:  # a pending decision must not vanish when both formats are mixed
+            titles = {t["title"] for t in tasks}
+            for title in _legacy_list(doc, "waiting_user"):
+                if title not in titles:
+                    titles.add(title)
+                    add(title, "waiting")
     else:
         for key, status in (("done", "done"), ("doing", "doing"), ("waiting_user", "waiting")):
-            items = _required(doc, key)
-            if not isinstance(items, list) or len(items) > MAX_TASKS:
-                raise _Bad("%s: 必須是最多 %d 個的陣列" % (key, MAX_TASKS))
-            for i, item in enumerate(items):
-                add(_legacy_title(item, "%s[%d]" % (key, i)), status)
+            for title in _legacy_list(doc, key):
+                add(title, status)
     return {"legacy": True, "agent": stem, "project": stem, "updated": updated,
             "state": None, "tasks": tasks}
