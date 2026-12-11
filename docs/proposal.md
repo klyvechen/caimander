@@ -46,7 +46,7 @@ caimander 是一套輔助工具，搭配多個 AI 開發工具一起用，不綁
 | `state` | 否 | `working`、`idle`、`blocked`、`done` | agent 自己回報的狀態；有外部來源（例如 herdr）時以外部來源為準 |
 | `tasks` | 是 | 陣列，最多 50 個 | 可以是空陣列 |
 | `tasks[].id` | 建議填 | 同檔名規則，同一個專案內唯一 | feature 或任務的代號；token 統計、去重、追蹤都靠它（見第 6 節） |
-| `tasks[].title` | 是 | 1 到 80 字，不能含換行或控制字元 | 看板只顯示前 20 字，所以要把重點寫在前面 |
+| `tasks[].title` | 是 | 1 到 80 字，不能含換行或控制字元 | 卡片收合時只顯示前 20 字，點開才看得到全文，所以要把重點寫在前面 |
 | `tasks[].status` | 是 | `todo`、`doing`、`waiting`、`done` | `waiting` 只用在**需要使用者拍板**的事 |
 
 ### 1.3 版本與擴充
@@ -75,7 +75,7 @@ caimander 是一套輔助工具，搭配多個 AI 開發工具一起用，不綁
 
 - 開檔時用 `O_NONBLOCK|O_NOFOLLOW`，只讀一般檔案，超過大小上限就拒絕。
 - JSON 解析要嚴格，數字中的 NaN 和 Infinity、重複的 key、過深的巢狀結構都算錯。欄位驗證不過，就只顯示「格式錯誤」，**不顯示原文**。
-- 所有要顯示的文字都先經過遮罩，遮掉長得像 token 或金鑰的字串，再做 HTML 跳脫，最後截斷長度。看板頁面不放 script，也不放任何從資料產生的連結。
+- 所有要顯示的文字都先經過遮罩，遮掉長得像 token 或金鑰的字串，再做 HTML 跳脫，最後截斷長度。看板頁面不放 script。頁面上唯一允許的連結是站內固定格式的連結（見 2.3 節），不會有從資料內容產生的網址。
 
 規範的正式文件放在 `SPEC.md`，另外提供 JSON Schema（`schema/csf-0.json`）。
 
@@ -114,7 +114,14 @@ caimander/
 
 - 預設只監聽 `127.0.0.1`。要從外部看，由使用者自己接通道，例如 Tailscale Serve、Funnel 或 cloudflared。caimander 本身不處理 TLS，也不碰公網設定。
 - 私密連結：`/b/<token>`。token 至少 256 bit，首次啟動時自動產生，存到 `~/.config/caimander/token`（權限 0600）。比對用 `hmac.compare_digest`。token 錯了一律回 404，同一個來源錯太多次就限流。要換 token，刪檔再重啟。
-- 只收 GET，其他方法回 405。頁面上沒有表單、按鈕或連結。
+- 只收 GET，其他方法回 405。頁面上沒有表單和按鈕。
+- 連結只有兩種，都是站內、固定格式的網址：總覽 `/b/<token>/`，以及專案詳細頁 `/b/<token>/p/<project>`（12-11 使用者需求）。
+  - `<project>` 必須先通過 CSF 的名稱規則 `[a-z0-9][a-z0-9._-]{0,63}`，而且必須是這次讀到的專案之一，否則回 404。
+  - 詳細頁跟總覽一樣檢查 token、限流，也帶同一組安全標頭。
+  - 網址由程式組出來，不直接使用進度檔裡的任何字串。不會有外部連結，也不會有執行動作的連結。
+  - token 本來就在網址列上，所以站內連結帶 token 不會增加外洩風險，`no-referrer` 也照舊。
+- 卡片可以點開看詳細內容（用 `<details>`）：完整標題（最多 80 字，同樣經過遮罩和跳脫）、任務 id、負責的 agent 和機器，以及這個 feature 近 7 天的 token。
+- 圖表一律用 CSS 或內嵌 SVG 畫，不用 script，所以 CSP 不用放寬。
 - 標頭：`Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`、`Referrer-Policy: no-referrer`、`X-Robots-Tag: noindex`、`Cache-Control: no-store`。
 - 也可以不開伺服器：`caimander render > board.html` 產生靜態檔，自己找地方放。
 - 外部指令（herdr、ssh）一律用固定參數、5 秒逾時、結果快取 20 秒。指令失敗時，只有那一欄顯示「無法取得」，頁面不會壞。
@@ -171,7 +178,8 @@ GitHub 上現有的兩個 commit（Initial commit、Add MIT License）是從網�
 - `SPEC.md`、JSON Schema、範例檔
 - `spec.py` 和 `caimander check`
 - 三個 source：files、ssh、herdr
-- 看板（server 和 render 兩種模式）：泳道、`waiting` 卡片最醒目、過期提示、手機直看也清楚
+- 看板（server 和 render 兩種模式）：專案直欄加分頁、`waiting` 卡片最醒目、過期提示、卡片可以點開看詳細、專案詳細頁（M3）
+- 詳細頁的每日 token 長條圖和 feature 乘 agent 的表（M4）
 - token 統計 v1（第 6 節）：Claude Code 和 Codex，依 agent 和 feature 加總，以表格顯示在看板頁
 - skill、agents-snippet、README
 - precheck 和 pre-push hook
@@ -246,7 +254,8 @@ D 不另外做機制，因為 agent 在進度檔裡把 task 標成 `doing`，就
 
 ### 6.4 看板上的呈現
 
-- 每個專案顯示一張表：列是 feature，欄是 agent，格子是 token 數，另外可以切換成依價格換算的估計花費。
+- 總覽頁每個專案顯示一張表：列是 feature，欄是 agent，格子是 token 數。估計花費怎麼顯示，留到 M4 決定。
+- 專案詳細頁另外有每日 token 長條圖。資料來自 usage.json 依日期的加總，6.2 節的資料格式已經有日期欄位。
 - 只顯示數字、feature 標題、agent 名稱，不顯示任何對話文字或路徑。
 - 價格表放在設定檔，不寫死在程式裡；只用來比較，不代表實際帳單。
 
