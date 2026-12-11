@@ -173,7 +173,7 @@ A task MAY list up to 3 screenshots in `shots`. Readers show them only when the 
 - Files live next to the status file: `<status dir>/<agent>.assets/<task id>/<name>`.
 - `<name>` MUST match `^[a-z0-9][a-z0-9._-]{0,63}\.(png|jpg|jpeg)$`. `shots` holds these names only.
 - Format: PNG or JPEG. Readers MUST check the file's leading bytes and reject anything else, whatever its extension says.
-- Size: at most 512000 bytes (500 KB) per file. Writers SHOULD scale screenshots to at most 1600 pixels wide and use JPEG for photos and busy screens.
+- Size: readers enforce a per-file limit. The default is 512000 bytes (500 KB); the user MAY change it in the reader's configuration, up to 10485760 bytes (10 MB). Writers keep to 500 KB unless their instructions name a larger limit, and SHOULD scale screenshots to at most 1600 pixels wide and use JPEG for busy screens.
 - Readers open these files with the same rules as status files (no symbolic links, regular files only, size checked before reading).
 
 ### 10.2 Rules
