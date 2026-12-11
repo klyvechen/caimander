@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "title-key-zero-width",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "\u0073k-\u200bFAKEfake0000FAKEfake0000FAKEfake0000",
+   "status": "doing"
+  }
+ ]
+}

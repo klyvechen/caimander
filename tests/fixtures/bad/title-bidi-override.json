@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "title-bidi-override",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "\u522a\u9664\u202e\u793a\u7bc4\u202c\u4efb\u52d9",
+   "status": "doing"
+  }
+ ]
+}

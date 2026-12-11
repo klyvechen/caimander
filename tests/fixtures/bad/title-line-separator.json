@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "title-line-separator",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "\u7b2c\u4e00\u884c\u2028\u7b2c\u4e8c\u884c",
+   "status": "doing"
+  }
+ ]
+}

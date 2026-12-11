@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "title-ansi-escape",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "\u001b[31m\u7d05\u5b57",
+   "status": "doing"
+  }
+ ]
+}

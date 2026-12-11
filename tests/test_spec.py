@@ -89,6 +89,19 @@ class SpecTest(unittest.TestCase):
             self.assertEqual(("pm", "waiting", 80), (result.data["project"],
                              result.data["tasks"][0]["status"], len(result.data["tasks"][0]["title"])))
         self.assertEqual("bad", spec.parse(b'{"updated": "2026-01-01T00:00:00", "done": []}', "pm").status)
+        mixed = {"updated": now, "tasks": [{"title": "same", "status": "doing"}],
+                 "waiting_user": ["same", "a\u202eb", "a\u202eb"], "done": ["ignored"]}
+        tasks = spec.parse(json.dumps(mixed).encode(), "pm").data["tasks"]
+        self.assertEqual([("same", "doing"), ("same", "waiting"), ("a b", "waiting")], [(t["title"], t["status"]) for t in tasks])
+
+    def test_invisible_characters_and_year(self):
+        for char in "\u200b\u200f\u202a\u202e\u2060\u2064\u2066\u2069\ufeff":
+            self.assertEqual("bad", run(task(title="a" + char)).status, ascii(char))
+            self.assertEqual("bad", run(task(desc="a" + char)).status, ascii(char))
+        for when in ("0001-01-01T00:00:00+08:00", "1999-12-31T23:59:59Z", "9999-12-31T23:59:59-08:00"):
+            self.assertEqual("bad", run(doc(updated=when)).status, when)
+        self.assertEqual("ok", run(doc(updated="2000-01-01T00:00:00Z")).status)
+        self.assertEqual("ok", run(b" " * (spec.MAX_BYTES - 200) + json.dumps(doc()).encode()).status)
 
 
 class FilesTest(unittest.TestCase):
@@ -123,6 +136,10 @@ class FilesTest(unittest.TestCase):
         self.assertEqual([("broken", "bad"), ("example-pm", None)],
                          [(s.agent, s.error) for s in snaps])
         self.assertEqual("example", snaps[1].project)
+        self.write("Bad One.json", [])
+        self.write("<b>.json", [])
+        names = [s.agent for s in FilesSource([self.dir], "laptop").collect()]
+        self.assertEqual(["broken", "example-pm", "無效檔名 #1", "無效檔名 #2"], names)
 
     def test_config(self):
         path = self.write("config.json", {"machine": "laptop", "status_dirs": ["/x"]})
@@ -155,3 +172,21 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(1, legacy.returncode)
         self.assertIn("CSF v0", legacy.stderr.decode("utf-8", "replace"))
         self.assertEqual("ok", spec.load(os.path.join(self.dir, "pm.json")).status)  # board still reads it
+
+
+class QaRoundITest(unittest.TestCase):
+    """docs/qa/csf-review.md section I."""
+
+    def test_done_title_does_not_hide_waiting_user(self):
+        d = {"updated": "2026-12-11T12:00:00Z", "tasks": [{"title": "A", "status": "done"}],
+             "waiting_user": ["A"]}
+        statuses = [t["status"] for t in run(d).data["tasks"] if t["title"] == "A"]
+        self.assertEqual(["done", "waiting"], statuses)
+
+    def test_more_invisible_characters_rejected(self):
+        for c in (" ", " ", "؜"):
+            self.assertEqual("bad", run(task(title="a" + c + "b")).status, repr(c))
+
+
+if __name__ == "__main__":
+    unittest.main()

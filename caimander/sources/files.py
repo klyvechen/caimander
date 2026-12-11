@@ -30,17 +30,21 @@ def is_status_name(name):
 
 
 def snapshot(machine, stem, result):
+    """agent is None for a bad file whose name is not a legal agent name."""
     if result.status == "ok":
         d = result.data
         return AgentSnapshot(machine, d["agent"], d["project"], d["state"], tuple(d["tasks"]),
                              d["updated"], stale=d["stale"], legacy=d["legacy"])
-    return AgentSnapshot(machine, stem if spec.NAME.fullmatch(stem) else "?", error=result.status)
+    return AgentSnapshot(machine, stem if spec.NAME.fullmatch(stem) else None, error=result.status)
 
 
 def newest_per_agent(snaps):
     """Same agent in two directories: readable beats broken, then newest wins."""
-    found = {}
+    found, invalid = {}, 0
     for snap in snaps:
+        if snap.agent is None:  # numbered, so each shows; the raw name never does
+            invalid += 1
+            snap = snap._replace(agent="無效檔名 #%d" % invalid)
         old = found.get(snap.agent)
         if old is None or _rank(snap) > _rank(old):
             found[snap.agent] = snap

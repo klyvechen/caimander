@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "task-id-uppercase",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "Login Page",
+   "title": "示範任務",
+   "status": "doing"
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "ok-title-html",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "<img src=x onerror=alert(1)> & \"\u5f15\u865f\"",
+   "status": "doing"
+  }
+ ]
+}

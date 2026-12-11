@@ -1,5 +1,7 @@
+import glob
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -9,9 +11,9 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from caimander import board, collect, config, server
+from caimander import board, collect, config, server, spec
 from caimander.mask import HIDDEN, mask
-from caimander.sources import command, ssh
+from caimander.sources import command, files, ssh
 from caimander.sources.base import AgentSnapshot, Unavailable
 from caimander.sources.herdr import HerdrSource
 
@@ -39,6 +41,26 @@ class BoardTest(unittest.TestCase):
             self.assertNotIn("<script", html)
             self.assertNotIn(KEY, html)
             self.assertIn(HIDDEN, html)
+
+    def test_accepted_fixtures_render_masked_and_escaped(self):
+        fixtures = os.path.join(os.path.dirname(__file__), "fixtures", "bad")
+        now = datetime.fromisoformat("2026-12-11T22:40:00+08:00")
+        paths = glob.glob(os.path.join(fixtures, "ok-*.json"))
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(os.path.basename(path)):
+                result = spec.load(path, now=now)
+                self.assertEqual("ok", result.status, result.error)
+                snap = files.snapshot("laptop", "x", result)
+                d = collect.Collected([snap], (), 1, now)
+                for html in (board.render_board(d, {}, base="/b/t/"),
+                             board.render_project(d, snap.project, {})):
+                    self.assertNotIn("<script", html)
+                    self.assertNotIn("<img", html)
+                    # visible text only: a key-shaped project name may sit in its own link (SPEC 6)
+                    text = re.sub(r"<[^>]*>", " ", html)
+                    self.assertIsNone(re.search(r"sk-[A-Za-z0-9]{3}|ghp_[A-Za-z0-9]{3}", text))
+                    self.assertIsNone(re.search(r"&(?!(amp|lt|gt|quot|#x27);)\w*…", html))
 
     def test_rank_pages_and_links(self):
         d = data(agent("a", "alpha"), agent("b", "beta"), agent("c", "gamma"),

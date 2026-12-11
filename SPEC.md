@@ -9,7 +9,7 @@ CSF is a small JSON file in which an AI agent (or a person) records what it is w
 - Path: `<status dir>/<agent>.json`. The default status dir is `~/.caimander/status/`. Readers MAY be configured to read other directories.
 - `<agent>` MUST match `^[a-z0-9][a-z0-9._-]{0,63}$` and MUST equal the `agent` field inside the file.
 - Encoding: UTF-8, no byte order mark.
-- Size: at most 65536 bytes (64 KiB).
+- Size: at most 131072 bytes (128 KiB). Writers SHOULD write non-ASCII characters directly rather than as `\u` escapes (for example `ensure_ascii=False` in Python); escaped CJK text takes about twice the space.
 - Writers MUST write atomically: write a temporary file in the same directory, then rename it over the target.
 - Each machine writes only its own local files. A file never names the machine it is on; the reader's configuration does.
 
@@ -52,7 +52,7 @@ Each item of `tasks` MUST be an object:
 | `desc` | no | string, at most 200 characters; no control characters except line feed | A short description: what this is, and what the user must decide. Readers show line feeds as spaces. |
 | `status` | yes | `todo`, `doing`, `waiting`, `done` | See 4. |
 
-Characters are counted as Unicode code points. Control characters are U+0000 to U+001F and U+007F to U+009F.
+Characters are counted as Unicode code points. Control characters are U+0000 to U+001F and U+007F to U+009F. These invisible or direction-changing characters are also forbidden in `title` and `desc`: U+061C, U+200B to U+200F, U+2028, U+2029, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+2069, and U+FEFF. Unpaired surrogates are invalid.
 
 ## 4. Status values
 
@@ -82,8 +82,8 @@ Readers:
 - MUST reject files over the size limit, invalid UTF-8, a byte order mark, duplicate keys, `NaN` or `Infinity`, and nesting deeper than 8 levels.
 - MUST reject an `updated` time without a UTC offset, or one more than 5 minutes in the future. A file not updated for 2 hours SHOULD be shown as stale.
 - On any error MUST show only the kind of error (for example "format error" or "unsupported version") and MUST NOT show any text from the file.
-- MUST mask token-like strings, then HTML-escape, then truncate every string before showing it.
-- MUST NOT turn any value from the file into a URL.
+- MUST mask token-like strings, then truncate, then HTML-escape every string before showing it. Escaping last keeps truncation from cutting an HTML entity in half.
+- MUST NOT use any value from the file as a URL. A reader MAY put a `project` or `agent` value into a path of its own URLs only after the value has passed the name rule in section 1 and matches a project or agent the reader has itself loaded.
 
 ## 7. Matching token usage to tasks
 
@@ -111,7 +111,7 @@ caimander reads token counts directly from the local logs of tools it supports (
 
 - Path: `<status dir>/<agent>.usage.<YYYY-MM>.jsonl`, one file per agent per calendar month (local time). `<agent>` follows the name rule in section 1.
 - JSON Lines: one JSON object per line, UTF-8, no byte order mark. Writers only append; they never rewrite earlier lines.
-- Size: at most 4 MiB per file.
+- Size: at most 4 MiB per file. A reader reads only the first 4 MiB, ignores the rest and shows the file as truncated. Writers SHOULD stay under the limit by summing responses per task, model and minute.
 - One line per API response, or one line summing several responses of the same model, task and minute.
 
 ### 9.2 Line
@@ -137,17 +137,23 @@ Unknown fields are ignored; custom fields start with `x-`, as in section 5.
 
 ### 9.3 Mapping from provider API responses
 
-Copy the numbers from the `usage` object the API returns. Do not estimate them.
+Copy the numbers from the usage object the API returns. Do not estimate them. A missing field counts as 0; a result below 0 is an error and is not written.
 
 | CSF field | Anthropic Messages API (`usage`) | OpenAI Responses API (`usage`) | OpenAI Chat Completions (`usage`) | Google Gemini API (`usageMetadata`) |
 |---|---|---|---|---|
-| `input` | `input_tokens` | `input_tokens` minus `input_tokens_details.cached_tokens` | `prompt_tokens` minus `prompt_tokens_details.cached_tokens` | `promptTokenCount` minus `cachedContentTokenCount` |
-| `output` | `output_tokens` | `output_tokens` | `completion_tokens` | `candidatesTokenCount` plus `thoughtsTokenCount` |
-| `cache_write` | `cache_creation_input_tokens` | 0 | 0 | 0 |
+| `input` | `input_tokens` | `input_tokens` − `input_tokens_details.cached_tokens` − `input_tokens_details.cache_write_tokens` | `prompt_tokens` − `prompt_tokens_details.cached_tokens` − `prompt_tokens_details.cache_write_tokens` | `promptTokenCount` − `cachedContentTokenCount` + `toolUsePromptTokenCount` |
+| `output` | `output_tokens` | `output_tokens` | `completion_tokens` | `candidatesTokenCount` + `thoughtsTokenCount` |
+| `cache_write` | `cache_creation_input_tokens` | `input_tokens_details.cache_write_tokens` | `prompt_tokens_details.cache_write_tokens` | 0 |
 | `cache_read` | `cache_read_input_tokens` | `input_tokens_details.cached_tokens` | `prompt_tokens_details.cached_tokens` | `cachedContentTokenCount` |
 | `req` | message `id` | response `id` | completion `id` | `responseId` |
 
-A missing field in the response counts as 0. For other providers, map the same four quantities; if the provider does not separate cached input, put all input in `input`.
+Notes:
+
+- **Anthropic, `usage.iterations`:** when it is present (for example with compaction or an advisor), the top-level counts do not include every iteration. Write one line per model found in `iterations`, summing that model's iterations, and give each line its own `req` by appending `:<n>` to the message id, so the lines are not dropped as duplicates.
+- **OpenAI Chat Completions:** that `prompt_tokens` includes `cache_write_tokens` is inferred from the Responses API, not stated word for word. Implementations SHOULD confirm it against one real response.
+- **Streaming:** write each response once, using the final usage. Anthropic `message_delta` usage is cumulative, so adding every event counts it twice. OpenAI Chat streams report usage only with `stream_options.include_usage`.
+- `cache_write` does not tell apart cache lifetimes that are priced differently (for example 5 minutes or 1 hour). v0 accepts this; it affects only cost estimates.
+- For other providers, map the same four quantities. If the provider does not separate cached input, put all input in `input`.
 
 ### 9.4 Rules
 
