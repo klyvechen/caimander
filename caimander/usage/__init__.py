@@ -12,16 +12,14 @@ import sqlite3
 from datetime import date, timedelta
 
 from ..board import Usage, projects
-from . import claude, codex, records, remote
+from . import claude, codex, commits, records, remote
 from .common import save_json
 
 CACHE_DIR = "~/.cache/caimander"
 KEEP_DAYS = 21  # the board never looks further back than the week before last
-TABLES = """
-CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, source TEXT, day TEXT, agent TEXT,
-    project TEXT, feature TEXT, model TEXT, input INT, output INT, cache_write INT, cache_read INT);
-CREATE TABLE IF NOT EXISTS memo (value TEXT);
-"""
+ENTRIES = """CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, source TEXT, day TEXT, agent TEXT,
+    project TEXT, feature TEXT, model TEXT, input INT, output INT, cache_write INT, cache_read INT, at REAL)"""
+TABLES = "CREATE TABLE IF NOT EXISTS memo (value TEXT);"
 
 
 def safe_update(data, config):
@@ -95,6 +93,12 @@ def _update(data, config, cache, path):
     try:
         db.executescript(TABLES)
         db.execute("BEGIN IMMEDIATE")  # two processes must not read the same lines
+        db.execute(ENTRIES)
+        # An older ledger has no "at" (exact time, for commit matching): rebuild only this table from the logs.
+        upgrade = "at" not in {r[1] for r in db.execute("PRAGMA table_info(entries)")}
+        if upgrade:
+            db.execute("DROP TABLE entries")
+            db.execute(ENTRIES)
         known = projects(data.agents)
         agent_project = {a.agent: a.project for a in data.agents
                          if a.project and a.machine == config.machine}
@@ -103,10 +107,13 @@ def _update(data, config, cache, path):
         memo = json.loads(row[0]) if row else {"files": {}, "sessions": {}, "doing": {}, "features": {}}
         today = data.at.astimezone().date()
         oldest = today - timedelta(days=KEEP_DAYS)
+        if upgrade:  # read the logs again; what only grows while caimander runs (doing history) stays
+            memo["files"], memo["sessions"] = {}, {}
         _remember_tasks(memo, data.agents, known, config.machine, oldest)
+        commits.refresh(memo, config.project_paths, data.at.timestamp(), data.at.timestamp() - KEEP_DAYS * 86400)
         _read(db, memo, config, agent_project, data.at, oldest)
         db.execute("DELETE FROM entries WHERE day < ?", (oldest.isoformat(),))
-        totals = _totals(db, config.machine, agent_project)
+        totals = _totals(db, config.machine, agent_project, commits.index(memo.get("commits", {}).get("by", {})))
         changed = db.total_changes > 0 or not row or json.loads(row[0]) != memo
         if changed:
             db.execute("DELETE FROM memo")
@@ -138,27 +145,38 @@ def _read(db, memo, config, agent_project, now, oldest):
             # A streamed response is logged again with larger numbers: keep where it was first put.
             feature = old[0] if old else event.task or _feature(
                 memo, agent_project.get(event.agent, by_path), event)
-            db.execute("INSERT OR REPLACE INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            db.execute("INSERT OR REPLACE INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                        (event.id, event.source, day.isoformat(), event.agent, by_path, feature,
-                        event.model, event.input, event.output, event.cache_write, event.cache_read))
+                        event.model, event.input, event.output, event.cache_write, event.cache_read,
+                        event.when.timestamp()))
 
 
-def _totals(db, machine, agent_project):
+def _totals(db, machine, agent_project, commit_index):
     """(date, machine, agent, project, feature, model) -> the four token counts."""
     # SPEC 9.4: an agent whose logs are read does not get its usage records counted as well.
+    visible = """(source != 'records'
+           OR agent NOT IN (SELECT agent FROM entries WHERE source != 'records'))"""
     rows = db.execute("""
         SELECT day, agent, project, feature, model,
                SUM(input), SUM(output), SUM(cache_write), SUM(cache_read)
-        FROM entries
-        WHERE source != 'records'
-           OR agent NOT IN (SELECT agent FROM entries WHERE source != 'records')
-        GROUP BY day, agent, project, feature, model""")
+        FROM entries WHERE feature IS NOT NULL AND %s
+        GROUP BY day, agent, project, feature, model""" % visible)
     totals = {}
-    for day, agent, by_path, feature, model, *numbers in rows:
+
+    def add(day, agent, by_path, feature, model, numbers):
         key = (day, machine, agent, agent_project.get(agent, by_path), feature, model)
         total = totals.setdefault(key, [0, 0, 0, 0])
         for i, n in enumerate(numbers):
             total[i] += n
+
+    for day, agent, by_path, feature, model, *numbers in rows:
+        add(day, agent, by_path, feature, model, numbers)
+    # What nothing else could place goes to the commit that closes its stretch of work (SPEC 7).
+    for day, agent, by_path, model, at, *numbers in db.execute("""
+            SELECT day, agent, project, model, at, input, output, cache_write, cache_read
+            FROM entries WHERE feature IS NULL AND %s""" % visible):
+        feature = commits.lookup(commit_index, agent_project.get(agent, by_path), agent, at)
+        add(day, agent, by_path, feature, model, numbers)
     return totals
 
 
