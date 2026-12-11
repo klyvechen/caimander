@@ -271,7 +271,9 @@ def privacy():
             for h in hashes:
                 check(h.encode() not in blob, name + " holds a commit hash")
         memo = sqlite3.connect(w.home + "/.cache/caimander/state.db").execute("SELECT value FROM memo").fetchone()[0]
-        rows = json.loads(memo)["commits"]["by"]["acme"]
+        repos = json.loads(memo)["commits"]["repos"].values()
+        check(all(set(r) == {"project", "at", "rows"} for r in repos), "memo repo entries hold more than project, time, rows")
+        rows = [row for r in repos if r["project"] == "acme" for row in r["rows"]]
         check(all(len(r) == 3 and isinstance(r[0], int) and r[2] == "demo-dev" for r in rows),
               "memo rows have more than time, id and agent: %r" % rows)
         check({r[1] for r in rows} == {"card-one", "card-two"}, "memo ids: %r" % rows)
