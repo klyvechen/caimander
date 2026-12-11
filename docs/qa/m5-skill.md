@@ -12,3 +12,11 @@
 | K2 中 | skill 叫人照 `SPEC.md` 9.3 對應 usage 欄位、手動檢查時也靠規則，但發佈的 skill 資料夾沒有 `SPEC.md`。 | 附 SPEC 的 raw 網址，或把對應表放進 skill 資料夾。 |
 | K3 低 | 做到一半暫停、或送審中的工作沒有合適的 status（subagent 的回饋；它標成 `todo`）。 | 一句話指定用 `todo`。 |
 | K4 低 | `state` 四個值沒說明何時用哪個（同上）。 | 例如：卡在使用者身上、沒別的事可做才用 `blocked`。 |
+
+## snippet 驗收（main c3a4639）
+
+另一個沒看過本專案的 subagent，只讀 `docs/agents-snippet.md` 裡可貼上的那段（不開 `SPEC.md` 網址、不跑 `caimander`），3 個情境的進度檔第一次全部通過 `caimander check`。假密碼和連線字串沒寫進去；`Pixel_Dev`、`Pixel App (iOS)` 轉成了合法名稱。只測一個模型一次；Codex、Gemini 沒測。
+
+| # | 問題 | 建議 |
+|---|---|---|
+| K5 低 | 「waiting on a build or review stays `doing`」和「At most one `doing`」衝突：一件在跑 CI、手上做另一件時無法兩者都遵守（subagent 把 CI 那件標 `todo`）。 | 改成：手上沒做別的事才維持 `doing`，否則標 `todo`。 |
