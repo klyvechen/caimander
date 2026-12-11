@@ -119,7 +119,8 @@ class Board:
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
-                                            urls=self.shot_urls(data))
+                                            urls=self.shot_urls(data),
+                                            info=self.config.project_info.get(rest[1]))
                 if body:
                     return 200, body
             if len(rest) == 4 and rest[0] == "s":

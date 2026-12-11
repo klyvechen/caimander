@@ -316,7 +316,20 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
                 '<main class="wrap">%s%s</main>' % ("".join(out), footer))
 
 
-def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/", urls=no_shots):
+def project_info(info):
+    """info is config.Info: the only place on any page where an outside link comes from."""
+    if info is None:
+        return ""
+    links = "".join(
+        '<li><a href="%s" rel="noopener noreferrer" target="_blank">%s・%s</a></li>' % (
+            html.escape(url), e(key), e(domain)) for key, domain, url in info.links)
+    return '<section class="dsec info"><h2>專案資訊</h2>%s%s</section>' % (
+        '<p>%s</p>' % e(info.description) if info.description else "",
+        '<ul class="slist">%s</ul>' % links if links else "")
+
+
+def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/", urls=no_shots,
+                   info=None):
     """None when no project of that name was read this time (404)."""
     p = next((p for p in projects(data.agents) if p.name == name), None)
     if p is None:
@@ -355,7 +368,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
             css, "".join('<th scope="col">%s</th>' % h for h in heads), body)
 
     main = (
-        '<main class="wrap dmain">'
+        '<main class="wrap dmain">%s'
         '<section class="dsec"><h2 class="s-w%s">等你拍板 %d</h2><ul class="cards">%s</ul></section>'
         '<div class="dgrid"><section class="dsec"><h2>任務分布</h2><div class="sbar">%s</div>'
         '<ul class="slist">%s</ul></section>'
@@ -363,7 +376,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         '<section class="dsec"><h2>本週配額與用量</h2>%s%s%s</section>'
         '<section class="dsec"><h2>依 feature 與 agent</h2>%s</section>'
         '<section class="dsec"><h2>全部任務</h2>%s</section></main>') % (
-        " on" if waiting else "", len(waiting), asks, bar, legend,
+        project_info(info), " on" if waiting else "", len(waiting), asks, bar, legend,
         table("dt", ("agent", "機器", "狀態", "進度檔", "最後更新", "csf"), rows),
         budget_bar(p.name, budgets.get(p.name), usage, big=True),
         "" if p.name in budgets else '<p class="cr">要設配額，在 config.json 加 budgets。</p>',
