@@ -48,7 +48,7 @@ Each item of `tasks` MUST be an object:
 | Field | Required | Type and limits | Meaning |
 |---|---|---|---|
 | `id` | no (SHOULD) | name (see 1), unique within the project | A stable key for the task or feature. Token usage is matched to features by this id (see 7). |
-| `title` | yes | string, 1 to 80 characters, no control characters | What the task is. Boards show the first 20 characters until the card is opened, so put the point first. |
+| `title` | yes | string, 1 to 80 characters, no control characters | What the task is. Boards show about 38 columns until the card is opened (a CJK or other wide character counts as two, so about 19 of them), so put the point first. |
 | `desc` | no | string, at most 200 characters; no control characters except line feed | A short description: what this is, and what the user must decide. Readers show line feeds as spaces. |
 | `status` | yes | `todo`, `doing`, `waiting`, `done` | See 4. |
 | `shots` | no | array of at most 3 file names | Screenshots for this task (see 10). Names only, never paths or URLs. |
