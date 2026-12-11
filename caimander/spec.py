@@ -211,6 +211,14 @@ def _text(value, limit, field, newlines=False):
     return value.replace("\n", " ")
 
 
+def clean_text(value, limit, field):
+    """The desc rules for text from elsewhere (the user's config); raises ValueError."""
+    try:
+        return _text(value, limit, field, newlines=True)
+    except _Bad as error:
+        raise ValueError(str(error))
+
+
 def _time(value, legacy=False):
     match = isinstance(value, str) and _TIME.fullmatch(value)
     if not match or not (legacy or match.group(3)):

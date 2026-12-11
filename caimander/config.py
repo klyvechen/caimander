@@ -2,15 +2,28 @@
 import json
 import os
 import re
+from urllib.parse import urlsplit
 from typing import Dict, NamedTuple, Optional, Tuple
 
 from .images import DEFAULT_MAX_KB
-from .spec import NAME
+from .spec import NAME, clean_text
 
 DEFAULT_PATH = "~/.config/caimander/config.json"
 DEFAULT_STATUS_DIR = "~/.caimander/status"
 # No leading "-", so a host can never be taken as an ssh option.
 HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
+
+
+LINK_KEYS = ("github", "qa", "staging", "live")  # shown first, in this order
+MAX_OWN_LINKS = 4
+MAX_URL = 300
+MAX_DESCRIPTION = 500
+
+
+class Info(NamedTuple):
+    """What the project page says about a project. Only ever from this config."""
+    description: str = ""
+    links: Tuple[Tuple[str, str, str], ...] = ()  # (key, domain, url)
 
 
 class Remote(NamedTuple):
@@ -31,6 +44,7 @@ class Config(NamedTuple):
     agent_projects: Dict[str, str] = {}              # agent name -> project
     images: bool = False                             # show task screenshots
     image_max_kb: int = DEFAULT_MAX_KB
+    project_info: Dict[str, Info] = {}
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -52,7 +66,8 @@ def load(path=DEFAULT_PATH) -> Config:
     if len({machine, *(r.machine for r in remotes)}) != len(remotes) + 1:
         raise ValueError("config: machine 名稱不能重複")
     return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
-                  _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb)
+                  _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb,
+                  _info(doc.get("projects", {})))
 
 
 def _images(value):
@@ -79,6 +94,43 @@ def _paths(value):
         for path in _dirs(item.get("paths", [])):
             paths.append((os.path.expanduser(path).rstrip("/"), project))
     return tuple(sorted(paths, key=lambda p: -len(p[0])))
+
+
+def _info(value):
+    found = {}
+    for project, item in _named(value, "projects"):
+        description = clean_text(item.get("description", ""), MAX_DESCRIPTION,
+                                 "config: projects.%s.description" % project)
+        links = _links(item.get("links", {}), "config: projects.%s.links" % project)
+        if description or links:
+            found[project] = Info(description, links)
+    return found
+
+
+def _links(value, field):
+    if not isinstance(value, dict) or not all(NAME.fullmatch(k) for k in value):
+        raise ValueError("%s 必須是物件，key 只能用 a-z 0-9 . _ -" % field)
+    if len(set(value) - set(LINK_KEYS)) > MAX_OWN_LINKS:
+        raise ValueError("%s: 自訂的 key 最多 %d 個" % (field, MAX_OWN_LINKS))
+    order = [k for k in LINK_KEYS if k in value] + [k for k in value if k not in LINK_KEYS]
+    return tuple((k, _domain(value[k], "%s.%s" % (field, k)), value[k]) for k in order)
+
+
+def _domain(url, field):
+    """The host of an acceptable https URL. The message never repeats the URL."""
+    error = ValueError("%s: 只接受 https:// 網址，不能有帳密、空白、引號、角括號，最長 %d 字" % (field, MAX_URL))
+    # Visible ASCII only: no spaces, controls or look-alike letters. Browsers read "\" as "/".
+    if (not isinstance(url, str) or len(url) > MAX_URL or not url.startswith("https://")
+            or not all("!" <= c <= "~" and c not in "\"'<>`\\" for c in url)):
+        raise error
+    try:
+        parts = urlsplit(url)
+        parts.port  # raises for a port that is not a number
+    except ValueError:
+        raise error
+    if "@" in parts.netloc or not re.fullmatch(r"[a-z0-9._-]+|[0-9a-f:.]+", parts.hostname or ""):
+        raise error
+    return parts.hostname
 
 
 def _agents(value):

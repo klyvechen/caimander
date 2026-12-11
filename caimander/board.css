@@ -288,3 +288,7 @@ footer .ag{color:var(--ink3)}
 /* task screenshots: plain until designed */
 .shot{display:block;max-width:100%;max-height:120px;margin:4px 0;border:1px solid var(--line)}
 .shot.big{max-height:480px}
+
+/* project info: plain until designed */
+.info p{font-size:14px;overflow-wrap:anywhere}
+.info a{color:var(--teal);overflow-wrap:anywhere}
