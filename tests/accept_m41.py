@@ -62,12 +62,12 @@ os.execv("/bin/sh", ["sh", "-c", command])
     put(BIN + "/caimander", "#!/bin/sh\ncd %s && exec %s -B -m caimander \"$@\"\n"
         % (shlex.quote(ROOT), shlex.quote(sys.executable)), 0o700)
     put(HERE + "/.config/caimander/config.json", json.dumps({
-        "herdr": False, "budgets": {"acme": {"weekly_tokens": 100000}},
+        "lang": "zh-Hant", "herdr": False, "budgets": {"acme": {"weekly_tokens": 100000}},
         "remotes": [{"machine": "far", "host": "demo-host", "usage": True}]}))
     status = {"csf": 0, "agent": "far-dev", "project": "acme", "updated": NOW.isoformat(timespec="seconds"),
               "tasks": [{"id": "login", "title": "demo card", "status": "doing"}]}
     put(THERE + "/.caimander/status/far-dev.json", json.dumps(status))
-    put(THERE + "/.config/caimander/config.json", json.dumps({"herdr": False}))
+    put(THERE + "/.config/caimander/config.json", json.dumps({"lang": "zh-Hant", "herdr": False}))
 
 
 def far_log(*outputs):
