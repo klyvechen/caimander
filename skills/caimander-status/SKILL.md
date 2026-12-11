@@ -48,7 +48,7 @@ You keep one small JSON file that says what you are working on. The user's caima
 
 ## Rules
 
-1. `waiting` means only the user can unblock it. Waiting on another agent, a build or a review is still `doing`; work you paused to do something else goes back to `todo`.
+1. `waiting` means only the user can unblock it. Waiting on another agent, a build or a review stays `doing` only while you are not working on anything else; once you pick up other work, set it back to `todo`. Paused work is `todo` too.
 2. Keep at most one `doing` task at a time.
 3. Never write secrets, tokens, passwords, private links, personal contact details, conversation text, raw error output or customer data. Describe the task in your own short words.
 4. Write the file atomically: write `<agent>.json.tmp` in the same directory, then rename it over `<agent>.json`.
