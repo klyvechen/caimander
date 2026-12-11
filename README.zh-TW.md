@@ -1,0 +1,101 @@
+# caimander
+
+[English](README.md)
+
+caimander 是一個唯讀看板，讓你同時指揮好幾個專案、好幾台機器上的 AI agent：每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡，一眼就看得到。
+
+caimander 包含兩個部分：
+
+1. **一份格式**（[SPEC.md](SPEC.md)，CSF v0）：一個小小的 JSON 進度檔，任何 AI agent 或人都能寫。正式規範以英文版為準，另有[中文說明](docs/SPEC.zh-TW.md)。
+2. **一套工具**：讀取這些進度檔，加上從工具記錄檔讀到的 token 數字，顯示成看板。需要 Python 3.9 以上，只用標準函式庫，不需要安裝其他套件。
+
+它不綁定任何一種 AI 工具，只要能寫檔案，就能回報給它。
+
+## 快速開始
+
+**1. 教 agent 寫進度檔。** 三種方式擇一：
+
+- **Claude Code**：把 skill 當成 plugin 安裝。
+  ```
+  /plugin marketplace add klyvechen/caimander
+  /plugin install caimander@caimander
+  ```
+  然後在專案的 `CLAUDE.md` 加一行，避免 agent 做到一半忘記：
+  `When a task's status changes, update the caimander status file (caimander-status skill).`
+- **Codex、Gemini CLI、Cursor 等其他工具**：把 [docs/agents-snippet.md](docs/agents-snippet.md) 裡的段落貼進 `AGENTS.md`、`GEMINI.md` 或規則檔。
+- **任何 AI**：直接跟它說「照 https://raw.githubusercontent.com/klyvechen/caimander/main/SPEC.md 把進度寫到 `~/.caimander/status/<agent>.json`」。
+
+**2. 安裝並檢查。**
+
+```
+pip install git+https://github.com/klyvechen/caimander
+caimander check ~/.caimander/status/<agent>.json
+```
+
+**3. 打開看板。**
+
+```
+caimander serve            # http://127.0.0.1:8787/b/<token>/
+```
+
+第一次啟動時，會在 `~/.config/caimander/token`（權限 0600）產生私密連結用的 token。要換連結，就刪掉這個檔再重啟。想從其他裝置看，請自己在前面接通道，例如 Tailscale Serve；caimander 本身只聽 127.0.0.1。也可以用 `caimander render > board.html` 產生靜態頁。
+
+## 開始前要知道的事
+
+1. **連結就是密碼。** 拿到 `/b/<token>/` 的人都看得到看板，包括任務標題、描述和 token 用量。不要貼進聊天室或工單。外流的話，刪掉 `~/.config/caimander/token` 再重啟。
+2. **看板只顯示 agent 寫的內容。** agent 忘了寫，看板就會不準，但不會壞掉。超過 2 小時沒更新的進度檔會標成「過期」。每個專案都要在 `CLAUDE.md` 或 `AGENTS.md` 加上快速開始第 1 步那一行。
+3. **「等你確認」只留給你。** 請 agent 只在真的需要你決定時才用 `waiting`，不然它就不醒目了。
+4. **名稱一律小寫。** `agent`、`project` 和任務 `id` 只能用 `a-z 0-9 . _ -`。有大寫或中文，整個進度檔都會失效；`caimander check` 會告訴你是哪個欄位。
+5. **時間要帶時區，而且要從時鐘取得。** 用猜的時間如果比現在晚 5 分鐘以上，整個檔會失效。
+6. **token 數字要先掃描一次。** 第一次啟動會讀三週的記錄檔，需要幾十秒。要讓用量算到正確的專案，`projects.paths` 要列出專案的資料夾；要算到正確的任務，分支名要用任務 id 命名。對不到的會顯示成「未分類」。
+7. **配額只提醒，不阻擋。** caimander 不會停掉任何 agent。
+8. **截圖預設關閉。** 圖片沒辦法像文字一樣遮罩，確定 agent 不會把機密截進去，再打開。
+9. **其他機器要能免密碼 ssh 登入**，而且非互動模式的 `PATH` 裡要找得到 `python3`（要讀 token 的話，還要有 `caimander`），見下方說明。
+10. **埠被佔用了？** 改用 `caimander serve --port 8791`。
+
+## 設定
+
+設定檔在 `~/.config/caimander/config.json`，可以不寫，而且永遠不要放進 repo。範例見 [config.example.json](config.example.json)：
+
+| 欄位 | 用途 |
+|---|---|
+| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
+| `machine` | 這台機器在看板上的名稱。 |
+| `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
+| `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。 |
+| `herdr` | 從 herdr 讀 agent 狀態（工作中、閒置、卡住）。 |
+| `projects` | `{"<project>": {"paths": [...], "description": "...", "links": {"github": "https://...", "qa": "https://...", "staging": "https://...", "live": "https://..."}}}`。`paths` 底下的工具工作階段，token 會算給這個專案。`description` 和 `links` 顯示在專案詳細頁；連結必須是 `https://`，而且只能寫在這個設定檔，進度檔永遠不能設定連結。 |
+| `agents` | `{"<agent>": {"project": "<project>"}}`：記錄檔看不出專案資料夾的 agent，指定它屬於哪個專案。 |
+| `images` | `{"enabled": true, "max_kb": 500}`：顯示任務截圖，預設關閉。`max_kb` 是每張圖的上限，預設 500，最多 10240（10 MB）。截圖沒辦法像文字一樣遮罩，確定 agent 不會把機密截進去，再打開。 |
+| `budgets` | `{"<project>": {"weekly_tokens": N}}`：每週 token 配額。input、output、寫入快取都算；讀取快取會顯示，但不算進配額。每週從本機時間週一 00:00 開始。 |
+
+token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀數字），加上用量紀錄檔（SPEC.md 第 9 節）。其他機器的 token，只有在 remotes 設了 `"usage": true` 才會計算（見下方）。
+
+### 其他機器
+
+```json
+"remotes": [{"machine": "build-box", "host": "build-box", "usage": true}]
+```
+
+`host` 就是你在 `ssh` 後面會打的名稱，必須能免密碼登入。讀進度檔時，遠端只需要有 `python3`。
+
+`"usage": true` 會一起計算那台機器的 token。遠端需要先安裝 caimander（`pip install git+https://github.com/klyvechen/caimander`）：你的看板會執行 `ssh <host> caimander usage --json`，只取回加總數字，不包含路徑、分支名或訊息代號。那台機器的 `projects` 和 `agents` 對應，要寫在**它自己的** `config.json`。數字每 5 分鐘在背景更新一次，讀不到或資料太舊時，看板上會註明。
+
+ssh 是用非互動模式的 shell 執行指令，這種 shell 的 `PATH` 常常沒有 pip 安裝程式的目錄。用這個指令測試：
+
+```
+ssh <host> command -v caimander
+```
+
+如果什麼都沒印出來，先在那台機器上找到程式的位置（執行 `python3 -m site --user-base`，再看底下的 `bin/`），然後擇一處理：把那個目錄加進 `~/.zshenv`（zsh）的 `PATH`，或加在 `~/.bashrc`（bash）的開頭附近、任何「非互動就 return」那一行之前；或者把程式連結到已經在 `PATH` 裡的目錄，例如 `/usr/local/bin`。
+
+## 安全
+
+- 看板是唯讀的：只收 GET，沒有 script，也沒有表單。外部連結只出現在專案詳細頁，而且只來自你自己的設定檔。
+- 進度檔採嚴格讀取（大小上限、不跟隨 symlink、嚴格 JSON）；壞掉的檔只顯示錯誤種類，不顯示內容。
+- token 只從工具記錄檔讀數字；對話內容永遠不會出現在看板或快取裡。
+- 永遠不要把機密或個資寫進進度檔。見 [SPEC.md](SPEC.md) 第 6 節。
+
+## 授權
+
+MIT

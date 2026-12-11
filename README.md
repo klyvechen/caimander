@@ -1,5 +1,7 @@
 # caimander
 
+[中文說明](README.zh-TW.md)
+
 A read-only board for commanding many AI agents across projects and machines: see what each agent is doing, what needs your decision, and how many tokens went where.
 
 caimander is two things:
@@ -38,12 +40,26 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 The private link token is created on first start in `~/.config/caimander/token` (mode 0600). To change the link, delete that file and restart. To see the board from another device, put your own tunnel in front of it (for example Tailscale Serve); caimander itself only listens on 127.0.0.1. `caimander render > board.html` writes a static page instead.
 
+## Things to know before you start
+
+1. **The link is the password.** Anyone with `/b/<token>/` sees the board, including task titles, descriptions and token use. Do not paste it into chats or tickets. If it leaks, delete `~/.config/caimander/token` and restart.
+2. **The board only shows what agents write.** If an agent forgets, the board is wrong, not broken: a file not updated for 2 hours is marked stale. Add the one line to `CLAUDE.md` or `AGENTS.md` (quick start, step 1) in every project.
+3. **`waiting` is for you only.** Ask agents to use it only when you must decide; otherwise it stops standing out.
+4. **Names are lowercase.** `agent`, `project` and task `id` use `a-z 0-9 . _ -`. A capital letter or a non-ASCII letter makes the whole file invalid; `caimander check` tells you which field.
+5. **Times need a time zone, from the clock.** A guessed time more than 5 minutes ahead makes the file invalid.
+6. **Token numbers need a first scan.** The first start reads three weeks of logs (tens of seconds). Usage counts for the right project only if `projects.paths` lists its folders, and for the right task only if branches are named after task ids; the rest shows as unclassified.
+7. **Budgets warn, they do not stop.** caimander never stops an agent.
+8. **Screenshots are off by default.** Images cannot be masked; turn them on only if your agents keep secrets out of them.
+9. **Other machines need ssh without a password**, and `python3` (plus `caimander` for token counts) on the non-interactive `PATH` (see below).
+10. **Port in use?** `caimander serve --port 8791`.
+
 ## Configuration
 
 Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.example.json](config.example.json):
 
 | Key | What it does |
 |---|---|
+| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
 | `machine` | This machine's name on the board. |
 | `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
 | `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |
@@ -75,7 +91,7 @@ If that prints nothing, find the script (`python3 -m site --user-base` on the ot
 
 ## Safety
 
-- The board is read-only: GET only, no scripts, no forms, no outside links.
+- The board is read-only: GET only, no scripts, no forms. Outside links appear only on project detail pages, and only from your own config.
 - Status files are read strictly (size limit, no symlinks, strict JSON); a bad file shows only the kind of error, never its content.
 - Token counts are read from tool logs as numbers only; conversation text never reaches the board or the cache.
 - Never put secrets or personal data in a status file. See [SPEC.md](SPEC.md) section 6.
