@@ -1,5 +1,6 @@
 """Shared by the usage readers: the event they produce and incremental line reading."""
 import hashlib
+import json
 import os
 import re
 import stat
@@ -38,6 +39,15 @@ def timestamp(value):
         return parsed if parsed.tzinfo and parsed.year >= 2000 else None
     except (AttributeError, ValueError):
         return None
+
+
+def save_json(path, value):
+    """Atomic, readable by the user only."""
+    temp = "%s.%d.tmp" % (path, os.getpid())
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(value, f, separators=(",", ":"))
+    os.replace(temp, path)
 
 
 def key(path):

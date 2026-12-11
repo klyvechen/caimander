@@ -17,6 +17,7 @@ class Remote(NamedTuple):
     host: str
     status_dirs: Tuple[str, ...]  # "~" is the home directory over there
     herdr: bool
+    usage: bool = False  # needs caimander installed over there
 
 
 class Config(NamedTuple):
@@ -92,13 +93,13 @@ def _remotes(value):
         raise ValueError("config: remotes 必須是物件陣列")
     remotes = []
     for r in value:
-        host, herdr = r.get("host"), r.get("herdr", False)
+        host, herdr, usage = r.get("host"), r.get("herdr", False), r.get("usage", False)
         if not isinstance(host, str) or not HOST.fullmatch(host):
             raise ValueError("config: remotes 的 host 不合法")
-        if type(herdr) is not bool:
-            raise ValueError("config: remotes 的 herdr 必須是 true 或 false")
+        if type(herdr) is not bool or type(usage) is not bool:
+            raise ValueError("config: remotes 的 herdr 和 usage 必須是 true 或 false")
         dirs = _dirs(r.get("status_dirs", [DEFAULT_STATUS_DIR]))
-        remotes.append(Remote(_machine(r.get("machine")), host, tuple(dirs), herdr))
+        remotes.append(Remote(_machine(r.get("machine")), host, tuple(dirs), herdr, usage))
     return tuple(remotes)
 
 

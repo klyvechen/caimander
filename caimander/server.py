@@ -55,6 +55,7 @@ class Board:
         with self.lock:
             if self.data is None or time.monotonic() - self.read_at > CACHE_SECONDS:
                 self.data = collect(self.config)
+                usage.refresh_remotes(self.config)  # in the background; shows on a later load
                 self.usage = usage.safe_update(self.data, self.config)
                 self.read_at = time.monotonic()
             return self.data, self.usage

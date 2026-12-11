@@ -11,7 +11,8 @@ import sqlite3
 from datetime import date, timedelta
 
 from ..board import Usage, projects
-from . import claude, codex, records
+from . import claude, codex, records, remote
+from .common import save_json
 
 CACHE_DIR = "~/.cache/caimander"
 KEEP_DAYS = 21  # the board never looks further back than the week before last
@@ -31,8 +32,50 @@ def safe_update(data, config):
         return None
 
 
+def refresh_remotes(config, wait=False):
+    remote.refresh(config, os.path.expanduser(CACHE_DIR), wait)
+
+
 def update(data, config):
-    """Read what is new in the logs and return the board.Usage for it."""
+    """Read what is new in the logs and return the board.Usage for it, other machines included."""
+    totals, known, memo = _scan_here(data, config)
+    today = data.at.astimezone().date()
+    rows, notes, invalid, truncated, read = remote.rows(
+        config, os.path.expanduser(CACHE_DIR), data.at, today - timedelta(days=KEEP_DAYS))
+    projects_of = {(a.machine, a.agent): a.project for a in data.agents if a.project}
+    for r in rows:
+        key = (r["date"], r["machine"], r["agent"],
+               r["project"] or projects_of.get((r["machine"], r["agent"])), r["feature"], r["model"])
+        total = totals.setdefault(key, [0, 0, 0, 0])
+        for i, field in enumerate(remote.COUNTS):
+            total[i] += r[field]
+    # "agent@machine" only for a name that is in use on more than one machine.
+    machines = {}
+    for machine, agent in [(a.machine, a.agent) for a in data.agents] + [k[1:3] for k in totals]:
+        machines.setdefault(agent, set()).add(machine)
+    shared = {agent for agent, where in machines.items() if len(where) > 1}
+    summary = _summary(totals, today, known, shared, read | {config.machine})
+    return summary._replace(
+        invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
+        truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
+        notes=notes)
+
+
+def export(data, config):
+    """This machine only, as sent to the machine that shows the board: sums, no paths or ids."""
+    totals, _, memo = _scan_here(data, config)
+    return {"rows": [_row(key, counts) for key, counts in totals.items()],
+            "invalid_lines": sum(m.get("bad", 0) for m in memo["files"].values()),
+            "truncated_files": sum(bool(m.get("truncated")) for m in memo["files"].values())}
+
+
+def _row(key, counts):
+    names = ("date", "machine", "agent", "project", "feature", "model") + remote.COUNTS
+    return dict(zip(names, key + tuple(counts)))
+
+
+def _scan_here(data, config):
+    """(totals, projects, memo) from this machine's logs; also writes usage.json."""
     cache = os.path.expanduser(CACHE_DIR)
     os.makedirs(cache, mode=0o700, exist_ok=True)
     path = os.path.join(cache, "state.db")
@@ -71,11 +114,9 @@ def _update(data, config, cache, path):
     finally:
         db.close()  # without COMMIT this rolls back
     if changed:
-        names = ("date", "machine", "agent", "project", "feature", "model",
-                 "input", "output", "cache_write", "cache_read")
-        _save(os.path.join(cache, "usage.json"),
-              [dict(zip(names, key + tuple(n))) for key, n in sorted(totals.items(), key=str)])
-    return _summary(totals, today, known, memo["files"], config.machine)
+        save_json(os.path.join(cache, "usage.json"),
+                  [_row(key, counts) for key, counts in sorted(totals.items(), key=str)])
+    return totals, known, memo
 
 
 def _read(db, memo, config, agent_project, now, oldest):
@@ -153,11 +194,13 @@ def _feature(state, project, event):
     return doing[0] if doing and len(doing) == 1 and doing[0] else None
 
 
-def _summary(totals, today, known, files, machine):
+def _summary(totals, today, known, shared, machines_read):
     monday = today - timedelta(days=today.weekday())
     weeks = [0, 0, 0]  # this, last, the one before
     used, cache_read, per_day, tables, seen = {}, {}, {}, {}, set()
-    for (day, _, agent, project, feature, _), (i, o, cache_write, read) in totals.items():
+    for (day, machine, agent, project, feature, _), (i, o, cache_write, read) in totals.items():
+        if agent in shared:
+            agent = "%s@%s" % (agent, machine)
         day, counted = date.fromisoformat(day), i + o + cache_write
         back = (monday - day).days
         week = 0 if back <= 0 else (back + 6) // 7
@@ -177,15 +220,5 @@ def _summary(totals, today, known, files, machine):
                      (monday + timedelta(days=n) for n in range(today.weekday() + 1)))
             for p in seen | {p.name for p in known}}
     unreadable = frozenset(p.name for p in known
-                           if p.name not in seen and all(a.machine != machine for a in p.agents))
-    return Usage(weeks[1], weeks[2], weeks[0], used, cache_read, days, tables, unreadable,
-                 sum(m.get("bad", 0) for m in files.values()),
-                 sum(bool(m.get("truncated")) for m in files.values()))
-
-
-def _save(path, value):
-    temp = "%s.%d.tmp" % (path, os.getpid())
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(value, f, separators=(",", ":"))
-    os.replace(temp, path)
+                           if p.name not in seen and not any(a.machine in machines_read for a in p.agents))
+    return Usage(weeks[1], weeks[2], weeks[0], used, cache_read, days, tables, unreadable)

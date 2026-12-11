@@ -32,6 +32,7 @@ class Usage(NamedTuple):
     unreadable: FrozenSet[str] = frozenset()  # projects whose logs are all on other machines
     invalid_lines: int = 0
     truncated_files: int = 0
+    notes: Tuple[str, ...] = ()  # machines whose numbers are missing or old
 
 
 class Project(NamedTuple):
@@ -241,7 +242,7 @@ def page(title, header, strip, main):
 
 
 def problem_strip(data, usage=None):
-    items = list(data.problems)
+    items = list(data.problems) + list(usage.notes if usage else ())
     if usage and usage.invalid_lines:
         items.append("usage 紀錄有 %d 行無效" % usage.invalid_lines)
     if usage and usage.truncated_files:

@@ -2,12 +2,15 @@ import glob
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from caimander import board, collect, config, usage
+from caimander.sources.base import Unavailable
+from caimander.usage import remote
 from caimander.sources.base import AgentSnapshot
 
 # Everything here is made up. SECRET stands for conversation text and paths.
@@ -192,6 +195,69 @@ class LedgerTest(Case):
             f.write(b"junk" * 1000)
         _, u = self.run_usage(snap())
         self.assertEqual(16, u.this_week)
+
+
+class RemoteTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.config = self.config._replace(remotes=(config.Remote("box", "h", ("~",), False, True),))
+        self.cache = os.path.join(self.home, ".cache/caimander")
+        remote._tried.clear()
+        remote._threads.clear()
+
+    def row(self, **fields):
+        return dict({"date": "2026-12-11", "machine": "lies", "agent": "demo-dev", "project": "acme",
+                     "feature": None, "model": "m", "input": 100, "output": 0, "cache_write": 0,
+                     "cache_read": 0}, **fields)
+
+    def answer(self, *rows):
+        return {"rows": list(rows), "invalid_lines": 0, "truncated_files": 0}
+
+    def fetch(self, text):
+        """Run the real fetch with the ssh command replaced by one that prints text."""
+        remote._tried.clear()
+        with mock.patch.object(remote, "ssh_args", lambda host, cmd: [sys.executable, "-c", "print(%r)" % text]):
+            usage.refresh_remotes(self.config, wait=True)
+
+    def test_replaces_never_adds_and_labels_shared_names(self):
+        self.append("status/demo-dev.usage.2026-12.jsonl",
+                    {"csf": 0, "ts": "2026-12-11T10:00:00+08:00", "provider": "x", "model": "m",
+                     "input": 1, "output": 0})
+        agents = (snap(), snap(machine="box"), snap("only-there", machine="box"))
+        _, before = self.run_usage(*agents)
+        self.assertEqual(("box 的 token 還讀不到",), before.notes)
+        for _ in range(2):
+            self.fetch(json.dumps(self.answer(self.row(secret=SECRET), self.row(agent="only-there"))))
+        data, u = self.run_usage(*agents)
+        self.assertEqual(201, u.this_week)
+        self.assertEqual({"demo-dev@laptop": 1, "demo-dev@box": 100, "only-there": 100}, u.tables["acme"][None])
+        with open(os.path.join(self.cache, "remote-box.json")) as f:
+            stored = f.read()
+        self.assertNotIn(SECRET, stored)
+        self.assertNotIn("lies", stored)
+
+    def test_failure_keeps_the_old_answer_and_says_how_old(self):
+        self.fetch(json.dumps(self.answer(self.row())))
+        self.fetch("garbage")
+        late = collect.Collected([snap(machine="box")], (), 1, datetime.now(timezone.utc) + timedelta(hours=1))
+        u = usage.update(late, self.config)
+        self.assertIn("box 的 token 資料停在", u.notes[0])
+        self.assertIn(u.notes[0], board.render_board(late, {}, u))
+
+    def test_untrusted_answers_are_rejected_whole(self):
+        for bad in (self.row(agent="<b>"), self.row(input=-1), self.row(input=True), self.row(project="../x"),
+                    self.row(date="soon"), self.row(model="a b"), self.row(feature=5), {}):
+            self.assertRaises(Unavailable, remote.validate, self.answer(self.row(), bad))
+        for doc in ([], {"rows": 1}, {"rows": []}):
+            self.assertRaises(Unavailable, remote.validate, doc)
+
+    def test_export_round_trips_and_carries_no_paths_or_ids(self):
+        self.append(".claude/projects/p/s1.jsonl", self.assistant("m1", 1))
+        here = self.config._replace(remotes=())
+        sent = json.dumps(usage.export(collect.Collected([snap()], (), 1, NOW), here))
+        self.assertEqual(1, len(remote.validate(json.loads(sent))["rows"]))
+        for private in (SECRET, self.home, "msg_", "main"):
+            self.assertNotIn(private, sent)
 
 
 class SummaryTest(Case):

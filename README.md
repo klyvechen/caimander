@@ -42,6 +42,24 @@ The private link token is created on first start in `~/.config/caimander/token` 
 
 Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.example.json](config.example.json): extra status directories, other machines read over ssh, herdr agent states, and weekly token budgets per project.
 
+### Other machines
+
+```json
+"remotes": [{"machine": "build-box", "host": "build-box", "usage": true}]
+```
+
+`host` is what you would type after `ssh`; it must log in without a password prompt. Status files are read with only `python3` on the other side.
+
+`"usage": true` also counts that machine's tokens. It needs caimander installed over there (`pip install git+https://github.com/klyvechen/caimander`): your board runs `ssh <host> caimander usage --json` and gets back sums only, no paths, branch names or message ids. Put that machine's `projects` and `agents` mapping in **its own** `config.json`. Numbers are refreshed in the background every 5 minutes, and the board says so when they are missing or old.
+
+ssh runs that command in a non-interactive shell, which often does not have pip's script directory in `PATH`. Test with:
+
+```
+ssh <host> command -v caimander
+```
+
+If that prints nothing, find the script (`python3 -m site --user-base` on the other machine, then `bin/`), and either add that directory to `PATH` in `~/.zshenv` (zsh) or near the top of `~/.bashrc`, above any "not interactive, return" line (bash), or link it into a directory that is already there, such as `/usr/local/bin`.
+
 ## Safety
 
 - The board is read-only: GET only, no scripts, no forms, no outside links.
