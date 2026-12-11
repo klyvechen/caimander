@@ -1,6 +1,9 @@
 {
   "name": "caimander",
-  "owner": {"name": "klyvechen"},
+  "owner": {
+    "name": "klyvechen"
+  },
+  "description": "caimander: a status-file format and read-only board for many AI agents.",
   "plugins": [
     {
       "name": "caimander",
