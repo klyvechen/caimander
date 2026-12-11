@@ -1,0 +1,11 @@
+{
+  "name": "caimander",
+  "owner": {"name": "klyvechen"},
+  "plugins": [
+    {
+      "name": "caimander",
+      "source": "./",
+      "description": "Status-file skill for the caimander board (CSF v0)."
+    }
+  ]
+}
