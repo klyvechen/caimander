@@ -52,3 +52,30 @@
 | D5 中 | 信箱規則只認 `@users.noreply.github.com`。 | 網頁合併的提交者是 `noreply@github.com`，會被擋；已存在的兩個舊 commit 若算進範圍也永遠擋。大家改用 `--no-verify`。 | 允許 `noreply@github.com`（僅提交者）；範圍只算遠端還沒有的 commit。 |
 | D6 中 | 規則會打到自己：文件裡的 `/Users/<名字>`、`sk-` 說明、測試用假金鑰；高熵掃描會打到 hash。 | 常常誤擋，檢查被關掉。 | 前綴後面要接足夠長度才算；允許清單寫明檔案和行。本批測試檔用 `\u` 跳脫避開前綴。 |
 | D7 中 | repo 目前沒有 `.gitignore`；列的 `*.env` 不含 `.env.local`，也沒列 token、`private-words.txt`、`usage.json`。 | 誤 commit。 | M1 第一件事就建，用 `.env*`。 |
+
+## E. §9.3 欄位對應（a2f969a，2026-12-11 對照官方文件）
+
+欄位名稱本身四家都對。「官方明講」以外的部分已標明。
+
+| # | 結果 | 依據 | 建議 |
+|---|---|---|---|
+| E1 高 | **OpenAI Responses 錯**：`cache_write` 填 0 不對。有 `input_tokens_details.cache_write_tokens`，`input_tokens` 同時包含快取讀和快取寫。照現表算，寫入量被記成一般 input。 | 指南範例：input 12000、cached 4000、write 7000，一般 input 是 `12000 - 4000 - 7000`。GPT-5.6 起寫入另計費率（1.25×，12 小時為 2.5×）。<https://developers.openai.com/api/docs/guides/prompt-caching> | `input` = `input_tokens` − `cached_tokens` − `cache_write_tokens`；`cache_write` = `input_tokens_details.cache_write_tokens`。缺欄位當 0，結果小於 0 視為錯誤。 |
+| E2 高 | **OpenAI Chat Completions 很可能同樣錯**：有 `prompt_tokens_details.cache_write_tokens`。它是否含在 `prompt_tokens` 裡，文件沒有逐字明講（由 E1 推論）。參考頁的欄位說明是摘要取得，非逐字。 | <https://developers.openai.com/api/reference/resources/chat> | 比照 E1，實作前用一次真實回應確認。 |
+| E3 高 | **Anthropic 漏算**：頂層欄位對、`input_tokens` 不含快取（表正確），但用了 compaction 或 advisor 時，頂層 `input_tokens`／`output_tokens` 不含 `usage.iterations` 裡 `compaction`、`advisor_message` 的量。advisor 還是另一個模型、另一個費率。 | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool>、<https://platform.claude.com/docs/en/build-with-claude/compaction-threshold> | 有 `iterations` 時：加總各筆，不同 `model` 另寫一行（`req` 加後綴，否則會被去重丟掉）。 |
+| E4 中 | **Gemini 漏欄位**：`toolUsePromptTokenCount` 沒對應。`totalTokenCount` = prompt + tool-use prompt + thoughts + candidates，可推知它不在 `promptTokenCount` 裡（文件沒逐字說）。 | <https://ai.google.dev/api/generate-content> | `input` = `promptTokenCount` − `cachedContentTokenCount` + `toolUsePromptTokenCount`。 |
+| E5 正確 | Gemini `output` = candidates + thoughts；`promptTokenCount` 含 cached。 | 同上、<https://ai.google.dev/gemini-api/docs/thinking> | 不用改。 |
+| E6 正確 | OpenAI Responses 的 `output_tokens` 含 reasoning。Chat 的 `completion_tokens` 文件沒逐字說，現表照用即可。 | <https://developers.openai.com/api/docs/guides/reasoning> | 不用改。 |
+| E7 低 | 串流用量沒寫。Anthropic `message_delta` 的 usage 是累計值，逐筆加會重複；OpenAI Chat 要開 `stream_options.include_usage`，中斷時可能拿不到。 | <https://platform.claude.com/docs/en/build-with-claude/streaming>、<https://developers.openai.com/api/reference/resources/chat> | 9.3 補一句「每個回應只寫一次，用最後的累計值」。 |
+| E8 低 | 單一 `cache_write` 分不出 Anthropic 5 分鐘／1 小時（1.25×／2×）；Gemini 文件預告 2027-01-12 起 Gemini 4 寫入收 1.25×，目前沒有對應欄位。只影響估價。 | <https://platform.claude.com/docs/en/build-with-claude/prompt-caching>、<https://ai.google.dev/gemini-api/docs/caching> | v0 接受誤差並寫明。 |
+
+## F. §9 其他問題
+
+| # | 問題 | 怎麼利用或誤讀 | 建議 |
+|---|---|---|---|
+| F1 高 | 每檔 4 MiB，沒說超過怎麼辦。一行約 200 byte，約 2 萬次回應就滿。 | 整檔拒絕的話，重度使用者的當月用量全部消失，配額顯示歸零。 | 寫入端滿了開新分檔，或提高上限；讀取端超過時要明顯顯示，不能顯示 0。 |
+| F2 中 | 「只附加」不是原子的。 | 讀到寫一半的最後一行；兩個程序同時寫會交錯。 | 沒有換行結尾的最後一行先略過、不算錯；每行一次 `O_APPEND` 寫完。 |
+| F3 中 | `req` 去重沒說範圍、保留哪一筆。合併行沒有單一 `req`。 | 先寫了串流中的部分值，最終值被丟掉；跨月重試被算兩次。 | 範圍定為同一 agent 全部月份；同 `req` 取最後一行；合併行不得帶 `req`。 |
+| F4 中 | 每行驗證沒引用 §6 的嚴格規則，也沒限制單行長度、整數型別。 | 重複 key、NaN、`true` 當 1、`1.0`、4 MiB 的單行。非 UTF-8 的一行讓整檔解碼失敗。 | 逐行（以 bytes 切）解碼和嚴格解析；整數不含布林和浮點；單行上限 2 KiB；開檔規則同 §6。 |
+| F5 中 | `model` 字元集放得過網址和金鑰形狀（`:`、`/`、`-`）。 | 模型名會上看板。 | 顯示前同樣遮罩；regex 整串比對。 |
+| F6 中 | 「能讀 log 的 agent 就忽略它的 usage 檔」以 agent 名稱判斷。 | 同一個 agent 用 CLI 工作、自己的程式又呼叫 API，後者整批被默默丟掉。 | 改用 `req`／`message.id` 去重，或看板顯示「已忽略 N 行」。 |
+| F7 低 | 檔名月份用本機時間，`ts` 帶任意時區。 | 月底的行落在別的月份。 | 統計一律以 `ts` 為準，檔名只用來挑檔。 |
