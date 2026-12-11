@@ -92,9 +92,10 @@ This section is informative. caimander counts tokens from the tools' own local l
 
 1. The git branch contains a task `id` (for example `feat/login-page` matches `login-page`).
 2. Otherwise, if the agent had exactly one `doing` task at that time, that task.
-3. Otherwise, "unclassified".
+3. Otherwise, the commit that closes this stretch of work: the first commit by this agent made at or after that moment, if it is less than 24 hours later and its message starts with `[<id>]`. The agent is named in a git trailer, `Agent: <agent>`. caimander reads only the commit time, that `[<id>]` and the trailer, from the git repositories under the project's configured paths; it never reads a diff and keeps nothing else of a commit. A commit without an `[<id>]` still ends a stretch (its tokens stay unclassified); a commit without an `Agent` trailer ends nothing.
+4. Otherwise, "unclassified".
 
-So: give every task an `id`, name branches after it, and keep one `doing` task at a time.
+So: give every task an `id`, name branches after it, keep one `doing` task at a time, and end each commit message with `Agent: <your agent name>` after a first line like `[login-page] Add the form`.
 
 ## 8. Checking a file
 

@@ -53,7 +53,7 @@ If you only look at the board on the machine that runs it, set `"local_no_token"
 3. **`waiting` is for you only.** Ask agents to use it only when you must decide; otherwise it stops standing out.
 4. **Names are lowercase.** `agent`, `project` and task `id` use `a-z 0-9 . _ -`. A capital letter or a non-ASCII letter makes the whole file invalid; `caimander check` tells you which field.
 5. **Times need a time zone, from the clock.** A guessed time more than 5 minutes ahead makes the file invalid.
-6. **Token numbers need a first scan.** The first start reads three weeks of logs (tens of seconds). Usage counts for the right project only if `projects.paths` lists its folders, and for the right task only if branches are named after task ids; the rest shows as unclassified.
+6. **Token numbers need a first scan.** The first start reads three weeks of logs (tens of seconds). Usage counts for the right project only if `projects.paths` lists its folders, and for the right task only if branches are named after task ids; tokens no branch name places can go to a commit instead (below); the rest shows as unclassified.
 7. **Budgets warn, they do not stop.** caimander never stops an agent.
 8. **Screenshots are off by default.** Images cannot be masked; turn them on only if your agents keep secrets out of them.
 9. **Other machines need ssh without a password**, and `python3` (plus `caimander` for token counts) on the non-interactive `PATH` (see below).
@@ -101,6 +101,18 @@ ssh runs commands in a non-interactive shell, which often does not have pip's sc
 Each value must be an absolute path (`/...`) or start with `~/` (the other machine's home), use only `a-z A-Z 0-9 . _ / -`, and contain no `..`; anything else is a configuration error, because the value is put into the command that ssh runs. To find the path, run `command -v caimander` in a normal terminal on that machine (or `python3 -m site --user-base`, then `bin/`).
 
 If you would rather not set paths, make `ssh <host> command -v caimander` print something: add the directory to `PATH` in `~/.zshenv` (zsh) or near the top of `~/.bashrc`, above any "not interactive, return" line (bash), or link the program into a directory that is already there, such as `/usr/local/bin`.
+
+### Tokens by commit
+
+For tokens that no branch name and no `doing` card could place, caimander looks at the git repositories at (or directly under) each of the project's `paths`. End every commit message with `Agent: <agent name>` and start the first line with the task id:
+
+```
+[login-page] Add the form
+
+Agent: demo-dev
+```
+
+The tokens an agent used between its previous commit and this one go to `login-page`, if that commit is less than 24 hours after them (older tokens stay unclassified, rather than being counted wrongly). caimander reads only the commit time, the `[id]` and the `Agent` trailer, never a diff, and keeps nothing else. Worktrees of one repository are read once. For an agent on another machine, that machine counts it with its own `projects.paths`.
 
 ## Safety
 

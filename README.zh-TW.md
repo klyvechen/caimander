@@ -53,7 +53,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 3. **「等你確認」只留給你。** 請 agent 只在真的需要你決定時才用 `waiting`，不然它就不醒目了。
 4. **名稱一律小寫。** `agent`、`project` 和任務 `id` 只能用 `a-z 0-9 . _ -`。有大寫或中文，整個進度檔都會失效；`caimander check` 會告訴你是哪個欄位。
 5. **時間要帶時區，而且要從時鐘取得。** 用猜的時間如果比現在晚 5 分鐘以上，整個檔會失效。
-6. **token 數字要先掃描一次。** 第一次啟動會讀三週的記錄檔，需要幾十秒。要讓用量算到正確的專案，`projects.paths` 要列出專案的資料夾；要算到正確的任務，分支名要用任務 id 命名。對不到的會顯示成「未分類」。
+6. **token 數字要先掃描一次。** 第一次啟動會讀三週的記錄檔，需要幾十秒。要讓用量算到正確的專案，`projects.paths` 要列出專案的資料夾；要算到正確的任務，分支名要用任務 id 命名。分支名對不到的，可以改用 commit 對（見下）；還是對不到的會顯示成「未分類」。
 7. **配額只提醒，不阻擋。** caimander 不會停掉任何 agent。
 8. **截圖預設關閉。** 圖片沒辦法像文字一樣遮罩，確定 agent 不會把機密截進去，再打開。
 9. **其他機器要能免密碼 ssh 登入**，而且非互動模式的 `PATH` 裡要找得到 `python3`（要讀 token 的話，還要有 `caimander`），見下方說明。
@@ -101,6 +101,18 @@ ssh 是用非互動模式的 shell 執行指令，這種 shell 的 `PATH` 常常
 值必須是絕對路徑（`/...`）或以 `~/`（那台機器的家目錄）開頭，只能用 `a-z A-Z 0-9 . _ / -`，不能有 `..`；其他寫法一律是設定錯誤，因為這個值會被放進 ssh 在遠端執行的指令。要找路徑，在那台機器的一般終端機執行 `command -v caimander`（或 `python3 -m site --user-base`，再看底下的 `bin/`）。
 
 不想設路徑的話，就讓 `ssh <host> command -v caimander` 印得出東西：把目錄加進 `~/.zshenv`（zsh）的 `PATH`，或加在 `~/.bashrc`（bash）的開頭附近、任何「非互動就 return」那一行之前；或者把程式連結到已經在 `PATH` 裡的目錄，例如 `/usr/local/bin`。
+
+### 用 commit 對 token
+
+分支名和 `doing` 任務都對不到的 token，caimander 會去讀專案 `paths` 本身（或底下一層）的 git repo。請每個 commit 訊息的第一行以任務 id 開頭，最後加上 `Agent: <agent 名稱>`：
+
+```
+[login-page] Add the form
+
+Agent: demo-dev
+```
+
+某個 agent 在「前一個 commit 到這一個 commit」之間用掉的 token，會算給這一個 commit 的 `login-page`，前提是那些 token 比這個 commit 早不到 24 小時（再早的寧可維持「未分類」，不要算錯）。caimander 只讀 commit 的時間、`[id]` 和 `Agent` trailer，不讀 diff，其他內容一概不保存。同一個 repo 的多個 worktree 只讀一次。其他機器上的 agent，由那台機器用它自己的 `projects.paths` 計算。
 
 ## 安全
 
