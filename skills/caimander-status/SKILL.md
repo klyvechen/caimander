@@ -55,6 +55,12 @@ You keep one small JSON file that says what you are working on. The user's caima
 5. Write UTF-8 directly (in Python: `json.dump(..., ensure_ascii=False)`).
 6. You may drop old `done` tasks; keep the latest few.
 
+## Screenshots (optional)
+
+A task with an `id` may list up to 3 screenshots: `"shots": ["login.png"]`. Save them as `~/.caimander/status/<agent>.assets/<task id>/<name>`; names use lowercase letters, digits, `.`, `_`, `-` and end in `.png`, `.jpg` or `.jpeg`. Each file at most 500 KB: scale to at most 1600 pixels wide, and use JPEG for busy screens.
+
+Images cannot be masked like text. Before saving one, make sure it shows no keys, tokens, passwords, personal data or customer data, and capture only the part of the screen the task is about. If in doubt, leave it out.
+
 ## Check it
 
 After writing, run:
