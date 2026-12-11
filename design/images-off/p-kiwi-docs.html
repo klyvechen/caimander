@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>kiwi-docs・caimander</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
+::selection{background:var(--sel);color:#fff}
+h1,h2,h3,p,ul{margin:0}
+ul{padding:0;list-style:none}
+.wrap{max-width:1440px;margin:0 auto;padding:0 24px}
+
+/* shell header + master display */
+.top .wrap{display:flex;align-items:center;gap:24px;padding-top:16px;padding-bottom:16px}
+.brand{flex:1;display:flex;flex-direction:column;gap:2px}
+.brand h1{font-size:22px;font-weight:700}
+.brand p{font-size:13px}
+.master{display:flex;gap:8px;align-items:stretch}
+.disp{display:flex;align-items:center;gap:14px;padding:8px 16px}
+.disp span{font-size:15px;font-weight:600}
+.disp b{font-size:44px;line-height:1}
+.side{display:flex;flex-direction:column;justify-content:center;min-width:88px;padding:8px 14px}
+.side span{font-size:13px}
+.side b{font-size:22px;line-height:1.1}
+.probs .wrap{display:flex;flex-wrap:wrap;gap:6px 20px;padding-top:8px;padding-bottom:8px;font-size:13px}
+
+main.wrap{padding-top:16px;padding-bottom:32px;display:flex;flex-direction:column;gap:14px}
+
+/* pages: exclusive <details name=pg>, one open at a time */
+.pg>summary{list-style:none;cursor:default;display:flex;align-items:center;gap:14px;min-height:48px;padding:0 16px;font-size:14px}
+.pg>summary::-webkit-details-marker{display:none}
+.pg>summary::after{content:"打開這頁";margin-left:auto;font-size:13px}
+.pg[open]>summary::after{content:"目前這頁"}
+.pk{font-weight:700;white-space:nowrap}
+.pn{overflow-wrap:anywhere}
+.pw{font-size:13px;font-weight:700;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px;padding-top:14px}
+
+/* one project = one vertical column */
+/* subgrid: header, lane body and token block each share one height across the page, every token block starts on the same line */
+.proj{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:0}
+.ln{display:flex;flex-direction:column}
+.ph{display:flex;flex-direction:column;gap:8px;padding:12px 14px}
+.pt{display:flex;align-items:center;gap:10px}
+.pt h2{flex:1;font-size:18px;font-weight:700;overflow-wrap:anywhere}
+.win{display:flex;align-items:baseline;gap:8px;padding:4px 10px}
+.win span{font-size:12px}
+.win b{font-size:26px;line-height:1}
+.chip{align-self:flex-start;font-size:13px;font-weight:700;padding:2px 8px}
+.ags{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.ag{display:flex;align-items:center;gap:6px}
+.ag i{width:9px;height:9px;border-radius:50%;flex:none}
+.ag i.na{background:none}
+.ag em{font-style:normal}
+.note{margin:10px 14px 0;padding:8px 12px;font-size:14px}
+.pb{display:flex;flex-direction:column;gap:6px;padding:12px 14px 14px}
+.pb h3{font-size:13px;font-weight:600;padding:4px 2px 0}
+.cards{display:flex;flex-direction:column;gap:6px}
+.c{padding:8px 10px;font-size:15px;overflow-wrap:anywhere}
+.c small{display:block;font-size:12px;margin-top:2px}
+.c.w{font-weight:700;font-size:16px;padding:10px 12px}
+.c.w small{font-weight:400;font-size:13px}
+.none{font-size:13px;padding:2px}
+.empty{padding:12px 14px 14px;font-size:14px}
+.pb>details>summary{list-style:none;cursor:default;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;font-size:14px}
+.pb>details>summary::-webkit-details-marker{display:none}
+.pb>details>summary::after{content:"展開";font-size:13px}
+.pb>details[open]>summary::after{content:"收合"}
+.pb>details>.cards{padding-top:6px}
+.zero{display:flex;align-items:center;min-height:44px;padding:0 12px;font-size:14px}
+summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* token table at the foot of each project column */
+.tk{display:flex;flex-direction:column;gap:6px;padding:12px 14px 14px}
+.tk h3{font-size:13px;font-weight:600;padding:0 2px}
+.ts{overflow-x:auto}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* token tables */
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:7em}
+th:last-child,td:last-child{position:sticky;right:0}
+thead th{font-size:13px;font-weight:600}
+tbody th{font-weight:400}
+tr.un em{font-style:normal;font-weight:700;padding:0 5px;margin-left:6px;font-size:12px}
+tfoot th,tfoot td{font-weight:700}
+footer{padding-top:12px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px 20px}
+footer .ag{display:inline-flex}
+
+/* 3 columns on mid widths, 1 on phones */
+@media (max-width:899px){
+  .wrap{padding:0 12px}
+  .top .wrap{flex-direction:column;align-items:stretch;gap:10px;padding-top:12px;padding-bottom:14px}
+  .disp{flex:1;justify-content:space-between}
+  .cols{grid-template-columns:minmax(0,1fr);gap:12px 0}
+  .pg>summary{flex-wrap:wrap;gap:4px 12px;padding:8px 12px}
+  th:first-child,td:first-child{min-width:6.5em}
+  th,td{padding:6px}
+}
+/* status sections: each heading carries its status mark, set apart from the cards under it */
+.s-w::before,.s-d::before,.s-t::before,.s-f::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;vertical-align:-1px;background:var(--m)}
+.s-w{--m:var(--mk-w)}.s-d{--m:var(--mk-d)}.s-t{--m:var(--mk-t)}.s-f{--m:var(--mk-f)}
+.pb>details>summary,.zero{font-weight:600}
+.pb>details>summary{justify-content:flex-start}
+.pb>details>summary::after{margin-left:auto}
+/* weekly token totals in the header */
+.wk{display:flex;gap:24px;margin:0}
+.wk div{display:flex;flex-direction:column;gap:2px}
+.wk dt{font-size:13px}
+.wk dd{margin:0;font-size:13px;white-space:nowrap}
+.wk b{font-size:18px;font-weight:700;margin-right:6px}
+/* weekly budget bar at the top of each project column (inside the header row) */
+.bud{display:flex;flex-direction:column;gap:5px;margin:10px 0 2px;font-size:13px}
+.bl{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bl b{font-weight:700}
+.bt{display:block;height:8px;overflow:hidden}
+.bt i{display:block;height:100%}
+.bud.over{padding:8px 10px;font-weight:700}
+.bud.over .bl span:first-child{font-size:15px}
+.bud.big{margin-top:0;font-size:14px}
+.bud.big .bt{height:14px}
+.cr{font-size:13px}
+@media (max-width:899px){
+  .wk{gap:16px;flex-wrap:wrap}
+  .master{flex-wrap:wrap}
+}
+
+/* card opens in place: full title, id, owner, tokens */
+.c{padding:0}
+.cd>summary{list-style:none;cursor:default;display:block;position:relative;padding:8px 26px 8px 10px}
+.c.w .cd>summary{padding:10px 28px 10px 12px}
+.cd>summary::-webkit-details-marker{display:none}
+.cd>summary::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-70%) rotate(45deg);opacity:.6}
+.cd[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
+.cm{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0 10px;padding:8px 0 10px;font-size:13px;font-weight:400;border-top:1px dashed var(--line)}
+.c.w .cm{border-top-color:var(--call-ink)}
+.cm dt{opacity:.75}
+.cm dd{margin:0;overflow-wrap:anywhere}
+
+/* project name opens its detail page */
+.pl{color:inherit;text-decoration:none;display:inline-flex;align-items:baseline;gap:8px}
+.pl span{font-size:12px;font-weight:600;padding:1px 6px}
+.pl:hover{text-decoration:underline;text-underline-offset:4px}
+.pl:focus-visible,.back a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+
+/* detail page */
+.back{margin-bottom:2px}
+.back a{font-size:13px;text-decoration:none}
+.back a:hover{text-decoration:underline}
+.disp.off span,.disp.off b{color:var(--shell-ink)}
+.dmain{gap:16px}
+.dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.dsec{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.dsec h2{font-size:16px}
+.dsec>.note{margin:0}
+.dmain>.note{margin:0}
+.dmain>.chip{align-self:flex-start}
+.dw{padding:10px 12px}
+.dw b{display:block;font-size:16px}
+.sbar{display:flex;height:16px;gap:2px}
+.sb{display:block;min-width:4px}
+.sw{background:var(--mk-w)}.sd{background:var(--mk-d)}.st{background:var(--mk-t)}.sf{background:var(--mk-f)}
+.slist{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px}
+.dt th,.dt td{text-align:left;white-space:nowrap}
+.dt td:last-child,.dt th:last-child{position:static}
+.tl th[scope=row]{white-space:normal;min-width:14em;font-weight:500}
+.tl td:last-child{text-align:right}
+.fs{font-weight:700}
+.days{display:flex;flex-direction:column;gap:6px}
+.days li{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;white-space:nowrap;align-items:center;gap:10px;font-size:13px}
+.db{height:12px}
+.db i{display:block;height:100%}
+.dv{text-align:right}
+@media (max-width:899px){.dgrid{grid-template-columns:minmax(0,1fr)}}
+/* task description: one short paragraph, never more than 200 chars */
+.dw .ds{margin:4px 0 2px;font-size:14px;font-weight:400;line-height:1.5}
+.tl .ds{display:block;margin-top:2px;font-size:13px;font-weight:400;line-height:1.5;max-width:44em}
+/* screenshots (SPEC 10): mock pictures are CSS-drawn; the real reader serves <img> under the private link */
+.sc{display:inline-block;margin-left:6px;padding:0 5px;font-size:12px;font-weight:600;line-height:16px;border:1px solid var(--ink3);border-radius:3px;opacity:.7;vertical-align:1px}
+.ths{display:flex;gap:6px;flex-wrap:wrap}
+.th{display:block;width:88px;border-radius:4px;text-decoration:none}
+.th:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.th:hover .ss{border-color:var(--ink3)}
+.ss{display:block;aspect-ratio:16/10;border:1px solid var(--line);border-radius:4px;background-color:var(--bg);background-repeat:no-repeat}
+.ss.bad{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;padding:6px;border-style:dashed;border-color:var(--ink3);background:var(--panel);color:var(--ink2);font-size:12px;font-weight:600;text-align:center}
+.shl{color:var(--ink2)}
+.shl{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.gal{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line2)}
+.gal h3{font-size:14px;font-weight:600}
+.gal .th{width:120px}
+.gals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+@media (max-width:899px){.gals{grid-template-columns:minmax(0,1fr)}}
+.big{display:none;margin:0}
+.big .ss{border-radius:6px}
+.big .ss.bad{font-size:14px;font-weight:400}
+.big .ss.bad b{font-size:16px}
+.big figcaption{margin-top:4px;font-size:13px;color:var(--ink3)}
+.gal .big:first-of-type{display:block}
+.gal:has(.big:target) .big{display:none}
+.gal .big:target{display:block}
+/* mock screens: neutral greys and one blue, never the call colour */
+.ss.login,.ss.login2{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--line),var(--line)),linear-gradient(var(--line),var(--line)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel));background-size:100% 12%,40% 7%,40% 7%,40% 9%,52% 62%;background-position:0 0,50% 40%,50% 55%,50% 72%,50% 58%}
+.ss.login2{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--line),var(--line)),linear-gradient(var(--budget-warn),var(--budget-warn)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel));background-size:100% 12%,40% 7%,40% 3%,40% 9%,52% 62%;background-position:0 0,50% 40%,50% 52%,50% 72%,50% 58%}
+.ss.price,.ss.price2{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel));background-size:100% 12%,26% 8%,26% 56%,26% 56%,26% 56%;background-position:0 0,15% 72%,12% 70%,50% 70%,88% 70%}
+.ss.price2{background-position:0 0,50% 72%,12% 70%,50% 70%,88% 70%}
+.ss.flow{background-image:linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--idle),var(--idle)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--idle),var(--idle)),linear-gradient(var(--panel),var(--panel));background-size:22% 26%,22% 26%,12% 2%,22% 26%,12% 2%,22% 26%;background-position:8% 50%,8% 50%,32% 50%,50% 50%,68% 50%,92% 50%}
+.ss.hero{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--teal),var(--teal));background-size:100% 12%,46% 7%,30% 5%,100% 52%;background-position:0 0,12% 34%,12% 46%,0 30%}
+.ss.chart{background-image:linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--idle),var(--idle)),linear-gradient(var(--panel),var(--panel));background-size:9% 30%,9% 46%,9% 38%,9% 60%,80% 1px,88% 80%;background-position:22% 80%,40% 80%,58% 80%,76% 80%,50% 81%,50% 50%}
+/* project info: description and external links, detail page only (from the user's config.json) */
+.pd{font-size:15px;line-height:1.65;max-width:44em;color:var(--ink)}
+.lk{display:flex;flex-wrap:wrap;gap:8px}
+.lk a{display:inline-flex;align-items:baseline;gap:2px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;color:var(--ink2);text-decoration:none;font-size:14px}
+.lk a b{color:var(--teal);font-weight:600}
+.lk a:hover{border-color:var(--teal)}
+.lk a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.ext{margin-left:4px;font-size:12px;color:var(--ink3)}
+.info code{font-size:13px;padding:0 3px;background:var(--line2);border-radius:3px}
+.c.w .sc{border-color:var(--call-ink)}
+
+:root{
+  --bg:#eef1f0;--panel:#fff;--line:#d3dad8;--line2:#e4e9e7;
+  --ink:#15201f;--ink2:#3a4846;--ink3:#566462;
+  --shell:#0e3a40;--shell2:#14505a;--shell-ink:#c3dad7;--teal:#0d5862;
+  --call:#b33d0c;--call-ink:#ffe3d6;--lit:#ff7a4d;--lit2:#ffb79c;--disp:#101415;
+  --unlit-bg:#e2e7e5;--unlit:#525f5c;
+  --ok:#1f8a4c;--idle:#7a8784;--bad:#c62828;--warn-bg:#fbe6b0;--warn:#5f3c00;
+  --sel:#0e3a40;--focus:#0d5862;
+  --font:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+.top{background:var(--shell);color:#fff}
+.brand p{color:var(--shell-ink)}
+.disp{background:var(--disp);border-radius:6px}
+.disp span{color:var(--lit2)}
+.disp b{color:var(--lit)}
+.side{background:var(--shell2);border-radius:6px}
+.side span{color:var(--shell-ink)}
+.probs{background:#e3e9e7;border-bottom:1px solid var(--line)}
+.probs .wrap{color:var(--ink2)}
+.probs strong{color:var(--ink)}
+.pg>summary{background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--ink2)}
+.pg[open]>summary{background:var(--shell);border-color:var(--shell);color:#fff}
+.pg>summary::after{color:var(--teal)}
+.pg[open]>summary::after{color:var(--shell-ink)}
+.pg[open] .pk{color:#fff}
+.pw{color:var(--unlit);background:var(--unlit-bg);border-radius:4px;padding:2px 8px}
+.pw.on{color:var(--lit);background:var(--disp)}
+.proj{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.ph{border-bottom:1px solid var(--line2)}
+.win{border-radius:5px}
+.win.on{background:var(--disp)}
+.win.on span{color:var(--lit2)}
+.win.on b{color:var(--lit)}
+.win.off{background:var(--unlit-bg)}
+.win.off span,.win.off b{color:var(--unlit)}
+.chip{color:var(--warn);background:var(--warn-bg);border-radius:4px}
+.ags{color:var(--ink2)}
+.ag i{background:var(--idle)}
+.ag i.working{background:var(--ok)}
+.ag i.blocked{background:var(--bad)}
+.ag i.na{border:2px dashed var(--idle)}
+.ag em{color:var(--ink3)}
+.ag.blk{color:#9b1c1c;font-weight:600}
+.note{border:1px dashed #8d9a97;border-radius:6px;color:var(--ink2)}
+.note b{color:var(--ink)}
+.note.old{border:1px solid #e2c47a;background:#fdf6e3}
+.pb h3{color:var(--ink3)}
+.pb h3.on{color:var(--call)}
+.c{border-radius:6px}
+.c.w{background:var(--call);color:#fff}
+.c.w small{color:var(--call-ink)}
+.c.d{border:1px solid #93b0ab}
+.c.d small{color:var(--teal)}
+.c.t{border:1px solid var(--line2);color:var(--ink2)}
+.none,.zero{color:var(--ink3)}
+.zero{border:1px solid var(--line2);border-radius:6px}
+.empty{color:var(--ink2)}
+
+.pb>details>summary::after{color:var(--teal)}
+thead th{color:var(--ink3)}
+th,td{border-bottom:1px solid var(--line2)}
+thead th{border-bottom-color:var(--line)}
+th:last-child,td:last-child{background:var(--panel)}
+tr.un th,tr.un td{color:var(--ink2);background:#f6f8f7}
+tr.un em{color:var(--warn);background:var(--warn-bg);border-radius:3px}
+tfoot th,tfoot td{border-bottom:0;border-top:1px solid var(--line)}
+footer{border-top:1px solid var(--line);margin-top:8px;color:var(--ink3)}
+footer .ag{color:var(--ink3)}
+@media (max-width:899px){th:last-child,td:last-child{border-left:2px solid var(--line)}}
+
+.tk{border-top:1px solid var(--line2)}
+.tk h3{color:var(--ink3)}
+:root{--todo-border:#c5cedb;--todo-fill:#f7f8fb;--done-fill:#eef6f1;--done-ink:#3f5a49;--mk-w:var(--call);--mk-d:var(--teal);--mk-t:#5b6f8f;--mk-f:#2f7d4f}
+.s-w::before,.s-d::before,.s-t::before,.s-f::before{border-radius:3px}
+.pb>details>summary{background:none;border-radius:0;border-top:1px solid var(--line);color:var(--ink);padding:0 2px;margin-top:4px}
+.zero{border:0;border-top:1px solid var(--line);border-radius:0;padding:0 2px;margin-top:4px;color:var(--ink2)}
+.c.t{border-color:var(--todo-border);background:var(--todo-fill)}
+.c.f{background:var(--done-fill);color:var(--done-ink)}
+/* v2: card details, project link, detail page */
+.pl span{color:var(--teal);border:1px solid #93b0ab;border-radius:4px}
+.back a{color:var(--shell-ink)}
+.dsec{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.dsec h2{color:var(--ink)}
+.sbar{border-radius:4px;overflow:hidden}
+.slist{color:var(--ink2)}
+.dt th,.dt td{border-bottom:1px solid var(--line2)}
+.fs{color:#9b1c1c}
+.days li{color:var(--ink2)}
+.db{background:var(--line2);border-radius:3px}
+.db i{background:var(--teal);border-radius:3px}
+.dw .ds{color:var(--panel)}
+.tl .ds{color:var(--ink3)}
+.s-w:not(.on)::before{background:var(--idle)}
+/* budget: teal under 80%, amber 80-100%, over 100% takes the calling fill (it needs your decision) */
+:root{--budget-warn:#9a6200}
+.wk dt{color:var(--shell-ink)}
+.wk dd{color:var(--shell-ink)}
+.wk b{color:#fff}
+.side.hot{background:var(--call)}
+.side.hot span{color:var(--call-ink)}
+.bud{color:var(--ink2)}
+.bt{background:var(--line2);border-radius:4px}
+.bt i{border-radius:4px}
+.bud.ok .bt i{background:var(--teal)}
+.bud.warn .bl span:first-child{color:var(--budget-warn);font-weight:700}
+.bud.warn .bt i{background:var(--budget-warn)}
+.bud.over{background:var(--call);color:#fff;border-radius:6px}
+.bud.over .bl span:last-child{color:var(--call-ink)}
+.bud.over .bt{background:var(--call-ink)}
+.bud.over .bt i{background:var(--disp)}
+.bud.none{color:var(--ink3)}
+.cr{color:var(--ink3)}
+
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><div class="brand"><p class="back"><a href="board.html">← 回總覽</a></p><h1>kiwi-docs</h1>
+<p>更新於 14:32・2 個 agent・6 張卡</p></div>
+<div class="master"><div class="disp off"><span>等你確認</span><b>0</b></div><div class="side"><span>卡住</span><b>0</b></div></div></div></header>
+<main class="wrap dmain">
+<section class="dsec info"><h2>專案資訊</h2><p class="pd">kiwi 的公開文件站，中英雙語。</p><ul class="lk"><li><a href="https://docs.kiwi.example" target="_blank" rel="noopener noreferrer"><b>live</b>・docs.kiwi.example<span class="ext" aria-label="（在新分頁開啟）">↗</span></a></li></ul></section>
+<p class="note bad"><b>kiwi-writer @ mac-mini：版本不支援</b>，進度檔是 csf 2，這版 caimander 只讀得懂 csf 0。請更新 caimander，或讓 agent 改寫成 csf 0。</p>
+
+<div class="dgrid">
+<section class="dsec"><h2>任務分布</h2><div class="sbar"><span class="sb sd" style="width:16.7%"></span><span class="sb st" style="width:33.3%"></span><span class="sb sf" style="width:50.0%"></span></div><ul class="slist"><li class="s-w">等你確認 <b>0</b></li><li class="s-d on">進行中 <b>1</b></li><li class="s-t on">待辦 <b>2</b></li><li class="s-f on">完成 <b>3</b></li></ul></section>
+<section class="dsec"><h2>Agent 與進度檔</h2><div class="ts"><table class="dt"><thead><tr><th scope="col">agent</th><th scope="col">機器</th><th scope="col">狀態</th><th scope="col">進度檔</th><th scope="col">最後更新</th><th scope="col">csf</th></tr></thead><tbody><tr><th scope="row">kiwi-pm</th><td>mac-mini</td><td><span class="ag"><i class="idle"></i>閒置</span></td><td class="">正常</td><td>13:05</td><td>0</td></tr><tr><th scope="row">kiwi-writer</th><td>mac-mini</td><td><span class="ag"><i class="working"></i>工作中</span></td><td class="fs">版本不支援</td><td>14:02</td><td>2</td></tr></tbody></table></div></section>
+</div>
+<div class="dgrid">
+<section class="dsec"><h2>本週配額與每日用量</h2><div class="bud ok big"><div class="bl"><span>本週配額 <b>33%</b></span><span>130.7k / 400k</span></div><span class="bt" role="img" aria-label="本週已用 33%"><i style="width:32.7%"></i></span></div><ul class="days"><li><span class="dd">一 12/07</span><span class="db"><i style="width:43.2%"></i></span><span class="dv">18.0k</span></li><li><span class="dd">二 12/08</span><span class="db"><i style="width:100.0%"></i></span><span class="dv">41.7k</span></li><li><span class="dd">三 12/09</span><span class="db"><i style="width:60.7%"></i></span><span class="dv">25.3k</span></li><li><span class="dd">四 12/10</span><span class="db"><i style="width:69.3%"></i></span><span class="dv">28.9k</span></li><li><span class="dd">五 12/11</span><span class="db"><i style="width:40.3%"></i></span><span class="dv">16.8k</span></li></ul><p class="cr">讀取快取另計 <b>418.6k</b>，不算進配額。</p></section>
+<section class="dsec"><h2>依 feature 與 agent</h2><div class="ts"><table><caption class="vh">kiwi-docs token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">kiwi-pm</th><th scope="col">kiwi-writer</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">API 參考文件重寫</th><td>9.8k</td><td>132.4k</td><td>142.2k</td></tr><tr><th scope="row">文件站搜尋</th><td>4.1k</td><td>27.7k</td><td>31.8k</td></tr><tr class="un"><th scope="row">未分類<em>5%</em></th><td>6.3k</td><td>3.0k</td><td>9.3k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>20.2k</td><td>163.1k</td><td>183.3k</td></tr></tfoot></table></div></section>
+</div>
+<section class="dsec"><h2>截圖 1</h2><p class="none">看板未開啟圖片，所以只列出哪些任務有截圖。要看圖，請在 caimander 的設定裡開啟圖片。</p><ul class="shl"><li><span class="s-d">進行中</span> API 參考文件重寫：1 張</li></ul></section>
+<section class="dsec"><h2>全部任務</h2><div class="ts"><table class="dt tl"><thead><tr><th scope="col">狀態</th><th scope="col">完整標題與描述</th><th scope="col">代號</th><th scope="col">負責</th><th scope="col">Token 7 天</th></tr></thead><tbody><tr><td><span class="s-d">進行中</span></td><th scope="row">API 參考文件重寫<span class="ds">依新版 API 重寫參考文件，每個端點附一個範例。</span></th><td>api-ref</td><td>kiwi-pm</td><td>142.2k</td></tr><tr><td><span class="s-t">待辦</span></td><th scope="row">新手教學</th><td>tutorial</td><td>kiwi-pm</td><td>—</td></tr><tr><td><span class="s-t">待辦</span></td><th scope="row">英文版 changelog</th><td>changelog-en</td><td>kiwi-pm</td><td>—</td></tr><tr><td><span class="s-f">完成</span></td><th scope="row">文件站搜尋</th><td>docs-search</td><td>kiwi-pm</td><td>31.8k</td></tr><tr><td><span class="s-f">完成</span></td><th scope="row">截圖更新</th><td>screenshots</td><td>kiwi-pm</td><td>—</td></tr><tr><td><span class="s-f">完成</span></td><th scope="row">FAQ 整理</th><td>faq</td><td>kiwi-pm</td><td>—</td></tr></tbody></table></div></section>
+<footer><span>只讀・完整標題和描述在點開卡片或詳細頁顯示</span><span class="ag"><i class="working"></i>工作中</span><span class="ag"><i class="idle"></i>閒置或完成</span><span class="ag"><i class="blocked"></i>卡住</span><span class="ag"><i class="na"></i>狀態無法取得</span><span>範例資料，專案與機器名稱皆為虛構</span></footer></main>
+</body>
+</html>

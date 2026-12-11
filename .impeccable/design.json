@@ -732,6 +732,28 @@
       "description": "Header stats: last week's counted tokens with the change against the week before (no colour), and this week so far; plus the 超出配額 tile in the master display.",
       "html": "<dl class=\"wk\"><div><dt>上週 token</dt><dd><b>1.28M</b> 比前一週 +12%</dd></div><div><dt>本週到目前（週一起）</dt><dd><b>0.99M</b></dd></div></dl><div class=\"side hot\"><span>超出配額</span><b>1</b></div>",
       "css": ".wk{display:flex;gap:24px;margin:0}.wk div{display:flex;flex-direction:column;gap:2px}.wk dt,.wk dd{font-size:13px;color:var(--shell-ink)}.wk dd{margin:0;white-space:nowrap}.wk b{font-size:18px;font-weight:700;margin-right:6px;color:#fff}.side.hot{background:var(--call)}.side.hot span{color:var(--call-ink)}"
+    },
+    {
+      "name": "Screenshots",
+      "kind": "component",
+      "refersTo": [
+        "shot-tag",
+        "shot-thumb",
+        "shot-unreadable"
+      ],
+      "description": "Up to 3 per task, only when the reader's images setting is on: a 圖 N tag on the collapsed card, an 88px thumbnail row in the opened card linking to the detail page anchor, a :target gallery on the detail page, a dashed 讀不到 tile with the reason for an unreadable file, and a plain 有 N 張截圖，看板未開啟圖片 line when images are off.",
+      "html": "<span class=\"ths\"><a class=\"th\" href=\"p-acme-web.html#shot-login-page-1\"><span class=\"ss login\" role=\"img\" aria-label=\"示意截圖 login-desktop.png\"></span></a><a class=\"th\" href=\"p-acme-web.html#shot-oauth-retry-2\"><span class=\"ss bad\" role=\"img\" aria-label=\"callback-log.png 讀不到：超過 500 KB 上限\">讀不到</span></a></span>",
+      "css": ".sc{display:inline-block;margin-left:6px;padding:0 5px;font-size:12px;font-weight:600;line-height:16px;border:1px solid var(--ink3);border-radius:3px;opacity:.7}.ths{display:flex;gap:6px;flex-wrap:wrap}.th{display:block;width:88px;border-radius:4px}.ss{display:block;aspect-ratio:16/10;border:1px solid var(--line);border-radius:4px;background-color:var(--bg)}.ss.bad{display:flex;align-items:center;justify-content:center;border-style:dashed;border-color:var(--ink3);background:var(--panel);color:var(--ink2);font-size:12px;font-weight:600}.gal .big:first-of-type{display:block}.gal:has(.big:target) .big{display:none}.gal .big:target{display:block}"
+    },
+    {
+      "name": "Project Info",
+      "kind": "component",
+      "refersTo": [
+        "project-link"
+      ],
+      "description": "First detail-page section, from the user's config.json only: description up to 500 characters and https link chips shown as label・host (GitHub, qa, staging, live, up to 4 custom), new tab with rel=noopener noreferrer; a one-line config hint when nothing is set. Never on the board.",
+      "html": "<ul class=\"lk\"><li><a href=\"https://github.com/example-org/acme-web\" target=\"_blank\" rel=\"noopener noreferrer\"><b>GitHub</b>・github.com<span class=\"ext\" aria-label=\"（在新分頁開啟）\">↗</span></a></li></ul>",
+      "css": ".lk{display:flex;flex-wrap:wrap;gap:8px}.lk a{display:inline-flex;align-items:baseline;gap:2px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;color:var(--ink2);text-decoration:none;font-size:14px}.lk a b{color:var(--teal);font-weight:600}.ext{margin-left:4px;font-size:12px;color:var(--ink3)}"
     }
   ],
   "narrative": {

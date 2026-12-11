@@ -212,6 +212,24 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.tile}"
     padding: "8px 10px"
+  shot-tag:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.badge}"
+    padding: "0 5px"
+  shot-thumb:
+    backgroundColor: "{colors.lobby-bg}"
+    rounded: "{rounded.tag}"
+    width: "88px"
+  shot-unreadable:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.tag}"
+  project-link:
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.tile}"
+    padding: "5px 10px"
   master-over:
     backgroundColor: "{colors.call}"
     textColor: "{colors.panel}"
@@ -431,7 +449,7 @@ The project name in the column header is a link to that project's detail page, i
 等你確認 and 進行中 are 13px/600 headings in `ink-3` (the waiting heading turns `call` when it has cards); 待辦 and 完成 are `<details>` summaries. Each carries a 10px status mark (3px corners) via `::before`, 8px before the text, in its own colour (waiting `call`, doing `teal`, todo `mark-todo`, done `mark-done`), including when the count is zero.
 
 ### Cards
-Every card is a list item holding a `<details>`: the summary shows the title (wraps anywhere) and an optional small line, with a CSS chevron at the right (a 6px L of 2px `currentColor` borders at 60% opacity, rotated to point down when closed and up when open). Opening a card reveals a two-column detail list in place: 完整標題 (the full title), 描述 (the short task description, only when the task has one), 代號 (task id), 負責 (agent @ machine), Token 7 天, at 13px/400 with labels at 75% opacity, under a 1px dashed rule in `hairline` (`call-ink` on waiting cards).
+Every card is a list item holding a `<details>`: the summary shows the title (wraps anywhere) and an optional small line, with a CSS chevron at the right (a 6px L of 2px `currentColor` borders at 60% opacity, rotated to point down when closed and up when open). Opening a card reveals a two-column detail list in place: 完整標題 (the full title), 描述 (the short task description, only when the task has one), 截圖 (only when the task lists screenshots; see Screenshots), 代號 (task id), 負責 (agent @ machine), Token 7 天, at 13px/400 with labels at 75% opacity, under a 1px dashed rule in `hairline` (`call-ink` on waiting cards).
 - **Waiting:** `call` fill, white 16px/700 title, `call-ink` 13px address line "到 agent @ machine 回覆". The address is mandatory; it tells the user where to go.
 - **Doing:** white with a 1px `doing-border`, `ink` title, agent name in `teal` (12px).
 - **Todo:** `todo-fill` with a 1px `todo-border`, `ink-2` title.
@@ -441,6 +459,18 @@ Every card is a list item holding a `<details>`: the summary shows the title (wr
 **Title truncation.** Titles are 1 to 80 characters in the data. Card summaries and board token-table rows show at most 20: longer titles are cut to the first 19 characters plus `…`. The full title appears only in the opened card and on the detail page.
 
 **Task description.** A task may carry an optional short description (up to 200 characters), masked and escaped like the title and never truncated. It appears only in the opened card's 描述 row, the 等你拍板 cards and the 全部任務 table. A task without one shows nothing extra: no empty row, no placeholder.
+
+### Screenshots
+A task may list up to 3 screenshots (SPEC 10). The reader shows them only when the user has turned images on in the reader's own settings; off is the default. Images are served under the private board link with metadata stripped; the page needs `img-src 'self'` and nothing wider.
+- **Tag:** a collapsed card with screenshots carries a quiet tag after the title, 圖 N (12px/600, 1px `ink-3` border, `call-ink` border on waiting cards, 3px corners, 70% opacity). It shows whether images are on or off, so the user knows there is something to look at. It never uses the calling colour.
+- **Thumbnail row (opened card):** the 截圖 row holds up to three 88px-wide 16:10 thumbnails (1px `hairline`, 4px corners, 6px gaps). Each is a link to the detail page at that picture's anchor (`/b/<token>/p/<project>#shot-<task id>-<n>`); hover darkens the border, focus is the 2px `teal` outline.
+- **Gallery (detail page):** a 截圖 N section listing each task that has screenshots in status order, two per row at 900px and up, one below. Each task shows its status mark and full title, a row of 120px thumbnails when it has more than one picture, and one large picture with the caption n / total・file name (13px `ink-3`). The first picture shows by default; clicking a thumbnail shows that one instead with `:target` and `:has()`, no script. Browsers without `:has()` show the first picture and the chosen one together.
+- **Unreadable picture:** a missing, oversized, non-PNG/JPEG or otherwise refused file keeps its slot as a dashed `ink-3` tile on `panel`: 讀不到 on thumbnails; on the large view 讀不到這張截圖 plus the reason (找不到檔案, 超過 500 KB 上限, 檔案內容不是 PNG 或 JPEG) and 其他截圖和任務內容不受影響. The caption ends with ・讀不到. It never turns the card, column or file status into an error.
+- **Images off:** the opened card's 截圖 row reads 有 N 張截圖，看板未開啟圖片 in the card's own text colour; no thumbnails, no links. The detail page's 截圖 N section keeps its place with one `ink-3` line (看板未開啟圖片，所以只列出哪些任務有截圖。要看圖，請在 caimander 的設定裡開啟圖片。) and a list of status mark, title and count.
+- Mockup pictures are CSS-drawn blocks in system colours (`ink`, `teal`, `hairline`, `panel`, `lobby-bg`); real screenshots never go in the repo.
+
+### Project Info
+The first section of the detail page, 專案資訊, filled only from the user's own config.json (never from a status file). A description of up to 500 characters (15px `ink`, line-height 1.65, max 44em), then a wrap row of link chips: 1px `hairline`, 6px corners, 5px 10px padding, 14px `ink-2`, the label in 600 `teal` and the host after a middle dot (GitHub・github.com), never the full URL, and a 12px `ink-3` ↗ marking a new tab. Order: GitHub, qa, staging, live, then up to 4 custom links labelled with their config key. Links are `https://` only, open in a new tab with `rel="noopener noreferrer"` so the private board URL never leaks as a referrer. With a description but no links, or links but no description, the missing half is a one-line hint; with neither set, the section says in one `ink-3` line how to add `description` and `links` under `projects` in config.json. The board itself carries no external links.
 
 ### Status Summary
 The `<summary>` of the todo and done disclosures, at every width: 44px minimum height, no fill, a 1px `hairline` top rule, 4px top margin, 2px side padding, status mark plus name and count in 14px/600 `ink`, and the word 展開 / 收合 in `teal` 13px at the far right via `::after`. Native marker hidden. Focus is a 2px `teal` outline with 2px offset. Default cursor: it is a disclosure, not a link.
@@ -465,12 +495,14 @@ On the board, each project's token table sits at the foot of its own column, und
 
 ### Detail Section
 White panel, 1px `hairline`, 8px corners, 14px 16px padding, 10px gap, a 16px/700 heading. The sections:
+- **專案資訊:** first, before 等你拍板; see Project Info.
 - **等你拍板:** waiting cards at full title (16px/700 white on `call`), then the task description when present (14px/400 `panel` white, 4px above, 2px below), then a 13px `call-ink` line: address, 代號, Token 7 天. Heading carries the waiting mark.
 - **任務分布:** a 16px proportion bar (4px corners, 2px gaps, segments min 4px, zero-count segments omitted) in the four status-mark colours, above a 14px `ink-2` list of each status with its mark and bold count.
 - **Agent 與進度檔:** a left-aligned table: agent, 機器, 狀態 (dot plus word), 進度檔, 最後更新, csf. An abnormal file status (過期, 格式錯誤, 版本不支援, 尚無進度檔) is bold `blocked-ink`.
 - **全部任務:** a table of every task under the header 完整標題與描述: full title (min 14em, 500 weight) with the description, when present, on its own line beneath (13px/400 `ink-3`, max-width 44em), with status (mark plus word), 代號, 負責 and a right-aligned Token 7 天.
 - **本週配額與每日用量:** placed before 全部任務 so an over-budget project is seen early. The budget bar at large size (14px label, 14px bar, no top margin), then a CSS bar list with one row per day of this week (weekday and date, 5.5em, no wrap; a 12px `teal` bar on a `hairline-soft` track scaled to the busiest day; value right-aligned 4.5em; 13px `ink-2`). Under it, 13px `ink-3`: 讀取快取另計 X，不算進配額. A project with no budget gets a line saying how to add one in config.json.
 - **依 feature 與 agent:** the token table at full feature names.
+- **截圖:** after the budget and token row, before 全部任務, only when a task has screenshots; see Screenshots.
 
 ## Do's and Don'ts
 
@@ -486,12 +518,13 @@ White panel, 1px `hairline`, 8px corners, 14px 16px padding, 10px gap, a 16px/70
 - **Do** show a task description only where it exists (opened card, 等你拍板, 全部任務); omit the row or line entirely when it is absent.
 - **Do** build links only in the two fixed in-site forms: the board `/b/<token>/` and a project detail page `/b/<token>/p/<project>`, where the project passes the name rule and is one of the projects read this time (else 404). Mockups use relative `p-<name>.html` and `board.html`.
 - **Do** draw charts only with CSS or inline SVG.
+- **Do** keep screenshots behind the reader's images setting (off by default), and keep a broken or switched-off picture's slot with a plain sentence instead of hiding it silently.
 - **Do** keep the phone token-table cues: feature column min 6.5em, sticky 合計 with a 2px `hairline` rule on its left.
 - **Do** use only fictional names (acme-web, demo-pm, mac-mini, build-box) in examples and fixtures, and Traditional Chinese for UI strings.
 
 ### Don't:
-- **Don't** add `<script>`, forms, buttons, images or external fonts; the board is read-only and the user acts elsewhere.
-- **Don't** add external links, links that perform actions, or any link whose target is built from file data.
+- **Don't** add `<script>`, forms, buttons or external fonts; the board is read-only and the user acts elsewhere. The only images are task screenshots served under the private link.
+- **Don't** add links that perform actions, any link whose target is built from file data, or external links anywhere but the detail page's 專案資訊 (from the user's config.json only).
 - **Don't** paint an empty waiting section or an idle counter in the calling colour.
 - **Don't** use the calling orange for blocked, errors or emphasis; blocked has its own red, problems use amber or plain text.
 - **Don't** add shadows, gradients or glows; separation is hairline and tone.

@@ -8,7 +8,8 @@
         "value": "*",
         "files": [
           "design/board.html",
-          "design/p-*.html"
+          "design/p-*.html",
+          "design/images-off/*.html"
         ],
         "createdAt": "2026-12-11T14:48:50.566Z",
         "reason": "uiux judgment: the only match is the 2px rule separating the sticky 合計 table column on phone, a table cell divider, not a side bar on a rounded box; the project detail pages reuse the same token table"

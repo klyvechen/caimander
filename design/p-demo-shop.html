@@ -179,6 +179,47 @@ footer .ag{display:inline-flex}
 /* task description: one short paragraph, never more than 200 chars */
 .dw .ds{margin:4px 0 2px;font-size:14px;font-weight:400;line-height:1.5}
 .tl .ds{display:block;margin-top:2px;font-size:13px;font-weight:400;line-height:1.5;max-width:44em}
+/* screenshots (SPEC 10): mock pictures are CSS-drawn; the real reader serves <img> under the private link */
+.sc{display:inline-block;margin-left:6px;padding:0 5px;font-size:12px;font-weight:600;line-height:16px;border:1px solid var(--ink3);border-radius:3px;opacity:.7;vertical-align:1px}
+.ths{display:flex;gap:6px;flex-wrap:wrap}
+.th{display:block;width:88px;border-radius:4px;text-decoration:none}
+.th:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.th:hover .ss{border-color:var(--ink3)}
+.ss{display:block;aspect-ratio:16/10;border:1px solid var(--line);border-radius:4px;background-color:var(--bg);background-repeat:no-repeat}
+.ss.bad{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;padding:6px;border-style:dashed;border-color:var(--ink3);background:var(--panel);color:var(--ink2);font-size:12px;font-weight:600;text-align:center}
+.shl{color:var(--ink2)}
+.shl{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.gal{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line2)}
+.gal h3{font-size:14px;font-weight:600}
+.gal .th{width:120px}
+.gals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+@media (max-width:899px){.gals{grid-template-columns:minmax(0,1fr)}}
+.big{display:none;margin:0}
+.big .ss{border-radius:6px}
+.big .ss.bad{font-size:14px;font-weight:400}
+.big .ss.bad b{font-size:16px}
+.big figcaption{margin-top:4px;font-size:13px;color:var(--ink3)}
+.gal .big:first-of-type{display:block}
+.gal:has(.big:target) .big{display:none}
+.gal .big:target{display:block}
+/* mock screens: neutral greys and one blue, never the call colour */
+.ss.login,.ss.login2{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--line),var(--line)),linear-gradient(var(--line),var(--line)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel));background-size:100% 12%,40% 7%,40% 7%,40% 9%,52% 62%;background-position:0 0,50% 40%,50% 55%,50% 72%,50% 58%}
+.ss.login2{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--line),var(--line)),linear-gradient(var(--budget-warn),var(--budget-warn)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel));background-size:100% 12%,40% 7%,40% 3%,40% 9%,52% 62%;background-position:0 0,50% 40%,50% 52%,50% 72%,50% 58%}
+.ss.price,.ss.price2{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel));background-size:100% 12%,26% 8%,26% 56%,26% 56%,26% 56%;background-position:0 0,15% 72%,12% 70%,50% 70%,88% 70%}
+.ss.price2{background-position:0 0,50% 72%,12% 70%,50% 70%,88% 70%}
+.ss.flow{background-image:linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--idle),var(--idle)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--idle),var(--idle)),linear-gradient(var(--panel),var(--panel));background-size:22% 26%,22% 26%,12% 2%,22% 26%,12% 2%,22% 26%;background-position:8% 50%,8% 50%,32% 50%,50% 50%,68% 50%,92% 50%}
+.ss.hero{background-image:linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--teal),var(--teal));background-size:100% 12%,46% 7%,30% 5%,100% 52%;background-position:0 0,12% 34%,12% 46%,0 30%}
+.ss.chart{background-image:linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--teal),var(--teal)),linear-gradient(var(--idle),var(--idle)),linear-gradient(var(--panel),var(--panel));background-size:9% 30%,9% 46%,9% 38%,9% 60%,80% 1px,88% 80%;background-position:22% 80%,40% 80%,58% 80%,76% 80%,50% 81%,50% 50%}
+/* project info: description and external links, detail page only (from the user's config.json) */
+.pd{font-size:15px;line-height:1.65;max-width:44em;color:var(--ink)}
+.lk{display:flex;flex-wrap:wrap;gap:8px}
+.lk a{display:inline-flex;align-items:baseline;gap:2px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;color:var(--ink2);text-decoration:none;font-size:14px}
+.lk a b{color:var(--teal);font-weight:600}
+.lk a:hover{border-color:var(--teal)}
+.lk a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.ext{margin-left:4px;font-size:12px;color:var(--ink3)}
+.info code{font-size:13px;padding:0 3px;background:var(--line2);border-radius:3px}
+.c.w .sc{border-color:var(--call-ink)}
 
 :root{
   --bg:#eef1f0;--panel:#fff;--line:#d3dad8;--line2:#e4e9e7;
@@ -300,6 +341,7 @@ footer .ag{color:var(--ink3)}
 <p>更新於 14:32・1 個 agent・2 張卡</p></div>
 <div class="master"><div class="disp off"><span>等你確認</span><b>0</b></div><div class="side"><span>卡住</span><b>0</b></div></div></div></header>
 <main class="wrap dmain">
+<section class="dsec info"><h2>專案資訊</h2><p class="none">還沒設定。在 config.json 的 projects 底下替這個專案加上 <code>description</code> 和 <code>links</code>（github、qa、staging、live，網址要 https://），這裡就會出現說明和連結。</p></section>
 <p class="chip">過期・3 小時前</p><p class="note old"><b>shop-pm 已經 3 小時沒有更新進度檔</b>，最後更新 11:28，下面是當時的內容，不一定還是現況。</p>
 
 <div class="dgrid">
@@ -310,6 +352,7 @@ footer .ag{color:var(--ink3)}
 <section class="dsec"><h2>本週配額與每日用量</h2><div class="bud none"><span>本週用量讀不到・未設配額</span></div><p class="none">讀不到 old-laptop，沒有 token 資料。</p></section>
 <section class="dsec"><h2>依 feature 與 agent</h2><p class="none">讀不到 old-laptop，沒有 token 資料。</p></section>
 </div>
+
 <section class="dsec"><h2>全部任務</h2><div class="ts"><table class="dt tl"><thead><tr><th scope="col">狀態</th><th scope="col">完整標題與描述</th><th scope="col">代號</th><th scope="col">負責</th><th scope="col">Token 7 天</th></tr></thead><tbody><tr><td><span class="s-d">進行中</span></td><th scope="row">購物車結帳流程<span class="ds">購物車到付款的三個步驟，含運費試算。</span></th><td>checkout</td><td>shop-pm</td><td>—</td></tr><tr><td><span class="s-t">待辦</span></td><th scope="row">退款 API</th><td>refund-api</td><td>shop-pm</td><td>—</td></tr></tbody></table></div></section>
 <footer><span>只讀・完整標題和描述在點開卡片或詳細頁顯示</span><span class="ag"><i class="working"></i>工作中</span><span class="ag"><i class="idle"></i>閒置或完成</span><span class="ag"><i class="blocked"></i>卡住</span><span class="ag"><i class="na"></i>狀態無法取得</span><span>範例資料，專案與機器名稱皆為虛構</span></footer></main>
 </body>
