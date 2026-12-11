@@ -46,6 +46,11 @@ print(json.dumps(out))
 """ % (MAX_FILES, spec.MAX_BYTES, spec.MAX_BYTES + 1)
 
 
+def remote_path(program):
+    """A program as written into the command line over there. "~/" becomes "$HOME"/; config has checked the rest."""
+    return '"$HOME"/' + program[2:] if program.startswith("~/") else program
+
+
 def ssh_args(host, remote_command):
     return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", host, remote_command]
 

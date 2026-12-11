@@ -72,7 +72,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | `reply_url` | An `https://` address template of an outside messenger such as Relay, for the "Message the project owner" and "Reply" links. `{project}`, `{owner}` and `{task}` may only be whole query values, e.g. `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`. Shown only with an owner, and never in `caimander render` files. The board itself sends nothing. |
 | `machine` | This machine's name on the board. |
 | `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
-| `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |
+| `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). Optional per remote: `herdr_bin` and `caimander_bin`, the program to run over there (default `herdr` and `caimander`). See "Other machines". |
 | `herdr` | Read agent states (working, idle, blocked) from herdr. |
 | `projects` | `{"<project>": {"paths": [...], "description": "...", "links": {"github": "https://...", "qa": "https://...", "staging": "https://...", "live": "https://..."}}}`: `paths` counts token usage from tool sessions under those directories for the project. `description` and `links` show on the project's detail page; links must be `https://`, and only this file can set them (never a status file). |
 | `agents` | `{"<agent>": {"project": "<project>"}}`: the project for an agent whose logs carry no project directory. |
@@ -91,13 +91,16 @@ Token usage is read from Claude Code and Codex logs on this machine (numbers onl
 
 `"usage": true` also counts that machine's tokens. It needs caimander installed over there (`pip install git+https://github.com/klyvechen/caimander`): your board runs `ssh <host> caimander usage --json` and gets back sums only, no paths, branch names or message ids. Put that machine's `projects` and `agents` mapping in **its own** `config.json`. Numbers are refreshed in the background every 5 minutes, and the board says so when they are missing or old.
 
-ssh runs that command in a non-interactive shell, which often does not have pip's script directory in `PATH`. Test with:
+ssh runs commands in a non-interactive shell, which often does not have pip's script directory (or herdr's) in `PATH`. **The simplest fix is the full path in your config; you do not need to touch the other machine's shell files:**
 
-```
-ssh <host> command -v caimander
+```json
+"remotes": [{"machine": "build-box", "host": "build-box", "usage": true, "herdr": true,
+             "caimander_bin": "~/.local/bin/caimander", "herdr_bin": "/opt/homebrew/bin/herdr"}]
 ```
 
-If that prints nothing, find the script (`python3 -m site --user-base` on the other machine, then `bin/`), and either add that directory to `PATH` in `~/.zshenv` (zsh) or near the top of `~/.bashrc`, above any "not interactive, return" line (bash), or link it into a directory that is already there, such as `/usr/local/bin`.
+Each value must be an absolute path (`/...`) or start with `~/` (the other machine's home), use only `a-z A-Z 0-9 . _ / -`, and contain no `..`; anything else is a configuration error, because the value is put into the command that ssh runs. To find the path, run `command -v caimander` in a normal terminal on that machine (or `python3 -m site --user-base`, then `bin/`).
+
+If you would rather not set paths, make `ssh <host> command -v caimander` print something: add the directory to `PATH` in `~/.zshenv` (zsh) or near the top of `~/.bashrc`, above any "not interactive, return" line (bash), or link the program into a directory that is already there, such as `/usr/local/bin`.
 
 ## Safety
 

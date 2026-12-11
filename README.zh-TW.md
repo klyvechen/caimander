@@ -72,7 +72,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 | `reply_url` | 外部傳話工具（例如 Relay）的 `https://` 網址樣板，用在「跟負責人溝通」和「回覆」連結。`{project}`、`{owner}`、`{task}` 只能當完整的查詢值，例如 `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`。專案有設 owner 才會顯示，`caimander render` 產生的檔案裡不會有。看板本身不送出任何東西。 |
 | `machine` | 這台機器在看板上的名稱。 |
 | `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
-| `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。 |
+| `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。每台遠端可另外設 `herdr_bin`、`caimander_bin`：要在那台機器上執行的程式（預設 `herdr`、`caimander`），見「其他機器」。 |
 | `herdr` | 從 herdr 讀 agent 狀態（工作中、閒置、卡住）。 |
 | `projects` | `{"<project>": {"paths": [...], "description": "...", "links": {"github": "https://...", "qa": "https://...", "staging": "https://...", "live": "https://..."}}}`。`paths` 底下的工具工作階段，token 會算給這個專案。`description` 和 `links` 顯示在專案詳細頁；連結必須是 `https://`，而且只能寫在這個設定檔，進度檔永遠不能設定連結。 |
 | `agents` | `{"<agent>": {"project": "<project>"}}`：記錄檔看不出專案資料夾的 agent，指定它屬於哪個專案。 |
@@ -91,13 +91,16 @@ token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀
 
 `"usage": true` 會一起計算那台機器的 token。遠端需要先安裝 caimander（`pip install git+https://github.com/klyvechen/caimander`）：你的看板會執行 `ssh <host> caimander usage --json`，只取回加總數字，不包含路徑、分支名或訊息代號。那台機器的 `projects` 和 `agents` 對應，要寫在**它自己的** `config.json`。數字每 5 分鐘在背景更新一次，讀不到或資料太舊時，看板上會註明。
 
-ssh 是用非互動模式的 shell 執行指令，這種 shell 的 `PATH` 常常沒有 pip 安裝程式的目錄。用這個指令測試：
+ssh 是用非互動模式的 shell 執行指令，這種 shell 的 `PATH` 常常沒有 pip（或 herdr）安裝程式的目錄。**最簡單的做法是在設定檔寫完整路徑，不必改遠端的 shell 設定檔：**
 
-```
-ssh <host> command -v caimander
+```json
+"remotes": [{"machine": "build-box", "host": "build-box", "usage": true, "herdr": true,
+             "caimander_bin": "~/.local/bin/caimander", "herdr_bin": "/opt/homebrew/bin/herdr"}]
 ```
 
-如果什麼都沒印出來，先在那台機器上找到程式的位置（執行 `python3 -m site --user-base`，再看底下的 `bin/`），然後擇一處理：把那個目錄加進 `~/.zshenv`（zsh）的 `PATH`，或加在 `~/.bashrc`（bash）的開頭附近、任何「非互動就 return」那一行之前；或者把程式連結到已經在 `PATH` 裡的目錄，例如 `/usr/local/bin`。
+值必須是絕對路徑（`/...`）或以 `~/`（那台機器的家目錄）開頭，只能用 `a-z A-Z 0-9 . _ / -`，不能有 `..`；其他寫法一律是設定錯誤，因為這個值會被放進 ssh 在遠端執行的指令。要找路徑，在那台機器的一般終端機執行 `command -v caimander`（或 `python3 -m site --user-base`，再看底下的 `bin/`）。
+
+不想設路徑的話，就讓 `ssh <host> command -v caimander` 印得出東西：把目錄加進 `~/.zshenv`（zsh）的 `PATH`，或加在 `~/.bashrc`（bash）的開頭附近、任何「非互動就 return」那一行之前；或者把程式連結到已經在 `PATH` 裡的目錄，例如 `/usr/local/bin`。
 
 ## 安全
 

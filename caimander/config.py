@@ -12,6 +12,8 @@ from .spec import NAME, clean_text
 DEFAULT_PATH = "~/.config/caimander/config.json"
 DEFAULT_STATUS_DIR = "~/.caimander/status"
 # No leading "-", so a host can never be taken as an ssh option.
+# A program path that goes into the command ssh runs over there: nothing but these characters, no "..".
+BIN = re.compile(r"(/|~/)[A-Za-z0-9._/-]{1,200}")
 HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
 
 
@@ -36,6 +38,8 @@ class Remote(NamedTuple):
     status_dirs: Tuple[str, ...]  # "~" is the home directory over there
     herdr: bool
     usage: bool = False  # needs caimander installed over there
+    herdr_bin: str = "herdr"          # or an absolute path (or ~/...) over there
+    caimander_bin: str = "caimander"
 
 
 class Config(NamedTuple):
@@ -242,8 +246,17 @@ def _remotes(value):
         if type(herdr) is not bool or type(usage) is not bool:
             raise ValueError(t("config.remote_bool"))
         dirs = _dirs(r.get("status_dirs", [DEFAULT_STATUS_DIR]))
-        remotes.append(Remote(_machine(r.get("machine")), host, tuple(dirs), herdr, usage))
+        remotes.append(Remote(machine=_machine(r.get("machine")), host=host, status_dirs=tuple(dirs),
+                              herdr=herdr, usage=usage, herdr_bin=_bin(r, "herdr_bin", "herdr"),
+                              caimander_bin=_bin(r, "caimander_bin", "caimander")))
     return tuple(remotes)
+
+
+def _bin(remote, key, default):
+    value = remote.get(key, default)
+    if value != default and not (isinstance(value, str) and BIN.fullmatch(value) and ".." not in value):
+        raise ValueError(t("config.bin", field="remotes.%s" % key))
+    return value
 
 
 def _budgets(value):

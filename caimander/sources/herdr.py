@@ -4,17 +4,17 @@ import json
 from ..spec import NAME, STATES
 from . import command
 from .base import AgentSnapshot, Source, Unavailable
-from .ssh import ssh_args
+from .ssh import remote_path, ssh_args
 
 
 class HerdrSource(Source):
-    def __init__(self, machine, host=None):
-        self.machine, self.host = machine, host
+    def __init__(self, machine, host=None, program="herdr"):
+        self.machine, self.host, self.program = machine, host, program
 
     def collect(self):
         args = ["herdr", "agent", "list"]
         if self.host:
-            args = ssh_args(self.host, " ".join(args))
+            args = ssh_args(self.host, "%s agent list" % remote_path(self.program))
         return self.parse(command.run(args))
 
     def parse(self, out):

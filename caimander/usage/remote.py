@@ -11,11 +11,10 @@ from datetime import date, datetime, timedelta
 from ..i18n import day, t
 from ..sources import command
 from ..sources.base import Unavailable
-from ..sources.ssh import ssh_args
+from ..sources.ssh import remote_path, ssh_args
 from ..spec import NAME
 from .common import MODEL, save_json
 
-COMMAND = "caimander usage --json"
 MAX_OUTPUT = 8 * 1024 * 1024
 MAX_ROWS = 50000
 MAX_COUNT = 10 ** 15  # sums, so far above the limit for one response
@@ -61,8 +60,8 @@ def _count(value):
     return value
 
 
-def fetch(host):
-    out = command.run(ssh_args(host, COMMAND), limit=MAX_OUTPUT, timeout=TIMEOUT)
+def fetch(host, program="caimander"):
+    out = command.run(ssh_args(host, "%s usage --json" % remote_path(program)), limit=MAX_OUTPUT, timeout=TIMEOUT)
     try:
         return validate(json.loads(out.decode("ascii")))
     except (ValueError, RecursionError):
@@ -85,7 +84,7 @@ def load(cache, machine):
 
 def _one(cache, remote):
     try:
-        answer = fetch(remote.host)
+        answer = fetch(remote.host, remote.caimander_bin)
         os.makedirs(cache, mode=0o700, exist_ok=True)
         save_json(_path(cache, remote.machine),
                   dict(answer, at=datetime.now().astimezone().isoformat()))

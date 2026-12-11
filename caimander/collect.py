@@ -25,7 +25,7 @@ def collect(config):
              HerdrSource(config.machine) if local_herdr else None)]
     for r in config.remotes:
         plan.append((r.machine, SshSource(r.host, r.status_dirs, r.machine),
-                     HerdrSource(r.machine, r.host) if r.herdr else None))
+                     HerdrSource(r.machine, r.host, r.herdr_bin) if r.herdr else None))
     agents, problems, machines = [], [], 0
     # shortcut: machines are read one after another (up to 10 s each); go parallel with many remotes.
     for machine, files, herdr in plan:
