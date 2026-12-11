@@ -1,8 +1,10 @@
 """All configured sources, merged by (machine, agent)."""
+import fnmatch
 import shutil
 from datetime import datetime, timezone
 from typing import List, NamedTuple, Tuple
 
+from .config import DEFAULT_REQUIRED
 from .i18n import t
 from .sources.base import AgentSnapshot, Unavailable
 from .sources.files import FilesSource
@@ -35,15 +37,17 @@ def collect(config):
         machines += 1
         if herdr:
             try:
-                found = merge(found, herdr.collect())
+                found = merge(found, herdr.collect(), config.status_required)
             except Unavailable:
                 problems.append(t("source.no_states", machine=machine))
         agents += found
     return Collected(agents, tuple(problems), machines, datetime.now(timezone.utc))
 
 
-def merge(files, states):
-    """The outside state wins; tasks only ever come from the file."""
+def merge(files, states, required=DEFAULT_REQUIRED):
+    """The outside state wins; tasks only ever come from the file.
+
+    An agent with no file is a problem only when its name matches one of the required patterns."""
     states = {s.agent: s for s in states}
     merged = []
     for snap in files:
@@ -51,4 +55,5 @@ def merge(files, states):
         if outside and outside.state:
             snap = snap._replace(state=outside.state)
         merged.append(snap)
-    return merged + [s._replace(error="missing") for s in states.values()]
+    return merged + [s._replace(error="missing") if any(fnmatch.fnmatchcase(s.agent, p) for p in required) else s
+                     for s in states.values()]

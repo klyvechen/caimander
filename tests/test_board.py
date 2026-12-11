@@ -110,11 +110,11 @@ class SourceTest(unittest.TestCase):
 
     def test_herdr_state_wins_and_missing_file_is_listed(self):
         out = json.dumps({"result": {"agents": [
-            {"name": "a", "agent_status": "blocked"}, {"name": "new", "agent_status": "weird"},
+            {"name": "a", "agent_status": "blocked"}, {"name": "new-pm", "agent_status": "weird"},
             {"agent_status": "idle"}, {"name": "Bad Name"}]}}).encode()
         states = HerdrSource("laptop").parse(out)
         merged = collect.merge([agent("a", "p", state="working")], states)
-        self.assertEqual([("a", "blocked", None), ("new", None, "missing")],
+        self.assertEqual([("a", "blocked", None), ("new-pm", None, "missing")],
                          [(s.agent, s.state, s.error) for s in merged])
         self.assertRaises(Unavailable, HerdrSource("laptop").parse, b"nope")
 

@@ -119,6 +119,7 @@ EN = {
     "config.owner": "config: projects.{project}.owner must be an agent name (a-z 0-9 . _ -)",
     "config.reply_url": "config: reply_url may only use {{project}}, {{owner}} and {{task}}, "
                         "each as a whole query value such as ?task={{task}}",
+    "config.status_required": "config: status_required must be an array of agent name patterns (a-z 0-9 . _ - with * and ?)",
     "config.top": "config: top level must be an object", "config.lang": 'config: lang must be "en" or "zh-Hant"',
     "config.bool": "config: {field} must be true or false",
     "config.machines": "config: machine names must be unique",
@@ -228,6 +229,7 @@ ZH = {
     "spec.file_name": "檔名: 必須是 <agent>.json",
     "config.owner": "config: projects.{project}.owner 必須是 agent 名稱（a-z 0-9 . _ -）",
     "config.reply_url": "config: reply_url 只能用 {{project}}、{{owner}}、{{task}}，而且要放在完整的查詢值，例如 ?task={{task}}",
+    "config.status_required": "config: status_required 必須是 agent 名稱樣式的陣列（a-z 0-9 . _ - 加上 * 和 ?）",
     "config.top": "config: 最外層必須是物件", "config.lang": 'config: lang 只能是 "en" 或 "zh-Hant"',
     "config.bool": "config: {field} 必須是 true 或 false",
     "config.machines": "config: machine 名稱不能重複",

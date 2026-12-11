@@ -66,6 +66,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 | 欄位 | 用途 |
 |---|---|
 | `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
+| `status_required` | agent 名稱樣式（`a-z 0-9 . _ -` 加上 `*` 和 `?`），預設 `["*-pm", "ceo"]`。只有符合樣式的 agent 在執行中（herdr）卻沒有進度檔時，才會列進「需要留意」。設成 `[]` 就完全不警告。其他 agent 的 herdr 狀態照常顯示。 |
 | `local_no_token` | `true`：在本機開看板不用 token，直接開 `/`（預設關閉）。只接受來自本機、而且網址是 `127.0.0.1`、`localhost` 或 `[::1]` 加上正確 port 的請求。**前面接了通道或代理就絕對不要開**（見上方警告）。 |
 | `projects.<name>.owner` | 這個專案的溝通對象，通常是它的 PM。 |
 | `reply_url` | 外部傳話工具（例如 Relay）的 `https://` 網址樣板，用在「跟負責人溝通」和「回覆」連結。`{project}`、`{owner}`、`{task}` 只能當完整的查詢值，例如 `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`。專案有設 owner 才會顯示，`caimander render` 產生的檔案裡不會有。看板本身不送出任何東西。 |

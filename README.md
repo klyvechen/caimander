@@ -66,6 +66,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | Key | What it does |
 |---|---|
 | `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
+| `status_required` | Agent name patterns (`a-z 0-9 . _ -` plus `*` and `?`), default `["*-pm", "ceo"]`. Only an agent matching one of them is listed under "Needs attention" when it runs (in herdr) but has no status file. `[]` never warns. Other agents show their herdr state as usual. |
 | `local_no_token` | `true`: open the board on this machine without the token, at `/` (off by default). Only requests from this machine whose address is `127.0.0.1`, `localhost` or `[::1]` with the right port. **Never with a tunnel or proxy in front** (see the warning above). |
 | `projects.<name>.owner` | The agent you talk to about that project, usually its PM. |
 | `reply_url` | An `https://` address template of an outside messenger such as Relay, for the "Message the project owner" and "Reply" links. `{project}`, `{owner}` and `{task}` may only be whole query values, e.g. `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`. Shown only with an owner, and never in `caimander render` files. The board itself sends nothing. |

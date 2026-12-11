@@ -1,6 +1,7 @@
 {
   "machine": "laptop",
   "lang": "en",
+  "status_required": ["*-pm", "ceo"],
   "status_dirs": ["~/example-project/status"],
   "herdr": false,
   "local_no_token": false,

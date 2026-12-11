@@ -19,6 +19,8 @@ LINK_KEYS = ("github", "qa", "staging", "live")  # shown first, in this order
 MAX_OWN_LINKS = 4
 MAX_URL = 300
 MAX_DESCRIPTION = 500
+DEFAULT_REQUIRED = ("*-pm", "ceo")
+PATTERN = re.compile(r"[a-z0-9._*?-]{1,64}")  # a name, with * and ? as wildcards
 PLACEHOLDERS = ("{project}", "{owner}", "{task}")
 
 
@@ -50,6 +52,7 @@ class Config(NamedTuple):
     lang: str = "en"
     local_no_token: bool = False                    # serve this machine without the token link
     owners: Dict[str, str] = {}                      # project -> the agent to talk to
+    status_required: Tuple[str, ...] = DEFAULT_REQUIRED  # agents that must have a status file
     reply_url: str = ""                              # address template of an outside messenger
 
 
@@ -80,7 +83,8 @@ def load(path=DEFAULT_PATH) -> Config:
     return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
                   _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb,
                   _info(doc.get("projects", {})), lang, local_no_token,
-                  _owners(doc.get("projects", {})), _template(doc.get("reply_url", "")))
+                  _owners(doc.get("projects", {})), _template(doc.get("reply_url", "")),
+                  _required(doc.get("status_required", DEFAULT_REQUIRED)))
 
 
 def _images(value):
@@ -118,6 +122,12 @@ def _info(value):
         if description or links:
             found[project] = Info(description, links)
     return found
+
+
+def _required(value):
+    if not isinstance(value, (list, tuple)) or not all(isinstance(p, str) and PATTERN.fullmatch(p) for p in value):
+        raise ValueError(t("config.status_required"))
+    return tuple(value)
 
 
 def _owners(value):
