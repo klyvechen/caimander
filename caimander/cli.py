@@ -1,7 +1,7 @@
 import argparse
 import sys
 
-from . import board, config, spec
+from . import board, config, spec, usage
 from .collect import collect
 from .server import serve
 
@@ -33,7 +33,9 @@ def main(argv=None) -> int:
         if args.command == "serve":
             serve(settings, args.port)
         else:
-            sys.stdout.buffer.write(board.render_board(collect(settings), settings.budgets).encode())
+            data = collect(settings)
+            html = board.render_board(data, settings.budgets, usage.safe_update(data, settings))
+            sys.stdout.buffer.write(html.encode())
     except (OSError, ValueError, OverflowError) as error:
         print("錯誤：%s" % error, file=sys.stderr)
         return 1

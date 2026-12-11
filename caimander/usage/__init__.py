@@ -1,0 +1,191 @@
+"""Token totals. Only numbers and ids are kept (docs/proposal.md section 6).
+
+state.db is the ledger: one row per counted response, so rereading a file never counts twice,
+and one transaction per update, so stopping half way loses nothing. usage.json is the summed
+result, rebuilt from it.
+"""
+import json
+import os
+import re
+import sqlite3
+from datetime import date, timedelta
+
+from ..board import Usage, projects
+from . import claude, codex, records
+
+CACHE_DIR = "~/.cache/caimander"
+KEEP_DAYS = 21  # the board never looks further back than the week before last
+TABLES = """
+CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, source TEXT, day TEXT, agent TEXT,
+    project TEXT, feature TEXT, model TEXT, input INT, output INT, cache_write INT, cache_read INT);
+CREATE TABLE IF NOT EXISTS memo (value TEXT);
+"""
+
+
+def safe_update(data, config):
+    """The board must still render when the usage part fails."""
+    try:
+        return update(data, config)
+    except Exception as error:  # the message could carry a path or file content
+        print("caimander: usage %s" % type(error).__name__, flush=True)
+        return None
+
+
+def update(data, config):
+    """Read what is new in the logs and return the board.Usage for it."""
+    cache = os.path.expanduser(CACHE_DIR)
+    os.makedirs(cache, mode=0o700, exist_ok=True)
+    path = os.path.join(cache, "state.db")
+    try:
+        return _update(data, config, cache, path)
+    except sqlite3.OperationalError:  # e.g. locked by another caimander
+        raise
+    except sqlite3.DatabaseError:  # damaged: rebuild from the logs
+        os.remove(path)
+        return _update(data, config, cache, path)
+
+
+def _update(data, config, cache, path):
+    os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
+    db = sqlite3.connect(path, timeout=60, isolation_level=None)
+    try:
+        db.executescript(TABLES)
+        db.execute("BEGIN IMMEDIATE")  # two processes must not read the same lines
+        known = projects(data.agents)
+        agent_project = {a.agent: a.project for a in data.agents
+                         if a.project and a.machine == config.machine}
+        agent_project.update(config.agent_projects)
+        row = db.execute("SELECT value FROM memo").fetchone()
+        memo = json.loads(row[0]) if row else {"files": {}, "sessions": {}, "doing": {}, "features": {}}
+        today = data.at.astimezone().date()
+        oldest = today - timedelta(days=KEEP_DAYS)
+        _remember_tasks(memo, data.agents, known, config.machine, oldest)
+        _read(db, memo, config, agent_project, data.at, oldest)
+        db.execute("DELETE FROM entries WHERE day < ?", (oldest.isoformat(),))
+        totals = _totals(db, config.machine, agent_project)
+        changed = db.total_changes > 0 or not row or json.loads(row[0]) != memo
+        if changed:
+            db.execute("DELETE FROM memo")
+            db.execute("INSERT INTO memo VALUES (?)", (json.dumps(memo, separators=(",", ":")),))
+        db.execute("COMMIT")
+    finally:
+        db.close()  # without COMMIT this rolls back
+    if changed:
+        names = ("date", "machine", "agent", "project", "feature", "model",
+                 "input", "output", "cache_write", "cache_read")
+        _save(os.path.join(cache, "usage.json"),
+              [dict(zip(names, key + tuple(n))) for key, n in sorted(totals.items(), key=str)])
+    return _summary(totals, today, known, memo["files"], config.machine)
+
+
+def _read(db, memo, config, agent_project, now, oldest):
+    since = now.timestamp() - KEEP_DAYS * 86400
+    # shortcut: the first run reads three weeks of logs before the page appears (tens of seconds).
+    for source in (claude.scan(memo["files"], memo["sessions"], since),
+                   codex.scan(memo["files"], since),
+                   records.scan(config.status_dirs, memo["files"], now)):
+        for event in source:
+            day = event.when.astimezone().date()
+            if day < oldest or not (event.input or event.output or event.cache_write or event.cache_read):
+                continue
+            by_path = next((p for path, p in config.project_paths
+                            if event.cwd == path or event.cwd.startswith(path + "/")), None)
+            old = db.execute("SELECT feature FROM entries WHERE id = ?", (event.id,)).fetchone()
+            if old and event.source == "codex":
+                continue  # a repeat or a replay; the first sighting had the right model and place
+            # A streamed response is logged again with larger numbers: keep where it was first put.
+            feature = old[0] if old else event.task or _feature(
+                memo, agent_project.get(event.agent, by_path), event)
+            db.execute("INSERT OR REPLACE INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (event.id, event.source, day.isoformat(), event.agent, by_path, feature,
+                        event.model, event.input, event.output, event.cache_write, event.cache_read))
+
+
+def _totals(db, machine, agent_project):
+    """(date, machine, agent, project, feature, model) -> the four token counts."""
+    # SPEC 9.4: an agent whose logs are read does not get its usage records counted as well.
+    rows = db.execute("""
+        SELECT day, agent, project, feature, model,
+               SUM(input), SUM(output), SUM(cache_write), SUM(cache_read)
+        FROM entries
+        WHERE source != 'records'
+           OR agent NOT IN (SELECT agent FROM entries WHERE source != 'records')
+        GROUP BY day, agent, project, feature, model""")
+    totals = {}
+    for day, agent, by_path, feature, model, *numbers in rows:
+        key = (day, machine, agent, agent_project.get(agent, by_path), feature, model)
+        total = totals.setdefault(key, [0, 0, 0, 0])
+        for i, n in enumerate(numbers):
+            total[i] += n
+    return totals
+
+
+def _remember_tasks(state, agents, known, machine, oldest):
+    """Task ids per project (for branch names) and when each agent's doing cards changed."""
+    for p in known:
+        ids = set(state["features"].get(p.name, []))
+        ids.update(t["id"] for t in p.tasks if t["id"])
+        state["features"][p.name] = sorted(ids)
+    for a in agents:
+        if a.error or a.machine != machine:
+            continue
+        doing = sorted((t["id"] or "") for t in a.tasks if t["status"] == "doing")
+        history = state["doing"].setdefault(a.agent, [])
+        when = a.updated.timestamp()
+        # shortcut: changes between two reads are missed; read more often to catch them.
+        if not history or (history[-1][1] != doing and when > history[-1][0]):
+            history.append([when, doing])
+        cut = [i for i, (t, _) in enumerate(history) if date.fromtimestamp(t) < oldest]
+        del history[:max(cut, default=0)]  # keep the last one before the cut: it still applies
+
+
+def _feature(state, project, event):
+    """Branch contains a task id; else the only doing card of that moment; else unclassified."""
+    branch = event.branch.lower()
+    for task_id in sorted(state["features"].get(project, []), key=len, reverse=True):
+        if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(task_id), branch):
+            return task_id
+    doing = None
+    for when, ids in state["doing"].get(event.agent, []):
+        if when > event.when.timestamp():
+            break
+        doing = ids
+    return doing[0] if doing and len(doing) == 1 and doing[0] else None
+
+
+def _summary(totals, today, known, files, machine):
+    monday = today - timedelta(days=today.weekday())
+    weeks = [0, 0, 0]  # this, last, the one before
+    used, cache_read, per_day, tables, seen = {}, {}, {}, {}, set()
+    for (day, _, agent, project, feature, _), (i, o, cache_write, read) in totals.items():
+        day, counted = date.fromisoformat(day), i + o + cache_write
+        back = (monday - day).days
+        week = 0 if back <= 0 else (back + 6) // 7
+        if week < 3:
+            weeks[week] += counted
+        if not project:
+            continue
+        seen.add(project)
+        if week == 0:
+            used[project] = used.get(project, 0) + counted
+            cache_read[project] = cache_read.get(project, 0) + read
+            per_day[project, day] = per_day.get((project, day), 0) + counted
+        if (today - day).days < 7 and counted:
+            row = tables.setdefault(project, {}).setdefault(feature, {})
+            row[agent] = row.get(agent, 0) + counted
+    days = {p: tuple((d, per_day.get((p, d), 0)) for d in
+                     (monday + timedelta(days=n) for n in range(today.weekday() + 1)))
+            for p in seen | {p.name for p in known}}
+    unreadable = frozenset(p.name for p in known
+                           if p.name not in seen and all(a.machine != machine for a in p.agents))
+    return Usage(weeks[1], weeks[2], weeks[0], used, cache_read, days, tables, unreadable,
+                 sum(m.get("bad", 0) for m in files.values()),
+                 sum(bool(m.get("truncated")) for m in files.values()))
+
+
+def _save(path, value):
+    temp = "%s.%d.tmp" % (path, os.getpid())
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(value, f, separators=(",", ":"))
+    os.replace(temp, path)

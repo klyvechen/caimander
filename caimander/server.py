@@ -6,7 +6,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import board
+from . import board, usage
 from .collect import collect
 from .spec import NAME
 
@@ -48,14 +48,16 @@ class Board:
     def __init__(self, config, token):
         self.config, self.token = config, token
         self.lock = threading.Lock()
-        self.data, self.read_at = None, 0.0
+        self.data, self.usage, self.read_at = None, None, 0.0
         self.failures = {}
 
     def collected(self):
         with self.lock:
             if self.data is None or time.monotonic() - self.read_at > CACHE_SECONDS:
-                self.data, self.read_at = collect(self.config), time.monotonic()
-            return self.data
+                self.data = collect(self.config)
+                self.usage = usage.safe_update(self.data, self.config)
+                self.read_at = time.monotonic()
+            return self.data, self.usage
 
     def failed(self, source):
         """Record a wrong link; True when this source should be slowed down."""
@@ -76,9 +78,11 @@ class Board:
             rest = parts[3:]
             # A right token is always served: behind a tunnel everyone shares one source address.
             if rest == [""]:
-                return 200, board.render_board(self.collected(), self.config.budgets, base=base)
+                data, used = self.collected()
+                return 200, board.render_board(data, self.config.budgets, used, base=base)
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
-                body = board.render_project(self.collected(), rest[1], self.config.budgets, base=base)
+                data, used = self.collected()
+                body = board.render_project(data, rest[1], self.config.budgets, used, base=base)
                 if body:
                     return 200, body
             return 404, None
@@ -133,6 +137,8 @@ def serve(config, port):
     server = make_server(config, load_token(), port)
     print("caimander 在 http://127.0.0.1:%d/b/<token>/ ，token 在 %s" % (server.server_port, TOKEN_PATH),
           flush=True)
+    # Reading the logs the first time takes a while; do not wait for a visitor to start it.
+    threading.Thread(target=server.board.collected, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

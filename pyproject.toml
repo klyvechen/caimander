@@ -15,7 +15,7 @@ dependencies = []
 caimander = "caimander.cli:main"
 
 [tool.setuptools]
-packages = ["caimander", "caimander.sources"]
+packages = ["caimander", "caimander.sources", "caimander.usage"]
 
 [tool.setuptools.package-data]
 caimander = ["board.css"]

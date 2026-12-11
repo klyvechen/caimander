@@ -154,6 +154,9 @@ class ServerTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        home = mock.patch.dict(os.environ, HOME=tmp.name)
+        home.start()
+        self.addCleanup(home.stop)
         path = os.path.join(tmp.name, "sub", "token")
         self.token = server.load_token(path)
         self.assertEqual((43, 0o600), (len(self.token), os.stat(path).st_mode & 0o777))

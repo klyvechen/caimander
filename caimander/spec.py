@@ -80,6 +80,39 @@ def parse(raw: bytes, stem: str, now=None) -> Result:
     return Result("ok", data)
 
 
+_MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,64}")
+_REQ = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+
+
+def parse_record(line: bytes, now):
+    """One usage line (SPEC 9.2) as a dict, or None if it is invalid."""
+    try:
+        doc = _decode(line)
+        if type(doc.get("csf")) is not int or doc["csf"] != 0:
+            return None
+        when = _time(_required(doc, "ts"))
+        if when - now > FUTURE_SLACK:
+            return None
+        _name(_required(doc, "provider"), "provider")
+        record = {"when": when, "model": _match(_MODEL, _required(doc, "model")),
+                  "task": _name(doc["task"], "task") if "task" in doc else None,
+                  "req": _match(_REQ, doc["req"]) if "req" in doc else None}
+        for field in ("input", "output", "cache_write", "cache_read"):
+            value = doc.get(field, 0) if field.startswith("cache") else _required(doc, field)
+            if type(value) is not int or not 0 <= value <= 10 ** 9:
+                return None
+            record[field] = value
+    except _Bad:
+        return None
+    return record
+
+
+def _match(pattern, value):
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise _Bad("格式不符")
+    return value
+
+
 def _decode(raw):
     if len(raw) > MAX_BYTES:
         raise _Bad("檔案超過 128 KiB")
