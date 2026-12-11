@@ -6,6 +6,7 @@ result, rebuilt from it.
 """
 import json
 import os
+import sys
 import re
 import sqlite3
 from datetime import date, timedelta
@@ -28,7 +29,7 @@ def safe_update(data, config):
     try:
         return update(data, config)
     except Exception as error:  # the message could carry a path or file content
-        print("caimander: usage %s" % type(error).__name__, flush=True)
+        print("caimander: usage %s" % type(error).__name__, file=sys.stderr, flush=True)  # render writes HTML to stdout
         return None
 
 
@@ -168,7 +169,7 @@ def _remember_tasks(state, agents, known, machine, oldest):
         ids.update(t["id"] for t in p.tasks if t["id"])
         state["features"][p.name] = sorted(ids)
     for a in agents:
-        if a.error or a.machine != machine:
+        if a.error or a.updated is None or a.machine != machine:  # no file: herdr state only (M10)
             continue
         doing = sorted((t["id"] or "") for t in a.tasks if t["status"] == "doing")
         history = state["doing"].setdefault(a.agent, [])

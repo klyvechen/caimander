@@ -36,3 +36,13 @@ class RequiredTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FileLessAgentUsageTest(unittest.TestCase):
+    def test_token_history_skips_agents_known_only_from_herdr(self):
+        from caimander import usage
+        from caimander.sources.base import AgentSnapshot
+        state = {"doing": {}, "features": {}}
+        herdr_only = AgentSnapshot("laptop", "demo-dev", None)  # no status file: no project, no time
+        usage._remember_tasks(state, [herdr_only], [], "laptop", __import__("datetime").date(2026, 1, 1))
+        self.assertEqual({}, state["doing"])
