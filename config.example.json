@@ -3,10 +3,12 @@
   "lang": "en",
   "status_dirs": ["~/example-project/status"],
   "herdr": false,
+  "reply_url": "https://relay.example.com/c/w/COMPOSE-TOKEN?project={project}&owner={owner}&task={task}",
   "images": {"enabled": false, "max_kb": 500},
   "remotes": [{"machine": "build-box", "host": "build-box", "herdr": false, "usage": false}],
   "projects": {"example": {
     "paths": ["~/example-project"],
+    "owner": "example-pm",
     "description": "A made-up project.",
     "links": {"github": "https://github.com/example/example", "staging": "https://staging.example.com"}
   }},

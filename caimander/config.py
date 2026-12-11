@@ -2,7 +2,7 @@
 import json
 import os
 import re
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from typing import Dict, NamedTuple, Optional, Tuple
 
 from .i18n import LANGS, t
@@ -19,6 +19,7 @@ LINK_KEYS = ("github", "qa", "staging", "live")  # shown first, in this order
 MAX_OWN_LINKS = 4
 MAX_URL = 300
 MAX_DESCRIPTION = 500
+PLACEHOLDERS = ("{project}", "{owner}", "{task}")
 
 
 class Info(NamedTuple):
@@ -47,6 +48,8 @@ class Config(NamedTuple):
     image_max_kb: int = DEFAULT_MAX_KB
     project_info: Dict[str, Info] = {}
     lang: str = "en"
+    owners: Dict[str, str] = {}                      # project -> the agent to talk to
+    reply_url: str = ""                              # address template of an outside messenger
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -72,7 +75,8 @@ def load(path=DEFAULT_PATH) -> Config:
         raise ValueError(t("config.machines"))
     return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
                   _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb,
-                  _info(doc.get("projects", {})), lang)
+                  _info(doc.get("projects", {})), lang,
+                  _owners(doc.get("projects", {})), _template(doc.get("reply_url", "")))
 
 
 def _images(value):
@@ -110,6 +114,53 @@ def _info(value):
         if description or links:
             found[project] = Info(description, links)
     return found
+
+
+def _owners(value):
+    owners = {}
+    for project, item in _named(value, "projects"):
+        if "owner" in item:
+            owner = item["owner"]
+            if not isinstance(owner, str) or not NAME.fullmatch(owner):
+                raise ValueError(t("config.owner", project=project))
+            owners[project] = owner
+    return owners
+
+
+def _fill(template, values):
+    """The template with each ?key={name} filled in; a parameter with no value is left out whole."""
+    base, mark, rest = template.partition("?")
+    query, hashmark, fragment = rest.partition("#")
+    parts = []
+    for part in query.split("&"):
+        key, equals, value = part.partition("=")
+        if equals and value in PLACEHOLDERS:
+            value = values.get(value[1:-1])
+            if not value or not NAME.fullmatch(value):
+                continue
+            part = key + "=" + quote(value, safe="")
+        parts.append(part)
+    query = "&".join(parts)
+    return base + (mark if query else "") + query + hashmark + fragment
+
+
+def _template(value):
+    """Placeholders may only be whole query values, so nothing from a status file can reach the host or path."""
+    if value == "":
+        return value
+    filled = _fill(value, dict.fromkeys(("project", "owner", "task"), "x")) if isinstance(value, str) else value
+    if isinstance(filled, str) and ("{" in filled or "}" in filled):
+        raise ValueError(t("config.reply_url"))
+    _domain(filled, "config: reply_url")
+    return value
+
+
+def reply_link(settings, project, task=None):
+    """The address for writing to a project's owner, or None when none is configured."""
+    owner = settings.owners.get(project)
+    if not (settings.reply_url and owner):
+        return None
+    return _fill(settings.reply_url, {"project": project, "owner": owner, "task": task})
 
 
 def _links(value, field):

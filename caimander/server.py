@@ -1,4 +1,5 @@
 """Read-only HTTP server: GET /b/<token>/ and /b/<token>/p/<project> only."""
+import functools
 import hmac
 import os
 import secrets
@@ -8,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import board, i18n, images, usage
 from .collect import collect
+from .config import reply_link
 from .i18n import t
 from .spec import NAME, SHOT_NAME
 
