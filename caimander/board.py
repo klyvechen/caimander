@@ -1,8 +1,8 @@
 """HTML pages from collected data. Pure functions; layout and CSS follow design/."""
 import html
 import os
-from datetime import datetime
-from typing import Dict, NamedTuple, Optional
+from datetime import date, datetime
+from typing import Dict, FrozenSet, NamedTuple, Optional, Tuple
 
 from .mask import mask
 
@@ -17,7 +17,7 @@ STATE = {"working": ("working", "工作中"), "idle": ("idle", "閒置"),
 ERRORS = {"bad": "進度檔格式錯誤", "unsupported": "進度檔版本不支援", "missing": "尚無進度檔"}
 PER_PAGE = 3
 DONE_SHOWN = 10
-NO_USAGE_TABLE = '<p class="none">token 統計尚未啟用。</p>'
+WEEKDAYS = "一二三四五六日"
 
 
 class Usage(NamedTuple):
@@ -26,6 +26,12 @@ class Usage(NamedTuple):
     prev_week: int
     this_week: int
     projects: Dict[str, int]  # this week
+    cache_read: Dict[str, int] = {}                     # per project, this week; not counted
+    days: Dict[str, Tuple[Tuple[date, int], ...]] = {}  # per project, Monday to today
+    tables: Dict[str, dict] = {}  # project -> {feature or None: {agent: tokens}}, last 7 days
+    unreadable: FrozenSet[str] = frozenset()  # projects whose logs are all on other machines
+    invalid_lines: int = 0
+    truncated_files: int = 0
 
 
 class Project(NamedTuple):
@@ -94,7 +100,7 @@ def who(item):
 
 def budget_bar(name, budget, usage, big=False):
     classes = "bud big" if big else "bud"
-    used = None if usage is None else usage.projects.get(name, 0)
+    used = None if usage is None or name in usage.unreadable else usage.projects.get(name, 0)
     if budget is None or used is None:
         left = "本週用量讀不到" if used is None else "本週已用 <b>%s</b>" % k(used)
         right = "未設配額" if budget is None else "配額 %s" % k(budget)
@@ -108,20 +114,70 @@ def budget_bar(name, budget, usage, big=False):
                          round(percent), min(percent, 100))
 
 
-def card(task):
+def feature_tokens(usage, project, feature):
+    row = usage.tables.get(project, {}).get(feature) if usage and feature else None
+    return k(sum(row.values())) if row else "—"
+
+
+def token_table(project, usage, limit=None):
+    """Feature x agent for the last 7 days; a line saying why when there is nothing."""
+    if usage is None or project.name in usage.unreadable:
+        return '<p class="none">讀不到 token 用量。</p>'
+    rows = usage.tables.get(project.name)
+    if not rows:
+        return '<p class="none">近 7 天沒有用量。</p>'
+    titles = {t["id"]: t["title"] for t in project.tasks if t["id"]}
+    agents = sorted({a for row in rows.values() for a in row})
+    total = sum(sum(row.values()) for row in rows.values())
+
+    def cells(values):
+        return "".join("<td>%s</td>" % (k(v) if v else "—") for v in values + [sum(values)])
+
+    body = ""
+    for feature, row in sorted(rows.items(), key=lambda i: (i[0] is None, -sum(i[1].values()))):
+        values = [row.get(a, 0) for a in agents]
+        if feature is None:
+            head = '<tr class="un"><th scope="row">未分類<em>%d%%</em></th>' % round(sum(values) * 100 / total)
+        else:
+            head = '<tr><th scope="row">%s</th>' % e(titles.get(feature, feature), limit)
+        body += head + cells(values) + "</tr>"
+    return ('<div class="ts"><table><caption class="vh">%s token 用量</caption><thead><tr>%s</tr></thead>'
+            '<tbody>%s</tbody><tfoot><tr><th scope="row">總計</th>%s</tr></tfoot></table></div>') % (
+        e(project.name), "".join('<th scope="col">%s</th>' % h for h in
+                                 ["feature"] + [e(a) for a in agents] + ["合計"]),
+        body, cells([sum(row.get(a, 0) for row in rows.values()) for a in agents]))
+
+
+def day_bars(project, usage):
+    if usage is None or project.name in usage.unreadable:
+        return ""
+    days = usage.days.get(project.name, ())
+    most = max([n for _, n in days] + [1])
+    bars = "".join(
+        '<li><span class="dd">%s %s</span><span class="db"><i style="width:%.1f%%"></i></span>'
+        '<span class="dv">%s</span></li>' % (WEEKDAYS[d.weekday()], d.strftime("%m/%d"), n * 100 / most, k(n))
+        for d, n in days)
+    return '<ul class="days">%s</ul><p class="cr">讀取快取另計 <b>%.2fM</b>，不算進配額。</p>' % (
+        bars, usage.cache_read.get(project.name, 0) / 1e6)
+
+
+def card(task, tokens="—"):
     status = task["status"]
     small = {"waiting": "到 %s 回覆" % who(task), "doing": task["agent"]}.get(status)
     rows = [("完整標題", e(task["title"]))]
     if task["desc"]:
         rows.append(("描述", e(task["desc"])))
-    rows += [("代號", e(task["id"] or "—")), ("負責", e(who(task))), ("Token 7 天", "—")]
+    rows += [("代號", e(task["id"] or "—")), ("負責", e(who(task))), ("Token 7 天", tokens)]
     return '<li class="c %s"><details class="cd"><summary>%s%s</summary><dl class="cm">%s</dl></details></li>' % (
         dict((s, c) for s, c, _ in SECTIONS)[status], e(task["title"], 20),
         "<small>%s</small>" % e(small) if small else "",
         "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows))
 
 
-def sections(project):
+def sections(project, usage=None):
+    def draw(task):
+        return card(task, feature_tokens(usage, project.name, task["id"]))
+
     if not project.tasks:
         return '<p class="empty">0 張卡：進度檔裡沒有任務。</p>'
     out = []
@@ -129,14 +185,14 @@ def sections(project):
         tasks = project.of(status)
         count = len(tasks)
         if status in ("waiting", "doing"):
-            cards = "".join(map(card, tasks)) or '<li class="none">%s</li>' % (
+            cards = "".join(map(draw, tasks)) or '<li class="none">%s</li>' % (
                 "沒有等你的事" if status == "waiting" else "沒有進行中的事")
             out.append('<h3 class="s-%s%s">%s %d</h3><ul class="cards">%s</ul>' % (
                 letter, " on" if status == "waiting" and count else "", label, count, cards))
         elif not count:
             out.append('<p class="zero s-%s">%s 0</p>' % (letter, label))
         else:
-            cards = "".join(map(card, tasks[:DONE_SHOWN] if status == "done" else tasks))
+            cards = "".join(map(draw, tasks[:DONE_SHOWN] if status == "done" else tasks))
             if status == "done" and count > DONE_SHOWN:
                 cards += '<li class="none">另有 %d 張</li>' % (count - DONE_SHOWN)
             out.append('<details><summary class="s-%s">%s %d</summary><ul class="cards">%s</ul></details>'
@@ -165,7 +221,7 @@ def column(p, budget, usage, now, base):
             '<div class="win %s"><span>等你確認</span><b>%d</b></div></div>%s%s<ul class="ags">%s</ul>'
             '</header><div class="ln">%s%s</div><div class="tk"><h3>Token・近 7 天</h3>%s</div></section>') % (
         e(p.name), name, "on" if waiting else "off", waiting, budget_bar(p.name, budget, usage),
-        chip, "".join(map(agent_item, p.agents)), notes, sections(p), NO_USAGE_TABLE)
+        chip, "".join(map(agent_item, p.agents)), notes, sections(p, usage), token_table(p, usage, 20))
 
 
 def master(waiting, blocked, over=None):
@@ -184,8 +240,12 @@ def page(title, header, strip, main):
             ) % (title, CSS, header, strip, main)
 
 
-def problem_strip(data):
+def problem_strip(data, usage=None):
     items = list(data.problems)
+    if usage and usage.invalid_lines:
+        items.append("usage 紀錄有 %d 行無效" % usage.invalid_lines)
+    if usage and usage.truncated_files:
+        items.append("%d 個 usage 檔超過 4 MiB，只讀前段" % usage.truncated_files)
     for error, label in ERRORS.items():
         names = ["%s @ %s" % (a.agent, a.machine) for a in data.agents if a.error == error]
         if names:
@@ -229,10 +289,10 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None):
     if not out:
         out.append('<p class="empty">還沒有任何進度檔。請 agent 照 SPEC.md 寫到 ~/.caimander/status/。</p>')
     footer = ('<footer><span>只讀・不會自動更新，重新整理頁面看最新狀態・點卡片看詳細・點頁碼列換頁・'
-              'k = 千、M = 百萬 token</span>%s</footer>') % "".join(
+              'token 表是近 7 天；配額週一 00:00 起算，計入 input、output、寫入快取；k = 千、M = 百萬 token</span>%s</footer>') % "".join(
         '<span class="ag"><i class="%s"></i>%s</span>' % pair for pair in
         (("working", "工作中"), ("idle", "閒置或完成"), ("blocked", "卡住"), ("na", "狀態無法取得")))
-    return page("caimander", header, problem_strip(data),
+    return page("caimander", header, problem_strip(data, usage),
                 '<main class="wrap">%s%s</main>' % ("".join(out), footer))
 
 
@@ -262,10 +322,10 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/")
             "fs" if a.stale else "", "過期" if a.stale else "正常", clock(a.updated, now),
             "舊版" if a.legacy else "0") for a in p.agents)
     tasks = "".join(
-        '<tr><td><span class="s-%s%s">%s</span></td><th scope="row">%s%s</th><td>%s</td><td>%s</td><td>—</td></tr>' % (
+        '<tr><td><span class="s-%s%s">%s</span></td><th scope="row">%s%s</th><td>%s</td><td>%s</td><td>%s</td></tr>' % (
             letter, " on" if status == "waiting" else "", label, e(t["title"]),
             '<span class="ds">%s</span>' % e(t["desc"]) if t["desc"] else "",
-            e(t["id"] or "—"), e(t["agent"]))
+            e(t["id"] or "—"), e(t["agent"]), feature_tokens(usage, p.name, t["id"]))
         for status, letter, label in SECTIONS for t in p.of(status))
 
     def table(css, heads, body):
@@ -279,11 +339,12 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/")
         '<ul class="slist">%s</ul></section>'
         '<section class="dsec"><h2>Agent 與進度檔</h2>%s</section></div>'
         '<section class="dsec"><h2>本週配額與用量</h2>%s%s%s</section>'
+        '<section class="dsec"><h2>依 feature 與 agent</h2>%s</section>'
         '<section class="dsec"><h2>全部任務</h2>%s</section></main>') % (
         " on" if waiting else "", len(waiting), asks, bar, legend,
         table("dt", ("agent", "機器", "狀態", "進度檔", "最後更新", "csf"), rows),
         budget_bar(p.name, budgets.get(p.name), usage, big=True),
         "" if p.name in budgets else '<p class="cr">要設配額，在 config.json 加 budgets。</p>',
-        NO_USAGE_TABLE,
+        day_bars(p, usage), token_table(p, usage),
         table("dt tl", ("狀態", "完整標題與描述", "代號", "負責", "Token 7 天"), tasks))
     return page("%s・caimander" % e(p.name), header, "", main)

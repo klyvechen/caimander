@@ -1,0 +1,210 @@
+import glob
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+
+from caimander import board, collect, config, usage
+from caimander.sources.base import AgentSnapshot
+
+# Everything here is made up. SECRET stands for conversation text and paths.
+SECRET = "PLANTED-CONVERSATION-TEXT"
+NOW = datetime.fromisoformat("2026-12-11T22:40:00+08:00")
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "bad", "usage")
+
+
+def stamp(hours_ago=1):
+    return (NOW - timedelta(hours=hours_ago)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def snap(agent="demo-dev", project="acme", *doing, machine="laptop", hours_ago=48):
+    tasks = tuple({"id": i, "title": "Task " + i, "desc": "", "status": "doing"} for i in doing)
+    return AgentSnapshot(machine, agent, project, tasks=tasks, updated=NOW - timedelta(hours=hours_ago))
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+        env = mock.patch.dict(os.environ, HOME=self.home)
+        env.start()
+        self.addCleanup(env.stop)
+        self.config = config.Config("laptop", (os.path.join(self.home, "status"),), {"acme": 1000}, False,
+                                    project_paths=((self.home + "/" + SECRET, "acme"),))
+
+    def append(self, path, *lines, raw=b""):
+        path = os.path.join(self.home, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "ab") as f:
+            for line in lines:
+                f.write(json.dumps(line, separators=(",", ":")).encode() + b"\n")
+            f.write(raw)
+
+    def run_usage(self, *snaps):
+        data = collect.Collected(list(snaps), (), 1, NOW)
+        return data, usage.update(data, self.config)
+
+    def rows(self):
+        with open(os.path.join(self.home, ".cache/caimander/usage.json")) as f:
+            return json.load(f)
+
+    def assistant(self, message_id, out, session="s1", branch="main", hours_ago=1, **usage_fields):
+        message_id = "msg_01Ab_" + message_id  # the real shape, with underscores
+        counts = dict({"input_tokens": 10, "output_tokens": out, "cache_creation_input_tokens": 5,
+                       "cache_read_input_tokens": 100}, **usage_fields)
+        return {"type": "assistant", "sessionId": session, "timestamp": stamp(hours_ago),
+                "cwd": self.home + "/" + SECRET, "gitBranch": branch, "toolUseResult": SECRET,
+                "message": {"id": message_id, "model": "claude-x", "usage": counts,
+                            "content": [{"type": "text", "text": SECRET}]}}
+
+
+class ClaudeTest(Case):
+    LOG = ".claude/projects/p/s1.jsonl"
+
+    def test_dedup_incremental_names_and_no_content_anywhere(self):
+        self.append(self.LOG, {"type": "custom-title", "sessionId": "s1", "customTitle": "free text " + SECRET},
+                    self.assistant("m1", 1), self.assistant("m1", 20),
+                    {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
+                    {"type": "user", "message": SECRET}, raw=b'{"type":"assistant", half')
+        _, first = self.run_usage(snap())
+        self.assertEqual(35, first.projects["acme"])  # 10 + 20 + 5; cache_read apart
+        self.assertEqual(100, first.cache_read["acme"])
+        self.assertEqual(["demo-dev"], [r["agent"] for r in self.rows()])
+        self.append(self.LOG, raw=b"\n")  # the half line completes, and is not JSON
+        self.append(self.LOG, self.assistant("m2", 5), self.assistant("m1", 20))
+        self.append(".claude-two/projects/p/s1/subagents/agent-1.jsonl", self.assistant("m3", 5))
+        data, second = self.run_usage(snap())
+        self.assertEqual(35 + 20 + 20, second.projects["acme"])
+        self.assertEqual({"demo-dev"}, {r["agent"] for r in self.rows()})
+        self.assertEqual(second, self.run_usage(snap())[1])  # nothing new, nothing added
+
+        pages = [board.render_board(data, self.config.budgets, second),
+                 board.render_project(data, "acme", self.config.budgets, second)]
+        cached = []
+        for path in glob.glob(self.home + "/.cache/caimander/*"):
+            with open(path, "rb") as f:
+                cached.append(f.read())
+        self.assertEqual(2, len(cached))
+        for text in pages:
+            self.assertNotIn(SECRET, text)
+        for raw in cached:
+            self.assertNotIn(SECRET.encode(), raw)
+            self.assertNotIn(self.home.encode(), raw)
+
+    def test_iterations_are_summed(self):
+        step = {"input_tokens": 1, "output_tokens": 2}
+        self.append(self.LOG, self.assistant("m1", 2, iterations=[step, step, step]))
+        _, u = self.run_usage(snap("claude"))
+        self.assertEqual(9, u.this_week)
+
+    def test_feature_by_branch_then_single_doing_card(self):
+        self.append(self.LOG, {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
+                    self.assistant("branch", 1, branch="feat/login-page"),
+                    self.assistant("doing", 2),
+                    self.assistant("before", 3, hours_ago=72),
+                    self.assistant("not-a-word", 4, branch="feat/xpricingx", hours_ago=72))
+        _, u = self.run_usage(snap("demo-dev", "acme", "oauth", hours_ago=48),
+                              snap("demo-pm", "acme", "login-page", "pricing"))
+        self.assertEqual({"login-page": {"demo-dev": 16}, "oauth": {"demo-dev": 17},
+                          None: {"demo-dev": 18 + 19}}, u.tables["acme"])
+
+
+class CodexTest(Case):
+    def test_sums_last_usage_once(self):
+        def count(total, hours_ago=1):
+            last = {"input_tokens": 100, "cached_input_tokens": 60, "cache_write_input_tokens": 10,
+                    "output_tokens": 7}
+            return {"type": "event_msg", "timestamp": stamp(hours_ago), "payload": {
+                "type": "token_count", "info": {"last_token_usage": last, "note": SECRET,
+                                                "total_token_usage": {"input_tokens": total}}}}
+        meta = {"type": "session_meta", "timestamp": stamp(), "payload": {
+            "cwd": self.home + "/" + SECRET + "/sub", "git": {"branch": "main"}, "base_instructions": SECRET}}
+        context = {"type": "turn_context", "payload": {"model": "gpt-x", "summary": SECRET}}
+        self.append(".codex/sessions/2026/12/11/a.jsonl", meta, context, count(100), count(100), count(200))
+        self.append(".codex/sessions/2026/12/11/fork.jsonl", meta, count(100))  # replayed history
+        _, u = self.run_usage(snap())
+        (row,) = self.rows()
+        self.assertEqual(("codex", "acme", "gpt-x", 60, 14, 20, 120),
+                         tuple(row[k] for k in ("agent", "project", "model", "input", "output",
+                                                "cache_write", "cache_read")))
+        self.assertEqual(94, u.this_week)
+
+
+class RecordsTest(Case):
+    def fixture(self, name, agent):
+        os.makedirs(os.path.join(self.home, "status"), exist_ok=True)
+        shutil.copy(os.path.join(FIXTURES, name),
+                    os.path.join(self.home, "status", "%s.usage.2026-12.jsonl" % agent))
+
+    def line(self, **fields):
+        return dict({"csf": 0, "ts": "2026-12-11T10:00:00+08:00", "provider": "anthropic",
+                     "model": "m", "input": 1, "output": 2}, **fields)
+
+    def test_bad_lines(self):
+        self.fixture("bad-lines.usage.2026-12.jsonl", "bot")
+        data, u = self.run_usage(snap("bot"))
+        self.assertTrue(u.invalid_lines)
+        rows = self.rows()
+        self.assertEqual(27, u.invalid_lines)  # README rows 2, 3, 5-24 (not 4), 27-29, 31, 32
+        pages = board.render_board(data, {}, u) + board.render_project(data, "acme", {}, u)
+        self.assertNotIn("<script", pages)
+        self.assertNotIn('href="http', pages)
+
+    def test_dedup_keeps_the_last(self):
+        self.fixture("dedup.usage.2026-12.jsonl", "bot")
+        self.run_usage(snap("bot"))
+        self.assertEqual((400, 80), (sum(r["input"] for r in self.rows()), sum(r["output"] for r in self.rows())))
+
+    def test_bom_truncation_and_file_names(self):
+        self.fixture("bom.usage.2026-12.jsonl", "bot")
+        _, u = self.run_usage(snap("bot"))
+        self.assertEqual(1, u.invalid_lines)
+        one = json.dumps(self.line(x="y" * 1000)).encode() + b"\n"
+        self.append("status/big.usage.2026-12.jsonl", raw=one * (4 * 1024 * 1024 // len(one) + 50))
+        self.append("status/Bad Name.usage.2026-12.jsonl", self.line())
+        self.append("status/a.usage.2026-13.jsonl", self.line())
+        os.symlink("/dev/zero", os.path.join(self.home, "status", "z.usage.2026-12.jsonl"))
+        os.mkfifo(os.path.join(self.home, "status", "f.usage.2026-12.jsonl"))
+        data, u = self.run_usage(snap("big"))
+        self.assertEqual(1, u.truncated_files)
+        self.assertGreater(u.projects["acme"], 0)
+        self.assertEqual({"big"}, {r["agent"] for r in self.rows()})  # the BOM line was the only one
+        self.assertIn("只讀前段", board.render_board(data, {}, u))
+
+    def test_records_of_a_logged_agent_are_ignored(self):
+        self.append(".claude/projects/p/s1.jsonl",
+                    {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"}, self.assistant("m1", 1))
+        self.append("status/demo-dev.usage.2026-12.jsonl", self.line(task="t"))
+        self.append("status/bot.usage.2026-12.jsonl", self.line(task="t"), self.line(task="t"))
+        _, u = self.run_usage(snap(), snap("bot"))
+        self.assertEqual({None: {"demo-dev": 16}, "t": {"bot": 6}}, u.tables["acme"])
+
+
+class LedgerTest(Case):
+    def test_damaged_ledger_is_rebuilt(self):
+        self.append(".claude/projects/p/s1.jsonl", self.assistant("m1", 1))
+        self.run_usage(snap())
+        with open(os.path.join(self.home, ".cache/caimander/state.db"), "wb") as f:
+            f.write(b"junk" * 1000)
+        _, u = self.run_usage(snap())
+        self.assertEqual(16, u.this_week)
+
+
+class SummaryTest(Case):
+    def test_weeks_budget_and_unreadable(self):
+        for name, days in (("a", 0), ("b", 4), ("c", 5), ("d", 11), ("e", 12), ("f", 40)):
+            self.append("status/bot.usage.2026-12.jsonl",
+                        {"csf": 0, "ts": (NOW - timedelta(days=days)).isoformat(), "provider": "x",
+                         "model": "m", "input": 1000, "output": 0, "cache_read": 7, "req": name})
+        data, u = self.run_usage(snap("bot"), snap("away", "far", machine="box"))
+        # NOW is a Friday: 0 and 4 days back are this week, 5 and 11 last week, 12 before that.
+        self.assertEqual((2000, 2000, 1000), (u.this_week, u.last_week, u.prev_week))
+        self.assertEqual(5, len(u.days["acme"]))
+        self.assertEqual({"far"}, u.unreadable)
+        html = board.render_board(data, {"acme": 1000, "far": 5}, u)
+        self.assertIn("超出配額 <b>200%</b>", html)
+        self.assertIn("本週用量讀不到・配額", html)

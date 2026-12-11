@@ -3,5 +3,7 @@
   "status_dirs": ["~/example-project/status"],
   "herdr": false,
   "remotes": [{"machine": "build-box", "host": "build-box", "herdr": false}],
+  "projects": {"example": {"paths": ["~/example-project"]}},
+  "agents": {"example-bot": {"project": "example"}},
   "budgets": {"example": {"weekly_tokens": 20000000}}
 }

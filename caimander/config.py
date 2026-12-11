@@ -25,6 +25,8 @@ class Config(NamedTuple):
     budgets: Dict[str, int]       # project -> weekly tokens
     herdr: Optional[bool] = None  # None: use it if installed
     remotes: Tuple[Remote, ...] = ()
+    project_paths: Tuple[Tuple[str, str], ...] = ()  # (directory, project), longest first
+    agent_projects: Dict[str, str] = {}              # agent name -> project
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -44,7 +46,33 @@ def load(path=DEFAULT_PATH) -> Config:
     remotes = _remotes(doc.get("remotes", []))
     if len({machine, *(r.machine for r in remotes)}) != len(remotes) + 1:
         raise ValueError("config: machine 名稱不能重複")
-    return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes)
+    return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
+                  _paths(doc.get("projects", {})), _agents(doc.get("agents", {})))
+
+
+def _named(value, field):
+    if not isinstance(value, dict) or not all(
+            NAME.fullmatch(k) and isinstance(v, dict) for k, v in value.items()):
+        raise ValueError("config: %s 必須是 名稱 -> 物件" % field)
+    return value.items()
+
+
+def _paths(value):
+    paths = []
+    for project, item in _named(value, "projects"):
+        for path in _dirs(item.get("paths", [])):
+            paths.append((os.path.expanduser(path).rstrip("/"), project))
+    return tuple(sorted(paths, key=lambda p: -len(p[0])))
+
+
+def _agents(value):
+    agents = {}
+    for agent, item in _named(value, "agents"):
+        project = item.get("project")
+        if not isinstance(project, str) or not NAME.fullmatch(project):
+            raise ValueError("config: agents.%s.project 不合法" % agent)
+        agents[agent] = project
+    return agents
 
 
 def _machine(value):
