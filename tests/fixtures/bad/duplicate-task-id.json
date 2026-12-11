@@ -1,0 +1,19 @@
+{
+ "csf": 0,
+ "agent": "duplicate-task-id",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "示範任務",
+   "status": "doing"
+  },
+  {
+   "id": "demo",
+   "title": "另一張",
+   "status": "doing"
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "someone-else",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "示範任務",
+   "status": "doing"
+  }
+ ]
+}

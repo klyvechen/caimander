@@ -1,0 +1,18 @@
+{
+ "csf": 0,
+ "agent": "ok-unknown-fields",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "示範任務",
+   "status": "doing"
+  }
+ ],
+ "future_field": {
+  "a": 1
+ },
+ "x-eta": "12-15"
+}

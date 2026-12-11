@@ -1,0 +1,12 @@
+{
+ "csf": 0,
+ "agent": "ok-minimal",
+ "project": "example",
+ "updated": "2026-12-11T22:30:00+08:00",
+ "tasks": [
+  {
+   "title": "示範",
+   "status": "todo"
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "csf": 0,
+ "agent": "ok-time-z-suffix",
+ "project": "example",
+ "updated": "2026-12-11T14:30:00Z",
+ "state": "working",
+ "tasks": [
+  {
+   "id": "demo",
+   "title": "示範任務",
+   "status": "doing"
+  }
+ ]
+}
