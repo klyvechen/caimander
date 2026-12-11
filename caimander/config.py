@@ -128,6 +128,9 @@ def _domain(url, field):
         parts.port  # raises for a port that is not a number
     except ValueError:
         raise error
+    port = parts.netloc.rpartition("]")[2].partition(":")[2]  # after an IPv6 address, if any
+    if not (port.isascii() and (port == "" or port.isdigit())):  # urlsplit takes "+80" and "8_0"; browsers do not
+        raise error
     if "@" in parts.netloc or not re.fullmatch(r"[a-z0-9._-]+|[0-9a-f:.]+", parts.hostname or ""):
         raise error
     return parts.hostname

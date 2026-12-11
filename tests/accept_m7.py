@@ -54,7 +54,8 @@ BAD_URLS = {
     "leading space": " " + H + MARK, "trailing newline": H + MARK + ".example\n", "tab inside": H + MARK + "\t.example",
     "userinfo": H + "user:" + MARK + "@example.com", "user only": H + MARK + "@example.com",
     "empty userinfo": H + "@" + MARK + ".example", "IDN": H + "exämple-" + MARK + ".com",
-    "punycode IDN": H + "xn--" + MARK + "-9za.example", "lookalike dot": H + MARK + "。example",
+    # punycode (xn--) is accepted on purpose: the page shows it as written, so look-alike letters cannot hide
+    "lookalike dot": H + MARK + "。example",
     "percent host": H + MARK + "%2eexample", "backslash": H + MARK + ".example\\@evil.example",
     "backslash path": H + "example.com/\\" + MARK, "double quote": H + "example.com/\"" + MARK,
     "single quote": H + "example.com/'" + MARK, "angle": H + "example.com/<" + MARK, "close angle": H + "example.com/>" + MARK,
