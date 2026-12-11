@@ -2,6 +2,7 @@
 import os
 
 from .. import spec
+from ..config import DEFAULT_STATUS_DIR
 from .base import AgentSnapshot, Source
 
 
@@ -9,14 +10,23 @@ class FilesSource(Source):
     def __init__(self, dirs, machine="local"):
         self.dirs = dirs
         self.machine = machine
+        self.failed_dirs = 0
+        self.read_dirs = 0
 
     def collect(self):
         snaps = []
+        self.failed_dirs = self.read_dirs = 0
         for directory in self.dirs:
             try:
                 names = sorted(os.listdir(directory))
-            except OSError:
+            except FileNotFoundError:
+                if directory != os.path.expanduser(DEFAULT_STATUS_DIR):
+                    self.failed_dirs += 1
                 continue
+            except OSError:
+                self.failed_dirs += 1
+                continue
+            self.read_dirs += 1
             for name in filter(is_status_name, names):
                 result = spec.load(os.path.join(directory, name))
                 if result.status != "none":

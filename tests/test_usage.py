@@ -1,7 +1,9 @@
 import glob
+import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -11,6 +13,7 @@ from unittest import mock
 from caimander import board, collect, config, usage
 from caimander.sources.base import Unavailable
 from caimander.usage import remote
+from caimander.usage.common import key
 from caimander.sources.base import AgentSnapshot
 
 # Everything here is made up. SECRET stands for conversation text and paths.
@@ -115,26 +118,75 @@ class ClaudeTest(Case):
         self.assertEqual({"login-page": {"demo-dev": 16}, "oauth": {"demo-dev": 17},
                           None: {"demo-dev": 18 + 19}}, u.tables["acme"])
 
+    def test_cwd_project_takes_precedence_over_agent_mapping(self):
+        self.config = self.config._replace(agent_projects={"demo-dev": "other"})
+        self.append(self.LOG, {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
+                    self.assistant("branch", 1, branch="feat/login-page"),
+                    self.assistant("doing", 2),
+                    dict(self.assistant("fallback", 3), cwd=self.home + "/unknown"))
+        agents = (snap("demo-dev", "other", "billing"), snap("demo-pm", "acme", "login-page", "billing"))
+        data, summary = self.run_usage(*agents)
+        self.assertEqual({"login-page": {"demo-dev": 16}, None: {"demo-dev": 17}},
+                         summary.tables["acme"])
+        self.assertEqual({"billing": {"demo-dev": 18}}, summary.tables["other"])
+        self.assertEqual({"acme", "other"}, {r["project"] for r in usage.export(data, self.config)["rows"]})
+
 
 class CodexTest(Case):
-    def test_sums_last_usage_once(self):
-        def count(total, hours_ago=1):
-            last = {"input_tokens": 100, "cached_input_tokens": 60, "cache_write_input_tokens": 10,
-                    "output_tokens": 7}
-            return {"type": "event_msg", "timestamp": stamp(hours_ago), "payload": {
-                "type": "token_count", "info": {"last_token_usage": last, "note": SECRET,
-                                                "total_token_usage": {"input_tokens": total}}}}
-        meta = {"type": "session_meta", "timestamp": stamp(), "payload": {
-            "cwd": self.home + "/" + SECRET + "/sub", "git": {"branch": "main"}, "base_instructions": SECRET}}
+    LOG = ".codex/sessions/2026/12/11/"
+
+    def count(self, total, hours_ago=1):
+        last = {"input_tokens": 100, "cached_input_tokens": 60, "cache_write_input_tokens": 10,
+                "output_tokens": 7}
+        return {"type": "event_msg", "timestamp": stamp(hours_ago), "payload": {
+            "type": "token_count", "info": {"last_token_usage": last, "note": SECRET,
+                                            "total_token_usage": {"input_tokens": total}}}}
+
+    def meta(self, hours_ago=2, **fields):
+        return {"type": "session_meta", "timestamp": stamp(hours_ago), "payload": dict({
+            "cwd": self.home + "/" + SECRET + "/sub", "git": {"branch": "main"},
+            "base_instructions": SECRET}, **fields)}
+
+    def test_sums_last_usage_once_without_session_ids(self):
+        meta = self.meta()
         context = {"type": "turn_context", "payload": {"model": "gpt-x", "summary": SECRET}}
-        self.append(".codex/sessions/2026/12/11/a.jsonl", meta, context, count(100), count(100), count(200))
-        self.append(".codex/sessions/2026/12/11/fork.jsonl", meta, count(100))  # replayed history
+        self.append(self.LOG + "a.jsonl", meta, context, self.count(100), self.count(100), self.count(200))
+        self.append(self.LOG + "fork.jsonl", meta, self.count(100))
         _, u = self.run_usage(snap())
         (row,) = self.rows()
         self.assertEqual(("codex", "acme", "gpt-x", 60, 14, 20, 120),
                          tuple(row[k] for k in ("agent", "project", "model", "input", "output",
                                                 "cache_write", "cache_read")))
         self.assertEqual(94, u.this_week)
+
+    def test_session_ids_distinguish_equal_counters_and_dedup_fork_history(self):
+        count = self.count(100)
+        self.append(self.LOG + "a.jsonl", self.meta(id="parent"), count, count)
+        self.append(self.LOG + "b.jsonl", self.meta(id="independent"), count)
+        self.append(self.LOG + "c.jsonl", self.meta(0.5, id="child", forked_from_id="parent"), count)
+        self.assertEqual(94, self.run_usage()[1].this_week)
+        self.append(self.LOG + "c.jsonl", self.count(100, 0.25))
+        self.assertEqual(141, self.run_usage()[1].this_week)
+        self.assertEqual(141, self.run_usage()[1].this_week)
+
+    def test_replays_existing_ledger_once_to_replace_legacy_key(self):
+        self.run_usage()
+        path = self.LOG + "a.jsonl"
+        self.append(path, self.meta(id="first"), self.count(100))
+        self.append(self.LOG + "b.jsonl", self.meta(id="second"), self.count(100))
+        log = os.path.join(self.home, path)
+        info = os.stat(log)
+        numbers = [100, 0, 0, 0, 0, 100, 60, 10, 7, 0]
+        legacy_id = "x:" + hashlib.sha256(repr(numbers).encode()).hexdigest()[:24]
+        with sqlite3.connect(os.path.join(self.home, ".cache/caimander/state.db")) as db:
+            db.execute("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (legacy_id, "codex", NOW.date().isoformat(), "codex", "acme", None,
+                        "unknown", 30, 7, 10, 60))
+            memo = json.loads(db.execute("SELECT value FROM memo").fetchone()[0])
+            memo["files"][key(log)] = {"ino": info.st_ino, "off": info.st_size}
+            db.execute("UPDATE memo SET value = ?", (json.dumps(memo),))
+        self.assertEqual(94, self.run_usage()[1].this_week)
+        self.assertEqual(94, self.run_usage()[1].this_week)
 
 
 class RecordsTest(Case):

@@ -4,7 +4,7 @@ import hashlib
 import json
 import os
 
-from .common import BRANCH, MODEL, Event, key, new_lines, number, open_regular, timestamp
+from .common import BRANCH, ID, MODEL, Event, key, new_lines, number, open_regular, timestamp
 
 PATTERN = "~/.codex/sessions/**/*.jsonl"
 WANTED = (b'"token_count"', b'"turn_context"')
@@ -23,29 +23,36 @@ def scan(files, since):
         if f is None:
             continue
         with f:
-            cwd, branch = _meta(f.readline())  # first line; cwd is not kept between runs
+            cwd, branch, session, parent, started = _meta(f.readline())  # first line; cwd is not kept between runs
             memo = files.setdefault(key(path), {})
+            if not memo.get("session_keys"):
+                memo.clear()  # replay existing logs once to upgrade their ledger keys
             for _, line in new_lines(f, memo):
                 if any(w in line for w in WANTED):
-                    event = _line(line, memo, cwd, branch)
+                    event = _line(line, memo, cwd, branch, session, parent, started)
                     if event:
                         yield event
+            memo["session_keys"] = True
 
 
 def _meta(line):
     try:
         d = json.loads(line)
         if d["type"] != "session_meta":
-            return "", ""
+            return "", "", "", "", None
         payload = d["payload"]
         cwd, branch = payload.get("cwd"), (payload.get("git") or {}).get("branch")
+        session, parent = payload.get("id"), payload.get("forked_from_id")
         return (cwd if isinstance(cwd, str) else "",
-                branch if isinstance(branch, str) and BRANCH.fullmatch(branch) else "")
+                branch if isinstance(branch, str) and BRANCH.fullmatch(branch) else "",
+                session if isinstance(session, str) and ID.fullmatch(session) else "",
+                parent if isinstance(parent, str) and ID.fullmatch(parent) else "",
+                timestamp(payload.get("timestamp") or d.get("timestamp")))
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        return "", ""
+        return "", "", "", "", None
 
 
-def _line(line, memo, cwd, branch):
+def _line(line, memo, cwd, branch, session, parent, started):
     try:
         d = json.loads(line)
         payload = d["payload"]
@@ -65,11 +72,16 @@ def _line(line, memo, cwd, branch):
         output = n["output_tokens"]
         if info.get("last_usage_includes_reasoning") is False:
             output += n["reasoning_output_tokens"]
-        # Repeated events and history replayed into a forked session carry the same numbers,
-        # so the numbers themselves are the id.
+        # Identical cumulative counters are common across independent sessions.
+        # Inherited events retain their timestamp from before the fork.
         numbers = [number(u.get(name)) for u in (running, last) for name in FIELDS]
+        legacy_id = "x:" + hashlib.sha256(repr(numbers).encode()).hexdigest()[:24]
+        owner = parent if parent and started and when < started else session
+        event_id = legacy_id
+        if owner:
+            event_id = "x2:" + hashlib.sha256((owner + legacy_id).encode()).hexdigest()[:32]
         return Event(
-            id="x:" + hashlib.sha256(repr(numbers).encode()).hexdigest()[:24], source="codex",
+            id=event_id, legacy_id=legacy_id if owner else None, source="codex",
             when=when, agent="codex", model=memo.get("model", "unknown"),
             # OpenAI counts cached and cache-written tokens inside input_tokens (SPEC 9.3).
             input=max(0, n["input_tokens"] - n["cached_input_tokens"] - n["cache_write_input_tokens"]),

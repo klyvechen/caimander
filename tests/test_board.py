@@ -140,6 +140,32 @@ class SourceTest(unittest.TestCase):
             result = collect.collect(cfg)
         self.assertEqual((("讀不到 box",), 1), (result.problems, result.machines))
 
+    def test_local_status_directory_failures_preserve_readable_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good = {"csf": 0, "agent": "a", "project": "p", "updated": NOW.isoformat(), "tasks": []}
+            with open(os.path.join(tmp, "a.json"), "w") as f:
+                json.dump(good, f)
+            missing = os.path.join(tmp, "missing")
+            blocked = os.path.join(tmp, "blocked")
+            optional = os.path.join(tmp, ".caimander", "status")
+            cfg = config.Config("laptop", (optional, tmp, missing, blocked), {}, False)
+            listdir = os.listdir
+
+            def read(path):
+                if path == blocked:
+                    raise PermissionError(path)
+                return listdir(path)
+
+            with mock.patch.dict(os.environ, HOME=tmp), mock.patch.object(os, "listdir", side_effect=read):
+                partial = collect.collect(cfg)
+                failed = collect.collect(cfg._replace(status_dirs=(optional, missing, blocked)))
+                fresh = collect.collect(cfg._replace(status_dirs=(optional,)))
+        self.assertEqual(["a"], [a.agent for a in partial.agents])
+        self.assertEqual(("laptop 有 2 個狀態目錄無法讀取",), partial.problems)
+        self.assertEqual(partial.problems, failed.problems)
+        self.assertEqual((1, 0, 1), (partial.machines, failed.machines, fresh.machines))
+        self.assertEqual((), fresh.problems)
+
     def test_config_rejects_option_like_host(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "c.json")

@@ -26,6 +26,7 @@ class Event(NamedTuple):
     cwd: str = ""      # only to find the project; never stored
     branch: str = ""
     task: Optional[str] = None
+    legacy_id: Optional[str] = None
 
 
 def number(value):

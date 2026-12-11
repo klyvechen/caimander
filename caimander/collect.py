@@ -31,7 +31,11 @@ def collect(config):
         except Unavailable:
             problems.append("讀不到 %s" % machine)
             continue
-        machines += 1
+        if isinstance(files, FilesSource) and files.failed_dirs:
+            problems.append("%s 有 %d 個狀態目錄無法讀取" % (machine, files.failed_dirs))
+            machines += int(files.read_dirs > 0)
+        else:
+            machines += 1
         if herdr:
             try:
                 found = merge(found, herdr.collect())
