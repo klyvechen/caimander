@@ -1,0 +1,30 @@
+[
+  {
+    "id": "1",
+    "project": "Website",
+    "title": "Plan the landing page",
+    "status": "Backlog",
+    "updated_at": "2026-12-10T09:00:00Z"
+  },
+  {
+    "id": "2",
+    "project": "Website",
+    "title": "Build the navigation",
+    "status": "In progress",
+    "updated_at": "2026-12-11T10:30:00Z"
+  },
+  {
+    "id": "3",
+    "project": "Research",
+    "title": "Review the summary",
+    "status": "Waiting for approval",
+    "updated_at": "2026-12-11T11:00:00Z"
+  },
+  {
+    "id": "4",
+    "project": "Research",
+    "title": "Collect sources",
+    "status": "Done",
+    "updated_at": "2026-12-10T15:00:00Z"
+  }
+]

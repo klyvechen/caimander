@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caimander</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 1.5rem; background: #f5f7fb; color: #172033; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 1440px; margin: auto; }
+    h1 { margin: 0; font-size: 1.8rem; }
+    .subtitle { color: #526078; margin: .25rem 0 1.5rem; }
+    .project { margin: 0 0 2rem; }
+    .project h2 { font-size: 1.25rem; margin: 0 0 .75rem; overflow-wrap: anywhere; }
+    .columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+    .column { background: #e9edf5; border-radius: .5rem; padding: .75rem; min-width: 0; }
+    .column h3 { font-size: .9rem; margin: 0 0 .75rem; }
+    .card { background: white; border-radius: .4rem; margin-top: .5rem; padding: .75rem; overflow-wrap: anywhere; box-shadow: 0 1px 3px #1720331a; }
+    .card p { margin: 0; }
+    .card small { display: block; color: #526078; margin-top: .5rem; }
+    #message { color: #526078; }
+    @media (max-width: 700px) { body { padding: 1rem; } .columns { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Caimander</h1>
+    <p class="subtitle">A read-only view of your agents’ work · refreshes every 30 seconds</p>
+    <p id="message" role="status"></p>
+    <div id="board"></div>
+  </main>
+  <script>
+    const statuses = ["Backlog", "In progress", "Waiting for approval", "Done"];
+    const board = document.getElementById("board");
+    const message = document.getElementById("message");
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function render(cards) {
+      const projects = new Map();
+      for (const card of cards) {
+        if (!projects.has(card.project)) projects.set(card.project, []);
+        projects.get(card.project).push(card);
+      }
+      const content = document.createDocumentFragment();
+      for (const [name, projectCards] of projects) {
+        const project = element("section", "project");
+        project.append(element("h2", "", name));
+        const columns = element("div", "columns");
+        for (const status of statuses) {
+          const column = element("section", "column");
+          column.append(element("h3", "", status));
+          for (const card of projectCards.filter(card => card.status === status)) {
+            const item = element("article", "card");
+            item.append(element("p", "", card.title));
+            item.append(element("small", "", `#${card.id} · Updated ${card.updated_at}`));
+            column.append(item);
+          }
+          columns.append(column);
+        }
+        project.append(columns);
+        content.append(project);
+      }
+      board.replaceChildren(content);
+      message.textContent = cards.length ? "" : "No cards to display.";
+    }
+
+    async function refresh() {
+      try {
+        const response = await fetch("/api/cards", { cache: "no-store" });
+        if (!response.ok) throw new Error("Unable to load cards");
+        render(await response.json());
+      } catch {
+        message.textContent = "Unable to load cards. Retrying in 30 seconds.";
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 30000);
+  </script>
+</body>
+</html>
