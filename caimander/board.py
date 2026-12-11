@@ -253,6 +253,10 @@ def problem_strip(data, usage=None):
             items.append("%s %d：%s" % (label, len(names), "、".join(names)))
     if any(a.error in ("bad", "unsupported") for a in data.agents):
         items.append("請在該機器上用 caimander check 檢查")
+    return strip(items)
+
+
+def strip(items):
     if not items:
         return ""
     return '<div class="probs"><div class="wrap"><strong>需要留意：</strong>%s</div></div>\n' % "".join(
@@ -348,4 +352,6 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/")
         "" if p.name in budgets else '<p class="cr">要設配額，在 config.json 加 budgets。</p>',
         day_bars(p, usage), token_table(p, usage),
         table("dt tl", ("狀態", "完整標題與描述", "代號", "負責", "Token 7 天"), tasks))
-    return page("%s・caimander" % e(p.name), header, "", main)
+    # Without these a machine's missing tokens would look like a real, smaller number.
+    notes = list(data.problems) + list(usage.notes if usage else ())
+    return page("%s・caimander" % e(p.name), header, strip(notes), main)

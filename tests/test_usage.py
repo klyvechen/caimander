@@ -243,6 +243,13 @@ class RemoteTest(Case):
         u = usage.update(late, self.config)
         self.assertIn("box 的 token 資料停在", u.notes[0])
         self.assertIn(u.notes[0], board.render_board(late, {}, u))
+        self.assertIn(u.notes[0], board.render_project(late, "acme", {}, u))
+
+    def test_dates_after_tomorrow_are_dropped(self):
+        self.fetch(json.dumps(self.answer(self.row(), self.row(date="9999-12-31"),
+                                          self.row(date="2026-12-13"), self.row(date="2026-12-12", input=1))))
+        _, u = self.run_usage(snap(machine="box"))
+        self.assertEqual(101, u.this_week)
 
     def test_untrusted_answers_are_rejected_whole(self):
         for bad in (self.row(agent="<b>"), self.row(input=-1), self.row(input=True), self.row(project="../x"),

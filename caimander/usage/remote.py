@@ -112,6 +112,8 @@ def refresh(config, cache, wait=False):
 def rows(config, cache, now, oldest):
     """Rows of every usage remote for the ledger's period, plus what to tell the user."""
     found, notes, invalid, truncated, read = [], [], 0, 0, set()
+    # A day of slack for time zones; later than that is a wrong clock or worse.
+    latest = (now.astimezone().date() + timedelta(days=1)).isoformat()
     for remote in config.remotes:
         if not remote.usage:
             continue
@@ -125,5 +127,5 @@ def rows(config, cache, now, oldest):
         invalid += answer["invalid_lines"]
         truncated += answer["truncated_files"]
         found += [dict(row, machine=remote.machine) for row in answer["rows"]
-                  if row["date"] >= oldest.isoformat()]
+                  if oldest.isoformat() <= row["date"] <= latest]
     return found, tuple(notes), invalid, truncated, read
