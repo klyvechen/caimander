@@ -89,3 +89,17 @@
 | G1 中 | `updated: 0001-01-01T00:00:00+08:00` 被接受。 | `spec.py` 本身沒事，但之後任何 `astimezone` 轉到 UTC 會丟 `OverflowError`（實測），一個檔就能讓看板整頁掛掉。 | `_time` 限制年份 2000–2999。 |
 | G2 中 | 舊檔同時有 `tasks` 和 `waiting_user` 時只讀 `tasks`。 | `waiting_user` 裡待拍板的項目無聲消失。 | 兩種同時出現就算錯。 |
 | G3 中 | `sources/files.py` 用 agent 名當 key，檔名不合規則的一律是 `?`（讀程式推論，沒實跑）。 | 多個壞檔只剩一個顯示。 | `?` 的項目不要合併。 |
+
+## H. 實測 precheck 與 FIFO／symlink（main d199dde）
+
+**precheck**：在暫時的 repo（假 HOME、假資料、本機 bare remote）實際 `git push`。被擋的輸出沒有回顯命中內容。
+
+- 會擋：`/Users`、`/home` 路徑；`sk-`、`ghp_`、`github_pat_`、`AKIA`、PEM、`AIza`、Slack token、高熵字串；清單內字詞（不分大小寫）出現在內容、提交訊息、作者名稱、檔名、目錄名、二進位檔、附註 tag 訊息；加了又刪的中間 commit；只在合併 commit 加入的內容；非 noreply 的作者或提交者信箱。
+
+| # | 放行的情況 | 建議 |
+|---|---|---|
+| H1 中 | 沒有 `private-words.txt` 時只印警告就放行（新機器上私人字詞完全沒檢查）。 | 找不到清單就擋下。 |
+| H2 中 | 分支名、tag 名（附註和輕量）含清單字詞。 | 掃 stdin 裡的遠端 ref 名稱。 |
+| H3 低 | JWT；純小寫 hex 密碼；短密碼；清單外的個人信箱；電話；UTF-16 檔裡的清單字詞。 | 加 JWT 和 email 樣式（email 排除 noreply 與 `example.*`）；其餘接受並寫明限制。 |
+
+**FIFO／symlink**：`spec.load`、`FilesSource.collect`、`caimander check` 都立刻返回，沒有卡住或崩潰。涵蓋剛好上限、上限+1、1 GB、symlink（合格檔、`/dev/zero`、斷掉）、FIFO（無寫入端、寫入端開著、有資料）、目錄叫 `.json`、`chmod 000`、暫存檔略過。唯一問題是 G3，已實跑確認：`Bad Name.json` 和 `<b>.json` 只剩一筆 `?`。上限測的是程式目前的 64 KiB，SPEC 已改 128 KiB，待 m1-fix。
