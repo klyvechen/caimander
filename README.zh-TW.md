@@ -28,9 +28,11 @@ caimander 包含兩個部分：
 **2. 安裝並檢查。**
 
 ```
-pip install git+https://github.com/klyvechen/caimander
+pipx install git+https://github.com/klyvechen/caimander     # 建議用 pipx（brew install pipx）
 caimander check ~/.caimander/status/<agent>.json
 ```
+
+不用 pipx 的話：`python3 -m pip install --user git+https://github.com/klyvechen/caimander`。裝完如果找不到 `caimander` 指令，先執行 `python3 -m site --user-base`，再把它印出的路徑底下的 `bin` 資料夾加進 `PATH`。
 
 **3. 打開看板。**
 
@@ -59,7 +61,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 | 欄位 | 用途 |
 |---|---|
-| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
+| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。**下一版才會支援**，在那之前看板固定是中文。 |
 | `machine` | 這台機器在看板上的名稱。 |
 | `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
 | `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。 |

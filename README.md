@@ -28,9 +28,11 @@ It is not tied to one AI tool: anything that can write a file can report to it.
 **2. Install and check.**
 
 ```
-pip install git+https://github.com/klyvechen/caimander
+pipx install git+https://github.com/klyvechen/caimander     # recommended (brew install pipx)
 caimander check ~/.caimander/status/<agent>.json
 ```
+
+Without pipx: `python3 -m pip install --user git+https://github.com/klyvechen/caimander`. If `caimander` is then not found, add the `bin` folder under the path that `python3 -m site --user-base` prints to your `PATH`.
 
 **3. Open the board.**
 
@@ -59,7 +61,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 
 | Key | What it does |
 |---|---|
-| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
+| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. **Coming in the next release**; until then the board is in Chinese. |
 | `machine` | This machine's name on the board. |
 | `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
 | `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |
