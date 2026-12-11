@@ -143,11 +143,11 @@ caimander/
 
 ## 4. 開源時的個資處理
 
-### 4.1 已發現的問題（需要使用者決定）
+### 4.1 已發現的問題（使用者已決定）
 
 GitHub 上現有的兩個 commit（Initial commit、Add MIT License）是從網頁介面建立的，**作者信箱是個人信箱，不是 GitHub 匿名信箱**。repo 已經公開，所以這個信箱已經外流。
 
-- 建議：用匿名信箱改寫這兩個 commit，然後 force push。repo 只有 LICENSE 和 README，改寫的成本幾乎是零。
+- **決定（12-11）：這兩個 commit 維持原樣，不改寫，也不強制推送。** 之後新的 commit 一律用匿名信箱，並由 pre-push 檢查把關。
 - 建議同時開啟 GitHub 設定裡的「Keep my email addresses private」和「Block command line pushes that expose my email」。
 - 補充：已經外流的資訊無法完全收回，因為 fork 和快取可能還留著。不過越早處理，留下的副本越少。
 
@@ -254,6 +254,4 @@ D 不另外做機制，因為 agent 在進度檔裡把 task 標成 `doing`，就
 
 ## 7. 需要使用者拍板的事
 
-1. **改寫 GitHub 上兩個 commit 的作者信箱並 force push**（建議做，見 4.1），並開啟 GitHub 的匿名信箱保護設定。
-
-其他事項都照本文件的建議執行，除非使用者另有指示。
+目前沒有待決事項。最早兩個 commit 的處理方式已經決定（見 4.1）。其他事項都照本文件的建議執行，除非使用者另有指示。
