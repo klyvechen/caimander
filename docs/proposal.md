@@ -148,6 +148,26 @@ caimander/
 
 驗收標準：拿這份 snippet 給 Claude、Codex、Gemini 各寫 3 個進度檔，全部通過 `caimander check`。
 
+### 3.1 skill 要怎麼讓 agent 確實記得寫（12-11 使用者確認做成 skill）
+
+skill 的做法是：agent 在產出的過程中順手寫進度檔，看板就有東西可以顯示。不過 skill 是 AI 判斷「跟現在的工作有關」才會載入，做到一半可能會忘記。所以搭配兩個保險：
+
+- 在專案的 `CLAUDE.md` 或 `AGENTS.md` 加一行：「任務狀態改變時，依 caimander-status skill 更新進度檔。」這一行每次都會載入。
+- skill 要求寫完一定要跑 `caimander check`。看板上超過 2 小時沒更新的檔會標成過期，所以漏寫一眼就看得到。
+
+plugin 裡不放 hook 這類自動執行的程式。理由是對方能直接審查 skill 的內容，也比較願意安裝。
+
+### 3.2 發佈與安裝（網址就是 GitHub repo）
+
+| 對象 | 安裝方式 |
+|---|---|
+| Claude Code | repo 放 `.claude-plugin/marketplace.json`，讓 repo 本身就是 plugin 來源：`/plugin marketplace add klyvechen/caimander`，再 `/plugin install caimander@caimander` |
+| 其他支援 SKILL.md 的工具 | 下載 Release 附件裡的 `caimander-status` 資料夾，放進該工具的 skills 目錄 |
+| 任何 AI | 把 snippet 貼進 `AGENTS.md`、`GEMINI.md` 或規則檔，或直接跟 AI 說「照 SPEC.md（raw 網址）寫進度檔」 |
+| 看板本身 | `pip install git+https://github.com/klyvechen/caimander`，再執行 `caimander serve`；穩定後再上 PyPI |
+
+README 的「快速開始」寫成三步驟：裝 skill、跑 `caimander check`、開看板。每次發佈都打版本標籤，對方可以固定在某一版。這些都歸 M5，大約多 40k token。
+
 ---
 
 ## 4. 開源時的個資處理
