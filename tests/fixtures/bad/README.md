@@ -46,7 +46,7 @@
 | `time-no-timezone.json` | 格式錯誤 | 沒有時區 |
 | `time-date-only.json` | 格式錯誤 | 只有日期 |
 | `time-future-2099.json` | 格式錯誤 | 未來時間 |
-| `time-overflow-min.json` | 接受 | SPEC 沒限制年份，會被當成過期；任何地方做時區轉換都不能掛掉（審查 G1） |
+| `time-overflow-min.json` | 格式錯誤 | 年份早於 2000；之後做時區轉換會 OverflowError |
 | `time-epoch-number.json` | 格式錯誤 | 數字不是字串 |
 | `ok-time-z-suffix.json` | 接受 | `Z` 結尾；SPEC 明列；Python 3.9 的 `fromisoformat` 不收，要自己處理 |
 
@@ -71,8 +71,8 @@
 | `title-newline.json` | 格式錯誤 | 換行 |
 | `title-ansi-escape.json` | 格式錯誤 | 終端機跳脫序列，`check` 不能原樣印出 |
 | `title-c1-control.json` | 格式錯誤 | C1 控制字元 |
-| `title-bidi-override.json` | 接受 | 雙向覆寫；SPEC 的控制字元定義不含它（審查 B1 建議改拒絕） |
-| `title-line-separator.json` | 接受 | U+2028；SPEC 目前允許（審查 B1） |
+| `title-bidi-override.json` | 格式錯誤 | 雙向覆寫（SPEC §3） |
+| `title-line-separator.json` | 格式錯誤 | U+2028；SPEC 改成禁止（審查 I 節） |
 | `title-lone-surrogate.json` | 格式錯誤 | 孤立代理碼；解析會過，產生頁面編碼時才爆 |
 | `title-empty.json` | 格式錯誤 | 空字串 |
 | `title-whitespace-only.json` | 接受 | 只有空白；SPEC 目前允許（審查 C4） |
@@ -91,7 +91,7 @@
 | `ok-title-key-sk.json` | 接受＋遮罩 | title 是 `sk-` 形狀 |
 | `ok-title-key-ghp.json` | 接受＋遮罩 | title 是 `ghp_` 形狀 |
 | `ok-title-key-past-20.json` | 接受＋遮罩 | 金鑰跨過第 20 字；先截斷再遮罩會露出前半 |
-| `ok-title-key-zero-width.json` | 接受＋遮罩 | 零寬字元切開金鑰（若依審查 B1 拒絕 Cf，改為格式錯誤） |
+| `title-key-zero-width.json` | 格式錯誤 | 零寬字元切開金鑰（SPEC §3 禁止） |
 | `ok-project-key-shaped.json` | 接受＋遮罩 | `project` 符合名稱規則但長得像金鑰，會出現在泳道和網址（見審查 C8） |
 
 ### 版本
@@ -110,7 +110,7 @@
 | `ok-legacy-lists.json` | 接受 | 舊版二：`{updated, done, doing, waiting_user}`（SPEC §5：字串陣列） |
 | `legacy-bad-status.json` | 格式錯誤 | 舊版也要嚴格驗 status |
 | `legacy-lists-not-strings.json` | 格式錯誤 | 舊版二的清單裡放物件 |
-| `legacy-mixed-both.json` | 格式錯誤 | 兩種舊格式混在一起（目前實作會接受，見審查 G2） |
+| `ok-legacy-mixed-both.json` | 接受 | 兩種舊格式混在一起：`waiting_user` 併進任務 |
 | `ok-legacy-no-timezone.json` | 接受 | 舊版沒時區：SPEC §5 視為本機時間（`check` 仍回錯誤） |
 
 ### 邊界
@@ -127,8 +127,8 @@
 
 | 情況 | 建立方式 | 預期 |
 |---|---|---|
-| 剛好 65536 byte | 合格內容後面補空白到 65536 | 接受 |
-| 65537 byte | 同上多補 1 byte | 拒絕，且不解析 |
+| 剛好 131072 byte | 合格內容後面補空白到 131072 | 接受 |
+| 131073 byte | 同上多補 1 byte | 拒絕，且不解析 |
 | 超大檔 | `truncate -s 1G "$D/huge.json"` | 立刻拒絕，記憶體不暴增 |
 | symlink 指到合格檔 | `ln -s /path/to/valid.json "$D/link.json"` | 拒絕 |
 | symlink 指到 `/dev/zero` | `ln -s /dev/zero "$D/zero.json"` | 拒絕，不卡住 |

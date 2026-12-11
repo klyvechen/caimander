@@ -92,7 +92,7 @@ class SpecTest(unittest.TestCase):
         mixed = {"updated": now, "tasks": [{"title": "same", "status": "doing"}],
                  "waiting_user": ["same", "a\u202eb", "a\u202eb"], "done": ["ignored"]}
         tasks = spec.parse(json.dumps(mixed).encode(), "pm").data["tasks"]
-        self.assertEqual([("same", "doing"), ("a b", "waiting")], [(t["title"], t["status"]) for t in tasks])
+        self.assertEqual([("same", "doing"), ("same", "waiting"), ("a b", "waiting")], [(t["title"], t["status"]) for t in tasks])
 
     def test_invisible_characters_and_year(self):
         for char in "\u200b\u200f\u202a\u202e\u2060\u2064\u2066\u2069\ufeff":
@@ -172,3 +172,21 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(1, legacy.returncode)
         self.assertIn("CSF v0", legacy.stderr.decode("utf-8", "replace"))
         self.assertEqual("ok", spec.load(os.path.join(self.dir, "pm.json")).status)  # board still reads it
+
+
+class QaRoundITest(unittest.TestCase):
+    """docs/qa/csf-review.md section I."""
+
+    def test_done_title_does_not_hide_waiting_user(self):
+        d = {"updated": "2026-12-11T12:00:00Z", "tasks": [{"title": "A", "status": "done"}],
+             "waiting_user": ["A"]}
+        statuses = [t["status"] for t in run(d).data["tasks"] if t["title"] == "A"]
+        self.assertEqual(["done", "waiting"], statuses)
+
+    def test_more_invisible_characters_rejected(self):
+        for c in (" ", " ", "؜"):
+            self.assertEqual("bad", run(task(title="a" + c + "b")).status, repr(c))
+
+
+if __name__ == "__main__":
+    unittest.main()

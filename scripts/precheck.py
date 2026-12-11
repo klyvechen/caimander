@@ -8,6 +8,7 @@ import sys
 
 WORDS_FILE = "~/.config/caimander/private-words.txt"
 NOREPLY = "@users.noreply.github.com"
+FILE_EXTENSIONS = ("png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "avif")
 PATTERNS = [
     ("家目錄路徑", re.compile(r"/(Users|home)/[A-Za-z0-9._-]+")),
     ("金鑰", re.compile(r"(?<![A-Za-z0-9])(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}"
@@ -28,6 +29,8 @@ def random_looking(s):
 def private_address(match):
     """Any address but GitHub noreply, Anthropic's co-author line and the reserved example domains."""
     address, domain = match.group().lower(), match.group(1).lower()
+    if domain.rsplit(".", 1)[-1] in FILE_EXTENSIONS:  # icon@2x.png is a file name, not an address
+        return False
     return not (domain in ("users.noreply.github.com", "example.com", "example.org")
                 or domain.endswith((".example.com", ".example.org"))
                 or address == "noreply@anthropic.com")

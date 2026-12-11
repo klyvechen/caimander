@@ -17,7 +17,7 @@ FUTURE_SLACK = timedelta(minutes=5)
 STALE_AFTER = timedelta(hours=2)
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 # Invisible or direction-changing characters, not allowed in title and desc.
-_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+_INVISIBLE = re.compile("[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 STATES = ("working", "idle", "blocked", "done")
 STATUSES = ("todo", "doing", "waiting", "done")
 _TIME = re.compile(
@@ -263,7 +263,7 @@ def _legacy(doc, stem):
             add(_legacy_title(_required(task, "title", where), where + "title"),
                 _enum(_required(task, "status", where), STATUSES, where + "status"))
         if "waiting_user" in doc:  # a pending decision must not vanish when both formats are mixed
-            titles = {t["title"] for t in tasks}
+            titles = {t["title"] for t in tasks if t["status"] == "waiting"}  # a done "A" must not hide a waiting "A"
             for title in _legacy_list(doc, "waiting_user"):
                 if title not in titles:
                     titles.add(title)

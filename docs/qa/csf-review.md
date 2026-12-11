@@ -103,3 +103,13 @@
 | H3 低 | JWT；純小寫 hex 密碼；短密碼；清單外的個人信箱；電話；UTF-16 檔裡的清單字詞。 | 加 JWT 和 email 樣式（email 排除 noreply 與 `example.*`）；其餘接受並寫明限制。 |
 
 **FIFO／symlink**：`spec.load`、`FilesSource.collect`、`caimander check` 都立刻返回，沒有卡住或崩潰。涵蓋剛好上限、上限+1、1 GB、symlink（合格檔、`/dev/zero`、斷掉）、FIFO（無寫入端、寫入端開著、有資料）、目錄叫 `.json`、`chmod 000`、暫存檔略過。唯一問題是 G3，已實跑確認：`Bad Name.json` 和 `<b>.json` 只剩一筆 `?`。上限測的是程式目前的 64 KiB，SPEC 已改 128 KiB，待 m1-fix。
+
+## I. M1.1 驗收（main dd4a4a4）
+
+19 個測試全過（含全部狀態檔，`OVERRIDES` 已移除）；FIFO／symlink 重跑，沒有卡住或崩潰。A、G 節相關項目（128 KiB、看不見的字元、年份下限、舊版混合、無效檔名編號）通過。`precheck` 實際推送：分支名和 tag 名、JWT、非 noreply 的 email、`git＠github.com（SSH 位址）` 都擋；`example.com`／`.org` 含子網域、`users.noreply`、`noreply＠anthropic.com` 放行。`usage/` 仍沒有對應程式。
+
+| # | 問題 | 建議 |
+|---|---|---|
+| I1 中 | 舊版混合檔用 title 對**所有** tasks 去重：`tasks` 裡有一張 `done` 的「甲」，`waiting_user` 的「甲」就被丟掉，待拍板項目消失。前 80 字相同的長標題也一樣。（實測） | 只跟 `status` 是 `waiting` 的任務去重。 |
+| I2 低 | email 樣式會擋 `icon@2x.png` 這類檔名和引用（Retina 圖檔常見）。（實測） | 排除常見圖檔副檔名。 |
+| I3 低 | U+2028、U+2029、U+061C 不在 SPEC 的禁用清單，title 仍可帶換行或方向字元。 | 下次改 SPEC 時加入。 |

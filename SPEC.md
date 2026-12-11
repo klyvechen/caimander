@@ -52,7 +52,7 @@ Each item of `tasks` MUST be an object:
 | `desc` | no | string, at most 200 characters; no control characters except line feed | A short description: what this is, and what the user must decide. Readers show line feeds as spaces. |
 | `status` | yes | `todo`, `doing`, `waiting`, `done` | See 4. |
 
-Characters are counted as Unicode code points. Control characters are U+0000 to U+001F and U+007F to U+009F. These invisible or direction-changing characters are also forbidden in `title` and `desc`: U+200B to U+200F, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+2069, and U+FEFF. Unpaired surrogates are invalid.
+Characters are counted as Unicode code points. Control characters are U+0000 to U+001F and U+007F to U+009F. These invisible or direction-changing characters are also forbidden in `title` and `desc`: U+061C, U+200B to U+200F, U+2028, U+2029, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+2069, and U+FEFF. Unpaired surrogates are invalid.
 
 ## 4. Status values
 
