@@ -19,7 +19,7 @@ NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 STATES = ("working", "idle", "blocked", "done")
 STATUSES = ("todo", "doing", "waiting", "done")
 _TIME = re.compile(
-    r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d)", re.ASCII)
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d)?", re.ASCII)
 
 
 class Result(NamedTuple):
@@ -170,16 +170,19 @@ def _text(value, limit, field, newlines=False):
     return value.replace("\n", " ")
 
 
-def _time(value):
-    if not isinstance(value, str) or not _TIME.fullmatch(value):
-        raise _Bad("updated: 必須是帶時區的 ISO 8601 時間")
+def _time(value, legacy=False):
+    match = isinstance(value, str) and _TIME.fullmatch(value)
+    if not match or not (legacy or match.group(3)):
+        raise _Bad("updated: 必須是%s ISO 8601 時間" % ("" if legacy else "帶時區的"))
     # Python 3.9 fromisoformat takes neither "Z" nor "+0800" nor 1-5 fraction digits.
     value = re.sub(r"Z$", "+00:00", value)
     value = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", value)
     value = re.sub(r"\.(\d+)", lambda m: "." + m.group(1).ljust(6, "0"), value)
     try:
-        return datetime.fromisoformat(value)
-    except ValueError:
+        parsed = datetime.fromisoformat(value)
+        # Only legacy files get here without a zone: SPEC reads them as this machine's local time.
+        return parsed if parsed.tzinfo else parsed.astimezone()
+    except (ValueError, OverflowError, OSError):
         raise _Bad("updated: 不是有效的時間")
 
 
@@ -235,7 +238,7 @@ def _legacy_title(value, field):
 def _legacy(doc, stem):
     if not NAME.fullmatch(stem):
         raise _Bad("檔名: 必須是 <agent>.json")
-    updated = _time(_required(doc, "updated"))
+    updated = _time(_required(doc, "updated"), legacy=True)
     tasks = []
 
     def add(title, status):

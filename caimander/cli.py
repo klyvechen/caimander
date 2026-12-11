@@ -9,12 +9,10 @@ def check(path) -> int:
     if result.status != "ok":
         print("錯誤：" + result.error, file=sys.stderr)
         return 1
-    notes = []
-    if result.data["legacy"]:
-        notes.append("舊版格式（沒有 csf）")
-    if result.data["stale"]:
-        notes.append("過期：超過 2 小時沒更新")
-    print("OK" + ("（%s）" % "；".join(notes) if notes else ""))
+    if result.data["legacy"]:  # the board still reads these; writers must upgrade
+        print("錯誤：舊版格式：請升級成 CSF v0（加上 csf、agent、project）", file=sys.stderr)
+        return 1
+    print("OK（過期：超過 2 小時沒更新）" if result.data["stale"] else "OK")
     return 0
 
 

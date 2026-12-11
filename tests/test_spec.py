@@ -81,7 +81,7 @@ class SpecTest(unittest.TestCase):
         self.assertFalse(run(doc()).data["stale"])
 
     def test_legacy(self):
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")  # no zone, like old files
         for d in ({"updated": now, "tasks": [{"title": "x" * 100, "status": "waiting"}]},
                   {"updated": now, "done": [], "doing": [], "waiting_user": ["x" * 100]}):
             result = spec.parse(json.dumps(d).encode(), "pm")
@@ -136,6 +136,12 @@ class FilesTest(unittest.TestCase):
         self.assertRaises(ValueError, config.load, self.write("c.json", {"status_dirs": "x"}))
         self.assertEqual("laptop", config.load(os.path.join(ROOT, "config.example.json")).machine)
 
+    def test_gitignore_only_blocks_the_root_config(self):
+        with open(os.path.join(ROOT, ".gitignore")) as f:
+            lines = f.read().split()
+        self.assertIn("/config.json", lines)
+        self.assertNotIn("config.json", lines)
+
     def test_cli(self):
         def check(path):
             return subprocess.run([sys.executable, "-m", "caimander", "check", path], cwd=ROOT,
@@ -145,3 +151,7 @@ class FilesTest(unittest.TestCase):
         failed = check(self.write("example-dev.json", doc()))
         self.assertEqual(1, failed.returncode)
         self.assertIn("agent", failed.stderr.decode("utf-8", "replace"))
+        legacy = check(self.write("pm.json", {"updated": "2026-01-01T00:00:00", "tasks": []}))
+        self.assertEqual(1, legacy.returncode)
+        self.assertIn("CSF v0", legacy.stderr.decode("utf-8", "replace"))
+        self.assertEqual("ok", spec.load(os.path.join(self.dir, "pm.json")).status)  # board still reads it
