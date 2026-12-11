@@ -48,7 +48,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
 | `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |
 | `herdr` | Read agent states (working, idle, blocked) from herdr. |
-| `projects` | `{"<project>": {"paths": [...]}}`: token usage from a tool session running under one of these directories counts for that project. |
+| `projects` | `{"<project>": {"paths": [...], "description": "...", "links": {"github": "https://...", "qa": "https://...", "staging": "https://...", "live": "https://..."}}}`: `paths` counts token usage from tool sessions under those directories for the project. `description` and `links` show on the project's detail page; links must be `https://`, and only this file can set them (never a status file). |
 | `agents` | `{"<agent>": {"project": "<project>"}}`: the project for an agent whose logs carry no project directory. |
 | `images` | `{"enabled": true, "max_kb": 500}`: show task screenshots (off by default). `max_kb` is the per-image limit, 500 by default, at most 10240 (10 MB). Screenshots cannot be masked like text, so turn this on only if your agents keep secrets out of them. |
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`: weekly token budget. Input, output and cache writes count; cache reads are shown but do not count. Weeks start Monday 00:00 local time. |

@@ -122,6 +122,7 @@ caimander/
   - 詳細頁跟總覽一樣檢查 token、限流，也帶同一組安全標頭。
   - 網址由程式組出來，不直接使用進度檔裡的任何字串。不會有外部連結，也不會有執行動作的連結。
   - token 本來就在網址列上，所以站內連結帶 token 不會增加外洩風險，`no-referrer` 也照舊。
+- 專案詳細頁可以顯示專案資訊（12-12 使用者需求）：說明、GitHub 連結、qa、staging、live 網址。這些資料**只能寫在使用者自己的 config.json**，不讀進度檔，因為 agent 寫進進度檔的網址不可信。網址必須是 `https://`，而且通過嚴格的網址檢查（不能含帳密、空白或控制字元）。連結加上 `rel="noopener noreferrer"`，在新分頁開啟。總覽頁不放外部連結。
 - 卡片可以點開看詳細內容（用 `<details>`）：完整標題（最多 80 字，同樣經過遮罩和跳脫）、任務 id、負責的 agent 和機器，以及這個 feature 近 7 天的 token。
 - 圖表一律用 CSS 或內嵌 SVG 畫，不用 script，所以 CSP 不用放寬。
 - 標頭：`Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`、`Referrer-Policy: no-referrer`、`X-Robots-Tag: noindex`、`Cache-Control: no-store`。

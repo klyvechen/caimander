@@ -84,7 +84,7 @@ Readers:
 - MUST reject an `updated` time without a UTC offset, or one more than 5 minutes in the future. A file not updated for 2 hours SHOULD be shown as stale.
 - On any error MUST show only the kind of error (for example "format error" or "unsupported version") and MUST NOT show any text from the file.
 - MUST mask token-like strings, then truncate, then HTML-escape every string before showing it. Escaping last keeps truncation from cutting an HTML entity in half.
-- MUST NOT use any value from the file as a URL. A reader MAY put a `project` or `agent` value into a path of its own URLs only after the value has passed the name rule in section 1 and matches a project or agent the reader has itself loaded.
+- MUST NOT use any value from the file as a URL. Project links (repository, test and live sites) come only from the reader's own configuration. A reader MAY put a `project` or `agent` value into a path of its own URLs only after the value has passed the name rule in section 1 and matches a project or agent the reader has itself loaded.
 
 ## 7. Matching token usage to tasks
 
