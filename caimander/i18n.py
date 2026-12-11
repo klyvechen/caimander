@@ -28,6 +28,7 @@ EN = {
     "empty.tasks": "0 cards: the status files list no tasks.",
     "empty.waiting": "Nothing needs you", "empty.doing": "Nothing in progress",
     "more_cards": "{n} more", "more_cards.one": "1 more",
+    "talk.owner": "Message the project owner", "talk.reply": "Reply",
     # board: project column and header
     "details": "Details", "stale_chip": "Stale · {age}",
     "age.hours": "{n}h ago", "age.days": "{n}d ago",
@@ -68,7 +69,7 @@ EN = {
     # project page
     "page.back": "← Back to board", "page.summary": "Updated {time}{sep}{agents}{sep}{cards}",
     "info.title": "Project", "ask.title": "Your call {n}",
-    "ask.small": "Reply to {who}{sep}ID {id}",
+    "ask.small": "Reply to {who}{sep}ID {id}", "ask.small_linked": "{who}{sep}ID {id}",
     "spread.title": "Tasks by status", "agents.title": "Agents and status files",
     "week.title": "This week's budget and usage", "matrix.title": "By feature and agent",
     "all.title": "All tasks",
@@ -115,6 +116,9 @@ EN = {
     "spec.list_max": "{field}: must be an array of at most {limit}",
     "spec.file_name": "file name: must be <agent>.json",
     # config errors
+    "config.owner": "config: projects.{project}.owner must be an agent name (a-z 0-9 . _ -)",
+    "config.reply_url": "config: reply_url may only use {{project}}, {{owner}} and {{task}}, "
+                        "each as a whole query value such as ?task={{task}}",
     "config.top": "config: top level must be an object", "config.lang": 'config: lang must be "en" or "zh-Hant"',
     "config.bool": "config: {field} must be true or false",
     "config.machines": "config: machine names must be unique",
@@ -151,6 +155,7 @@ ZH = {
     "empty.tasks": "0 張卡：進度檔裡沒有任務。",
     "empty.waiting": "沒有等你的事", "empty.doing": "沒有進行中的事",
     "more_cards": "另有 {n} 張",
+    "talk.owner": "跟負責人溝通", "talk.reply": "回覆",
     "details": "詳細", "stale_chip": "過期・{age}",
     "age.hours": "{n} 小時前", "age.days": "{n} 天前",
     "stale_note": "<b>{who} 超過 2 小時沒更新進度檔</b>，最後更新 {time}，內容不一定還是現況。",
@@ -180,7 +185,7 @@ ZH = {
     "usage.cache_read": "讀取快取另計 <b>{tokens}</b>，不算進配額。",
     "page.back": "← 回總覽", "page.summary": "更新於 {time}{sep}{agents}{sep}{cards}",
     "info.title": "專案資訊", "ask.title": "等你拍板 {n}",
-    "ask.small": "到 {who} 回覆{sep}代號 {id}",
+    "ask.small": "到 {who} 回覆{sep}代號 {id}", "ask.small_linked": "{who}{sep}代號 {id}",
     "spread.title": "任務分布", "agents.title": "Agent 與進度檔",
     "week.title": "本週配額與用量", "matrix.title": "依 feature 與 agent", "all.title": "全部任務",
     "col.agent": "agent", "col.machine": "機器", "col.state": "狀態", "col.file": "進度檔",
@@ -221,6 +226,8 @@ ZH = {
     "spec.id_repeat": "{field}: 跟前面的任務重複", "spec.empty": "{field}: 不能是空的",
     "spec.list_max": "{field}: 必須是最多 {limit} 個的陣列",
     "spec.file_name": "檔名: 必須是 <agent>.json",
+    "config.owner": "config: projects.{project}.owner 必須是 agent 名稱（a-z 0-9 . _ -）",
+    "config.reply_url": "config: reply_url 只能用 {{project}}、{{owner}}、{{task}}，而且要放在完整的查詢值，例如 ?task={{task}}",
     "config.top": "config: 最外層必須是物件", "config.lang": 'config: lang 只能是 "en" 或 "zh-Hant"',
     "config.bool": "config: {field} 必須是 true 或 false",
     "config.machines": "config: machine 名稱不能重複",

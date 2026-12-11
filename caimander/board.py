@@ -178,9 +178,27 @@ def shot_images(task, urls, big=False):
         for n, url in enumerate(urls(task), 1))
 
 
-def card(task, spent="—", urls=no_shots):
+def no_reply(project, task=None):
+    return None
+
+
+def talk(url, key):
+    """A link to the configured messenger; url is config.reply_link's, or None."""
+    if not url:
+        return ""
+    return '<p class="talk"><a href="%s" rel="noopener noreferrer" target="_blank">%s</a></p>' % (
+        html.escape(url), t(key))
+
+
+def reply_to(reply, project, task):
+    """The reply address of a waiting task. An id that looks like a secret stays out of the address."""
+    tid = task["id"]
+    return reply(project, tid if tid and mask(tid) == tid else None)
+
+
+def card(task, spent="—", urls=no_shots, link=None):
     status = task["status"]
-    small = {"waiting": t("card.reply_to", who=who(task)), "doing": task["agent"]}.get(status)
+    small = {"waiting": who(task) if link else t("card.reply_to", who=who(task)), "doing": task["agent"]}.get(status)
     rows = [(t("card.title"), e(task["title"]))]
     if task["desc"]:
         rows.append((t("card.desc"), e(task["desc"])))
@@ -188,15 +206,17 @@ def card(task, spent="—", urls=no_shots):
     images = shot_images(task, urls)
     if images:
         rows.append((t("card.shots"), images))
-    return '<li class="c %s"><details class="cd"><summary>%s%s</summary><dl class="cm">%s</dl></details></li>' % (
+    return '<li class="c %s"><details class="cd"><summary>%s%s</summary><dl class="cm">%s</dl>%s</details></li>' % (
         dict(SECTIONS)[status], e(task["title"], TITLE_WIDTH),
         "<small>%s</small>" % e(small) if small else "",
-        "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows))
+        "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows),
+        talk(link, "talk.reply"))
 
 
-def sections(project, usage=None, urls=no_shots):
+def sections(project, usage=None, urls=no_shots, reply=no_reply):
     def draw(task):
-        return card(task, feature_tokens(usage, project.name, task["id"]), urls)
+        link = reply_to(reply, project.name, task) if task["status"] == "waiting" else None
+        return card(task, feature_tokens(usage, project.name, task["id"]), urls, link)
 
     if not project.tasks:
         return '<p class="empty">%s</p>' % t("empty.tasks")
@@ -227,7 +247,7 @@ def agent_item(a):
         " blk" if a.state == "blocked" else "", css, e(a.agent), e(a.machine), t(key))
 
 
-def column(p, budget, usage, now, base, urls):
+def column(p, budget, usage, now, base, urls, reply=no_reply):
     waiting = len(p.of("waiting"))
     name = e(p.name)
     if base:  # p.name passed spec's name rule, so it is safe as a path segment
@@ -239,11 +259,11 @@ def column(p, budget, usage, now, base, urls):
         '<p class="note old">%s</p>' % t("stale_note", who="%s @ %s" % (e(a.agent), e(a.machine)),
                                           time=clock(a.updated, now)) for a in stale)
     return ('<section class="proj" aria-label="%s"><header class="ph"><div class="pt"><h2>%s</h2>'
-            '<div class="win %s"><span>%s</span><b>%d</b></div></div>%s%s<ul class="ags">%s</ul>'
+            '<div class="win %s"><span>%s</span><b>%d</b></div></div>%s%s%s<ul class="ags">%s</ul>'
             '</header><div class="ln">%s%s</div><div class="tk"><h3>%s</h3>%s</div></section>') % (
         e(p.name), name, "on" if waiting else "off", t("tile.waiting"), waiting,
-        budget_bar(p.name, budget, usage), chip, "".join(map(agent_item, p.agents)), notes,
-        sections(p, usage, urls), t("tokens_7d"), token_table(p, usage, TITLE_WIDTH))
+        talk(reply(p.name), "talk.owner"), budget_bar(p.name, budget, usage), chip,
+        "".join(map(agent_item, p.agents)), notes, sections(p, usage, urls, reply), t("tokens_7d"), token_table(p, usage, TITLE_WIDTH))
 
 
 def master(waiting, blocked, over=None):
@@ -288,7 +308,7 @@ def strip(items):
         t("strip.title"), "".join("<span>%s</span>" % e(i) for i in items))
 
 
-def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=no_shots):
+def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=no_shots, reply=no_reply):
     """base is "/b/<token>/" when served; None (static file) leaves out links."""
     all_projects = projects(data.agents)
     now = data.at
@@ -317,7 +337,7 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
                 " open" if number == 1 else "", t("page.number", n=number),
                 e(t("sep.list").join(p.name for p in group)), " on" if waiting else "",
                 t("page.waiting", n=waiting) if waiting else t("page.none"),
-                "".join(column(p, budgets.get(p.name), usage, now, base, urls) for p in group)))
+                "".join(column(p, budgets.get(p.name), usage, now, base, urls, reply) for p in group)))
     if not out:
         out.append('<p class="empty">%s</p>' % t("board.empty"))
     dots = (("working", "state.working"), ("idle", "state.idle_or_done"), ("blocked", "state.blocked"),
@@ -342,24 +362,27 @@ def project_info(info):
 
 
 def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/", urls=no_shots,
-                   info=None):
+                   info=None, reply=no_reply):
     """None when no project of that name was read this time (404)."""
     p = next((p for p in projects(data.agents) if p.name == name), None)
     if p is None:
         return None
     now = data.at
     waiting = p.of("waiting")
-    header = '<div class="brand"><p class="back"><a href="%s">%s</a></p><h1>%s</h1><p>%s</p></div>%s' % (
+    header = '<div class="brand"><p class="back"><a href="%s">%s</a></p><h1>%s</h1><p>%s</p>%s</div>%s' % (
         base, t("page.back"), e(p.name),
         t("page.summary", time=clock(now, now), sep=t("sep.dot"), agents=t("n.agents", n=len(p.agents)),
           cards=t("n.cards", n=len(p.tasks))),
-        master(len(waiting), p.blocked))
-    asks = "".join(
-        '<li class="c w dw"><b>%s</b>%s<small>%s</small>%s</li>' % (
+        talk(reply(p.name), "talk.owner"), master(len(waiting), p.blocked))
+    def ask(task):
+        link = reply_to(reply, p.name, task)
+        return '<li class="c w dw"><b>%s</b>%s<small>%s</small>%s%s</li>' % (
             e(task["title"]), '<p class="ds">%s</p>' % e(task["desc"]) if task["desc"] else "",
-            t("ask.small", who=e(who(task)), sep=t("sep.dot"), id=e(task["id"] or "—")),
-            shot_images(task, urls, big=True))
-        for task in waiting) or '<li class="none">%s</li>' % t("empty.waiting")
+            t("ask.small_linked" if link else "ask.small", who=e(who(task)), sep=t("sep.dot"),
+              id=e(task["id"] or "—")),
+            shot_images(task, urls, big=True), talk(link, "talk.reply"))
+
+    asks = "".join(map(ask, waiting)) or '<li class="none">%s</li>' % t("empty.waiting")
     counts = [(status, letter, t("status." + status), len(p.of(status))) for status, letter in SECTIONS]
     bar = "".join('<span class="sb s%s" style="width:%.1f%%"></span>' % (c, n * 100 / len(p.tasks))
                   for _, c, _, n in counts if n)

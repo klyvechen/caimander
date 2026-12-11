@@ -297,3 +297,8 @@ footer .ag{color:var(--ink3)}
 .win,.disp span,.side span,.bl span{white-space:nowrap}
 html:lang(en) .days li{grid-template-columns:7em minmax(0,1fr) 4.5em}
 html:lang(en) .dt thead th{white-space:normal}
+
+/* link to the project owner (outside messenger) */
+.talk{font-size:13px;font-weight:700}
+.talk a{color:inherit;text-decoration:underline}
+.c .talk{padding:0 12px 10px}

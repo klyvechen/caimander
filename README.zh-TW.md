@@ -67,6 +67,8 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 |---|---|
 | `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
 | `local_no_token` | `true`：在本機開看板不用 token，直接開 `/`（預設關閉）。只接受來自本機、而且網址是 `127.0.0.1`、`localhost` 或 `[::1]` 加上正確 port 的請求。**前面接了通道或代理就絕對不要開**（見上方警告）。 |
+| `projects.<name>.owner` | 這個專案的溝通對象，通常是它的 PM。 |
+| `reply_url` | 外部傳話工具（例如 Relay）的 `https://` 網址樣板，用在「跟負責人溝通」和「回覆」連結。`{project}`、`{owner}`、`{task}` 只能當完整的查詢值，例如 `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`。專案有設 owner 才會顯示，`caimander render` 產生的檔案裡不會有。看板本身不送出任何東西。 |
 | `machine` | 這台機器在看板上的名稱。 |
 | `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
 | `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。 |

@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import board, i18n, images, usage
 from .collect import collect
+from .config import reply_link
 from .i18n import t
 from .spec import NAME, SHOT_NAME
 
@@ -66,6 +67,9 @@ class Board:
                 self.usage = usage.safe_update(self.data, self.config)
                 self.read_at = time.monotonic()
             return self.data, self.usage
+
+    def reply(self, project, task=None):
+        return reply_link(self.config, project, task)
 
     def shot_urls(self, data, base):
         """For board's urls=: addresses of the listed screenshots that can really be served."""
@@ -133,12 +137,12 @@ class Board:
             if rest == [""]:
                 data, used = self.collected()
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
-                                               urls=self.shot_urls(data, base))
+                                               urls=self.shot_urls(data, base), reply=self.reply)
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
                                             urls=self.shot_urls(data, base),
-                                            info=self.config.project_info.get(rest[1]))
+                                            info=self.config.project_info.get(rest[1]), reply=self.reply)
                 if body:
                     return 200, body
             if len(rest) == 4 and rest[0] == "s":
