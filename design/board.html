@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>caimander</title>
+<style>
+:root{
+  --bg:#eef1f0;--panel:#fff;--line:#d3dad8;--line2:#e4e9e7;
+  --ink:#15201f;--ink2:#3a4846;--ink3:#566462;
+  --shell:#0e3a40;--shell2:#14505a;--shell-ink:#c3dad7;
+  --teal:#0d5862;
+  --call:#b33d0c;--call-ink:#ffe3d6;--lit:#ff7a4d;--lit2:#ffb79c;--disp:#101415;
+  --unlit-bg:#e2e7e5;--unlit:#525f5c;
+  --ok:#1f8a4c;--idle:#7a8784;--bad:#c62828;
+  --warn-bg:#fbe6b0;--warn:#5f3c00;
+  --font:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
+::selection{background:#0e3a40;color:#fff}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1440px;margin:0 auto;padding:0 24px}
+
+/* shell header + master calling display */
+.top{background:var(--shell);color:#fff}
+.top .wrap{display:flex;align-items:center;gap:24px;padding-top:16px;padding-bottom:16px}
+.brand{flex:1;display:flex;flex-direction:column;gap:2px}
+.brand h1{font-size:22px;font-weight:700;letter-spacing:0}
+.brand p{font-size:13px;color:var(--shell-ink)}
+.master{display:flex;gap:8px;align-items:stretch}
+.disp{background:var(--disp);border-radius:6px;padding:8px 16px;display:flex;align-items:center;gap:14px}
+.disp span{font-size:15px;font-weight:600;color:var(--lit2)}
+.disp b{font-size:44px;line-height:1;color:var(--lit)}
+.side{background:var(--shell2);border-radius:6px;padding:8px 14px;display:flex;flex-direction:column;justify-content:center;min-width:88px}
+.side span{font-size:13px;color:var(--shell-ink)}
+.side b{font-size:22px;line-height:1.1}
+
+/* problems strip */
+.probs{background:#e3e9e7;border-bottom:1px solid var(--line)}
+.probs .wrap{display:flex;flex-wrap:wrap;gap:6px 20px;padding-top:8px;padding-bottom:8px;font-size:13px;color:var(--ink2)}
+.probs strong{color:var(--ink)}
+
+main.wrap{padding-top:16px;padding-bottom:32px;display:flex;flex-direction:column;gap:14px}
+
+/* lane = counter window */
+.lane{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.lh{display:flex;align-items:center;gap:16px;padding:10px 14px;border-bottom:1px solid var(--line2)}
+.who{flex:1;display:flex;flex-direction:column;gap:3px}
+.who h2{font-size:18px;font-weight:700;overflow-wrap:anywhere}
+.ags{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13px;color:var(--ink2)}
+.ag{display:inline-flex;align-items:center;gap:6px}
+.ag i{width:9px;height:9px;border-radius:50%;flex:none;background:var(--idle)}
+.ag i.working{background:var(--ok)}
+.ag i.blocked{background:var(--bad)}
+.ag i.na{background:none;border:2px dashed var(--idle)}
+.ag em{font-style:normal;color:var(--ink3)}
+.ag.blk{color:#9b1c1c;font-weight:600}
+.chip{font-size:13px;font-weight:700;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:3px 8px;white-space:nowrap}
+.win{display:flex;align-items:baseline;gap:8px;border-radius:5px;padding:5px 12px;min-width:104px;justify-content:space-between}
+.win span{font-size:13px}
+.win b{font-size:26px;line-height:1}
+.win.on{background:var(--disp)}
+.win.on span{color:var(--lit2)}
+.win.on b{color:var(--lit)}
+.win.off{background:var(--unlit-bg)}
+.win.off span,.win.off b{color:var(--unlit)}
+
+/* file problems inside a lane */
+.note{margin:10px 14px 0;padding:8px 12px;border:1px dashed #8d9a97;border-radius:6px;font-size:14px;color:var(--ink2)}
+.note b{color:var(--ink)}
+.note.old{border-style:solid;border-color:#e2c47a;background:#fdf6e3}
+
+/* lane body: four columns on wide screens */
+.lb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px 14px 14px}
+.col{display:flex;flex-direction:column;gap:6px}
+.col h3{font-size:13px;font-weight:600;color:var(--ink3);padding:0 2px}
+.col.w h3.on{color:var(--call)}
+.c{border-radius:6px;padding:8px 10px;font-size:15px;overflow-wrap:anywhere}
+.c small{display:block;font-size:12px;margin-top:2px}
+.c.w{background:var(--call);color:#fff;font-weight:700;font-size:16px;padding:10px 12px}
+.c.w small{color:var(--call-ink);font-weight:400;font-size:13px}
+.c.d{border:1px solid #93b0ab;color:var(--ink)}
+.c.d small{color:var(--teal)}
+.c.t{border:1px solid var(--line2);color:var(--ink2)}
+.c.f{background:#f3f5f4;color:var(--ink3)}
+.none{font-size:13px;color:var(--ink3);padding:4px 2px}
+.empty{padding:14px;font-size:14px;color:var(--ink2)}
+details,.zero{display:none}
+summary{cursor:default;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;background:#f3f5f4;border-radius:6px;font-size:14px;color:var(--ink2)}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"展開";font-size:13px;color:var(--teal)}
+details[open] summary::after{content:"收合"}
+summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+details .col{padding-top:6px}
+
+/* token tables */
+.tok{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.tok>h2{font-size:18px}
+.tok>p{font-size:13px;color:var(--ink3)}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:14px}
+.tw{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+caption{text-align:left;font-weight:700;font-size:15px;padding-bottom:8px}
+caption span{font-weight:400;font-size:13px;color:var(--ink3);margin-left:8px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:8em}
+th:last-child,td:last-child{position:sticky;right:0;background:var(--panel)}
+tr.un th:last-child,tr.un td:last-child{background:#f6f8f7}
+thead th{font-size:13px;font-weight:600;color:var(--ink3);border-bottom:1px solid var(--line)}
+tbody th{font-weight:400}
+tr.un th,tr.un td{color:var(--ink2);background:#f6f8f7}
+tr.un em{font-style:normal;font-weight:700;color:var(--warn);background:var(--warn-bg);border-radius:3px;padding:0 5px;margin-left:6px;font-size:12px}
+tfoot th,tfoot td{font-weight:700;border-bottom:0;border-top:1px solid var(--line)}
+
+footer{border-top:1px solid var(--line);margin-top:8px;padding-top:12px;font-size:13px;color:var(--ink3);display:flex;flex-wrap:wrap;gap:6px 20px}
+footer .ag{color:var(--ink3)}
+
+/* phone: waiting, doing, then collapsed todo / done */
+@media (max-width:899px){
+  .wrap{padding:0 12px}
+  .top .wrap{flex-direction:column;align-items:stretch;gap:10px;padding-top:12px;padding-bottom:14px}
+  .brand{gap:2px}
+  .disp{flex:1;justify-content:space-between}
+  main.wrap{padding-top:12px;gap:12px}
+  .lh{flex-wrap:wrap;gap:8px 12px;padding:10px 12px}
+  .who{flex-basis:100%;order:-1}
+  .win{margin-left:auto}
+  .lb{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px 12px 12px}
+  .col.x{display:none}
+  details{display:block}
+  .zero{display:flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:6px;font-size:14px;color:var(--ink3)}
+  .note{margin:10px 12px 0}
+  .tgrid{grid-template-columns:minmax(0,1fr)}
+  th:last-child,td:last-child{border-left:2px solid var(--line)}
+  th:first-child,td:first-child{min-width:6.5em}
+  th,td{padding:6px 6px}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>caimander</h1>
+      <p>更新於 14:32・讀到 3 台機器、11 個 agent</p>
+    </div>
+    <div class="master">
+      <div class="disp"><span>等你確認</span><b>3</b></div>
+      <div class="side"><span>卡住</span><b>1</b></div>
+    </div>
+  </div>
+</header>
+
+<div class="probs">
+  <div class="wrap">
+    <span><strong>需要留意：</strong></span>
+    <span>過期 1</span>
+    <span>格式錯誤 1</span>
+    <span>版本不支援 1</span>
+    <span>尚無進度檔 1</span>
+    <span>agent 狀態無法取得 1</span>
+  </div>
+</div>
+
+<main class="wrap">
+
+  <!-- lanes are ranked: waiting first, then blocked, then the rest -->
+  <section class="lane" aria-label="acme-web">
+    <div class="lh">
+      <div class="who">
+        <h2>acme-web</h2>
+        <div class="ags">
+          <span class="ag"><i class="working"></i>demo-pm <em>@ mac-mini</em> 工作中</span>
+          <span class="ag"><i class="working"></i>demo-dev <em>@ mac-mini</em> 工作中</span>
+          <span class="ag"><i></i>demo-qa <em>@ build-box</em> 閒置</span>
+        </div>
+      </div>
+      <div class="win on"><span>等你確認</span><b>2</b></div>
+    </div>
+    <div class="lb">
+      <div class="col w">
+        <h3 class="on">等你確認 2</h3>
+        <div class="c w">定價頁要不要改成年繳優先<small>到 demo-pm @ mac-mini 回覆</small></div>
+        <div class="c w">Should we drop IE11…<small>到 demo-pm @ mac-mini 回覆</small></div>
+      </div>
+      <div class="col">
+        <h3>進行中 2</h3>
+        <div class="c d">登入頁改版<small>demo-dev</small></div>
+        <div class="c d">OAuth callback 錯誤處理…<small>demo-dev</small></div>
+      </div>
+      <div class="col x">
+        <h3>待辦 3</h3>
+        <div class="c t">SEO meta 標籤</div>
+        <div class="c t">深色模式</div>
+        <div class="c t">refactor-authentica…</div>
+      </div>
+      <div class="col x">
+        <h3>完成 5</h3>
+        <div class="c f">首頁 hero 改版</div>
+        <div class="c f">CI 快取</div>
+        <div class="c f">註冊信件模板</div>
+        <div class="c f">404 頁</div>
+        <div class="c f">字型子集化</div>
+      </div>
+      <details>
+        <summary>待辦 3</summary>
+        <div class="col">
+          <div class="c t">SEO meta 標籤</div>
+          <div class="c t">深色模式</div>
+          <div class="c t">refactor-authentica…</div>
+        </div>
+      </details>
+      <details>
+        <summary>完成 5</summary>
+        <div class="col">
+          <div class="c f">首頁 hero 改版</div>
+          <div class="c f">CI 快取</div>
+          <div class="c f">註冊信件模板</div>
+          <div class="c f">404 頁</div>
+          <div class="c f">字型子集化</div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="lane" aria-label="orbit-ml">
+    <div class="lh">
+      <div class="who">
+        <h2>orbit-ml</h2>
+        <div class="ags">
+          <span class="ag blk"><i class="blocked"></i>orbit-pm <em>@ build-box</em> 卡住</span>
+          <span class="ag"><i class="working"></i>orbit-eval <em>@ build-box</em> 工作中</span>
+        </div>
+      </div>
+      <div class="win on"><span>等你確認</span><b>1</b></div>
+    </div>
+    <p class="note"><b>orbit-eval @ build-box：進度檔格式錯誤</b>，內容不顯示。請在 build-box 上用 caimander check 檢查 orbit-eval 的進度檔。</p>
+    <div class="lb">
+      <div class="col w">
+        <h3 class="on">等你確認 1</h3>
+        <div class="c w">訓練資料要不要排除 2023 年的舊標…<small>到 orbit-pm @ build-box 回覆</small></div>
+      </div>
+      <div class="col">
+        <h3>進行中 1</h3>
+        <div class="c d">模型評估報表<small>orbit-pm</small></div>
+      </div>
+      <div class="col x">
+        <h3>待辦 0</h3>
+        <p class="none">沒有待辦</p>
+      </div>
+      <div class="col x">
+        <h3>完成 2</h3>
+        <div class="c f">資料清洗腳本</div>
+        <div class="c f">GPU 排程</div>
+      </div>
+      <p class="zero">待辦 0</p>
+      <details>
+        <summary>完成 2</summary>
+        <div class="col">
+          <div class="c f">資料清洗腳本</div>
+          <div class="c f">GPU 排程</div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="lane" aria-label="demo-shop">
+    <div class="lh">
+      <div class="who">
+        <h2>demo-shop</h2>
+        <div class="ags">
+          <span class="ag"><i class="na"></i>shop-pm <em>@ old-laptop</em> 狀態無法取得</span>
+        </div>
+      </div>
+      <span class="chip">過期・3 小時前</span>
+      <div class="win off"><span>等你確認</span><b>0</b></div>
+    </div>
+    <p class="note old"><b>shop-pm 已經 3 小時沒有更新進度檔</b>（最後更新 11:28），下面是當時的內容，不一定還是現況。</p>
+    <div class="lb">
+      <div class="col w">
+        <h3>等你確認 0</h3>
+        <p class="none">沒有等你的事</p>
+      </div>
+      <div class="col">
+        <h3>進行中 1</h3>
+        <div class="c d">購物車結帳流程<small>shop-pm</small></div>
+      </div>
+      <div class="col x">
+        <h3>待辦 1</h3>
+        <div class="c t">退款 API</div>
+      </div>
+      <div class="col x">
+        <h3>完成 0</h3>
+        <p class="none">還沒有完成的</p>
+      </div>
+      <details>
+        <summary>待辦 1</summary>
+        <div class="col"><div class="c t">退款 API</div></div>
+      </details>
+      <p class="zero">完成 0</p>
+    </div>
+  </section>
+
+  <section class="lane" aria-label="kiwi-docs">
+    <div class="lh">
+      <div class="who">
+        <h2>kiwi-docs</h2>
+        <div class="ags">
+          <span class="ag"><i></i>kiwi-pm <em>@ mac-mini</em> 閒置</span>
+          <span class="ag"><i class="working"></i>kiwi-writer <em>@ mac-mini</em> 工作中</span>
+        </div>
+      </div>
+      <div class="win off"><span>等你確認</span><b>0</b></div>
+    </div>
+    <p class="note"><b>kiwi-writer @ mac-mini：版本不支援</b>，進度檔是 csf 2，這版 caimander 只讀得懂 csf 0。請更新 caimander，或讓 agent 改寫成 csf 0。</p>
+    <div class="lb">
+      <div class="col w">
+        <h3>等你確認 0</h3>
+        <p class="none">沒有等你的事</p>
+      </div>
+      <div class="col">
+        <h3>進行中 1</h3>
+        <div class="c d">API 參考文件重寫<small>kiwi-pm</small></div>
+      </div>
+      <div class="col x">
+        <h3>待辦 2</h3>
+        <div class="c t">新手教學</div>
+        <div class="c t">英文版 changelog</div>
+      </div>
+      <div class="col x">
+        <h3>完成 3</h3>
+        <div class="c f">文件站搜尋</div>
+        <div class="c f">截圖更新</div>
+        <div class="c f">FAQ 整理</div>
+      </div>
+      <details>
+        <summary>待辦 2</summary>
+        <div class="col">
+          <div class="c t">新手教學</div>
+          <div class="c t">英文版 changelog</div>
+        </div>
+      </details>
+      <details>
+        <summary>完成 3</summary>
+        <div class="col">
+          <div class="c f">文件站搜尋</div>
+          <div class="c f">截圖更新</div>
+          <div class="c f">FAQ 整理</div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="lane" aria-label="lab-notes">
+    <div class="lh">
+      <div class="who">
+        <h2>lab-notes</h2>
+        <div class="ags">
+          <span class="ag"><i></i>lab-pm <em>@ mac-mini</em> 閒置</span>
+        </div>
+      </div>
+      <div class="win off"><span>等你確認</span><b>0</b></div>
+    </div>
+    <p class="empty">0 張卡：lab-pm 的進度檔有更新（14:05），但 tasks 是空的。</p>
+  </section>
+
+  <section class="lane" aria-label="pixel-app">
+    <div class="lh">
+      <div class="who">
+        <h2>pixel-app</h2>
+        <div class="ags">
+          <span class="ag"><i class="working"></i>pixel-pm <em>@ build-box</em> 工作中</span>
+        </div>
+      </div>
+      <div class="win off"><span>等你確認</span><b>0</b></div>
+    </div>
+    <p class="note"><b>pixel-pm @ build-box：尚無進度檔</b>。agent 在跑，但還沒寫過進度檔；請它照 CSF 規範寫一份。</p>
+  </section>
+
+  <section class="tok" aria-label="token 用量">
+    <h2>Token 用量・近 7 天</h2>
+    <p>依 feature 和 agent 加總，單位 k = 千 token。「未分類」是對不到任何 feature 的用量，比例越低，這張表越準。</p>
+    <p>沒有表的專案：demo-shop 讀不到 old-laptop，沒有 token 資料；lab-notes 近 7 天沒有用量；pixel-app 沒有進度檔，對不到 feature，64.0k 全部算未分類。</p>
+    <div class="tgrid">
+      <div class="tw">
+        <table>
+          <caption>acme-web<span>3 個 agent</span></caption>
+          <thead><tr><th scope="col">feature</th><th scope="col">demo-pm</th><th scope="col">demo-dev</th><th scope="col">demo-qa</th><th scope="col">合計</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">登入頁改版</th><td>12.4k</td><td>188.0k</td><td>41.2k</td><td>241.6k</td></tr>
+            <tr><th scope="row">定價頁要不要改成年繳優先</th><td>36.8k</td><td>—</td><td>—</td><td>36.8k</td></tr>
+            <tr><th scope="row">OAuth callback 錯誤處理…</th><td>3.1k</td><td>96.5k</td><td>8.0k</td><td>107.6k</td></tr>
+            <tr><th scope="row">首頁 hero 改版</th><td>5.2k</td><td>62.3k</td><td>14.9k</td><td>82.4k</td></tr>
+            <tr class="un"><th scope="row">未分類<em>16%</em></th><td>48.7k</td><td>22.0k</td><td>19.1k</td><td>89.8k</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">總計</th><td>106.2k</td><td>368.8k</td><td>83.2k</td><td>558.2k</td></tr></tfoot>
+        </table>
+      </div>
+      <div class="tw">
+        <table>
+          <caption>orbit-ml<span>2 個 agent</span></caption>
+          <thead><tr><th scope="col">feature</th><th scope="col">orbit-pm</th><th scope="col">orbit-eval</th><th scope="col">合計</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">模型評估報表</th><td>71.9k</td><td>214.6k</td><td>286.5k</td></tr>
+            <tr><th scope="row">資料清洗腳本</th><td>18.0k</td><td>—</td><td>18.0k</td></tr>
+            <tr class="un"><th scope="row">未分類<em>41%</em></th><td>153.2k</td><td>47.5k</td><td>200.7k</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">總計</th><td>243.1k</td><td>262.1k</td><td>505.2k</td></tr></tfoot>
+        </table>
+      </div>
+      <div class="tw">
+        <table>
+          <caption>kiwi-docs<span>2 個 agent</span></caption>
+          <thead><tr><th scope="col">feature</th><th scope="col">kiwi-pm</th><th scope="col">kiwi-writer</th><th scope="col">合計</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">API 參考文件重寫</th><td>9.8k</td><td>132.4k</td><td>142.2k</td></tr>
+            <tr><th scope="row">文件站搜尋</th><td>4.1k</td><td>27.7k</td><td>31.8k</td></tr>
+            <tr class="un"><th scope="row">未分類<em>5%</em></th><td>6.3k</td><td>3.0k</td><td>9.3k</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">總計</th><td>20.2k</td><td>163.1k</td><td>183.3k</td></tr></tfoot>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>只讀・卡片內容由各 agent 自行回報</span>
+    <span class="ag"><i class="working"></i>工作中</span>
+    <span class="ag"><i></i>閒置或完成</span>
+    <span class="ag"><i class="blocked"></i>卡住</span>
+    <span class="ag"><i class="na"></i>狀態無法取得</span>
+    <span>範例資料，專案與機器名稱皆為虛構</span>
+  </footer>
+</main>
+</body>
+</html>
