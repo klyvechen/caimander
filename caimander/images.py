@@ -7,7 +7,8 @@ from .spec import NAME, SHOT_NAME
 DEFAULT_MAX_KB = 500
 PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
-PNG_KEEP = {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"gAMA", b"sRGB", b"cHRM", b"iCCP"}
+PNG_KEEP = {b"IHDR", b"PLTE", b"IDAT", b"tRNS", b"gAMA", b"sRGB", b"cHRM"}  # iCCP dropped: its name is free text
+EMPTY_IEND = b"\x00\x00\x00\x00IEND\xaeB`\x82"
 
 
 def read(directory, agent, task_id, name, max_bytes, head_only=False):
@@ -60,8 +61,8 @@ def _png(data):
             return None
         if kind in PNG_KEEP:
             out.append(data[at:end])
-        if kind == b"IEND":
-            return b"".join(out)  # whatever follows is dropped
+        if kind == b"IEND":  # written empty: data inside it or after it is dropped
+            return b"".join(out) + EMPTY_IEND
         at = end
     return None
 
@@ -91,7 +92,7 @@ def _jpeg(data):
             body = data[at + 4:end]
             if body.startswith(b"JFIF\0") and len(body) >= 14:
                 out.append(b"\xff\xe0\x00\x10" + body[:12] + b"\x00\x00")
-        elif not (0xE1 <= marker <= 0xEF or marker == 0xFE):
+        elif not (0xE1 <= marker <= 0xEF or 0xF0 <= marker <= 0xFE):  # APPn, JPGn and COM
             out.append(data[at:end])
         at = end
         if marker == 0xDA:  # compressed data runs to the next real marker

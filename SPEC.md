@@ -179,6 +179,7 @@ A task MAY list up to 3 screenshots in `shots`. Readers show them only when the 
 ### 10.2 Rules
 
 - Images cannot be masked the way text is. Before saving a screenshot, writers MUST make sure it shows no keys, tokens, passwords, personal data or customer data, and SHOULD capture only the part of the screen the task is about.
-- Readers MUST strip metadata before serving an image: for PNG, drop every chunk except `IHDR`, `PLTE`, `IDAT`, `IEND`, `tRNS`, `gAMA`, `sRGB`, `cHRM` and `iCCP`; for JPEG, drop `APP1` to `APP15` and `COM` segments.
+- Readers MUST strip metadata before serving an image: for PNG, keep only `IHDR`, `PLTE`, `IDAT`, `tRNS`, `gAMA`, `sRGB` and `cHRM` and write an empty `IEND` (an `iCCP` profile name is free text, so it is dropped); for JPEG, drop `APP1` to `APP15`, `JPG0` to `JPG13` (0xF0 to 0xFD) and `COM` segments, and keep only the JFIF header of `APP0`.
+- A link to an image MAY carry a `#fragment` (for example `#shot-<task id>-<n>`); the fragment never reaches the server.
 - Readers serve images only under their own private link, with the same token, headers and rate limits as the board, and with a fixed `Content-Type`.
 - A missing or invalid screenshot hides only that image; it never makes the status file invalid.
