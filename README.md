@@ -52,7 +52,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | `agents` | `{"<agent>": {"project": "<project>"}}`: the project for an agent whose logs carry no project directory. |
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`: weekly token budget. Input, output and cache writes count; cache reads are shown but do not count. Weeks start Monday 00:00 local time. |
 
-Token usage is read from Claude Code and Codex logs on this machine (numbers only), plus usage records (SPEC.md section 9). Usage on remote machines is not read yet.
+Token usage is read from Claude Code and Codex logs on this machine (numbers only), plus usage records (SPEC.md section 9). Tokens used on other machines are counted for remotes with `"usage": true` (below).
 
 ### Other machines
 
