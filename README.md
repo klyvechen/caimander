@@ -40,7 +40,19 @@ The private link token is created on first start in `~/.config/caimander/token` 
 
 ## Configuration
 
-Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.example.json](config.example.json): extra status directories, other machines read over ssh, herdr agent states, and weekly token budgets per project.
+Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.example.json](config.example.json):
+
+| Key | What it does |
+|---|---|
+| `machine` | This machine's name on the board. |
+| `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
+| `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |
+| `herdr` | Read agent states (working, idle, blocked) from herdr. |
+| `projects` | `{"<project>": {"paths": [...]}}`: token usage from a tool session running under one of these directories counts for that project. |
+| `agents` | `{"<agent>": {"project": "<project>"}}`: the project for an agent whose logs carry no project directory. |
+| `budgets` | `{"<project>": {"weekly_tokens": N}}`: weekly token budget. Input, output and cache writes count; cache reads are shown but do not count. Weeks start Monday 00:00 local time. |
+
+Token usage is read from Claude Code and Codex logs on this machine (numbers only), plus usage records (SPEC.md section 9). Usage on remote machines is not read yet.
 
 ### Other machines
 
