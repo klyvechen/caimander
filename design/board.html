@@ -66,11 +66,11 @@ main.wrap{padding-top:16px;padding-bottom:32px;display:flex;flex-direction:colum
 .c.w small{font-weight:400;font-size:13px}
 .none{font-size:13px;padding:2px}
 .empty{padding:12px 14px 14px;font-size:14px}
-.pb details>summary{list-style:none;cursor:default;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;font-size:14px}
-.pb details>summary::-webkit-details-marker{display:none}
-.pb details>summary::after{content:"展開";font-size:13px}
-.pb details[open]>summary::after{content:"收合"}
-.pb details .cards{padding-top:6px}
+.pb>details>summary{list-style:none;cursor:default;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;font-size:14px}
+.pb>details>summary::-webkit-details-marker{display:none}
+.pb>details>summary::after{content:"展開";font-size:13px}
+.pb>details[open]>summary::after{content:"收合"}
+.pb>details>.cards{padding-top:6px}
 .zero{display:flex;align-items:center;min-height:44px;padding:0 12px;font-size:14px}
 summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
@@ -80,14 +80,7 @@ summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .ts{overflow-x:auto}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* token tables */
-.tok{display:flex;flex-direction:column;gap:10px;margin-top:10px}
-.tok>h2{font-size:18px}
-.tok>p{font-size:13px}
-.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:14px}
-.tw{padding:12px 14px;overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
-caption{text-align:left;font-weight:700;font-size:15px;padding-bottom:8px}
-caption span{font-weight:400;font-size:13px;margin-left:8px}
 th,td{padding:6px 8px;text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left;white-space:normal;min-width:7em}
 th:last-child,td:last-child{position:sticky;right:0}
@@ -105,16 +98,66 @@ footer .ag{display:inline-flex}
   .disp{flex:1;justify-content:space-between}
   .cols{grid-template-columns:minmax(0,1fr);gap:12px 0}
   .pg>summary{flex-wrap:wrap;gap:4px 12px;padding:8px 12px}
-  .tgrid{grid-template-columns:minmax(0,1fr)}
   th:first-child,td:first-child{min-width:6.5em}
   th,td{padding:6px}
 }
 /* status sections: each heading carries its status mark, set apart from the cards under it */
 .s-w::before,.s-d::before,.s-t::before,.s-f::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;vertical-align:-1px;background:var(--m)}
 .s-w{--m:var(--mk-w)}.s-d{--m:var(--mk-d)}.s-t{--m:var(--mk-t)}.s-f{--m:var(--mk-f)}
-.pb details>summary,.zero{font-weight:600}
-.pb details>summary{justify-content:flex-start}
-.pb details>summary::after{margin-left:auto}
+.pb>details>summary,.zero{font-weight:600}
+.pb>details>summary{justify-content:flex-start}
+.pb>details>summary::after{margin-left:auto}
+
+/* card opens in place: full title, id, owner, tokens */
+.c{padding:0}
+.cd>summary{list-style:none;cursor:default;display:block;position:relative;padding:8px 26px 8px 10px}
+.c.w .cd>summary{padding:10px 28px 10px 12px}
+.cd>summary::-webkit-details-marker{display:none}
+.cd>summary::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-70%) rotate(45deg);opacity:.6}
+.cd[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
+.cm{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0 10px;padding:8px 0 10px;font-size:13px;font-weight:400;border-top:1px dashed var(--line)}
+.c.w .cm{border-top-color:var(--call-ink)}
+.cm dt{opacity:.75}
+.cm dd{margin:0;overflow-wrap:anywhere}
+
+/* project name opens its detail page */
+.pl{color:inherit;text-decoration:none;display:inline-flex;align-items:baseline;gap:8px}
+.pl span{font-size:12px;font-weight:600;padding:1px 6px}
+.pl:hover{text-decoration:underline;text-underline-offset:4px}
+.pl:focus-visible,.back a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+
+/* detail page */
+.back{margin-bottom:2px}
+.back a{font-size:13px;text-decoration:none}
+.back a:hover{text-decoration:underline}
+.disp.off span,.disp.off b{color:var(--shell-ink)}
+.dmain{gap:16px}
+.dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.dsec{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.dsec h2{font-size:16px}
+.dsec>.note{margin:0}
+.dmain>.note{margin:0}
+.dmain>.chip{align-self:flex-start}
+.dw{padding:10px 12px}
+.dw b{display:block;font-size:16px}
+.sbar{display:flex;height:16px;gap:2px}
+.sb{display:block;min-width:4px}
+.sw{background:var(--mk-w)}.sd{background:var(--mk-d)}.st{background:var(--mk-t)}.sf{background:var(--mk-f)}
+.slist{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px}
+.dt th,.dt td{text-align:left;white-space:nowrap}
+.dt td:last-child,.dt th:last-child{position:static}
+.tl th[scope=row]{white-space:normal;min-width:14em;font-weight:500}
+.tl td:last-child{text-align:right}
+.fs{font-weight:700}
+.days{display:flex;flex-direction:column;gap:6px}
+.days li{display:grid;grid-template-columns:3.5em minmax(0,1fr) 4.5em;align-items:center;gap:10px;font-size:13px}
+.db{height:12px}
+.db i{display:block;height:100%}
+.dv{text-align:right}
+@media (max-width:899px){.dgrid{grid-template-columns:minmax(0,1fr)}}
+/* task description: one short paragraph, never more than 200 chars */
+.dw .ds{margin:4px 0 2px;font-size:14px;font-weight:400;line-height:1.5}
+.tl .ds{display:block;margin-top:2px;font-size:13px;font-weight:400;line-height:1.5;max-width:44em}
 
 :root{
   --bg:#eef1f0;--panel:#fff;--line:#d3dad8;--line2:#e4e9e7;
@@ -170,15 +213,12 @@ footer .ag{display:inline-flex}
 .c.d{border:1px solid #93b0ab}
 .c.d small{color:var(--teal)}
 .c.t{border:1px solid var(--line2);color:var(--ink2)}
-.c.f{background:#f3f5f4;color:var(--ink3)}
 .none,.zero{color:var(--ink3)}
 .zero{border:1px solid var(--line2);border-radius:6px}
 .empty{color:var(--ink2)}
-.pb details>summary{background:#f3f5f4;border-radius:6px;color:var(--ink2)}
-.pb details>summary::after{color:var(--teal)}
-.tok>p{color:var(--ink3)}
-.tw{background:var(--panel);border:1px solid var(--line);border-radius:8px}
-caption span,thead th{color:var(--ink3)}
+
+.pb>details>summary::after{color:var(--teal)}
+thead th{color:var(--ink3)}
 th,td{border-bottom:1px solid var(--line2)}
 thead th{border-bottom-color:var(--line)}
 th:last-child,td:last-child{background:var(--panel)}
@@ -191,12 +231,27 @@ footer .ag{color:var(--ink3)}
 
 .tk{border-top:1px solid var(--line2)}
 .tk h3{color:var(--ink3)}
-:root{--mk-w:var(--call);--mk-d:var(--teal);--mk-t:#5b6f8f;--mk-f:#2f7d4f}
-.s-w::before,.s-d::before,.s-t::before,.s-f::before{border-radius:2px}
-.pb details>summary{background:none;border-radius:0;border-top:1px solid var(--line);color:var(--ink);padding:0 2px;margin-top:4px}
+:root{--todo-border:#c5cedb;--todo-fill:#f7f8fb;--done-fill:#eef6f1;--done-ink:#3f5a49;--mk-w:var(--call);--mk-d:var(--teal);--mk-t:#5b6f8f;--mk-f:#2f7d4f}
+.s-w::before,.s-d::before,.s-t::before,.s-f::before{border-radius:3px}
+.pb>details>summary{background:none;border-radius:0;border-top:1px solid var(--line);color:var(--ink);padding:0 2px;margin-top:4px}
 .zero{border:0;border-top:1px solid var(--line);border-radius:0;padding:0 2px;margin-top:4px;color:var(--ink2)}
-.c.t{border-color:#c5cedb;background:#f7f8fb}
-.c.f{background:#eef6f1;color:#3f5a49}
+.c.t{border-color:var(--todo-border);background:var(--todo-fill)}
+.c.f{background:var(--done-fill);color:var(--done-ink)}
+/* v2: card details, project link, detail page */
+.pl span{color:var(--teal);border:1px solid #93b0ab;border-radius:4px}
+.back a{color:var(--shell-ink)}
+.dsec{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.dsec h2{color:var(--ink)}
+.sbar{border-radius:4px;overflow:hidden}
+.slist{color:var(--ink2)}
+.dt th,.dt td{border-bottom:1px solid var(--line2)}
+.fs{color:#9b1c1c}
+.days li{color:var(--ink2)}
+.db{background:var(--line2);border-radius:3px}
+.db i{background:var(--teal);border-radius:3px}
+.dw .ds{color:var(--panel)}
+.tl .ds{color:var(--ink3)}
+.s-w:not(.on)::before{background:var(--idle)}
 
 </style>
 </head>
@@ -204,7 +259,7 @@ footer .ag{color:var(--ink3)}
 <header class="top"><div class="wrap"><div class="brand"><h1>caimander</h1><p>更新於 14:32・讀到 3 台機器、11 個 agent・6 個專案，分 2 頁</p></div>
 <div class="master"><div class="disp"><span>等你確認</span><b>3</b></div><div class="side"><span>卡住</span><b>1</b></div></div></div></header>
 <div class="probs"><div class="wrap"><strong>需要留意：</strong><span>過期 1</span><span>格式錯誤 1</span><span>版本不支援 1</span><span>尚無進度檔 1</span><span>agent 狀態無法取得 1</span></div></div>
-<main class="wrap"><details class="pg" name="pg" open><summary><span class="pk">第 1 頁</span><span class="pn">acme-web、orbit-ml、demo-shop</span><span class="pw on">等你確認 3</span></summary><div class="cols"><section class="proj" aria-label="acme-web"><header class="ph"><div class="pt"><h2>acme-web</h2><div class="win on"><span>等你確認</span><b>2</b></div></div><ul class="ags"><li class="ag"><i class="working"></i>demo-pm <em>@ mac-mini</em> 工作中</li><li class="ag"><i class="working"></i>demo-dev <em>@ mac-mini</em> 工作中</li><li class="ag"><i class="idle"></i>demo-qa <em>@ build-box</em> 閒置</li></ul></header><div class="ln"><div class="pb"><h3 class="s-w on">等你確認 2</h3><ul class="cards"><li class="c w">定價頁要不要改成年繳優先<small>到 demo-pm @ mac-mini 回覆</small></li><li class="c w">Should we drop IE11…<small>到 demo-pm @ mac-mini 回覆</small></li></ul><h3 class="s-d">進行中 2</h3><ul class="cards"><li class="c d">登入頁改版<small>demo-dev</small></li><li class="c d">OAuth callback 錯誤處理…<small>demo-dev</small></li></ul><details><summary class="s-t">待辦 3</summary><ul class="cards"><li class="c t">SEO meta 標籤</li><li class="c t">深色模式</li><li class="c t">refactor-authentica…</li></ul></details><details><summary class="s-f">完成 5</summary><ul class="cards"><li class="c f">首頁 hero 改版</li><li class="c f">CI 快取</li><li class="c f">註冊信件模板</li><li class="c f">404 頁</li><li class="c f">字型子集化</li></ul></details></div></div><div class="tk"><h3>Token・近 7 天</h3><div class="ts"><table><caption class="vh">acme-web token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">demo-pm</th><th scope="col">demo-dev</th><th scope="col">demo-qa</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">登入頁改版</th><td>12.4k</td><td>188.0k</td><td>41.2k</td><td>241.6k</td></tr><tr><th scope="row">定價頁要不要改成年繳優先</th><td>36.8k</td><td>—</td><td>—</td><td>36.8k</td></tr><tr><th scope="row">OAuth callback 錯誤處理…</th><td>3.1k</td><td>96.5k</td><td>8.0k</td><td>107.6k</td></tr><tr><th scope="row">首頁 hero 改版</th><td>5.2k</td><td>62.3k</td><td>14.9k</td><td>82.4k</td></tr><tr class="un"><th scope="row">未分類<em>16%</em></th><td>48.7k</td><td>22.0k</td><td>19.1k</td><td>89.8k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>106.2k</td><td>368.8k</td><td>83.2k</td><td>558.2k</td></tr></tfoot></table></div></div></section><section class="proj" aria-label="orbit-ml"><header class="ph"><div class="pt"><h2>orbit-ml</h2><div class="win on"><span>等你確認</span><b>1</b></div></div><ul class="ags"><li class="ag blk"><i class="blocked"></i>orbit-pm <em>@ build-box</em> 卡住</li><li class="ag"><i class="working"></i>orbit-eval <em>@ build-box</em> 工作中</li></ul></header><div class="ln"><p class="note bad"><b>orbit-eval @ build-box：進度檔格式錯誤</b>，內容不顯示。請在 build-box 上用 caimander check 檢查 orbit-eval 的進度檔。</p><div class="pb"><h3 class="s-w on">等你確認 1</h3><ul class="cards"><li class="c w">訓練資料要不要排除 2023 年的舊標…<small>到 orbit-pm @ build-box 回覆</small></li></ul><h3 class="s-d">進行中 1</h3><ul class="cards"><li class="c d">模型評估報表<small>orbit-pm</small></li></ul><p class="zero s-t">待辦 0</p><details><summary class="s-f">完成 2</summary><ul class="cards"><li class="c f">資料清洗腳本</li><li class="c f">GPU 排程</li></ul></details></div></div><div class="tk"><h3>Token・近 7 天</h3><div class="ts"><table><caption class="vh">orbit-ml token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">orbit-pm</th><th scope="col">orbit-eval</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">模型評估報表</th><td>71.9k</td><td>214.6k</td><td>286.5k</td></tr><tr><th scope="row">資料清洗腳本</th><td>18.0k</td><td>—</td><td>18.0k</td></tr><tr class="un"><th scope="row">未分類<em>41%</em></th><td>153.2k</td><td>47.5k</td><td>200.7k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>243.1k</td><td>262.1k</td><td>505.2k</td></tr></tfoot></table></div></div></section><section class="proj" aria-label="demo-shop"><header class="ph"><div class="pt"><h2>demo-shop</h2><div class="win off"><span>等你確認</span><b>0</b></div></div><span class="chip">過期・3 小時前</span><ul class="ags"><li class="ag"><i class="na"></i>shop-pm <em>@ old-laptop</em> 狀態無法取得</li></ul></header><div class="ln"><p class="note old"><b>shop-pm 已經 3 小時沒有更新進度檔</b>，最後更新 11:28，下面是當時的內容，不一定還是現況。</p><div class="pb"><h3 class="s-w">等你確認 0</h3><ul class="cards"><li class="none">沒有等你的事</li></ul><h3 class="s-d">進行中 1</h3><ul class="cards"><li class="c d">購物車結帳流程<small>shop-pm</small></li></ul><details><summary class="s-t">待辦 1</summary><ul class="cards"><li class="c t">退款 API</li></ul></details><p class="zero s-f">完成 0</p></div></div><div class="tk"><h3>Token・近 7 天</h3><p class="none">讀不到 old-laptop，沒有 token 資料。</p></div></section></div></details><details class="pg" name="pg"><summary><span class="pk">第 2 頁</span><span class="pn">kiwi-docs、lab-notes、pixel-app</span><span class="pw">沒有等你的事</span></summary><div class="cols"><section class="proj" aria-label="kiwi-docs"><header class="ph"><div class="pt"><h2>kiwi-docs</h2><div class="win off"><span>等你確認</span><b>0</b></div></div><ul class="ags"><li class="ag"><i class="idle"></i>kiwi-pm <em>@ mac-mini</em> 閒置</li><li class="ag"><i class="working"></i>kiwi-writer <em>@ mac-mini</em> 工作中</li></ul></header><div class="ln"><p class="note bad"><b>kiwi-writer @ mac-mini：版本不支援</b>，進度檔是 csf 2，這版 caimander 只讀得懂 csf 0。請更新 caimander，或讓 agent 改寫成 csf 0。</p><div class="pb"><h3 class="s-w">等你確認 0</h3><ul class="cards"><li class="none">沒有等你的事</li></ul><h3 class="s-d">進行中 1</h3><ul class="cards"><li class="c d">API 參考文件重寫<small>kiwi-pm</small></li></ul><details><summary class="s-t">待辦 2</summary><ul class="cards"><li class="c t">新手教學</li><li class="c t">英文版 changelog</li></ul></details><details><summary class="s-f">完成 3</summary><ul class="cards"><li class="c f">文件站搜尋</li><li class="c f">截圖更新</li><li class="c f">FAQ 整理</li></ul></details></div></div><div class="tk"><h3>Token・近 7 天</h3><div class="ts"><table><caption class="vh">kiwi-docs token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">kiwi-pm</th><th scope="col">kiwi-writer</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">API 參考文件重寫</th><td>9.8k</td><td>132.4k</td><td>142.2k</td></tr><tr><th scope="row">文件站搜尋</th><td>4.1k</td><td>27.7k</td><td>31.8k</td></tr><tr class="un"><th scope="row">未分類<em>5%</em></th><td>6.3k</td><td>3.0k</td><td>9.3k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>20.2k</td><td>163.1k</td><td>183.3k</td></tr></tfoot></table></div></div></section><section class="proj" aria-label="lab-notes"><header class="ph"><div class="pt"><h2>lab-notes</h2><div class="win off"><span>等你確認</span><b>0</b></div></div><ul class="ags"><li class="ag"><i class="idle"></i>lab-pm <em>@ mac-mini</em> 閒置</li></ul></header><div class="ln"><p class="empty">0 張卡：lab-pm 的進度檔有更新（14:05），但 tasks 是空的。</p></div><div class="tk"><h3>Token・近 7 天</h3><p class="none">近 7 天沒有用量。</p></div></section><section class="proj" aria-label="pixel-app"><header class="ph"><div class="pt"><h2>pixel-app</h2><div class="win off"><span>等你確認</span><b>0</b></div></div><ul class="ags"><li class="ag"><i class="working"></i>pixel-pm <em>@ build-box</em> 工作中</li></ul></header><div class="ln"><p class="note bad"><b>pixel-pm @ build-box：尚無進度檔</b>，agent 在跑，但還沒寫過進度檔；請它照 CSF 規範寫一份。</p></div><div class="tk"><h3>Token・近 7 天</h3><p class="none">沒有進度檔，對不到 feature：64.0k 全部算未分類。</p></div></section></div></details>
-<footer><span>只讀・卡片內容由各 agent 自行回報・點頁碼列換頁・Token：近 7 天，k = 千 token，「未分類」比例越低越準</span><span class="ag"><i class="working"></i>工作中</span><span class="ag"><i class="idle"></i>閒置或完成</span><span class="ag"><i class="blocked"></i>卡住</span><span class="ag"><i class="na"></i>狀態無法取得</span><span>範例資料，專案與機器名稱皆為虛構</span></footer></main>
+<main class="wrap"><details class="pg" name="pg" open><summary><span class="pk">第 1 頁</span><span class="pn">acme-web、orbit-ml、demo-shop</span><span class="pw on">等你確認 3</span></summary><div class="cols"><section class="proj" aria-label="acme-web"><header class="ph"><div class="pt"><h2><a class="pl" href="p-acme-web.html">acme-web<span>詳細</span></a></h2><div class="win on"><span>等你確認</span><b>2</b></div></div><ul class="ags"><li class="ag"><i class="working"></i>demo-pm <em>@ mac-mini</em> 工作中</li><li class="ag"><i class="working"></i>demo-dev <em>@ mac-mini</em> 工作中</li><li class="ag"><i class="idle"></i>demo-qa <em>@ build-box</em> 閒置</li></ul></header><div class="ln"><div class="pb"><h3 class="s-w on">等你確認 2</h3><ul class="cards"><li class="c w"><details class="cd"><summary>定價頁要不要改成年繳優先<small>到 demo-pm @ mac-mini 回覆</small></summary><dl class="cm"><dt>完整標題</dt><dd>定價頁要不要改成年繳優先</dd><dt>描述</dt><dd>年繳優先可以提高續約率，但月繳轉換率會掉。要你決定定價頁預設顯示哪一種，A/B 測試數據在 pricing 文件裡。</dd><dt>代號</dt><dd>pricing-annual</dd><dt>負責</dt><dd>demo-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>36.8k</dd></dl></details></li><li class="c w"><details class="cd"><summary>Should we drop IE11…<small>到 demo-pm @ mac-mini 回覆</small></summary><dl class="cm"><dt>完整標題</dt><dd>Should we drop IE11 support entirely now</dd><dt>描述</dt><dd>IE11 流量只剩 0.4%，拿掉可以少掉 polyfill，bundle 小 38k。要你決定這次就拿掉，還是等下一版。</dd><dt>代號</dt><dd>drop-ie11</dd><dt>負責</dt><dd>demo-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul><h3 class="s-d">進行中 2</h3><ul class="cards"><li class="c d"><details class="cd"><summary>登入頁改版<small>demo-dev</small></summary><dl class="cm"><dt>完整標題</dt><dd>登入頁改版</dd><dt>描述</dt><dd>照新設計稿改版面，加上記住帳號和錯誤提示。</dd><dt>代號</dt><dd>login-page</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>241.6k</dd></dl></details></li><li class="c d"><details class="cd"><summary>OAuth callback 錯誤處理…<small>demo-dev</small></summary><dl class="cm"><dt>完整標題</dt><dd>OAuth callback 錯誤處理與重試機制整理</dd><dt>描述</dt><dd>callback 逾時時重試兩次，失敗才回登入頁並說明原因。</dd><dt>代號</dt><dd>oauth-retry</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>107.6k</dd></dl></details></li></ul><details><summary class="s-t">待辦 3</summary><ul class="cards"><li class="c t"><details class="cd"><summary>SEO meta 標籤</summary><dl class="cm"><dt>完整標題</dt><dd>SEO meta 標籤</dd><dt>代號</dt><dd>seo-meta</dd><dt>負責</dt><dd>demo-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class="c t"><details class="cd"><summary>深色模式</summary><dl class="cm"><dt>完整標題</dt><dd>深色模式</dd><dt>代號</dt><dd>dark-mode</dd><dt>負責</dt><dd>demo-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class="c t"><details class="cd"><summary>refactor-authentica…</summary><dl class="cm"><dt>完整標題</dt><dd>refactor-authentication-middleware</dd><dt>描述</dt><dd>把三個重複的驗證檢查合成一個 middleware。</dd><dt>代號</dt><dd>auth-middleware</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul></details><details><summary class="s-f">完成 5</summary><ul class="cards"><li class="c f"><details class="cd"><summary>首頁 hero 改版</summary><dl class="cm"><dt>完整標題</dt><dd>首頁 hero 改版</dd><dt>代號</dt><dd>home-hero</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>82.4k</dd></dl></details></li><li class="c f"><details class="cd"><summary>CI 快取</summary><dl class="cm"><dt>完整標題</dt><dd>CI 快取</dd><dt>代號</dt><dd>ci-cache</dd><dt>負責</dt><dd>demo-qa @ build-box</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class="c f"><details class="cd"><summary>註冊信件模板</summary><dl class="cm"><dt>完整標題</dt><dd>註冊信件模板</dd><dt>代號</dt><dd>signup-mail</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class="c f"><details class="cd"><summary>404 頁</summary><dl class="cm"><dt>完整標題</dt><dd>404 頁</dd><dt>代號</dt><dd>page-404</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class="c f"><details class="cd"><summary>字型子集化</summary><dl class="cm"><dt>完整標題</dt><dd>字型子集化</dd><dt>代號</dt><dd>font-subset</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul></details></div></div><div class="tk"><h3>Token・近 7 天</h3><div class="ts"><table><caption class="vh">acme-web token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">demo-pm</th><th scope="col">demo-dev</th><th scope="col">demo-qa</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">登入頁改版</th><td>12.4k</td><td>188.0k</td><td>41.2k</td><td>241.6k</td></tr><tr><th scope="row">定價頁要不要改成年繳優先</th><td>36.8k</td><td>—</td><td>—</td><td>36.8k</td></tr><tr><th scope="row">OAuth callback 錯誤處理…</th><td>3.1k</td><td>96.5k</td><td>8.0k</td><td>107.6k</td></tr><tr><th scope="row">首頁 hero 改版</th><td>5.2k</td><td>62.3k</td><td>14.9k</td><td>82.4k</td></tr><tr class="un"><th scope="row">未分類<em>16%</em></th><td>48.7k</td><td>22.0k</td><td>19.1k</td><td>89.8k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>106.2k</td><td>368.8k</td><td>83.2k</td><td>558.2k</td></tr></tfoot></table></div></div></section><section class="proj" aria-label="orbit-ml"><header class="ph"><div class="pt"><h2><a class="pl" href="p-orbit-ml.html">orbit-ml<span>詳細</span></a></h2><div class="win on"><span>等你確認</span><b>1</b></div></div><ul class="ags"><li class="ag blk"><i class="blocked"></i>orbit-pm <em>@ build-box</em> 卡住</li><li class="ag"><i class="working"></i>orbit-eval <em>@ build-box</em> 工作中</li></ul></header><div class="ln"><p class="note bad"><b>orbit-eval @ build-box：進度檔格式錯誤</b>，內容不顯示。請在 build-box 上用 caimander check 檢查 orbit-eval 的進度檔。</p><div class="pb"><h3 class="s-w on">等你確認 1</h3><ul class="cards"><li class="c w"><details class="cd"><summary>訓練資料要不要排除 2023 年的舊標…<small>到 orbit-pm @ build-box 回覆</small></summary><dl class="cm"><dt>完整標題</dt><dd>訓練資料要不要排除 2023 年的舊標註資料</dd><dt>描述</dt><dd>2023 年的舊標註有一批標準不一致，排除後資料少 12%，但評估分數比較可信。要你決定要不要排除。</dd><dt>代號</dt><dd>drop-2023-labels</dd><dt>負責</dt><dd>orbit-pm @ build-box</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul><h3 class="s-d">進行中 1</h3><ul class="cards"><li class="c d"><details class="cd"><summary>模型評估報表<small>orbit-pm</small></summary><dl class="cm"><dt>完整標題</dt><dd>模型評估報表</dd><dt>描述</dt><dd>每週自動產生模型評估報表，比較上一版的準確率和延遲。</dd><dt>代號</dt><dd>eval-report</dd><dt>負責</dt><dd>orbit-pm @ build-box</dd><dt>Token 7 天</dt><dd>286.5k</dd></dl></details></li></ul><p class="zero s-t">待辦 0</p><details><summary class="s-f">完成 2</summary><ul class="cards"><li class="c f"><details class="cd"><summary>資料清洗腳本</summary><dl class="cm"><dt>完整標題</dt><dd>資料清洗腳本</dd><dt>代號</dt><dd>data-clean</dd><dt>負責</dt><dd>orbit-pm @ build-box</dd><dt>Token 7 天</dt><dd>18.0k</dd></dl></details></li><li class="c f"><details class="cd"><summary>GPU 排程</summary><dl class="cm"><dt>完整標題</dt><dd>GPU 排程</dd><dt>代號</dt><dd>gpu-schedule</dd><dt>負責</dt><dd>orbit-pm @ build-box</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul></details></div></div><div class="tk"><h3>Token・近 7 天</h3><div class="ts"><table><caption class="vh">orbit-ml token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">orbit-pm</th><th scope="col">orbit-eval</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">模型評估報表</th><td>71.9k</td><td>214.6k</td><td>286.5k</td></tr><tr><th scope="row">資料清洗腳本</th><td>18.0k</td><td>—</td><td>18.0k</td></tr><tr class="un"><th scope="row">未分類<em>41%</em></th><td>153.2k</td><td>47.5k</td><td>200.7k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>243.1k</td><td>262.1k</td><td>505.2k</td></tr></tfoot></table></div></div></section><section class="proj" aria-label="demo-shop"><header class="ph"><div class="pt"><h2><a class="pl" href="p-demo-shop.html">demo-shop<span>詳細</span></a></h2><div class="win off"><span>等你確認</span><b>0</b></div></div><span class="chip">過期・3 小時前</span><ul class="ags"><li class="ag"><i class="na"></i>shop-pm <em>@ old-laptop</em> 狀態無法取得</li></ul></header><div class="ln"><p class="note old"><b>shop-pm 已經 3 小時沒有更新進度檔</b>，最後更新 11:28，下面是當時的內容，不一定還是現況。</p><div class="pb"><h3 class="s-w">等你確認 0</h3><ul class="cards"><li class="none">沒有等你的事</li></ul><h3 class="s-d">進行中 1</h3><ul class="cards"><li class="c d"><details class="cd"><summary>購物車結帳流程<small>shop-pm</small></summary><dl class="cm"><dt>完整標題</dt><dd>購物車結帳流程</dd><dt>描述</dt><dd>購物車到付款的三個步驟，含運費試算。</dd><dt>代號</dt><dd>checkout</dd><dt>負責</dt><dd>shop-pm @ old-laptop</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul><details><summary class="s-t">待辦 1</summary><ul class="cards"><li class="c t"><details class="cd"><summary>退款 API</summary><dl class="cm"><dt>完整標題</dt><dd>退款 API</dd><dt>代號</dt><dd>refund-api</dd><dt>負責</dt><dd>shop-pm @ old-laptop</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul></details><p class="zero s-f">完成 0</p></div></div><div class="tk"><h3>Token・近 7 天</h3><p class="none">讀不到 old-laptop，沒有 token 資料。</p></div></section></div></details><details class="pg" name="pg"><summary><span class="pk">第 2 頁</span><span class="pn">kiwi-docs、lab-notes、pixel-app</span><span class="pw">沒有等你的事</span></summary><div class="cols"><section class="proj" aria-label="kiwi-docs"><header class="ph"><div class="pt"><h2><a class="pl" href="p-kiwi-docs.html">kiwi-docs<span>詳細</span></a></h2><div class="win off"><span>等你確認</span><b>0</b></div></div><ul class="ags"><li class="ag"><i class="idle"></i>kiwi-pm <em>@ mac-mini</em> 閒置</li><li class="ag"><i class="working"></i>kiwi-writer <em>@ mac-mini</em> 工作中</li></ul></header><div class="ln"><p class="note bad"><b>kiwi-writer @ mac-mini：版本不支援</b>，進度檔是 csf 2，這版 caimander 只讀得懂 csf 0。請更新 caimander，或讓 agent 改寫成 csf 0。</p><div class="pb"><h3 class="s-w">等你確認 0</h3><ul class="cards"><li class="none">沒有等你的事</li></ul><h3 class="s-d">進行中 1</h3><ul class="cards"><li class="c d"><details class="cd"><summary>API 參考文件重寫<small>kiwi-pm</small></summary><dl class="cm"><dt>完整標題</dt><dd>API 參考文件重寫</dd><dt>描述</dt><dd>依新版 API 重寫參考文件，每個端點附一個範例。</dd><dt>代號</dt><dd>api-ref</dd><dt>負責</dt><dd>kiwi-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>142.2k</dd></dl></details></li></ul><details><summary class="s-t">待辦 2</summary><ul class="cards"><li class="c t"><details class="cd"><summary>新手教學</summary><dl class="cm"><dt>完整標題</dt><dd>新手教學</dd><dt>代號</dt><dd>tutorial</dd><dt>負責</dt><dd>kiwi-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class="c t"><details class="cd"><summary>英文版 changelog</summary><dl class="cm"><dt>完整標題</dt><dd>英文版 changelog</dd><dt>代號</dt><dd>changelog-en</dd><dt>負責</dt><dd>kiwi-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul></details><details><summary class="s-f">完成 3</summary><ul class="cards"><li class="c f"><details class="cd"><summary>文件站搜尋</summary><dl class="cm"><dt>完整標題</dt><dd>文件站搜尋</dd><dt>代號</dt><dd>docs-search</dd><dt>負責</dt><dd>kiwi-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>31.8k</dd></dl></details></li><li class="c f"><details class="cd"><summary>截圖更新</summary><dl class="cm"><dt>完整標題</dt><dd>截圖更新</dd><dt>代號</dt><dd>screenshots</dd><dt>負責</dt><dd>kiwi-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class="c f"><details class="cd"><summary>FAQ 整理</summary><dl class="cm"><dt>完整標題</dt><dd>FAQ 整理</dd><dt>代號</dt><dd>faq</dd><dt>負責</dt><dd>kiwi-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul></details></div></div><div class="tk"><h3>Token・近 7 天</h3><div class="ts"><table><caption class="vh">kiwi-docs token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">kiwi-pm</th><th scope="col">kiwi-writer</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">API 參考文件重寫</th><td>9.8k</td><td>132.4k</td><td>142.2k</td></tr><tr><th scope="row">文件站搜尋</th><td>4.1k</td><td>27.7k</td><td>31.8k</td></tr><tr class="un"><th scope="row">未分類<em>5%</em></th><td>6.3k</td><td>3.0k</td><td>9.3k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>20.2k</td><td>163.1k</td><td>183.3k</td></tr></tfoot></table></div></div></section><section class="proj" aria-label="lab-notes"><header class="ph"><div class="pt"><h2><a class="pl" href="p-lab-notes.html">lab-notes<span>詳細</span></a></h2><div class="win off"><span>等你確認</span><b>0</b></div></div><ul class="ags"><li class="ag"><i class="idle"></i>lab-pm <em>@ mac-mini</em> 閒置</li></ul></header><div class="ln"><p class="empty">0 張卡：lab-pm 的進度檔有更新（14:05），但 tasks 是空的。</p></div><div class="tk"><h3>Token・近 7 天</h3><p class="none">近 7 天沒有用量。</p></div></section><section class="proj" aria-label="pixel-app"><header class="ph"><div class="pt"><h2><a class="pl" href="p-pixel-app.html">pixel-app<span>詳細</span></a></h2><div class="win off"><span>等你確認</span><b>0</b></div></div><ul class="ags"><li class="ag"><i class="working"></i>pixel-pm <em>@ build-box</em> 工作中</li></ul></header><div class="ln"><p class="note bad"><b>pixel-pm @ build-box：尚無進度檔</b>，agent 在跑，但還沒寫過進度檔；請它照 CSF 規範寫一份。</p></div><div class="tk"><h3>Token・近 7 天</h3><p class="none">沒有進度檔，對不到 feature：64.0k 全部算未分類。</p></div></section></div></details>
+<footer><span>只讀・點卡片看詳細・點專案名進詳細頁・點頁碼列換頁・Token：近 7 天，k = 千 token</span><span class="ag"><i class="working"></i>工作中</span><span class="ag"><i class="idle"></i>閒置或完成</span><span class="ag"><i class="blocked"></i>卡住</span><span class="ag"><i class="na"></i>狀態無法取得</span><span>範例資料，專案與機器名稱皆為虛構</span></footer></main>
 </body>
 </html>

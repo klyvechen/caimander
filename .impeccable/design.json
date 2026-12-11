@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T14:47:48+00:00",
+  "generatedAt": "2026-12-11T15:17:17+00:00",
   "title": "Design System: caimander",
   "extensions": {
     "colorMeta": {
@@ -64,21 +64,6 @@
           "oklch(95% 0.002 170)"
         ]
       },
-      "quiet-fill": {
-        "role": "neutral",
-        "displayName": "Quiet Fill",
-        "canonical": "#f3f5f4",
-        "tonalRamp": [
-          "oklch(15% 0.001 165)",
-          "oklch(26% 0.001 165)",
-          "oklch(38% 0.002 165)",
-          "oklch(49% 0.002 165)",
-          "oklch(61% 0.002 165)",
-          "oklch(72% 0.002 165)",
-          "oklch(84% 0.001 165)",
-          "oklch(95% 0.001 165)"
-        ]
-      },
       "strip": {
         "role": "neutral",
         "displayName": "Strip Grey",
@@ -122,6 +107,66 @@
           "oklch(72% 0.023 184)",
           "oklch(84% 0.016 184)",
           "oklch(95% 0.009 184)"
+        ]
+      },
+      "todo-border": {
+        "role": "neutral",
+        "displayName": "Todo Slate Border",
+        "canonical": "#c5cedb",
+        "tonalRamp": [
+          "oklch(15% 0.006 257)",
+          "oklch(26% 0.010 257)",
+          "oklch(38% 0.014 257)",
+          "oklch(49% 0.018 257)",
+          "oklch(61% 0.018 257)",
+          "oklch(72% 0.014 257)",
+          "oklch(84% 0.010 257)",
+          "oklch(95% 0.006 257)"
+        ]
+      },
+      "todo-fill": {
+        "role": "neutral",
+        "displayName": "Todo Slate Fill",
+        "canonical": "#f7f8fb",
+        "tonalRamp": [
+          "oklch(15% 0.001 271)",
+          "oklch(26% 0.002 271)",
+          "oklch(38% 0.003 271)",
+          "oklch(49% 0.004 271)",
+          "oklch(61% 0.004 271)",
+          "oklch(72% 0.003 271)",
+          "oklch(84% 0.002 271)",
+          "oklch(95% 0.001 271)"
+        ]
+      },
+      "done-fill": {
+        "role": "neutral",
+        "displayName": "Done Sage Fill",
+        "canonical": "#eef6f1",
+        "tonalRamp": [
+          "oklch(15% 0.003 159)",
+          "oklch(26% 0.005 159)",
+          "oklch(38% 0.007 159)",
+          "oklch(49% 0.010 159)",
+          "oklch(61% 0.010 159)",
+          "oklch(72% 0.007 159)",
+          "oklch(84% 0.005 159)",
+          "oklch(95% 0.003 159)"
+        ]
+      },
+      "done-ink": {
+        "role": "neutral",
+        "displayName": "Done Sage Ink",
+        "canonical": "#3f5a49",
+        "tonalRamp": [
+          "oklch(15% 0.012 157)",
+          "oklch(26% 0.020 157)",
+          "oklch(38% 0.030 157)",
+          "oklch(49% 0.038 157)",
+          "oklch(61% 0.038 157)",
+          "oklch(72% 0.030 157)",
+          "oklch(84% 0.020 157)",
+          "oklch(95% 0.012 157)"
         ]
       },
       "note-border": {
@@ -379,6 +424,36 @@
           "oklch(95% 0.005 180)"
         ]
       },
+      "mark-todo": {
+        "role": "status",
+        "displayName": "Todo Mark Slate",
+        "canonical": "#5b6f8f",
+        "tonalRamp": [
+          "oklch(15% 0.015 260)",
+          "oklch(26% 0.026 260)",
+          "oklch(38% 0.039 260)",
+          "oklch(49% 0.050 260)",
+          "oklch(61% 0.050 260)",
+          "oklch(72% 0.039 260)",
+          "oklch(84% 0.026 260)",
+          "oklch(95% 0.015 260)"
+        ]
+      },
+      "mark-done": {
+        "role": "status",
+        "displayName": "Done Mark Green",
+        "canonical": "#2f7d4f",
+        "tonalRamp": [
+          "oklch(15% 0.029 154)",
+          "oklch(26% 0.050 154)",
+          "oklch(38% 0.073 154)",
+          "oklch(49% 0.094 154)",
+          "oklch(61% 0.094 154)",
+          "oklch(72% 0.073 154)",
+          "oklch(84% 0.050 154)",
+          "oklch(95% 0.029 154)"
+        ]
+      },
       "working": {
         "role": "status",
         "displayName": "Working Green",
@@ -475,37 +550,49 @@
         "displayName": "Display number",
         "purpose": "Master 等你確認 count in the header, 44px at every width."
       },
-      "card-waiting": {
-        "displayName": "Card waiting",
-        "purpose": "Waiting card title, 16px/700."
-      },
       "counter-number": {
         "displayName": "Counter number",
-        "purpose": "Lane counter display count."
+        "purpose": "Project counter display count."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Wordmark and the 卡住 count."
+        "purpose": "Wordmark, the detail page project name, and the 卡住 count."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Project name in the lane header and the token section heading."
+        "purpose": "Project name in the column header."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Detail page section headings, 16px/700."
+      },
+      "card-waiting": {
+        "displayName": "Card waiting",
+        "purpose": "Waiting card title, 16px/700; full title in the 等你拍板 list."
       },
       "body": {
         "displayName": "Body",
         "purpose": "Doing, todo and done card titles."
       },
+      "summary": {
+        "displayName": "Summary",
+        "purpose": "Todo and done summaries and zero rows, 14px/600."
+      },
       "body-sm": {
         "displayName": "Body small",
-        "purpose": "Notes, summaries, table cells."
+        "purpose": "Page bar, notes, table cells, empty-column text."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Column headings, table headers, agent lines."
+        "purpose": "Status headings, token block heading, table headers, agent lines, page waiting badge."
+      },
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "The 詳細 tag after a project name, 12px/600."
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "Address or agent line under a card."
+        "purpose": "Line under a card and the counter window label."
       }
     },
     "shadows": [],
@@ -517,15 +604,18 @@
       },
       {
         "name": "wide",
-        "value": "900px"
+        "value": "900px (three project columns from here up; no 900-1199px step)"
       }
     ],
     "constraints": [
-      "No script, links, forms, buttons, images or external fonts.",
+      "No script, forms, buttons, images or external fonts.",
+      "Links only in two fixed in-site forms built by the program: /b/<token>/ and /b/<token>/p/<project> (project passes the name rule and was read this time, else 404). No external links, no action links, no link built from file data.",
+      "Charts only in CSS or inline SVG.",
       "Inline CSS only; must render under Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'.",
-      "Collapse uses <details>/<summary> only; a zero-count todo/done on narrow screens is a static zero row, not <details>.",
-      "Titles truncated to 20 characters (first 19 + …).",
-      "Todo and done emitted twice: columns shown at >= 900px, <details> (or a zero row) shown below 900px."
+      "Collapse uses <details>/<summary> only: exclusive pages (name=\"pg\"), todo and done at every width (a static zero row when 0), every card.",
+      "Titles truncated to 20 characters (first 19 + …) on cards and board tables; full title (up to 80) in the opened card and on the detail page.",
+      "Optional task description (tasks[].desc, max 200 chars) is masked and escaped like the title; shown only in the opened card (描述 row after 完整標題), the 等你拍板 cards and the 全部任務 table; nothing extra when absent.",
+      "Each project column is a three-row subgrid (header, status body, token block)."
     ]
   },
   "components": [
@@ -533,88 +623,105 @@
       "name": "Master Display",
       "kind": "custom",
       "refersTo": "master-display",
-      "description": "Header calling display: waiting count lit, blocked count on a teal tile.",
-      "html": "<div class=\"ds-master\"><div class=\"ds-disp\"><span>等你確認</span><b>3</b></div><div class=\"ds-side\"><span>卡住</span><b>1</b></div></div>",
-      "css": ".ds-master{display:flex;gap:8px;background:#0e3a40;padding:16px;font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-disp{background:#101415;border-radius:6px;padding:8px 16px;display:flex;align-items:center;gap:14px} .ds-disp span{font-size:15px;font-weight:600;color:#ffb79c} .ds-disp b{font-size:44px;line-height:1;color:#ff7a4d} .ds-side{background:#14505a;border-radius:6px;padding:8px 14px;display:flex;flex-direction:column;justify-content:center;min-width:88px;color:#fff} .ds-side span{font-size:13px;color:#c3dad7} .ds-side b{font-size:22px;line-height:1.1}"
+      "description": "Header calling display: waiting count lit, blocked count on a teal tile; dimmed variant on a detail page with zero waiting.",
+      "html": "<div class=\"ds-master\"><div class=\"ds-disp\"><span>等你確認</span><b>3</b></div><div class=\"ds-side\"><span>卡住</span><b>1</b></div><div class=\"ds-disp ds-off\"><span>等你確認</span><b>0</b></div></div>",
+      "css": ".ds-master{display:flex;gap:8px;background:#0e3a40;padding:16px;font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-disp{background:#101415;border-radius:6px;padding:8px 16px;display:flex;align-items:center;gap:14px} .ds-disp span{font-size:15px;font-weight:600;color:#ffb79c} .ds-disp b{font-size:44px;line-height:1;color:#ff7a4d} .ds-side{background:#14505a;border-radius:6px;padding:8px 14px;display:flex;flex-direction:column;justify-content:center;min-width:88px;color:#fff} .ds-side span{font-size:13px;color:#c3dad7} .ds-side b{font-size:22px;line-height:1.1} .ds-off span,.ds-off b{color:#c3dad7}"
+    },
+    {
+      "name": "Page Bar",
+      "kind": "nav",
+      "refersTo": "page-bar",
+      "description": "Exclusive page disclosure; lists the page projects and its waiting count. One page open at a time.",
+      "html": "<div class=\"ds-pgs\"><details class=\"ds-pg\" name=\"ds-pg\" open><summary><span class=\"ds-pk\">第 1 頁</span><span class=\"ds-pn\">acme-web、orbit-ml、demo-shop</span><span class=\"ds-pw ds-on\">等你確認 3</span></summary></details><details class=\"ds-pg\" name=\"ds-pg\"><summary><span class=\"ds-pk\">第 2 頁</span><span class=\"ds-pn\">kiwi-docs、lab-notes、pixel-app</span><span class=\"ds-pw\">沒有等你的事</span></summary></details></div>",
+      "css": ".ds-pgs{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:14px;background:#eef1f0;padding:14px} .ds-pg>summary{list-style:none;cursor:default;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;min-height:48px;padding:0 16px;font-size:14px;background:#fff;border:1px solid #d3dad8;border-radius:8px;color:#3a4846} .ds-pg>summary::-webkit-details-marker{display:none} .ds-pg>summary::after{content:'打開這頁';margin-left:auto;font-size:13px;color:#0d5862} .ds-pg[open]>summary{background:#0e3a40;border-color:#0e3a40;color:#fff} .ds-pg[open]>summary::after{content:'目前這頁';color:#c3dad7} .ds-pg>summary:focus-visible{outline:2px solid #0d5862;outline-offset:2px} .ds-pk{font-weight:700;white-space:nowrap} .ds-pn{overflow-wrap:anywhere} .ds-pw{font-size:13px;font-weight:700;white-space:nowrap;border-radius:4px;padding:2px 8px;color:#525f5c;background:#e2e7e5} .ds-pw.ds-on{color:#ff7a4d;background:#101415}"
     },
     {
       "name": "Counter Window",
       "kind": "custom",
       "refersTo": "counter-window-on",
-      "description": "Lane-header display; lit only when the lane has waiting cards.",
+      "description": "Project-header display; lit only when the project has waiting cards.",
       "html": "<div class=\"ds-row\"><div class=\"ds-win ds-on\"><span>等你確認</span><b>2</b></div><div class=\"ds-win ds-off\"><span>等你確認</span><b>0</b></div></div>",
-      "css": ".ds-row{display:flex;gap:12px;font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-win{display:flex;align-items:baseline;gap:8px;border-radius:5px;padding:5px 12px;min-width:104px;justify-content:space-between} .ds-win span{font-size:13px} .ds-win b{font-size:26px;line-height:1} .ds-on{background:#101415} .ds-on span{color:#ffb79c} .ds-on b{color:#ff7a4d} .ds-off{background:#e2e7e5} .ds-off span,.ds-off b{color:#525f5c}"
+      "css": ".ds-row{display:flex;gap:12px;font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-win{display:flex;align-items:baseline;gap:8px;border-radius:5px;padding:4px 10px} .ds-win span{font-size:12px} .ds-win b{font-size:26px;line-height:1} .ds-on{background:#101415} .ds-on span{color:#ffb79c} .ds-on b{color:#ff7a4d} .ds-off{background:#e2e7e5} .ds-off span,.ds-off b{color:#525f5c}"
+    },
+    {
+      "name": "Project Name Link",
+      "kind": "nav",
+      "refersTo": "detail-tag",
+      "description": "Project name in the column header links to its detail page; small 詳細 tag. Fixed in-site target only.",
+      "html": "<div class=\"ds-pt\"><h2><a class=\"ds-pl\" href=\"#\">acme-web<span>詳細</span></a></h2><div class=\"ds-win\"><span>等你確認</span><b>2</b></div></div>",
+      "css": ".ds-pt{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:10px;background:#fff;padding:12px 14px;max-width:360px;color:#15201f} .ds-pt h2{flex:1;margin:0;font-size:18px;font-weight:700;overflow-wrap:anywhere} .ds-pl{color:inherit;text-decoration:none;display:inline-flex;align-items:baseline;gap:8px} .ds-pl span{font-size:12px;font-weight:600;padding:1px 6px;color:#0d5862;border:1px solid #93b0ab;border-radius:4px} .ds-pl:hover{text-decoration:underline;text-underline-offset:4px} .ds-pl:focus-visible{outline:2px solid #0d5862;outline-offset:3px} .ds-win{display:flex;align-items:baseline;gap:8px;padding:4px 10px;border-radius:5px;background:#101415} .ds-win span{font-size:12px;color:#ffb79c} .ds-win b{font-size:26px;line-height:1;color:#ff7a4d}"
+    },
+    {
+      "name": "Status Sections",
+      "kind": "custom",
+      "refersTo": "status-summary",
+      "description": "Status headings with their square marks; todo and done are <details> at every width, or a static zero row when empty.",
+      "html": "<div class=\"ds-pb\"><h3 class=\"ds-h ds-m ds-mw ds-on\">等你確認 1</h3><h3 class=\"ds-h ds-m ds-md\">進行中 2</h3><details class=\"ds-det\"><summary class=\"ds-m ds-mt\">待辦 3</summary><p class=\"ds-body\">SEO meta 標籤・深色模式</p></details><p class=\"ds-zero ds-m ds-mf\">完成 0</p></div>",
+      "css": ".ds-pb{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:320px;background:#fff;padding:12px 14px;display:flex;flex-direction:column;gap:6px;color:#15201f} .ds-h{margin:0;font-size:13px;font-weight:600;color:#566462;padding:4px 2px 0} .ds-h.ds-on{color:#b33d0c} .ds-m::before{content:'';display:inline-block;width:10px;height:10px;margin-right:8px;vertical-align:-1px;border-radius:3px;background:var(--m)} .ds-mw{--m:#b33d0c} .ds-md{--m:#0d5862} .ds-mt{--m:#5b6f8f} .ds-mf{--m:#2f7d4f} .ds-det summary,.ds-zero{display:flex;align-items:center;min-height:44px;padding:0 2px;margin:4px 0 0;border-top:1px solid #d3dad8;font-size:14px;font-weight:600} .ds-det summary{cursor:default;list-style:none;color:#15201f} .ds-det summary::-webkit-details-marker{display:none} .ds-det summary::after{content:'展開';margin-left:auto;font-size:13px;font-weight:400;color:#0d5862} .ds-det[open] summary::after{content:'收合'} .ds-det summary:focus-visible{outline:2px solid #0d5862;outline-offset:2px} .ds-zero{color:#3a4846} .ds-body{margin:0;padding:6px 2px;font-size:14px;color:#3a4846}"
     },
     {
       "name": "Status Cards",
       "kind": "card",
       "refersTo": "card-waiting",
-      "description": "Waiting, doing, todo and done cards; only waiting carries colour.",
-      "html": "<div class=\"ds-cards\"><div class=\"ds-c ds-w\">定價頁要不要改成年繳優先<small>到 demo-pm @ mac-mini 回覆</small></div><div class=\"ds-c ds-d\">登入頁改版<small>demo-dev</small></div><div class=\"ds-c ds-t\">SEO meta 標籤</div><div class=\"ds-c ds-f\">CI 快取</div></div>",
-      "css": ".ds-cards{display:flex;flex-direction:column;gap:6px;max-width:260px;background:#fff;padding:12px;color:#15201f;font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-c{border-radius:6px;padding:8px 10px;font-size:15px;overflow-wrap:anywhere} .ds-c small{display:block;font-size:12px;margin-top:2px} .ds-w{background:#b33d0c;color:#fff;font-weight:700;font-size:16px;padding:10px 12px} .ds-w small{color:#ffe3d6;font-weight:400;font-size:13px} .ds-d{border:1px solid #93b0ab} .ds-d small{color:#0d5862} .ds-t{border:1px solid #e4e9e7;color:#3a4846} .ds-f{background:#f3f5f4;color:#566462}"
+      "description": "Waiting, doing, todo and done cards; each opens in place to show full title, id, owner and 7-day tokens. Only waiting carries the calling colour. An optional 描述 row follows 完整標題 only when the task has a description.",
+      "html": "<ul class=\"ds-cards\"><li class=\"ds-c ds-w\"><details class=\"ds-cd\" open><summary>Should we drop IE11…<small>到 demo-pm @ mac-mini 回覆</small></summary><dl class=\"ds-cm\"><dt>完整標題</dt><dd>Should we drop IE11 support entirely now</dd><dt>描述</dt><dd>IE11 流量只剩 0.4%，拿掉可以少掉 polyfill。要你決定這次就拿掉，還是等下一版。</dd><dt>代號</dt><dd>drop-ie11</dd><dt>負責</dt><dd>demo-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class=\"ds-c ds-d\"><details class=\"ds-cd\"><summary>登入頁改版<small>demo-dev</small></summary><dl class=\"ds-cm\"><dt>完整標題</dt><dd>登入頁改版</dd><dt>代號</dt><dd>login-page</dd><dt>負責</dt><dd>demo-dev @ mac-mini</dd><dt>Token 7 天</dt><dd>241.6k</dd></dl></details></li><li class=\"ds-c ds-t\"><details class=\"ds-cd\"><summary>SEO meta 標籤</summary><dl class=\"ds-cm\"><dt>完整標題</dt><dd>SEO meta 標籤</dd><dt>代號</dt><dd>seo-meta</dd><dt>負責</dt><dd>demo-pm @ mac-mini</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li><li class=\"ds-c ds-f\"><details class=\"ds-cd\"><summary>CI 快取</summary><dl class=\"ds-cm\"><dt>完整標題</dt><dd>CI 快取</dd><dt>代號</dt><dd>ci-cache</dd><dt>負責</dt><dd>demo-qa @ build-box</dd><dt>Token 7 天</dt><dd>—</dd></dl></details></li></ul>",
+      "css": ".ds-cards{list-style:none;margin:0;display:flex;flex-direction:column;gap:6px;max-width:300px;background:#fff;padding:12px;color:#15201f;font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-c{border-radius:6px;font-size:15px;overflow-wrap:anywhere} .ds-c small{display:block;font-size:12px;margin-top:2px} .ds-cd>summary{list-style:none;cursor:default;display:block;position:relative;padding:8px 26px 8px 10px} .ds-cd>summary::-webkit-details-marker{display:none} .ds-cd>summary::after{content:'';position:absolute;right:11px;top:50%;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-70%) rotate(45deg);opacity:.6} .ds-cd[open]>summary::after{transform:translateY(-30%) rotate(-135deg)} .ds-cd>summary:focus-visible{outline:2px solid #0d5862;outline-offset:2px} .ds-cm{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0 10px;padding:8px 0 10px;font-size:13px;font-weight:400;border-top:1px dashed #d3dad8} .ds-cm dt{opacity:.75} .ds-cm dd{margin:0;overflow-wrap:anywhere} .ds-w{background:#b33d0c;color:#fff;font-weight:700;font-size:16px} .ds-w .ds-cd>summary{padding:10px 28px 10px 12px} .ds-w small{color:#ffe3d6;font-weight:400;font-size:13px} .ds-w .ds-cm{border-top-color:#ffe3d6} .ds-d{border:1px solid #93b0ab} .ds-d small{color:#0d5862} .ds-t{border:1px solid #c5cedb;background:#f7f8fb;color:#3a4846} .ds-f{background:#eef6f1;color:#3f5a49}"
     },
     {
       "name": "Agent Line",
       "kind": "custom",
       "description": "Status dot plus agent @ machine plus state word; never colour alone.",
       "html": "<div class=\"ds-ags\"><span class=\"ds-ag\"><i class=\"ds-wk\"></i>demo-dev <em>@ mac-mini</em> 工作中</span><span class=\"ds-ag\"><i></i>demo-qa <em>@ build-box</em> 閒置</span><span class=\"ds-ag ds-blk\"><i class=\"ds-bl\"></i>orbit-pm <em>@ build-box</em> 卡住</span><span class=\"ds-ag\"><i class=\"ds-na\"></i>shop-pm <em>@ old-laptop</em> 狀態無法取得</span></div>",
-      "css": ".ds-ags{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13px;color:#3a4846;font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-ag{display:inline-flex;align-items:center;gap:6px} .ds-ag i{width:9px;height:9px;border-radius:50%;flex:none;background:#7a8784} .ds-ag i.ds-wk{background:#1f8a4c} .ds-ag i.ds-bl{background:#c62828} .ds-ag i.ds-na{background:none;border:2px dashed #7a8784} .ds-ag em{font-style:normal;color:#566462} .ds-blk{color:#9b1c1c;font-weight:600}"
+      "css": ".ds-ags{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#3a4846;font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;} .ds-ag{display:inline-flex;align-items:center;gap:6px} .ds-ag i{width:9px;height:9px;border-radius:50%;flex:none;background:#7a8784} .ds-ag i.ds-wk{background:#1f8a4c} .ds-ag i.ds-bl{background:#c62828} .ds-ag i.ds-na{background:none;border:2px dashed #7a8784} .ds-ag em{font-style:normal;color:#566462} .ds-blk{color:#9b1c1c;font-weight:600}"
     },
     {
       "name": "Stale Chip",
       "kind": "chip",
       "refersTo": "chip-stale",
-      "description": "Marks a lane whose progress file has gone stale.",
+      "description": "Marks a project whose progress file has gone stale.",
       "html": "<span class=\"ds-chip\">過期・3 小時前</span>",
-      "css": ".ds-chip{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;font-weight:700;color:#5f3c00;background:#fbe6b0;border-radius:4px;padding:3px 8px;white-space:nowrap}"
+      "css": ".ds-chip{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;font-weight:700;color:#5f3c00;background:#fbe6b0;border-radius:4px;padding:2px 8px;white-space:nowrap}"
     },
     {
       "name": "Problem Note",
       "kind": "custom",
-      "description": "In-lane statement of what is wrong and what to do; amber solid variant for stale data.",
+      "description": "In-column statement of what is wrong and what to do; amber solid variant for stale data.",
       "html": "<div><p class=\"ds-note\"><b>pixel-pm @ build-box：尚無進度檔</b>。agent 在跑，但還沒寫過進度檔。</p><p class=\"ds-note ds-old\"><b>shop-pm 已經 3 小時沒有更新進度檔</b>，下面是當時的內容。</p></div>",
       "css": ".ds-note{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0 0 8px;padding:8px 12px;border:1px dashed #8d9a97;border-radius:6px;font-size:14px;color:#3a4846} .ds-note b{color:#15201f} .ds-old{border-style:solid;border-color:#e2c47a;background:#fdf6e3}"
-    },
-    {
-      "name": "Collapse Summary",
-      "kind": "nav",
-      "refersTo": "collapse-summary",
-      "description": "Narrow-screen <details> disclosure for todo and done.",
-      "html": "<details class=\"ds-det\"><summary>完成 2</summary><div class=\"ds-body\">資料清洗腳本<br>GPU 排程</div></details>",
-      "css": ".ds-det{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:320px} .ds-det summary{cursor:default;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;background:#f3f5f4;border-radius:6px;font-size:14px;color:#3a4846} .ds-det summary::-webkit-details-marker{display:none} .ds-det summary::after{content:\"展開\";font-size:13px;color:#0d5862} .ds-det[open] summary::after{content:\"收合\"} .ds-det summary:focus-visible{outline:2px solid #0d5862;outline-offset:2px} .ds-body{padding:6px 2px;color:#566462}"
-    },
-    {
-      "name": "Zero Row",
-      "kind": "custom",
-      "refersTo": "zero-row",
-      "description": "Narrow-screen static row for an empty todo or done column; nothing to open.",
-      "html": "<p class=\"ds-zero\">待辦 0</p>",
-      "css": ".ds-zero{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0;max-width:320px;display:flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid #e4e9e7;border-radius:6px;font-size:14px;color:#566462;background:#fff}"
     },
     {
       "name": "Token Table",
       "kind": "card",
       "refersTo": "share-badge",
-      "description": "Per-project token usage; untagged row tinted with share badge, total column sticky.",
-      "html": "<div class=\"ds-tw\"><table class=\"ds-tt\"><caption>kiwi-docs<span>2 個 agent</span></caption><thead><tr><th>feature</th><th>kiwi-pm</th><th>kiwi-writer</th><th>合計</th></tr></thead><tbody><tr><th>API 參考文件重寫</th><td>9.8k</td><td>132.4k</td><td>142.2k</td></tr><tr class=\"ds-un\"><th>未分類<em>5%</em></th><td>6.3k</td><td>3.0k</td><td>9.3k</td></tr></tbody><tfoot><tr><th>總計</th><td>20.2k</td><td>163.1k</td><td>183.3k</td></tr></tfoot></table></div>",
-      "css": ".ds-tw{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;background:#fff;border:1px solid #d3dad8;border-radius:8px;padding:12px 14px;overflow-x:auto;max-width:480px;color:#15201f} .ds-tt{border-collapse:collapse;width:100%;font-size:14px} .ds-tt caption{text-align:left;font-weight:700;font-size:15px;padding-bottom:8px} .ds-tt caption span{font-weight:400;font-size:13px;color:#566462;margin-left:8px} .ds-tt th,.ds-tt td{padding:6px 8px;border-bottom:1px solid #e4e9e7;text-align:right;white-space:nowrap} .ds-tt th:first-child{text-align:left;white-space:normal;min-width:8em} .ds-tt th:last-child,.ds-tt td:last-child{position:sticky;right:0;background:#fff} @media (max-width:899px){.ds-tt th:first-child,.ds-tt td:first-child{min-width:6.5em} .ds-tt th:last-child,.ds-tt td:last-child{border-left:2px solid #d3dad8}} .ds-tt thead th{font-size:13px;font-weight:600;color:#566462;border-bottom:1px solid #d3dad8} .ds-tt tbody th{font-weight:400} .ds-un th,.ds-un td,.ds-tt .ds-un td:last-child{color:#3a4846;background:#f6f8f7} .ds-un em{font-style:normal;font-weight:700;color:#5f3c00;background:#fbe6b0;border-radius:3px;padding:0 5px;margin-left:6px;font-size:12px} .ds-tt tfoot th,.ds-tt tfoot td{font-weight:700;border-bottom:0;border-top:1px solid #d3dad8}"
+      "description": "Per-project token usage at the foot of each column; untagged row tinted with share badge, total column sticky.",
+      "html": "<div class=\"ds-tk\"><h3>Token・近 7 天</h3><div class=\"ds-ts\"><table class=\"ds-tt\"><thead><tr><th>feature</th><th>kiwi-pm</th><th>kiwi-writer</th><th>合計</th></tr></thead><tbody><tr><th>API 參考文件重寫</th><td>9.8k</td><td>132.4k</td><td>142.2k</td></tr><tr class=\"ds-un\"><th>未分類<em>5%</em></th><td>6.3k</td><td>3.0k</td><td>9.3k</td></tr></tbody><tfoot><tr><th>總計</th><td>20.2k</td><td>163.1k</td><td>183.3k</td></tr></tfoot></table></div></div>",
+      "css": ".ds-tk{display:flex;flex-direction:column;gap:6px;border-top:1px solid #e4e9e7;font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;background:#fff;padding:12px 14px 14px;max-width:420px;color:#15201f} .ds-tt{border-collapse:collapse;width:100%;font-size:14px} .ds-tt th,.ds-tt td{padding:6px 8px;border-bottom:1px solid #e4e9e7;text-align:right;white-space:nowrap} .ds-tt th:first-child{text-align:left;white-space:normal;min-width:7em} .ds-tt th:last-child,.ds-tt td:last-child{position:sticky;right:0;background:#fff} @media (max-width:899px){.ds-tt th:first-child,.ds-tt td:first-child{min-width:6.5em} .ds-tt th:last-child,.ds-tt td:last-child{border-left:2px solid #d3dad8}} .ds-tt thead th{font-size:13px;font-weight:600;color:#566462;border-bottom:1px solid #d3dad8} .ds-tt tbody th{font-weight:400} .ds-un th,.ds-un td,.ds-tt .ds-un td:last-child{color:#3a4846;background:#f6f8f7} .ds-un em{font-style:normal;font-weight:700;color:#5f3c00;background:#fbe6b0;border-radius:3px;padding:0 5px;margin-left:6px;font-size:12px} .ds-tt tfoot th,.ds-tt tfoot td{font-weight:700;border-bottom:0;border-top:1px solid #d3dad8} .ds-tk h3{margin:0;font-size:13px;font-weight:600;color:#566462;padding:0 2px} .ds-ts{overflow-x:auto}"
+    },
+    {
+      "name": "Detail Section",
+      "kind": "card",
+      "refersTo": "detail-section",
+      "description": "Detail page panels: a waiting card with its optional description, the status proportion bar, and the 7-day daily token bar list, CSS only.",
+      "html": "<div class=\"ds-dg\"><section class=\"ds-ds\"><h2>等你拍板 1</h2><div class=\"ds-dw\"><b>Should we drop IE11 support entirely now</b><p class=\"ds-desc\">IE11 流量只剩 0.4%，拿掉可以少掉 polyfill。要你決定這次就拿掉，還是等下一版。</p><small>到 demo-pm @ mac-mini 回覆・代號 drop-ie11・Token 7 天 —</small></div></section><section class=\"ds-ds\"><h2>任務分布</h2><div class=\"ds-sbar\"><span style=\"width:16.7%;background:#b33d0c\"></span><span style=\"width:16.7%;background:#0d5862\"></span><span style=\"width:25%;background:#5b6f8f\"></span><span style=\"width:41.6%;background:#2f7d4f\"></span></div><ul class=\"ds-sl\"><li class=\"ds-m ds-mw\">等你確認 <b>2</b></li><li class=\"ds-m ds-md\">進行中 <b>2</b></li><li class=\"ds-m ds-mt\">待辦 <b>3</b></li><li class=\"ds-m ds-mf\">完成 <b>5</b></li></ul></section><section class=\"ds-ds\"><h2>每日 token・近 7 天</h2><ul class=\"ds-days\"><li><span>12/09</span><span class=\"ds-db\"><i style=\"width:71%\"></i></span><span class=\"ds-dv\">73.5k</span></li><li><span>12/10</span><span class=\"ds-db\"><i style=\"width:93%\"></i></span><span class=\"ds-dv\">96.1k</span></li><li><span>12/11</span><span class=\"ds-db\"><i style=\"width:87%\"></i></span><span class=\"ds-dv\">89.1k</span></li></ul></section></div>",
+      "css": ".ds-dg{font:15px/1.5 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif;font-variant-numeric:tabular-nums;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;background:#eef1f0;padding:16px;color:#15201f} .ds-ds{background:#fff;border:1px solid #d3dad8;border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:10px} .ds-ds h2{margin:0;font-size:16px} .ds-sbar{display:flex;height:16px;gap:2px;border-radius:4px;overflow:hidden} .ds-sbar span{display:block;min-width:4px} .ds-sl,.ds-days{list-style:none;margin:0;padding:0} .ds-sl{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:#3a4846} .ds-m::before{content:'';display:inline-block;width:10px;height:10px;margin-right:8px;vertical-align:-1px;border-radius:3px;background:var(--m)} .ds-mw{--m:#b33d0c} .ds-md{--m:#0d5862} .ds-mt{--m:#5b6f8f} .ds-mf{--m:#2f7d4f} .ds-days{display:flex;flex-direction:column;gap:6px} .ds-days li{display:grid;grid-template-columns:3.5em minmax(0,1fr) 4.5em;align-items:center;gap:10px;font-size:13px;color:#3a4846} .ds-db{height:12px;background:#e4e9e7;border-radius:3px} .ds-db i{display:block;height:100%;background:#0d5862;border-radius:3px} .ds-dv{text-align:right} .ds-dw{background:#b33d0c;color:#fff;border-radius:6px;padding:10px 12px;overflow-wrap:anywhere} .ds-dw b{display:block;font-size:16px} .ds-desc{margin:4px 0 2px;font-size:14px;font-weight:400;line-height:1.5;color:#fff} .ds-dw small{display:block;font-size:13px;color:#ffe3d6}"
     }
   ],
   "narrative": {
     "northStar": "The Service-Hall Calling Display",
-    "overview": "**Creative North Star: \"The Service-Hall Calling Display\"**\n\nThe board is the number screen in a service hall. Every project lane is a counter window, and the only thing that lights up is a number that is calling you. A deep teal shell runs across the top and carries the master display: a near-black panel with big burnt-orange digits for 等你確認 (waiting on you), and a quieter teal tile for 卡住 (blocked). Below it, lanes are white counters with hairline rules on a cool lobby off-white. Each lane header ends in its own small display, lit when that project is calling and pale grey when it is not.\n\nThe system is calm by construction. Nearly everything is ink on white or grey on grey; colour and weight are spent on one job, the waiting decision, so that a lit number always means something. Density is high and honest: hairline-ruled modules, small gaps, no whitespace inflation, tabular numerals for every count. Problems (stale, malformed, missing, unsupported, unavailable) are said plainly in text, inside the lane they belong to.\n\nRejected looks, confirmed by PRODUCT.md and the direction contract: the generic grey kanban with one orange pill, a fake-terminal \"AI ops\" costume, cute or gamified decoration, and urgency colour painted everywhere (including painting an empty waiting column).",
+    "overview": "**Creative North Star: \"The Service-Hall Calling Display\"**\n\nThe board is the number screen in a service hall. Every project is a counter window, and the only thing that lights up is a number that is calling you. A deep teal shell runs across the top and carries the master display: a near-black panel with big burnt-orange digits for 等你確認 (waiting on you), and a quieter teal tile for 卡住 (blocked). Below it, projects stand side by side as tall white counters, three to a page, with hairline rules on a cool lobby off-white. Each project header ends in its own small display, lit when that project is calling and pale grey when it is not. Each project also has its own detail page built from the same parts: the same shell, its own master display, then white panels with the full record.\n\nThe system is calm by construction. Nearly everything is ink on white or grey on grey; colour and weight are spent on one job, the waiting decision, so that a lit number always means something. The four status sections each carry a small square mark in their own colour, a quiet key that lets the eye find 待辦 and 完成 without spending the calling colour. Density is high and honest: hairline-ruled modules, small gaps, no whitespace inflation, tabular numerals for every count. Problems (stale, malformed, missing, unsupported, unavailable) are said plainly in text, inside the column they belong to.\n\nRejected looks, confirmed by PRODUCT.md and the direction contract: the generic grey kanban with one orange pill, a fake-terminal \"AI ops\" costume, cute or gamified decoration, and urgency colour painted everywhere (including painting an empty waiting section).",
     "keyCharacteristics": [
       "One calling colour family (burnt red-orange fill, lit orange digits on near-black) reserved for `waiting`.",
-      "Lit vs unlit counter displays at the right of every lane header.",
-      "Four fixed columns per lane, waiting first; columns never move or reorder.",
+      "Lit vs unlit counter displays at the right of every project header and in every page bar.",
+      "One project per vertical column, three per page; pages are exclusive disclosures, one open at a time.",
+      "Four fixed status sections per column, waiting first, each with its square status mark; sections never move or reorder.",
       "Hairline-bordered white panels on a cool off-white ground; no shadows.",
       "System CJK sans, tabular numerals throughout.",
-      "Static, script-free markup: collapse is `<details>`, nothing is clickable."
+      "Static, script-free markup: every collapse is `<details>`; the only links are two fixed in-site forms built by the program."
     ],
     "rules": [
       {
         "name": "The One Caller Rule",
-        "body": "The calling colours (`call`, `lit`, `lit-soft`) appear only where a `waiting` count or card is greater than zero. A waiting column with zero cards keeps a grey heading; a lane with zero waiting gets the unlit display. Blocked uses its own red, never the calling orange.",
+        "body": "The calling colours (`call`, `lit`, `lit-soft`) appear only where a `waiting` count or card is greater than zero. A waiting section with zero cards keeps a grey heading; a project or page with zero waiting gets the unlit display; a detail page with zero waiting dims its master display to `shell-ink` digits. The 10px waiting status mark follows the same rule: `call` when the section has cards, `idle` grey at zero. Blocked uses its own red, never the calling orange.",
         "section": "colors"
       },
       {
@@ -624,7 +731,7 @@
       },
       {
         "name": "The Words-Not-Just-Dots Rule",
-        "body": "Every status colour is paired with its text label in the same line. Colour never carries state alone.",
+        "body": "Every status colour is paired with its text label in the same line. Colour never carries state alone: status marks sit beside their section name, dots beside the state word, proportion-bar segments above a labelled count list.",
         "section": "colors"
       },
       {
@@ -634,12 +741,12 @@
       },
       {
         "name": "The No-Kicker Rule",
-        "body": "Headings name the thing (project, column, table). There are no eyebrow labels above titles.",
+        "body": "Headings name the thing (project, status, table, section). There are no eyebrow labels above titles.",
         "section": "typography"
       },
       {
-        "name": "The Twin-Markup Rule",
-        "body": "Todo and done are emitted twice in the HTML: once as columns marked for wide screens (hidden below 900px) and once as `<details>` blocks (hidden at 900px and up). CSS alone picks which one shows. `board.py` must emit both, with identical cards; for a zero count the narrow copy is a `.zero` row, not `<details>`.",
+        "name": "The Aligned Column Rule",
+        "body": "Each project column is a CSS subgrid spanning three rows: header, status body, token block. Across a page the three headers share one height, the three bodies share one height, and every token block starts on the same line. A short project gets white space inside its body, never a ragged edge.",
         "section": "layout"
       },
       {
@@ -649,23 +756,29 @@
       }
     ],
     "dos": [
-      "Do reserve `call`, `lit` and `lit-soft` for waiting counts and waiting cards greater than zero (The One Caller Rule).",
-      "Do keep the four columns in the fixed order 等你確認, 進行中, 待辦, 完成, and rank lanes waiting > blocked > rest.",
+      "Do reserve `call`, `lit` and `lit-soft` for waiting counts and waiting cards greater than zero (The One Caller Rule), including the 10px waiting status mark (grey at zero).",
+      "Do keep the four status sections in the fixed order 等你確認, 進行中, 待辦, 完成, and rank projects waiting > blocked > rest, three per page.",
+      "Do build each project column as a three-row subgrid so headers, bodies and token blocks line up across the page.",
       "Do print every waiting card's address line (到 agent @ machine 回覆).",
-      "Do pair every status dot and badge with its text label.",
+      "Do pair every status dot, mark and badge with its text label.",
       "Do keep all CSS inline in one `<style>` element; the page must render under `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`.",
-      "Do use `<details>`/`<summary>` for every collapse, and emit the twin markup for todo/done (columns at >= 900px, `<details>` below, a static zero row when the count is 0).",
-      "Do truncate titles to 20 characters (19 + `…`).",
-      "Do use only fictional names (acme-web, demo-pm, mac-mini, build-box) in examples and fixtures."
+      "Do use `<details>`/`<summary>` for every collapse: pages (exclusive, `name=\"pg\"`), todo and done at every width (a static zero row when the count is 0), and every card.",
+      "Do truncate titles to 20 characters (19 + `…`) on cards and board tables; show the full title in the opened card and on the detail page.",
+      "Do show a task description only where it exists (opened card, 等你拍板, 全部任務); omit the row or line entirely when it is absent.",
+      "Do build links only in the two fixed in-site forms: the board `/b/<token>/` and a project detail page `/b/<token>/p/<project>`, where the project passes the name rule and is one of the projects read this time (else 404). Mockups use relative `p-<name>.html` and `board.html`.",
+      "Do draw charts only with CSS or inline SVG.",
+      "Do keep the phone token-table cues: feature column min 6.5em, sticky 合計 with a 2px `hairline` rule on its left.",
+      "Do use only fictional names (acme-web, demo-pm, mac-mini, build-box) in examples and fixtures, and Traditional Chinese for UI strings."
     ],
     "donts": [
-      "Don't add `<script>`, links, forms, buttons, images or external fonts; the board is read-only and the user acts elsewhere.",
-      "Don't paint an empty waiting column or an idle counter in the calling colour.",
+      "Don't add `<script>`, forms, buttons, images or external fonts; the board is read-only and the user acts elsewhere.",
+      "Don't add external links, links that perform actions, or any link whose target is built from file data.",
+      "Don't paint an empty waiting section or an idle counter in the calling colour.",
       "Don't use the calling orange for blocked, errors or emphasis; blocked has its own red, problems use amber or plain text.",
       "Don't add shadows, gradients or glows; separation is hairline and tone.",
       "Don't add eyebrow labels or kickers above headings.",
-      "Don't hide stale, malformed, missing, unsupported or unavailable data; say what is wrong and what to do in the lane.",
-      "Don't show raw file contents, conversation text, paths, `x-` fields, or any link derived from data."
+      "Don't hide stale, malformed, missing, unsupported or unavailable data; say what is wrong and what to do in the column.",
+      "Don't show raw file contents, conversation text, paths or `x-` fields."
     ]
   }
 }
