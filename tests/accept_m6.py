@@ -129,7 +129,7 @@ def real_images():
 
 
 def config(**image_settings):
-    doc = {"herdr": False}
+    doc = {"lang": "zh-Hant", "herdr": False}
     if image_settings:
         doc["images"] = image_settings
     put(CONFIG, json.dumps(doc).encode())
@@ -302,7 +302,7 @@ def sizes_and_settings():
     wrong = [{"enabled": True, "max_kb": v} for v in (0, -1, 10241, "500", 1.5, True, None)]
     wrong += [{"enabled": "yes"}, {"enabled": 1}]
     for value in wrong + [True, [], "on", None]:
-        put(CONFIG, json.dumps({"herdr": False, "images": value}).encode())
+        put(CONFIG, json.dumps({"lang": "zh-Hant", "herdr": False, "images": value}).encode())
         done = subprocess.run(CLI + ["render"], cwd=ROOT, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               timeout=60)
         check(done.returncode == 1 and b"config: images" in done.stderr and b"Traceback" not in done.stderr,
