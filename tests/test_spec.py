@@ -188,5 +188,16 @@ class QaRoundITest(unittest.TestCase):
             self.assertEqual("bad", run(task(title="a" + c + "b")).status, repr(c))
 
 
+class QaM3Test(unittest.TestCase):
+    """docs/qa/m3-acceptance.md: legacy titles are masked before they are cut."""
+
+    def test_key_across_the_cut_is_masked(self):
+        title = "x" * 69 + " AKIA" + "ABCDEFGHIJ234567"
+        d = {"updated": "2026-12-11T12:00:00Z", "tasks": [{"title": title, "status": "doing"}]}
+        shown = run(d).data["tasks"][0]["title"]
+        self.assertNotIn("AKIAABCDEF", shown)
+        self.assertLessEqual(len(shown), spec.MAX_TITLE)
+
+
 if __name__ == "__main__":
     unittest.main()

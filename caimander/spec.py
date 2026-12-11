@@ -8,6 +8,8 @@ import stat
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, Optional
 
+from .mask import mask
+
 MAX_BYTES = 128 * 1024
 MAX_DEPTH = 8
 MAX_TASKS = 50
@@ -239,7 +241,8 @@ def _legacy_title(value, field):
     if not isinstance(value, str):
         raise _Bad(field + ": 必須是字串")
     value = _INVISIBLE.sub(" ", value)
-    return "".join(" " if _is_control(c) else c for c in value)[:MAX_TITLE]
+    # mask before cutting (SPEC section 6), or a key across the cut would show in part
+    return mask("".join(" " if _is_control(c) else c for c in value))[:MAX_TITLE]
 
 
 def _legacy_list(doc, key):
