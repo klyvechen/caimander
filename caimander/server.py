@@ -1,5 +1,4 @@
 """Read-only HTTP server: GET /b/<token>/ and /b/<token>/p/<project> only."""
-import functools
 import hmac
 import os
 import secrets
@@ -64,6 +63,9 @@ class Board:
                 self.read_at = time.monotonic()
             return self.data, self.usage
 
+    def reply(self, project, task=None):
+        return reply_link(self.config, project, task)
+
     def shot_urls(self, data):
         """For board's urls=: addresses of the listed screenshots that can really be served."""
         if not self.config.images:
@@ -119,12 +121,12 @@ class Board:
             if rest == [""]:
                 data, used = self.collected()
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
-                                               urls=self.shot_urls(data))
+                                               urls=self.shot_urls(data), reply=self.reply)
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
                                             urls=self.shot_urls(data),
-                                            info=self.config.project_info.get(rest[1]))
+                                            info=self.config.project_info.get(rest[1]), reply=self.reply)
                 if body:
                     return 200, body
             if len(rest) == 4 and rest[0] == "s":
