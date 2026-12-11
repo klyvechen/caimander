@@ -74,6 +74,22 @@ class PrecheckTest(unittest.TestCase):
             self.assertEqual(1, result.returncode, ref)
             self.assertNotIn("ushword", result.stderr.decode().casefold())
 
+    def test_merge_reports_only_what_the_merge_itself_adds(self):
+        self.commit("base\n")
+        main = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        self.git("switch", "-q", "-c", "side")
+        self.commit(HOME_PATH + "\n")
+        self.git("update-ref", "refs/remotes/origin/side", "HEAD")  # already published
+        self.git("switch", "-q", main)
+        self.git("merge", "-q", "--no-ff", "--no-commit", "side")
+        self.git("commit", "-q", "-m", "merge")
+        result = self.precheck()
+        self.assertEqual(0, result.returncode, result.stderr)
+        with open(os.path.join(self.repo, "f.txt"), "a") as f:
+            f.write(KEY + "\n")  # slipped into the merge commit
+        self.git("commit", "-q", "-a", "--amend", "--no-edit")
+        self.assertIn("f.txt:2", self.precheck().stderr.decode())
+
     def test_email(self):
         self.commit("hi\n", GIT_COMMITTER_EMAIL="person@example.com")
         result = self.precheck()

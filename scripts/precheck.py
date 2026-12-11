@@ -93,13 +93,27 @@ def scan_commit(sha, words):
     for n, line in enumerate(message.split("\n"), 1):
         hits += ["%s: 作者名稱與提交訊息第 %d 行: %s" % (short, n, r) for r in reasons(line, words)]
 
-    show = ["show", "--format=", "--no-renames", "--diff-merges=first-parent", "--no-color"]
-    for name in git(*show, "--name-only", sha).splitlines():
+    # A merge only publishes what is new against every parent; the rest arrived with one of them.
+    parents = git("rev-list", "--parents", "-n1", sha).split()[1:]
+    diffs = ([["diff", parent, sha] for parent in parents] if len(parents) > 1
+             else [["show", "--format=", sha]])
+    names, lines = (set.intersection(*sets) for sets in zip(*map(changes, diffs)))
+    for name in sorted(names):
         hits += ["%s: 有一個檔名: %s" % (short, r) for r in reasons(name, words)]
+    for path, number, text in sorted(lines):
+        for reason in reasons(text, words):
+            shown = "<檔名命中>" if reasons(path, words) else path
+            hits.append("%s %s:%d: %s" % (short, shown, number, reason))
+    return hits
 
-    path, number, in_hunk = "?", 0, False
-    diff = git(*show, "-p", "-U0", "--text", "--no-ext-diff", "--no-textconv",
-               "--src-prefix=a/", "--dst-prefix=b/", sha)
+
+def changes(command):
+    """(file names, added lines as (path, line number, text)) of one diff."""
+    command = command[:1] + ["--no-renames", "--no-color"] + command[1:]
+    names = set(git(command[0], "--name-only", *command[1:]).splitlines())
+    lines, path, number, in_hunk = set(), "?", 0, False
+    diff = git(command[0], "-p", "-U0", "--text", "--no-ext-diff", "--no-textconv",
+               "--src-prefix=a/", "--dst-prefix=b/", *command[1:])
     for line in diff.split("\n"):
         if line.startswith("diff --git "):
             in_hunk = False
@@ -108,11 +122,9 @@ def scan_commit(sha, words):
         elif not in_hunk and line.startswith("+++ "):
             path = line[6:].rstrip("\t")
         elif in_hunk and line.startswith("+"):
-            for reason in reasons(line[1:], words):
-                shown = "<檔名命中>" if reasons(path, words) else path
-                hits.append("%s %s:%d: %s" % (short, shown, number, reason))
+            lines.add((path, number, line[1:]))
             number += 1
-    return hits
+    return names, lines
 
 
 def main(argv):
