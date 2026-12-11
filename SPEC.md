@@ -67,7 +67,7 @@ Characters are counted as Unicode code points. Control characters are U+0000 to 
 - Within one major version, new fields are optional. Readers MUST ignore fields they do not know.
 - Custom fields MUST start with `x-`, for example `"x-eta": "12-15"`. Future standard fields will never start with `x-`. Boards do not show `x-` fields.
 - `status` and `state` are closed sets. An unknown value makes the file invalid; it is never guessed.
-- Legacy input: a file without `csf` is read as legacy if it is either `{updated, tasks: [{title, status}]}` or `{updated, done: [str], doing: [str], waiting_user: [str]}` (mapped to `done`, `doing`, `waiting`). New writers MUST NOT produce legacy files.
+- Legacy input: a file without `csf` is read as legacy if it is either `{updated, tasks: [{title, status}]}` or `{updated, done: [str], doing: [str], waiting_user: [str]}` (mapped to `done`, `doing`, `waiting`). New writers MUST NOT produce legacy files. For legacy files only, an `updated` without a UTC offset is read as the reader's local time, the file's `agent` and `project` are taken from its file name, and over-long titles or control characters are cleaned up rather than rejected. `caimander check` reports a legacy file as an error, so writers learn to upgrade; the board still shows it.
 
 ## 6. Security rules
 
