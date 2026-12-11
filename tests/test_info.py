@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 
-from caimander import board, collect, config, server, spec
+from caimander import board, collect, config, i18n, server, spec
 from caimander.sources.base import AgentSnapshot
 from caimander.sources.files import snapshot
 
@@ -22,6 +22,9 @@ def load(projects):
 
 
 class InfoTest(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("zh-Hant")
+
     def test_bad_urls_stop_the_start(self):
         for url in ("javascript:alert(1)", "JavaScript://x.example.com/%0aalert(1)", "http://example.com",
                     "HTTPS://example.com", "//example.com", "https://", "https://user:pw@example.com",

@@ -6,8 +6,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import board, images, usage
+from . import board, i18n, images, usage
 from .collect import collect
+from .i18n import t
 from .spec import NAME, SHOT_NAME
 
 TOKEN_PATH = "~/.config/caimander/token"
@@ -38,7 +39,7 @@ def load_token(path=TOKEN_PATH):
     with open(path, encoding="ascii") as f:
         token = f.read().strip()
     if len(token) < 43:
-        raise ValueError("token 檔太短，刪掉它再重啟：%s" % path)
+        raise ValueError(t("token.short", path=path))
     return token
 
 
@@ -47,6 +48,7 @@ class Board:
 
     def __init__(self, config, token):
         self.config, self.token = config, token
+        i18n.set_lang(config.lang)
         self.lock = threading.Lock()
         self.data, self.usage, self.read_at = None, None, 0.0
         self.failures = {}
@@ -183,8 +185,7 @@ def make_server(config, token, port):
 
 def serve(config, port):
     server = make_server(config, load_token(), port)
-    print("caimander 在 http://127.0.0.1:%d/b/<token>/ ，token 在 %s" % (server.server_port, TOKEN_PATH),
-          flush=True)
+    print(t("serve.url", port=server.server_port, path=TOKEN_PATH), flush=True)
     # Reading the logs the first time takes a while; do not wait for a visitor to start it.
     threading.Thread(target=server.board.collected, daemon=True).start()
     try:

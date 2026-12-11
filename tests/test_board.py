@@ -11,8 +11,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from caimander import board, collect, config, server, spec
-from caimander.mask import HIDDEN, mask
+from caimander import board, collect, config, i18n, server, spec
+from caimander.mask import mask
 from caimander.sources import command, files, ssh
 from caimander.sources.base import AgentSnapshot, Unavailable
 from caimander.sources.herdr import HerdrSource
@@ -34,13 +34,16 @@ def data(*agents):
 
 
 class BoardTest(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("zh-Hant")
+
     def test_everything_from_files_is_masked_and_escaped(self):
         evil = "<script>x</script> " + KEY
         d = data(agent("a", "p", task(evil, "waiting", desc=evil)))
         for html in (board.render_board(d, {}, base="/b/t/"), board.render_project(d, "p", {})):
             self.assertNotIn("<script", html)
             self.assertNotIn(KEY, html)
-            self.assertIn(HIDDEN, html)
+            self.assertIn(i18n.t("masked"), html)
 
     def test_accepted_fixtures_render_masked_and_escaped(self):
         fixtures = os.path.join(os.path.dirname(__file__), "fixtures", "bad")
@@ -81,8 +84,8 @@ class BoardTest(unittest.TestCase):
         self.assertEqual([("old", "waiting")], [(t["title"], t["status"]) for t in p.tasks])
 
     def test_long_title_and_budget_levels(self):
-        d = data(agent("a", "p", task("x" * 30)))
-        self.assertIn("<summary>%s…" % ("x" * 19), board.render_board(d, {}))
+        d = data(agent("a", "p", task("x" * 40)))
+        self.assertIn("<summary>%s…" % ("x" * 37), board.render_board(d, {}))
         for used, level in ((79, "ok"), (80, "warn"), (101, "over")):
             usage = board.Usage(10, 5, used, {"p": used})
             html = board.render_board(d, {"p": 100}, usage)
@@ -102,6 +105,9 @@ class BoardTest(unittest.TestCase):
 
 
 class SourceTest(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("zh-Hant")
+
     def test_herdr_state_wins_and_missing_file_is_listed(self):
         out = json.dumps({"result": {"agents": [
             {"name": "a", "agent_status": "blocked"}, {"name": "new", "agent_status": "weird"},

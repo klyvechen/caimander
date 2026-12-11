@@ -1,0 +1,294 @@
+"""Every text a person reads, in English and Traditional Chinese.
+
+A key missing from one table is a test failure (tests/test_i18n.py), never a key on screen.
+"X.one" is used instead of "X" when n == 1.
+"""
+import os
+
+LANGS = ("en", "zh-Hant")
+
+EN = {
+    # board: sections and states
+    "status.waiting": "Needs you", "status.doing": "Doing", "status.todo": "To do", "status.done": "Done",
+    "state.working": "working", "state.idle": "idle", "state.blocked": "blocked", "state.done": "done",
+    "state.unknown": "status unavailable", "state.idle_or_done": "idle or done",
+    "strip.bad": "{n} malformed status files: {names}", "strip.bad.one": "1 malformed status file: {names}",
+    "strip.unsupported": "{n} status files of an unsupported version: {names}",
+    "strip.unsupported.one": "1 status file of an unsupported version: {names}",
+    "strip.missing": "{n} agents with no status file yet: {names}",
+    "strip.missing.one": "1 agent with no status file yet: {names}",
+    "masked": "[hidden]",
+    "invalid_file_name": "invalid file name #{n}",
+    # board: punctuation
+    "sep.list": ", ", "sep.dot": " · ",
+    # board: cards
+    "card.reply_to": "Reply to {who}", "card.title": "Full title", "card.desc": "Description",
+    "card.id": "ID", "card.owner": "Owner", "card.tokens": "Tokens, 7 days", "card.shots": "Screenshots",
+    "card.shot_alt": "{title} screenshot {n}",
+    "empty.tasks": "0 cards: the status files list no tasks.",
+    "empty.waiting": "Nothing needs you", "empty.doing": "Nothing in progress",
+    "more_cards": "{n} more", "more_cards.one": "1 more",
+    # board: project column and header
+    "details": "Details", "stale_chip": "Stale · {age}",
+    "age.hours": "{n}h ago", "age.days": "{n}d ago",
+    "stale_note": "<b>{who} has not updated its status file for over 2 hours</b>. "
+                  "Last update {time}; this may be out of date.",
+    "tokens_7d": "Tokens · 7 days",
+    "tile.waiting": "Needs you", "tile.blocked": "Blocked", "tile.over": "Over budget",
+    "strip.title": "Check:", "strip.invalid_lines": "{n} invalid usage lines",
+    "strip.invalid_lines.one": "1 invalid usage line",
+    "strip.truncated": "{n} usage files over 4 MiB, only the start was read",
+    "strip.truncated.one": "1 usage file over 4 MiB, only the start was read",
+    "strip.run_check": "Run caimander check on that machine",
+    "week.last": "Last week", "week.change": " {percent} vs. prior week", "week.now": "This week (since Mon)",
+    "updated_summary": "Updated {time}{sep}{machines}, {agents}{sep}{projects} on {pages}",
+    "n.machines": "{n} machines read", "n.machines.one": "1 machine read",
+    "n.agents": "{n} agents", "n.agents.one": "1 agent",
+    "n.projects": "{n} projects", "n.projects.one": "1 project",
+    "n.pages": "{n} pages", "n.pages.one": "1 page",
+    "n.cards": "{n} cards", "n.cards.one": "1 card",
+    "page.number": "Page {n}", "page.waiting": "Needs you {n}",
+    "page.none": "Nothing needs you", "page.open": "Open", "page.current": "Current page",
+    "fold.open": "Show", "fold.close": "Hide",
+    "board.empty": "No status files yet. Ask your agents to write one to ~/.caimander/status/ "
+                   "following SPEC.md.",
+    "footer": "Read-only · does not refresh itself, reload for the latest · open a card for details · "
+              "select a page bar to switch pages · token tables cover 7 days; budgets start Monday 00:00 "
+              "and count input, output and cache writes · k = thousand, M = million tokens",
+    # board: budget and usage
+    "budget.unreadable": "Can't read this week's usage", "budget.used": "Used this week <b>{used}</b>",
+    "budget.none": "No budget set", "budget.limit": "Budget {limit}",
+    "budget.over": "Over budget", "budget.warn": "Near budget", "budget.ok": "Weekly budget",
+    "budget.aria": "{percent}% of this week's budget used",
+    "budget.how": "To set a budget, add budgets to config.json.",
+    "usage.unreadable": "Can't read token usage.", "usage.empty": "No usage in the last 7 days.",
+    "usage.unassigned": "Unassigned", "usage.total": "Total", "usage.sum": "Total",
+    "usage.caption": "{project} token usage",
+    "usage.cache_read": "Cache reads <b>{tokens}</b>, not counted toward the budget.",
+    # project page
+    "page.back": "← Back to board", "page.summary": "Updated {time}{sep}{agents}{sep}{cards}",
+    "info.title": "Project", "ask.title": "Your call {n}",
+    "ask.small": "Reply to {who}{sep}ID {id}",
+    "spread.title": "Tasks by status", "agents.title": "Agents and status files",
+    "week.title": "This week's budget and usage", "matrix.title": "By feature and agent",
+    "all.title": "All tasks",
+    "col.agent": "agent", "col.machine": "machine", "col.state": "State", "col.file": "Status file",
+    "col.updated": "Updated", "col.status": "Status", "col.title": "Title and description",
+    "file.ok": "OK", "file.stale": "Stale", "file.legacy": "legacy",
+    # sources
+    "source.unreachable": "Can't read {machine}", "source.no_states": "No agent states from {machine}",
+    "remote.no_tokens": "No token data from {machine} yet",
+    "remote.old_tokens": "Token data from {machine} is as of {time}",
+    # cli and server
+    "cli.error": "Error: {message}",
+    "cli.legacy": "legacy format: upgrade to CSF v0 (add csf, agent, project)",
+    "cli.ok": "OK", "cli.ok_stale": "OK (stale: not updated for over 2 hours)",
+    "help.check": "validate one status file", "help.serve": "serve the board (127.0.0.1 only)",
+    "help.render": "write the board as static HTML",
+    "help.usage": "print this machine's token totals (read by another machine)",
+    "serve.url": "caimander on http://127.0.0.1:{port}/b/<token>/ , token in {path}",
+    "token.short": "token file too short, delete it and restart: {path}",
+    # status file errors (never contain file content)
+    "spec.not_found": "file not found", "spec.symlink": "must not be a symlink",
+    "spec.cannot_open": "cannot open", "spec.not_regular": "not a regular file",
+    "spec.cannot_read": "cannot read", "spec.csf_integer": "csf: must be an integer",
+    "spec.csf_version": "csf: unsupported version", "spec.future": "updated: more than 5 minutes ahead",
+    "spec.pattern": "does not match the format", "spec.too_big": "file larger than 128 KiB",
+    "spec.utf8": "not UTF-8", "spec.syntax": "JSON syntax error (line {line}, column {column})",
+    "spec.number": "invalid JSON number", "spec.top": "top level must be an object",
+    "spec.depth": "nested too deeply", "spec.nan": "NaN and Infinity are not allowed",
+    "spec.duplicate_key": "duplicate key", "spec.missing": "{field}: required field is missing",
+    "spec.name": "{field}: only a-z 0-9 . _ -, starting with a letter or digit, at most 64 characters",
+    "spec.enum": "{field}: must be one of {values}", "spec.string": "{field}: must be a string",
+    "spec.too_long": "{field}: longer than {limit} characters",
+    "spec.invisible": "{field}: invisible or direction-changing characters are not allowed",
+    "spec.control": "{field}: control characters and line breaks are not allowed",
+    "spec.control_desc": "{field}: control characters are not allowed (line breaks are fine)",
+    "spec.time": "updated: must be an ISO 8601 time",
+    "spec.time_zone": "updated: must be an ISO 8601 time with a time zone",
+    "spec.year": "updated: year must be 2000 to 9999", "spec.bad_time": "updated: not a valid time",
+    "spec.tasks_array": "tasks: must be an array", "spec.tasks_many": "tasks: more than {limit}",
+    "spec.task_object": "tasks[{i}]: must be an object",
+    "spec.agent_name": "agent: does not match the file name (it must be <agent>.json)",
+    "spec.id_repeat": "{field}: repeats an earlier task", "spec.empty": "{field}: must not be empty",
+    "spec.list_max": "{field}: must be an array of at most {limit}",
+    "spec.file_name": "file name: must be <agent>.json",
+    # config errors
+    "config.top": "config: top level must be an object", "config.lang": 'config: lang must be "en" or "zh-Hant"',
+    "config.bool": "config: {field} must be true or false",
+    "config.machines": "config: machine names must be unique",
+    "config.images": 'config: images must look like {{"enabled": true, "max_kb": 500}}',
+    "config.max_kb": "config: images.max_kb must be an integer from 1 to 10240",
+    "config.named": "config: {field} must map names to objects",
+    "config.link_keys": "{field} must be an object with keys of a-z 0-9 . _ -",
+    "config.own_links": "{field}: at most {limit} custom keys",
+    "config.url": "{field}: only https:// URLs, without credentials, spaces, quotes or angle brackets, "
+                  "at most {limit} characters",
+    "config.agent_project": "config: agents.{agent}.project is not valid",
+    "config.machine": "config: machine may only use a-z 0-9 . _ -",
+    "config.status_dirs": "config: status_dirs must be an array of strings",
+    "config.remotes": "config: remotes must be an array of objects",
+    "config.host": "config: a host in remotes is not valid",
+    "config.remote_bool": "config: herdr and usage in remotes must be true or false",
+    "config.budgets": "config: budgets must be an object",
+    "config.budget_name": "config: project names in budgets may only use a-z 0-9 . _ -",
+    "config.weekly": "config: budgets.{project}.weekly_tokens must be a positive integer",
+}
+
+ZH = {
+    "status.waiting": "等你確認", "status.doing": "進行中", "status.todo": "待辦", "status.done": "完成",
+    "state.working": "工作中", "state.idle": "閒置", "state.blocked": "卡住", "state.done": "完成",
+    "state.unknown": "狀態無法取得", "state.idle_or_done": "閒置或完成",
+    "strip.bad": "進度檔格式錯誤 {n}：{names}", "strip.unsupported": "進度檔版本不支援 {n}：{names}",
+    "strip.missing": "尚無進度檔 {n}：{names}",
+    "masked": "[已遮罩]",
+    "invalid_file_name": "無效檔名 #{n}",
+    "sep.list": "、", "sep.dot": "・",
+    "card.reply_to": "到 {who} 回覆", "card.title": "完整標題", "card.desc": "描述",
+    "card.id": "代號", "card.owner": "負責", "card.tokens": "Token 7 天", "card.shots": "截圖",
+    "card.shot_alt": "{title} 截圖 {n}",
+    "empty.tasks": "0 張卡：進度檔裡沒有任務。",
+    "empty.waiting": "沒有等你的事", "empty.doing": "沒有進行中的事",
+    "more_cards": "另有 {n} 張",
+    "details": "詳細", "stale_chip": "過期・{age}",
+    "age.hours": "{n} 小時前", "age.days": "{n} 天前",
+    "stale_note": "<b>{who} 超過 2 小時沒更新進度檔</b>，最後更新 {time}，內容不一定還是現況。",
+    "tokens_7d": "Token・近 7 天",
+    "tile.waiting": "等你確認", "tile.blocked": "卡住", "tile.over": "超出配額",
+    "strip.title": "需要留意：", "strip.invalid_lines": "usage 紀錄有 {n} 行無效",
+    "strip.truncated": "{n} 個 usage 檔超過 4 MiB，只讀前段",
+    "strip.run_check": "請在該機器上用 caimander check 檢查",
+    "week.last": "上週 token", "week.change": " 比前一週 {percent}", "week.now": "本週到目前（週一起）",
+    "updated_summary": "更新於 {time}{sep}{machines}、{agents}{sep}{projects}，{pages}",
+    "n.machines": "讀到 {n} 台機器", "n.agents": "{n} 個 agent", "n.projects": "{n} 個專案",
+    "n.pages": "分 {n} 頁", "n.cards": "{n} 張卡",
+    "page.number": "第 {n} 頁", "page.waiting": "等你確認 {n}",
+    "page.none": "沒有等你的事", "page.open": "打開這頁", "page.current": "目前這頁",
+    "fold.open": "展開", "fold.close": "收合",
+    "board.empty": "還沒有任何進度檔。請 agent 照 SPEC.md 寫到 ~/.caimander/status/。",
+    "footer": "只讀・不會自動更新，重新整理頁面看最新狀態・點卡片看詳細・點頁碼列換頁・"
+              "token 表是近 7 天；配額週一 00:00 起算，計入 input、output、寫入快取；k = 千、M = 百萬 token",
+    "budget.unreadable": "本週用量讀不到", "budget.used": "本週已用 <b>{used}</b>",
+    "budget.none": "未設配額", "budget.limit": "配額 {limit}",
+    "budget.over": "超出配額", "budget.warn": "接近配額", "budget.ok": "本週配額",
+    "budget.aria": "本週已用 {percent}%",
+    "budget.how": "要設配額，在 config.json 加 budgets。",
+    "usage.unreadable": "讀不到 token 用量。", "usage.empty": "近 7 天沒有用量。",
+    "usage.unassigned": "未分類", "usage.total": "總計", "usage.sum": "合計",
+    "usage.caption": "{project} token 用量",
+    "usage.cache_read": "讀取快取另計 <b>{tokens}</b>，不算進配額。",
+    "page.back": "← 回總覽", "page.summary": "更新於 {time}{sep}{agents}{sep}{cards}",
+    "info.title": "專案資訊", "ask.title": "等你拍板 {n}",
+    "ask.small": "到 {who} 回覆{sep}代號 {id}",
+    "spread.title": "任務分布", "agents.title": "Agent 與進度檔",
+    "week.title": "本週配額與用量", "matrix.title": "依 feature 與 agent", "all.title": "全部任務",
+    "col.agent": "agent", "col.machine": "機器", "col.state": "狀態", "col.file": "進度檔",
+    "col.updated": "最後更新", "col.status": "狀態", "col.title": "完整標題與描述",
+    "file.ok": "正常", "file.stale": "過期", "file.legacy": "舊版",
+    "source.unreachable": "讀不到 {machine}", "source.no_states": "{machine} 的 agent 狀態無法取得",
+    "remote.no_tokens": "{machine} 的 token 還讀不到",
+    "remote.old_tokens": "{machine} 的 token 資料停在 {time}",
+    "cli.error": "錯誤：{message}",
+    "cli.legacy": "舊版格式：請升級成 CSF v0（加上 csf、agent、project）",
+    "cli.ok": "OK", "cli.ok_stale": "OK（過期：超過 2 小時沒更新）",
+    "help.check": "驗證一個進度檔", "help.serve": "啟動看板（只聽 127.0.0.1）",
+    "help.render": "把看板輸出成靜態 HTML", "help.usage": "輸出本機的 token 加總（給另一台機器讀）",
+    "serve.url": "caimander 在 http://127.0.0.1:{port}/b/<token>/ ，token 在 {path}",
+    "token.short": "token 檔太短，刪掉它再重啟：{path}",
+    "spec.not_found": "找不到檔案", "spec.symlink": "不能是 symlink",
+    "spec.cannot_open": "無法開啟", "spec.not_regular": "不是一般檔案",
+    "spec.cannot_read": "無法讀取", "spec.csf_integer": "csf: 必須是整數",
+    "spec.csf_version": "csf: 版本不支援", "spec.future": "updated: 比現在晚超過 5 分鐘",
+    "spec.pattern": "格式不符", "spec.too_big": "檔案超過 128 KiB",
+    "spec.utf8": "不是 UTF-8", "spec.syntax": "JSON 語法錯誤（第 {line} 行第 {column} 字）",
+    "spec.number": "JSON 數字不合法", "spec.top": "最外層必須是物件",
+    "spec.depth": "巢狀太深", "spec.nan": "不允許 NaN 或 Infinity",
+    "spec.duplicate_key": "有重複的 key", "spec.missing": "{field}: 缺少必填欄位",
+    "spec.name": "{field}: 只能用 a-z 0-9 . _ -，開頭是字母或數字，最多 64 字",
+    "spec.enum": "{field}: 只能是 {values}", "spec.string": "{field}: 必須是字串",
+    "spec.too_long": "{field}: 超過 {limit} 字",
+    "spec.invisible": "{field}: 不能有看不見或改變文字方向的字元",
+    "spec.control": "{field}: 不能有控制字元或換行",
+    "spec.control_desc": "{field}: 不能有控制字元（換行除外）",
+    "spec.time": "updated: 必須是 ISO 8601 時間",
+    "spec.time_zone": "updated: 必須是帶時區的 ISO 8601 時間",
+    "spec.year": "updated: 年份要在 2000 到 9999 之間", "spec.bad_time": "updated: 不是有效的時間",
+    "spec.tasks_array": "tasks: 必須是陣列", "spec.tasks_many": "tasks: 超過 {limit} 個",
+    "spec.task_object": "tasks[{i}]: 必須是物件",
+    "spec.agent_name": "agent: 跟檔名不一致（檔名要是 <agent>.json）",
+    "spec.id_repeat": "{field}: 跟前面的任務重複", "spec.empty": "{field}: 不能是空的",
+    "spec.list_max": "{field}: 必須是最多 {limit} 個的陣列",
+    "spec.file_name": "檔名: 必須是 <agent>.json",
+    "config.top": "config: 最外層必須是物件", "config.lang": 'config: lang 只能是 "en" 或 "zh-Hant"',
+    "config.bool": "config: {field} 必須是 true 或 false",
+    "config.machines": "config: machine 名稱不能重複",
+    "config.images": 'config: images 要寫成 {{"enabled": true, "max_kb": 500}}',
+    "config.max_kb": "config: images.max_kb 必須是 1 到 10240 的整數",
+    "config.named": "config: {field} 必須是 名稱 -> 物件",
+    "config.link_keys": "{field} 必須是物件，key 只能用 a-z 0-9 . _ -",
+    "config.own_links": "{field}: 自訂的 key 最多 {limit} 個",
+    "config.url": "{field}: 只接受 https:// 網址，不能有帳密、空白、引號、角括號，最長 {limit} 字",
+    "config.agent_project": "config: agents.{agent}.project 不合法",
+    "config.machine": "config: machine 只能用 a-z 0-9 . _ -",
+    "config.status_dirs": "config: status_dirs 必須是字串陣列",
+    "config.remotes": "config: remotes 必須是物件陣列",
+    "config.host": "config: remotes 的 host 不合法",
+    "config.remote_bool": "config: remotes 的 herdr 和 usage 必須是 true 或 false",
+    "config.budgets": "config: budgets 必須是物件",
+    "config.budget_name": "config: budgets 的專案名稱只能用 a-z 0-9 . _ -",
+    "config.weekly": "config: budgets.{project}.weekly_tokens 必須是正整數",
+}
+
+TEXT = {"en": EN, "zh-Hant": ZH}
+# One language per process: the config's, or LANG's for commands that read no config.
+_lang = "en"
+
+
+def set_lang(value):
+    global _lang
+    if value not in LANGS:
+        raise ValueError(value)
+    _lang = value
+
+
+def lang():
+    return _lang
+
+
+def from_env(env=None):
+    return "zh-Hant" if (os.environ if env is None else env).get("LANG", "").lower().startswith("zh") else "en"
+
+
+def t(key, /, **values):
+    table = TEXT[_lang]
+    if values.get("n") == 1 and key + ".one" in table:
+        key += ".one"
+    return table[key].format(**values)
+
+
+def tokens(n):
+    """A token count in a table or bar."""
+    if _lang == "en" and n >= 10 ** 6:
+        return "%.1fM" % (n / 10 ** 6)
+    return "%.1fk" % (n / 1000)
+
+
+def total(n):
+    """A weekly total."""
+    return tokens(n) if _lang == "en" else "%.2fM" % (n / 10 ** 6)
+
+
+def day(date):
+    return "%s %d" % (date.strftime("%b"), date.day) if _lang == "en" else date.strftime("%m/%d")
+
+
+def weekday_day(date):
+    name = date.strftime("%a") if _lang == "en" else "一二三四五六日"[date.weekday()]
+    return "%s %s" % (name, day(date))
+
+
+def clock(when, now):
+    """Local time; with the date when it is not today."""
+    when, now = when.astimezone(), now.astimezone()
+    time = when.strftime("%H:%M")
+    return time if when.date() == now.date() else "%s %s" % (day(when), time)

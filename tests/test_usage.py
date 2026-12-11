@@ -8,7 +8,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from caimander import board, collect, config, usage
+from caimander import board, collect, config, i18n, usage
 from caimander.sources.base import Unavailable
 from caimander.usage import remote
 from caimander.sources.base import AgentSnapshot
@@ -199,6 +199,7 @@ class LedgerTest(Case):
 
 class RemoteTest(Case):
     def setUp(self):
+        i18n.set_lang("zh-Hant")
         super().setUp()
         self.config = self.config._replace(remotes=(config.Remote("box", "h", ("~",), False, True),))
         self.cache = os.path.join(self.home, ".cache/caimander")

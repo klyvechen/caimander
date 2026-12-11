@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
+from ..i18n import day, t
 from ..sources import command
 from ..sources.base import Unavailable
 from ..sources.ssh import ssh_args
@@ -119,11 +120,11 @@ def rows(config, cache, now, oldest):
             continue
         answer, at = load(cache, remote.machine)
         if answer is None:
-            notes.append("%s 的 token 還讀不到" % remote.machine)
+            notes.append(t("remote.no_tokens", machine=remote.machine))
             continue
         read.add(remote.machine)
         if now - at > timedelta(seconds=3 * REFRESH):
-            notes.append("%s 的 token 資料停在 %s" % (remote.machine, at.astimezone().strftime("%m/%d %H:%M")))
+            notes.append(t("remote.old_tokens", machine=remote.machine, time="%s %s" % (day(at.astimezone()), at.astimezone().strftime("%H:%M"))))
         invalid += answer["invalid_lines"]
         truncated += answer["truncated_files"]
         found += [dict(row, machine=remote.machine) for row in answer["rows"]

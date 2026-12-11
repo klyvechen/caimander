@@ -2,37 +2,40 @@ import argparse
 import json
 import sys
 
-from . import board, config, spec, usage
+from . import board, config, i18n, spec, usage
 from .collect import collect
+from .i18n import t
 from .server import serve
 
 
 def check(path) -> int:
     result = spec.load(path)
     if result.status != "ok":
-        print("錯誤：" + result.error, file=sys.stderr)
+        print(t("cli.error", message=result.error), file=sys.stderr)
         return 1
     if result.data["legacy"]:  # the board still reads these; writers must upgrade
-        print("錯誤：舊版格式：請升級成 CSF v0（加上 csf、agent、project）", file=sys.stderr)
+        print(t("cli.error", message=t("cli.legacy")), file=sys.stderr)
         return 1
-    print("OK（過期：超過 2 小時沒更新）" if result.data["stale"] else "OK")
+    print(t("cli.ok_stale" if result.data["stale"] else "cli.ok"))
     return 0
 
 
 def main(argv=None) -> int:
+    i18n.set_lang(i18n.from_env())  # until a config says otherwise
     parser = argparse.ArgumentParser(prog="caimander")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check", help="驗證一個進度檔").add_argument("file")
-    serving = commands.add_parser("serve", help="啟動看板（只聽 127.0.0.1）")
+    commands.add_parser("check", help=t("help.check")).add_argument("file")
+    serving = commands.add_parser("serve", help=t("help.serve"))
     serving.add_argument("--port", type=int, default=8787)
-    commands.add_parser("render", help="把看板輸出成靜態 HTML")
-    summing = commands.add_parser("usage", help="輸出本機的 token 加總（給另一台機器讀）")
+    commands.add_parser("render", help=t("help.render"))
+    summing = commands.add_parser("usage", help=t("help.usage"))
     summing.add_argument("--json", action="store_true", required=True)
     args = parser.parse_args(argv)
     if args.command == "check":
         return check(args.file)
     try:
         settings = config.load()
+        i18n.set_lang(settings.lang)
         if args.command == "usage":
             here = settings._replace(remotes=(), herdr=False)
             print(json.dumps(usage.export(collect(here), here)))
@@ -44,6 +47,6 @@ def main(argv=None) -> int:
             html = board.render_board(data, settings.budgets, usage.safe_update(data, settings))
             sys.stdout.buffer.write(html.encode())
     except (OSError, ValueError, OverflowError) as error:
-        print("錯誤：%s" % error, file=sys.stderr)
+        print(t("cli.error", message=error), file=sys.stderr)
         return 1
     return 0

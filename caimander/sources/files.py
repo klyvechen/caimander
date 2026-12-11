@@ -2,6 +2,7 @@
 import os
 
 from .. import spec
+from ..i18n import t
 from .base import AgentSnapshot, Source
 
 
@@ -44,7 +45,7 @@ def newest_per_agent(snaps):
     for snap in snaps:
         if snap.agent is None:  # numbered, so each shows; the raw name never does
             invalid += 1
-            snap = snap._replace(agent="無效檔名 #%d" % invalid)
+            snap = snap._replace(agent=t("invalid_file_name", n=invalid))
         old = found.get(snap.agent)
         if old is None or _rank(snap) > _rank(old):
             found[snap.agent] = snap

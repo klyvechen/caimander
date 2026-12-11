@@ -3,6 +3,7 @@ import shutil
 from datetime import datetime, timezone
 from typing import List, NamedTuple, Tuple
 
+from .i18n import t
 from .sources.base import AgentSnapshot, Unavailable
 from .sources.files import FilesSource
 from .sources.herdr import HerdrSource
@@ -29,14 +30,14 @@ def collect(config):
         try:
             found = files.collect()
         except Unavailable:
-            problems.append("讀不到 %s" % machine)
+            problems.append(t("source.unreachable", machine=machine))
             continue
         machines += 1
         if herdr:
             try:
                 found = merge(found, herdr.collect())
             except Unavailable:
-                problems.append("%s 的 agent 狀態無法取得" % machine)
+                problems.append(t("source.no_states", machine=machine))
         agents += found
     return Collected(agents, tuple(problems), machines, datetime.now(timezone.utc))
 

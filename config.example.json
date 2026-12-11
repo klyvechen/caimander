@@ -1,5 +1,6 @@
 {
   "machine": "laptop",
+  "lang": "en",
   "status_dirs": ["~/example-project/status"],
   "herdr": false,
   "images": {"enabled": false, "max_kb": 500},

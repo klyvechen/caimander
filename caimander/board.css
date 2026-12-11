@@ -25,8 +25,8 @@ main.wrap{padding-top:16px;padding-bottom:32px;display:flex;flex-direction:colum
 /* pages: exclusive <details name=pg>, one open at a time */
 .pg>summary{list-style:none;cursor:default;display:flex;align-items:center;gap:14px;min-height:48px;padding:0 16px;font-size:14px}
 .pg>summary::-webkit-details-marker{display:none}
-.pg>summary::after{content:"打開這頁";margin-left:auto;font-size:13px}
-.pg[open]>summary::after{content:"目前這頁"}
+.pg>summary::after{content:var(--l-open);margin-left:auto;font-size:13px}
+.pg[open]>summary::after{content:var(--l-current)}
 .pk{font-weight:700;white-space:nowrap}
 .pn{overflow-wrap:anywhere}
 .pw{font-size:13px;font-weight:700;white-space:nowrap}
@@ -60,8 +60,8 @@ main.wrap{padding-top:16px;padding-bottom:32px;display:flex;flex-direction:colum
 .empty{padding:12px 14px 14px;font-size:14px}
 .pb>details>summary{list-style:none;cursor:default;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;font-size:14px}
 .pb>details>summary::-webkit-details-marker{display:none}
-.pb>details>summary::after{content:"展開";font-size:13px}
-.pb>details[open]>summary::after{content:"收合"}
+.pb>details>summary::after{content:var(--l-show);font-size:13px}
+.pb>details[open]>summary::after{content:var(--l-hide)}
 .pb>details>.cards{padding-top:6px}
 .zero{display:flex;align-items:center;min-height:44px;padding:0 12px;font-size:14px}
 summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -292,3 +292,8 @@ footer .ag{color:var(--ink3)}
 /* project info: plain until designed */
 .info p{font-size:14px;overflow-wrap:anywhere}
 .info a{color:var(--teal);overflow-wrap:anywhere}
+
+/* labels stay on one line; English needs more room (design/i18n.md) */
+.win,.disp span,.side span,.bl span{white-space:nowrap}
+html:lang(en) .days li{grid-template-columns:7em minmax(0,1fr) 4.5em}
+html:lang(en) .dt thead th{white-space:normal}
