@@ -1,7 +1,9 @@
 import argparse
 import sys
 
-from . import spec
+from . import board, config, spec
+from .collect import collect
+from .server import serve
 
 
 def check(path) -> int:
@@ -20,5 +22,19 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="caimander")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="驗證一個進度檔").add_argument("file")
+    serving = commands.add_parser("serve", help="啟動看板（只聽 127.0.0.1）")
+    serving.add_argument("--port", type=int, default=8787)
+    commands.add_parser("render", help="把看板輸出成靜態 HTML")
     args = parser.parse_args(argv)
-    return check(args.file)
+    if args.command == "check":
+        return check(args.file)
+    try:
+        settings = config.load()
+        if args.command == "serve":
+            serve(settings, args.port)
+        else:
+            sys.stdout.buffer.write(board.render_board(collect(settings), settings.budgets).encode())
+    except (OSError, ValueError, OverflowError) as error:
+        print("錯誤：%s" % error, file=sys.stderr)
+        return 1
+    return 0

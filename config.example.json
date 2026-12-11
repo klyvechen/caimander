@@ -1,5 +1,7 @@
 {
   "machine": "laptop",
   "status_dirs": ["~/example-project/status"],
+  "herdr": false,
+  "remotes": [{"machine": "build-box", "host": "build-box", "herdr": false}],
   "budgets": {"example": {"weekly_tokens": 20000000}}
 }
