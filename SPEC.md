@@ -51,6 +51,7 @@ Each item of `tasks` MUST be an object:
 | `title` | yes | string, 1 to 80 characters, no control characters | What the task is. Boards show the first 20 characters until the card is opened, so put the point first. |
 | `desc` | no | string, at most 200 characters; no control characters except line feed | A short description: what this is, and what the user must decide. Readers show line feeds as spaces. |
 | `status` | yes | `todo`, `doing`, `waiting`, `done` | See 4. |
+| `shots` | no | array of at most 3 file names | Screenshots for this task (see 10). Names only, never paths or URLs. |
 
 Characters are counted as Unicode code points. Control characters are U+0000 to U+001F and U+007F to U+009F. These invisible or direction-changing characters are also forbidden in `title` and `desc`: U+061C, U+200B to U+200F, U+2028, U+2029, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+2069, and U+FEFF. Unpaired surrogates are invalid.
 
@@ -161,3 +162,23 @@ Notes:
 - Never write an API key, account id or billing detail to this file.
 - If caimander already reads an agent's tool logs (section 7), that agent MUST NOT also write usage records; the same tokens would be counted twice. caimander ignores usage files from agents whose logs it reads.
 - Readers validate each line on its own. An invalid line is skipped and counted, and the board shows only the number of invalid lines, never their content. Lines with `ts` more than 5 minutes in the future are invalid.
+
+## 10. Screenshots
+
+A task MAY list up to 3 screenshots in `shots`. Readers show them only when the user has turned images on in the reader's own configuration; they are off by default.
+
+### 10.1 Files
+
+- A task with screenshots MUST have an `id`.
+- Files live next to the status file: `<status dir>/<agent>.assets/<task id>/<name>`.
+- `<name>` MUST match `^[a-z0-9][a-z0-9._-]{0,63}\.(png|jpg|jpeg)$`. `shots` holds these names only.
+- Format: PNG or JPEG. Readers MUST check the file's leading bytes and reject anything else, whatever its extension says.
+- Size: at most 512000 bytes (500 KB) per file. Writers SHOULD scale screenshots to at most 1600 pixels wide and use JPEG for photos and busy screens.
+- Readers open these files with the same rules as status files (no symbolic links, regular files only, size checked before reading).
+
+### 10.2 Rules
+
+- Images cannot be masked the way text is. Before saving a screenshot, writers MUST make sure it shows no keys, tokens, passwords, personal data or customer data, and SHOULD capture only the part of the screen the task is about.
+- Readers MUST strip metadata before serving an image: for PNG, drop every chunk except `IHDR`, `PLTE`, `IDAT`, `IEND`, `tRNS`, `gAMA`, `sRGB`, `cHRM` and `iCCP`; for JPEG, drop `APP1` to `APP15` and `COM` segments.
+- Readers serve images only under their own private link, with the same token, headers and rate limits as the board, and with a fixed `Content-Type`.
+- A missing or invalid screenshot hides only that image; it never makes the status file invalid.
