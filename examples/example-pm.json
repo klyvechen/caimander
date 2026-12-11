@@ -1,0 +1,11 @@
+{
+  "csf": 0,
+  "agent": "example-pm",
+  "project": "example",
+  "updated": "2026-12-11T22:30:00+08:00",
+  "state": "working",
+  "tasks": [
+    {"id": "login-page", "title": "登入頁改版", "status": "doing"},
+    {"id": "pricing", "title": "定價要不要改", "desc": "維持原價，或改成兩種方案。需要你決定。", "status": "waiting"}
+  ]
+}
