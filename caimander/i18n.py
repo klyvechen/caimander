@@ -9,7 +9,7 @@ LANGS = ("en", "zh-Hant")
 
 EN = {
     # board: sections and states
-    "status.waiting": "Needs you", "status.doing": "Doing", "status.todo": "To do", "status.done": "Done",
+    "status.waiting": "Needs you", "status.doing": "In progress", "status.todo": "To do", "status.done": "Done",
     "state.working": "working", "state.idle": "idle", "state.blocked": "blocked", "state.done": "done",
     "state.unknown": "status unavailable", "state.idle_or_done": "idle or done",
     "strip.bad": "{n} malformed status files: {names}", "strip.bad.one": "1 malformed status file: {names}",
@@ -35,7 +35,7 @@ EN = {
                   "Last update {time}; this may be out of date.",
     "tokens_7d": "Tokens · 7 days",
     "tile.waiting": "Needs you", "tile.blocked": "Blocked", "tile.over": "Over budget",
-    "strip.title": "Check:", "strip.invalid_lines": "{n} invalid usage lines",
+    "strip.title": "Needs attention:", "strip.invalid_lines": "{n} invalid usage lines",
     "strip.invalid_lines.one": "1 invalid usage line",
     "strip.truncated": "{n} usage files over 4 MiB, only the start was read",
     "strip.truncated.one": "1 usage file over 4 MiB, only the start was read",
