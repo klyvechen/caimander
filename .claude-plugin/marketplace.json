@@ -1,0 +1,14 @@
+{
+  "name": "caimander",
+  "owner": {
+    "name": "klyvechen"
+  },
+  "description": "caimander: a status-file format and read-only board for many AI agents.",
+  "plugins": [
+    {
+      "name": "caimander",
+      "source": "./",
+      "description": "Status-file skill for the caimander board (CSF v0)."
+    }
+  ]
+}

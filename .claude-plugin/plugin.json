@@ -1,0 +1,10 @@
+{
+  "name": "caimander",
+  "description": "Keep a caimander status file (CSF v0) up to date so a read-only board shows every agent's progress and what needs your decision.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://github.com/klyvechen/caimander",
+  "author": {
+    "name": "klyvechen"
+  }
+}
