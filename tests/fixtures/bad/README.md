@@ -46,7 +46,7 @@
 | `time-no-timezone.json` | 格式錯誤 | 沒有時區 |
 | `time-date-only.json` | 格式錯誤 | 只有日期 |
 | `time-future-2099.json` | 格式錯誤 | 未來時間 |
-| `time-overflow-min.json` | 格式錯誤 | 轉 UTC 會 OverflowError，不能讓程式掛掉 |
+| `time-overflow-min.json` | 接受 | SPEC 沒限制年份，會被當成過期；任何地方做時區轉換都不能掛掉（審查 G1） |
 | `time-epoch-number.json` | 格式錯誤 | 數字不是字串 |
 | `ok-time-z-suffix.json` | 接受 | `Z` 結尾；SPEC 明列；Python 3.9 的 `fromisoformat` 不收，要自己處理 |
 
@@ -110,8 +110,8 @@
 | `ok-legacy-lists.json` | 接受 | 舊版二：`{updated, done, doing, waiting_user}`（SPEC §5：字串陣列） |
 | `legacy-bad-status.json` | 格式錯誤 | 舊版也要嚴格驗 status |
 | `legacy-lists-not-strings.json` | 格式錯誤 | 舊版二的清單裡放物件 |
-| `legacy-mixed-both.json` | 格式錯誤 | 兩種舊格式混在一起 |
-| `legacy-no-timezone.json` | 格式錯誤 | 舊版沒時區（SPEC §6 一律要時區） |
+| `legacy-mixed-both.json` | 格式錯誤 | 兩種舊格式混在一起（目前實作會接受，見審查 G2） |
+| `ok-legacy-no-timezone.json` | 接受 | 舊版沒時區：SPEC §5 視為本機時間（`check` 仍回錯誤） |
 
 ### 邊界
 
