@@ -1,4 +1,7 @@
-"""Read-only HTTP server: GET /b/<token>/ and /b/<token>/p/<project> only."""
+"""Read-only HTTP server: GET /b/<token>/ and /b/<token>/p/<project> only (screenshots under s/).
+
+With local_no_token, the same paths without /b/<token> for requests from and addressed to this machine.
+"""
 import hmac
 import os
 import secrets
@@ -13,6 +16,7 @@ from .spec import NAME, SHOT_NAME
 
 TOKEN_PATH = "~/.config/caimander/token"
 CACHE_SECONDS = 20
+LOCAL = ("127.0.0.1", "::1")
 MAX_FAILURES = 20  # per source address within WINDOW seconds
 WINDOW = 60
 HEADERS = (
@@ -21,6 +25,7 @@ HEADERS = (
     ("X-Robots-Tag", "noindex"),
     ("Cache-Control", "no-store"),
     ("X-Content-Type-Options", "nosniff"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),  # no other site may embed a page or screenshot
 )
 
 
@@ -62,7 +67,7 @@ class Board:
                 self.read_at = time.monotonic()
             return self.data, self.usage
 
-    def shot_urls(self, data):
+    def shot_urls(self, data, base):
         """For board's urls=: addresses of the listed screenshots that can really be served."""
         if not self.config.images:
             return board.no_shots
@@ -72,7 +77,7 @@ class Board:
             directory = directories.get((task["machine"], task["agent"]))
             if not directory:
                 return []
-            return ["/b/%s/s/%s/%s/%s" % (self.token, task["agent"], task["id"], name)
+            return ["%ss/%s/%s/%s" % (base, task["agent"], task["id"], name)
                     for name in task["shots"]
                     if images.read(directory, task["agent"], task["id"], name,
                                    self.config.image_max_kb * 1024, head_only=True)]
@@ -106,22 +111,33 @@ class Board:
             self.failures[source] = (recent + [now])[-MAX_FAILURES - 1:]
             return len(recent) >= MAX_FAILURES
 
-    def route(self, path, source):
+    def addressed_here(self, source, hosts, port):
+        """A request from this machine that also names this machine: a rebound domain name does not."""
+        return (source in LOCAL and len(hosts) == 1
+                and hosts[0] in ("127.0.0.1:%d" % port, "localhost:%d" % port, "[::1]:%d" % port))
+
+    def route(self, path, source, hosts=(), port=0):
         """Return (status, html or (content type, bytes) or None)."""
         parts = path.split("/")  # "", "b", token, then "", "p"/project or "s"/agent/task/name
+        base, rest = None, []
         if (len(parts) >= 4 and parts[:2] == ["", "b"]
                 and hmac.compare_digest(parts[2].encode("utf-8", "replace"), self.token.encode())):
-            base = "/b/%s/" % self.token
-            rest = parts[3:]
             # A right token is always served: behind a tunnel everyone shares one source address.
+            base, rest = "/b/%s/" % self.token, parts[3:]
+        elif self.config.local_no_token and len(parts) >= 2 and parts[0] == "" and parts[1] != "b":
+            if not self.addressed_here(source, hosts, port):
+                return 404, None  # no secret to guess here, so nothing to slow down
+            base, rest = "/", parts[1:]
+        if base:
+            # Links stay in the style of the request: a visitor with a token link never gets bare ones.
             if rest == [""]:
                 data, used = self.collected()
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
-                                               urls=self.shot_urls(data))
+                                               urls=self.shot_urls(data, base))
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
-                                            urls=self.shot_urls(data),
+                                            urls=self.shot_urls(data, base),
                                             info=self.config.project_info.get(rest[1]))
                 if body:
                     return 200, body
@@ -140,7 +156,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         try:
-            status, body = self.server.board.route(self.path, self.client_address[0])
+            status, body = self.server.board.route(self.path, self.client_address[0],
+                                                   self.headers.get_all("Host", []), self.server.server_port)
         except Exception as error:  # never a traceback or a path to the client
             print("caimander: %s" % type(error).__name__, flush=True)
             status, body = 500, None
@@ -185,7 +202,8 @@ def make_server(config, token, port):
 
 def serve(config, port):
     server = make_server(config, load_token(), port)
-    print(t("serve.url", port=server.server_port, path=TOKEN_PATH), flush=True)
+    print(t("serve.url_local" if config.local_no_token else "serve.url", port=server.server_port, path=TOKEN_PATH),
+          flush=True)
     # Reading the logs the first time takes a while; do not wait for a visitor to start it.
     threading.Thread(target=server.board.collected, daemon=True).start()
     try:

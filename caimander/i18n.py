@@ -87,6 +87,7 @@ EN = {
     "help.render": "write the board as static HTML",
     "help.usage": "print this machine's token totals (read by another machine)",
     "serve.url": "caimander on http://127.0.0.1:{port}/b/<token>/ , token in {path}",
+    "serve.url_local": "caimander on http://127.0.0.1:{port}/ (no token on this machine)",
     "token.short": "token file too short, delete it and restart: {path}",
     # status file errors (never contain file content)
     "spec.not_found": "file not found", "spec.symlink": "must not be a symlink",
@@ -194,6 +195,7 @@ ZH = {
     "help.check": "驗證一個進度檔", "help.serve": "啟動看板（只聽 127.0.0.1）",
     "help.render": "把看板輸出成靜態 HTML", "help.usage": "輸出本機的 token 加總（給另一台機器讀）",
     "serve.url": "caimander 在 http://127.0.0.1:{port}/b/<token>/ ，token 在 {path}",
+    "serve.url_local": "caimander 在 http://127.0.0.1:{port}/ （本機不用 token）",
     "token.short": "token 檔太短，刪掉它再重啟：{path}",
     "spec.not_found": "找不到檔案", "spec.symlink": "不能是 symlink",
     "spec.cannot_open": "無法開啟", "spec.not_regular": "不是一般檔案",

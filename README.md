@@ -42,6 +42,10 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 The private link token is created on first start in `~/.config/caimander/token` (mode 0600). To change the link, delete that file and restart. To see the board from another device, put your own tunnel in front of it (for example Tailscale Serve); caimander itself only listens on 127.0.0.1. `caimander render > board.html` writes a static page instead.
 
+If you only look at the board on the machine that runs it, set `"local_no_token": true` and open `http://127.0.0.1:8787/`.
+
+> **Warning:** do not turn on `local_no_token` if a tunnel or reverse proxy (Tailscale, cloudflared, ssh port forwarding, nginx and the like) leads to this port. What comes through it also arrives from this machine, so the board could be open to others with no token at all. Any other user or program on this machine can read it too.
+
 ## Things to know before you start
 
 1. **The link is the password.** Anyone with `/b/<token>/` sees the board, including task titles, descriptions and token use. Do not paste it into chats or tickets. If it leaks, delete `~/.config/caimander/token` and restart.
@@ -62,6 +66,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | Key | What it does |
 |---|---|
 | `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
+| `local_no_token` | `true`: open the board on this machine without the token, at `/` (off by default). Only requests from this machine whose address is `127.0.0.1`, `localhost` or `[::1]` with the right port. **Never with a tunnel or proxy in front** (see the warning above). |
 | `machine` | This machine's name on the board. |
 | `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
 | `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |

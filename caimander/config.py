@@ -47,6 +47,7 @@ class Config(NamedTuple):
     image_max_kb: int = DEFAULT_MAX_KB
     project_info: Dict[str, Info] = {}
     lang: str = "en"
+    local_no_token: bool = False                    # serve this machine without the token link
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -63,6 +64,9 @@ def load(path=DEFAULT_PATH) -> Config:
     herdr = doc.get("herdr")
     if herdr is not None and type(herdr) is not bool:
         raise ValueError(t("config.bool", field="herdr"))
+    local_no_token = doc.get("local_no_token", False)
+    if type(local_no_token) is not bool:
+        raise ValueError(t("config.bool", field="local_no_token"))
     images, max_kb = _images(doc.get("images", {}))
     lang = doc.get("lang", "en")
     if lang not in LANGS:
@@ -72,7 +76,7 @@ def load(path=DEFAULT_PATH) -> Config:
         raise ValueError(t("config.machines"))
     return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
                   _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb,
-                  _info(doc.get("projects", {})), lang)
+                  _info(doc.get("projects", {})), lang, local_no_token)
 
 
 def _images(value):

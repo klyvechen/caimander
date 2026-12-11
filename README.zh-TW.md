@@ -42,6 +42,10 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 第一次啟動時，會在 `~/.config/caimander/token`（權限 0600）產生私密連結用的 token。要換連結，就刪掉這個檔再重啟。想從其他裝置看，請自己在前面接通道，例如 Tailscale Serve；caimander 本身只聽 127.0.0.1。也可以用 `caimander render > board.html` 產生靜態頁。
 
+如果只在執行看板的這台機器上看，可以設 `"local_no_token": true`，直接開 `http://127.0.0.1:8787/`。
+
+> **警告：** 只要有通道或反向代理（Tailscale、cloudflared、ssh port forwarding、nginx 等）接到這個 port，就不要開 `local_no_token`。通道轉進來的請求也是從本機來的，看板可能不用任何 token 就被別人看到。這台機器上的其他使用者和程式也都讀得到。
+
 ## 開始前要知道的事
 
 1. **連結就是密碼。** 拿到 `/b/<token>/` 的人都看得到看板，包括任務標題、描述和 token 用量。不要貼進聊天室或工單。外流的話，刪掉 `~/.config/caimander/token` 再重啟。
@@ -62,6 +66,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 | 欄位 | 用途 |
 |---|---|
 | `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
+| `local_no_token` | `true`：在本機開看板不用 token，直接開 `/`（預設關閉）。只接受來自本機、而且網址是 `127.0.0.1`、`localhost` 或 `[::1]` 加上正確 port 的請求。**前面接了通道或代理就絕對不要開**（見上方警告）。 |
 | `machine` | 這台機器在看板上的名稱。 |
 | `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
 | `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。 |
