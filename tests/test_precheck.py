@@ -34,11 +34,11 @@ class PrecheckTest(unittest.TestCase):
         self.git("add", "f.txt")
         self.git("commit", "-q", "-m", "m", **env)
 
-    def precheck(self):
+    def precheck(self, ref="refs/heads/m"):
         head = self.git("rev-parse", "HEAD")
         return subprocess.run([os.path.join(ROOT, "scripts", "precheck.sh"), "origin", "url"],
                               cwd=self.repo, env=self.env, stderr=subprocess.PIPE,
-                              input=("refs/heads/m %s refs/heads/m %s\n" % (head, "0" * 40)).encode())
+                              input=("%s %s %s %s\n" % (ref, head, ref, "0" * 40)).encode())
 
     def test_clean(self):
         self.commit("hello task-list-of-things\n")
@@ -55,6 +55,24 @@ class PrecheckTest(unittest.TestCase):
             self.assertNotIn(secret, err)
             self.commit("removed\n")  # still caught: every commit is scanned
             self.assertEqual(1, self.precheck().returncode)
+
+    def test_jwt_and_addresses_in_content(self):
+        jwt = ".".join(["ey" + "Jabcdefgh", "abcdefgh", "abcdefgh"])
+        for secret in (jwt, "person" + "@mail.test", "git" + "@github.com", "x@anthropic" + ".com",
+                       "a@users.noreply.github.com" + ".evil.test", "a@notexample" + ".com"):
+            self.commit(secret + "\n")
+            self.assertIn("f.txt:1", self.precheck().stderr.decode(), secret)
+            self.git("update-ref", "-d", "HEAD")
+        self.commit("a@example.com b@sub.example.org noreply@anthropic.com %s\n" % EMAIL)
+        result = self.precheck()
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_branch_and_tag_names(self):
+        self.commit("hi\n")
+        for ref in ("refs/heads/hushword-fix", "refs/tags/v1-HushWord"):
+            result = self.precheck(ref)
+            self.assertEqual(1, result.returncode, ref)
+            self.assertNotIn("ushword", result.stderr.decode().casefold())
 
     def test_email(self):
         self.commit("hi\n", GIT_COMMITTER_EMAIL="person@example.com")
