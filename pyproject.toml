@@ -16,3 +16,6 @@ caimander = "caimander.cli:main"
 
 [tool.setuptools]
 packages = ["caimander", "caimander.sources"]
+
+[tool.setuptools.package-data]
+caimander = ["board.css"]

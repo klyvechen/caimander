@@ -11,35 +11,40 @@ class FilesSource(Source):
         self.machine = machine
 
     def collect(self):
-        found = {}
+        snaps = []
         for directory in self.dirs:
             try:
                 names = sorted(os.listdir(directory))
             except OSError:
                 continue
-            for name in names:
-                if name.startswith(".") or not name.endswith(".json"):
-                    continue  # temp files of atomic writes, and anything else
-                snap = self._read(directory, name)
-                if snap is None:
-                    continue
-                # Same agent in two directories: readable beats broken, then newest wins.
-                old = found.get(snap.agent)
-                if old is None or _rank(snap) > _rank(old):
-                    found[snap.agent] = snap
-        return [found[agent] for agent in sorted(found)]
+            for name in filter(is_status_name, names):
+                result = spec.load(os.path.join(directory, name))
+                if result.status != "none":
+                    snaps.append(snapshot(self.machine, name[:-5], result))
+        return newest_per_agent(snaps)
 
-    def _read(self, directory, name):
-        result = spec.load(os.path.join(directory, name))
-        if result.status == "none":
-            return None
-        if result.status == "ok":
-            d = result.data
-            return AgentSnapshot(self.machine, d["agent"], d["project"], d["state"],
-                                 tuple(d["tasks"]), d["updated"], stale=d["stale"])
-        stem = name[:-5]
-        return AgentSnapshot(self.machine, stem if spec.NAME.fullmatch(stem) else "?",
-                             error=result.status)
+
+def is_status_name(name):
+    # Leaves out the temp files of atomic writes, and anything else.
+    return name.endswith(".json") and not name.startswith(".")
+
+
+def snapshot(machine, stem, result):
+    if result.status == "ok":
+        d = result.data
+        return AgentSnapshot(machine, d["agent"], d["project"], d["state"], tuple(d["tasks"]),
+                             d["updated"], stale=d["stale"], legacy=d["legacy"])
+    return AgentSnapshot(machine, stem if spec.NAME.fullmatch(stem) else "?", error=result.status)
+
+
+def newest_per_agent(snaps):
+    """Same agent in two directories: readable beats broken, then newest wins."""
+    found = {}
+    for snap in snaps:
+        old = found.get(snap.agent)
+        if old is None or _rank(snap) > _rank(old):
+            found[snap.agent] = snap
+    return [found[agent] for agent in sorted(found)]
 
 
 def _rank(snap):

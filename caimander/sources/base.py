@@ -10,11 +10,16 @@ class AgentSnapshot(NamedTuple):
     state: Optional[str] = None
     tasks: Tuple[dict, ...] = ()  # {"id", "title", "desc", "status"}; only spec.py makes these
     updated: Optional[datetime] = None
-    error: Optional[str] = None   # "bad" | "unsupported"
+    error: Optional[str] = None   # "bad" | "unsupported" | "missing" (running, no file)
     stale: bool = False
+    legacy: bool = False
+
+
+class Unavailable(Exception):
+    """The source as a whole could not be read (command failed, timed out, bad output)."""
 
 
 class Source(ABC):
     @abstractmethod
     def collect(self) -> List[AgentSnapshot]:
-        """Must not raise for bad input; report it in AgentSnapshot.error."""
+        """Bad input goes in AgentSnapshot.error; only Unavailable may be raised."""

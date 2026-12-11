@@ -1,0 +1,141 @@
+"""Read-only HTTP server: GET /b/<token>/ and /b/<token>/p/<project> only."""
+import hmac
+import os
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import board
+from .collect import collect
+from .spec import NAME
+
+TOKEN_PATH = "~/.config/caimander/token"
+CACHE_SECONDS = 20
+MAX_FAILURES = 20  # per source address within WINDOW seconds
+WINDOW = 60
+HEADERS = (
+    ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'"),
+    ("Referrer-Policy", "no-referrer"),
+    ("X-Robots-Tag", "noindex"),
+    ("Cache-Control", "no-store"),
+    ("X-Content-Type-Options", "nosniff"),
+)
+
+
+def load_token(path=TOKEN_PATH):
+    """Read the link token, creating it (256 bit, mode 0600) on first start."""
+    path = os.path.expanduser(path)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        pass
+    else:
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_urlsafe(32) + "\n")
+    os.chmod(path, 0o600)
+    with open(path, encoding="ascii") as f:
+        token = f.read().strip()
+    if len(token) < 43:
+        raise ValueError("token 檔太短，刪掉它再重啟：%s" % path)
+    return token
+
+
+class Board:
+    """What the handler needs: the token, the cached data and the failure counts."""
+
+    def __init__(self, config, token):
+        self.config, self.token = config, token
+        self.lock = threading.Lock()
+        self.data, self.read_at = None, 0.0
+        self.failures = {}
+
+    def collected(self):
+        with self.lock:
+            if self.data is None or time.monotonic() - self.read_at > CACHE_SECONDS:
+                self.data, self.read_at = collect(self.config), time.monotonic()
+            return self.data
+
+    def failed(self, source):
+        """Record a wrong link; True when this source should be slowed down."""
+        now = time.monotonic()
+        with self.lock:
+            if len(self.failures) > 1000:
+                self.failures.clear()
+            recent = [t for t in self.failures.get(source, []) if now - t < WINDOW]
+            self.failures[source] = (recent + [now])[-MAX_FAILURES - 1:]
+            return len(recent) >= MAX_FAILURES
+
+    def route(self, path, source):
+        """Return (status, html or None)."""
+        parts = path.split("/")  # "", "b", token, then "" or "p", project
+        if (len(parts) >= 4 and parts[:2] == ["", "b"]
+                and hmac.compare_digest(parts[2].encode("utf-8", "replace"), self.token.encode())):
+            base = "/b/%s/" % self.token
+            rest = parts[3:]
+            # A right token is always served: behind a tunnel everyone shares one source address.
+            if rest == [""]:
+                return 200, board.render_board(self.collected(), self.config.budgets, base=base)
+            if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
+                body = board.render_project(self.collected(), rest[1], self.config.budgets, base=base)
+                if body:
+                    return 200, body
+            return 404, None
+        return (429 if self.failed(source) else 404), None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "caimander"
+    sys_version = ""
+    timeout = 10
+
+    def do_GET(self):
+        try:
+            status, body = self.server.board.route(self.path, self.client_address[0])
+        except Exception as error:  # never a traceback or a path to the client
+            print("caimander: %s" % type(error).__name__, flush=True)
+            status, body = 500, None
+        self.reply(status, body)
+
+    def __getattr__(self, name):
+        if name.startswith("do_"):  # every other method
+            return lambda: self.reply(405)
+        raise AttributeError(name)
+
+    def reply(self, status, body=None):
+        data = (body or "%d\n" % status).encode("utf-8", "replace")
+        self.send_response(status)
+        for header in HEADERS:
+            self.send_header(*header)
+        if status == 405:
+            self.send_header("Allow", "GET")
+        self.send_header("Content-Type", "text/%s; charset=utf-8" % ("html" if body else "plain"))
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def send_error(self, code, message=None, explain=None):
+        self.reply(code)  # the default page echoes the request
+
+    def log_message(self, format, *args):
+        pass  # the default log line contains the token
+
+
+def make_server(config, token, port):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.board = Board(config, token)
+    return server
+
+
+def serve(config, port):
+    server = make_server(config, load_token(), port)
+    print("caimander 在 http://127.0.0.1:%d/b/<token>/ ，token 在 %s" % (server.server_port, TOKEN_PATH),
+          flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
