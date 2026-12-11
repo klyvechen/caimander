@@ -80,11 +80,13 @@ def load(path=DEFAULT_PATH) -> Config:
     remotes = _remotes(doc.get("remotes", []))
     if len({machine, *(r.machine for r in remotes)}) != len(remotes) + 1:
         raise ValueError(t("config.machines"))
-    return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
-                  _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb,
-                  _info(doc.get("projects", {})), lang, local_no_token,
-                  _owners(doc.get("projects", {})), _template(doc.get("reply_url", "")),
-                  _required(doc.get("status_required", DEFAULT_REQUIRED)))
+    # by name: positional arguments here were silently swapped once when two branches each added a field
+    return Config(machine=machine, status_dirs=tuple(dict.fromkeys(dirs)), budgets=_budgets(doc.get("budgets", {})),
+                  herdr=herdr, remotes=remotes, project_paths=_paths(doc.get("projects", {})),
+                  agent_projects=_agents(doc.get("agents", {})), images=images, image_max_kb=max_kb,
+                  project_info=_info(doc.get("projects", {})), lang=lang, local_no_token=local_no_token,
+                  owners=_owners(doc.get("projects", {})), reply_url=_template(doc.get("reply_url", "")),
+                  status_required=_required(doc.get("status_required", DEFAULT_REQUIRED)))
 
 
 def _images(value):
@@ -143,8 +145,9 @@ def _owners(value):
 
 def _fill(template, values):
     """The template with each ?key={name} filled in; a parameter with no value is left out whole."""
-    base, mark, rest = template.partition("?")
-    query, hashmark, fragment = rest.partition("#")
+    # the fragment first: a "?" after "#" is not a query, so placeholders there stay unfilled and are refused
+    head, hashmark, fragment = template.partition("#")
+    base, mark, query = head.partition("?")
     parts = []
     for part in query.split("&"):
         key, equals, value = part.partition("=")
