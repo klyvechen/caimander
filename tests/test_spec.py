@@ -1,0 +1,157 @@
+import glob
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from caimander import config, spec
+from caimander.sources.files import FilesSource
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NOW = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+
+
+def doc(**changes):
+    d = {"csf": 0, "agent": "example-pm", "project": "example", "updated": "2026-12-11T12:00:00Z",
+         "tasks": [{"id": "a", "title": "t", "status": "doing"}]}
+    d.update(changes)
+    return d
+
+
+def run(d, stem="example-pm"):
+    raw = d if isinstance(d, bytes) else json.dumps(d).encode()
+    return spec.parse(raw, stem, NOW)
+
+
+def task(**fields):
+    return doc(tasks=[dict({"title": "t", "status": "todo"}, **fields)])
+
+
+class SpecTest(unittest.TestCase):
+    def test_ok_ignores_unknown_and_flattens_desc(self):
+        d = task(desc="one\ntwo\nthree", surprise=1)
+        d["x-eta"] = {"any": [1]}
+        result = run(d)
+        self.assertEqual("ok", result.status, result.error)
+        self.assertEqual("one two three", result.data["tasks"][0]["desc"])
+        self.assertEqual("ok", run(doc(**{"x-a": [[[[[[[1]]]]]]]})).status)  # 8 levels
+
+    def test_examples_are_valid(self):
+        paths = glob.glob(os.path.join(ROOT, "examples", "*.json"))
+        self.assertTrue(paths)
+        for path in paths:
+            result = spec.load(path, now=datetime(2026, 12, 12, tzinfo=timezone.utc))
+            self.assertEqual("ok", result.status, path + result.error)
+
+    def test_bad(self):
+        cases = {
+            "csf type": doc(csf="0"), "csf bool": doc(csf=False), "agent": doc(agent="Nope"),
+            "agent mismatch": doc(agent="other"), "project": doc(project="a b"),
+            "no zone": doc(updated="2026-12-11T12:00:00"), "date": doc(updated="2026-13-11T12:00:00Z"),
+            "future": doc(updated="2026-12-11T12:06:00Z"), "state": doc(state="busy"),
+            "state null": doc(state=None), "tasks": doc(tasks={}),
+            "too many": doc(tasks=[{"title": "t", "status": "todo"}] * 51),
+            "status": task(status="paused"), "status type": task(status=["done"]),
+            "id": task(id="A"), "title long": task(title="x" * 81), "title empty": task(title=""),
+            "title newline": task(title="a\nb"), "surrogate": task(title="\ud800"),
+            "desc long": task(desc="x" * 201), "desc tab": task(desc="a\tb"),
+            "desc cr": task(desc="a\rb"), "c1": task(title="a\x85b"), "bom": b"\xef\xbb\xbf" + json.dumps(doc()).encode(),
+            "depth 9": doc(**{"x-a": [[[[[[[[1]]]]]]]]}),
+            "dup id": doc(tasks=[{"id": "a", "title": "t", "status": "todo"}] * 2),
+            "nan": b'{"csf": 0, "x-a": NaN}', "inf": b'{"x-a": 1e999}',
+            "dup key": b'{"csf": 0, "csf": 0}', "deep": b'{"x":' + b"[" * 5000 + b"]" * 5000 + b"}",
+            "big": b" " * (spec.MAX_BYTES + 1), "array": b"[]", "utf8": b"\xff", "syntax": b"{",
+        }
+        for name, case in cases.items():
+            with self.subTest(name):
+                self.assertEqual("bad", run(case).status)
+
+    def test_errors_do_not_echo_content(self):
+        for case in (task(status="SECRET"), doc(agent="SECRET"), b'{"SECRET":1,"SECRET":2}',
+                     b'{"a": SECRET}', doc(updated="SECRET")):
+            self.assertNotIn("SECRET", run(case).error)
+
+    def test_unsupported_and_stale(self):
+        self.assertEqual("unsupported", run(doc(csf=1)).status)
+        old = (NOW - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S.5+0000")
+        self.assertTrue(run(doc(updated=old)).data["stale"])
+        self.assertFalse(run(doc()).data["stale"])
+
+    def test_legacy(self):
+        now = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")  # no zone, like old files
+        for d in ({"updated": now, "tasks": [{"title": "x" * 100, "status": "waiting"}]},
+                  {"updated": now, "done": [], "doing": [], "waiting_user": ["x" * 100]}):
+            result = spec.parse(json.dumps(d).encode(), "pm")
+            self.assertEqual("ok", result.status, result.error)
+            self.assertEqual(("pm", "waiting", 80), (result.data["project"],
+                             result.data["tasks"][0]["status"], len(result.data["tasks"][0]["title"])))
+        self.assertEqual("bad", spec.parse(b'{"updated": "2026-01-01T00:00:00", "done": []}', "pm").status)
+
+
+class FilesTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def write(self, name, d):
+        path = os.path.join(self.dir, name)
+        with open(path, "w") as f:
+            json.dump(d, f)
+        return path
+
+    def test_special_files(self):
+        target = self.write("target.txt", doc())
+        link = os.path.join(self.dir, "example-pm.json")
+        os.symlink(target, link)
+        fifo = os.path.join(self.dir, "fifo.json")
+        os.mkfifo(fifo)
+        self.assertEqual("bad", spec.load(link).status)
+        self.assertEqual("bad", spec.load(fifo).status)  # must not block
+        self.assertEqual("bad", spec.load(self.dir).status)
+        self.assertEqual("none", spec.load(os.path.join(self.dir, "nope.json")).status)
+
+    def test_collect(self):
+        updated = datetime.now(timezone.utc).isoformat()
+        self.write("example-pm.json", doc(updated=updated))
+        self.write("broken.json", [])
+        self.write(".tmp.json", [])
+        snaps = FilesSource([self.dir, self.dir + "/missing"], "laptop").collect()
+        self.assertEqual([("broken", "bad"), ("example-pm", None)],
+                         [(s.agent, s.error) for s in snaps])
+        self.assertEqual("example", snaps[1].project)
+
+    def test_config(self):
+        path = self.write("config.json", {"machine": "laptop", "status_dirs": ["/x"]})
+        self.assertEqual("/x", config.load(path).status_dirs[1])
+        self.assertEqual("local", config.load(path + ".missing").machine)
+        for bad in ([], {"A b": {"weekly_tokens": 1}}, {"p": 5}, {"p": {}}, {"p": {"weekly_tokens": 0}},
+                    {"p": {"weekly_tokens": True}}, {"p": {"weekly_tokens": 1.5}}):
+            self.assertRaises(ValueError, config.load, self.write("b.json", {"budgets": bad}))
+        example = config.load(os.path.join(ROOT, "config.example.json"))
+        self.assertEqual({"example": 20000000}, example.budgets)
+        self.assertRaises(ValueError, config.load, self.write("c.json", {"status_dirs": "x"}))
+        self.assertEqual("laptop", config.load(os.path.join(ROOT, "config.example.json")).machine)
+
+    def test_gitignore_only_blocks_the_root_config(self):
+        with open(os.path.join(ROOT, ".gitignore")) as f:
+            lines = f.read().split()
+        self.assertIn("/config.json", lines)
+        self.assertNotIn("config.json", lines)
+
+    def test_cli(self):
+        def check(path):
+            return subprocess.run([sys.executable, "-m", "caimander", "check", path], cwd=ROOT,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        good = self.write("example-pm.json", doc(updated=datetime.now(timezone.utc).isoformat()))
+        self.assertEqual(0, check(good).returncode)
+        failed = check(self.write("example-dev.json", doc()))
+        self.assertEqual(1, failed.returncode)
+        self.assertIn("agent", failed.stderr.decode("utf-8", "replace"))
+        legacy = check(self.write("pm.json", {"updated": "2026-01-01T00:00:00", "tasks": []}))
+        self.assertEqual(1, legacy.returncode)
+        self.assertIn("CSF v0", legacy.stderr.decode("utf-8", "replace"))
+        self.assertEqual("ok", spec.load(os.path.join(self.dir, "pm.json")).status)  # board still reads it

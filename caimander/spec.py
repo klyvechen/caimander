@@ -1,0 +1,259 @@
+"""The only CSF parser (SPEC.md). Error messages never echo file content."""
+import errno
+import json
+import math
+import os
+import re
+import stat
+from datetime import datetime, timedelta, timezone
+from typing import NamedTuple, Optional
+
+MAX_BYTES = 64 * 1024
+MAX_DEPTH = 8
+MAX_TASKS = 50
+MAX_TITLE = 80
+MAX_DESC = 200
+FUTURE_SLACK = timedelta(minutes=5)
+STALE_AFTER = timedelta(hours=2)
+NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+STATES = ("working", "idle", "blocked", "done")
+STATUSES = ("todo", "doing", "waiting", "done")
+_TIME = re.compile(
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d)?", re.ASCII)
+
+
+class Result(NamedTuple):
+    status: str                  # "ok" | "bad" | "unsupported" | "none"
+    data: Optional[dict] = None  # only when ok
+    error: str = ""
+
+
+class _Bad(Exception):
+    pass
+
+
+def load(path, now=None) -> Result:
+    """Read and validate one status file; <agent> is taken from the file name."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except (FileNotFoundError, NotADirectoryError):
+        return Result("none", error="找不到檔案")
+    except OSError as e:
+        return Result("bad", error="不能是 symlink" if e.errno == errno.ELOOP else "無法開啟")
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return Result("bad", error="不是一般檔案")
+        raw = b""
+        while len(raw) <= MAX_BYTES:
+            chunk = os.read(fd, MAX_BYTES + 1 - len(raw))
+            if not chunk:
+                break
+            raw += chunk
+    except OSError:
+        return Result("bad", error="無法讀取")
+    finally:
+        os.close(fd)
+    name = os.path.basename(os.fspath(path))
+    return parse(raw, name[:-5] if name.endswith(".json") else "", now)
+
+
+def parse(raw: bytes, stem: str, now=None) -> Result:
+    now = now or datetime.now(timezone.utc)
+    try:
+        doc = _decode(raw)
+        if "csf" in doc:
+            if type(doc["csf"]) is not int:
+                raise _Bad("csf: 必須是整數")
+            if doc["csf"] != 0:
+                return Result("unsupported", error="csf: 版本不支援")
+            data = _current(doc, stem)
+        else:
+            data = _legacy(doc, stem)
+        age = now - data["updated"]
+        if -age > FUTURE_SLACK:
+            raise _Bad("updated: 比現在晚超過 5 分鐘")
+        data["stale"] = age > STALE_AFTER
+    except _Bad as e:
+        return Result("bad", error=str(e))
+    return Result("ok", data)
+
+
+def _decode(raw):
+    if len(raw) > MAX_BYTES:
+        raise _Bad("檔案超過 64 KiB")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _Bad("不是 UTF-8")
+    _check_depth(text)
+    try:
+        doc = json.loads(text, parse_constant=_reject_number, parse_float=_float,
+                         object_pairs_hook=_pairs)
+    except json.JSONDecodeError as e:
+        raise _Bad("JSON 語法錯誤（第 %d 行第 %d 字）" % (e.lineno, e.colno))
+    except ValueError:  # e.g. an integer too long to convert
+        raise _Bad("JSON 數字不合法")
+    if not isinstance(doc, dict):
+        raise _Bad("最外層必須是物件")
+    return doc
+
+
+def _check_depth(text):
+    """Done before json.loads, so deep nesting never reaches the recursive parser."""
+    depth, in_string, escaped = 0, False, False
+    for c in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                in_string = False
+        elif c == '"':
+            in_string = True
+        elif c in "[{":
+            depth += 1
+            if depth > MAX_DEPTH:
+                raise _Bad("巢狀太深")
+        elif c in "]}":
+            depth -= 1
+
+
+def _reject_number(_):
+    raise _Bad("不允許 NaN 或 Infinity")
+
+
+def _float(s):
+    value = float(s)
+    if not math.isfinite(value):
+        _reject_number(s)
+    return value
+
+
+def _pairs(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise _Bad("有重複的 key")
+    return obj
+
+
+def _required(obj, key, where=""):
+    if key not in obj:
+        raise _Bad("%s%s: 缺少必填欄位" % (where, key))
+    return obj[key]
+
+
+def _name(value, field):
+    if not isinstance(value, str) or not NAME.fullmatch(value):
+        raise _Bad("%s: 只能用 a-z 0-9 . _ -，開頭是字母或數字，最多 64 字" % field)
+    return value
+
+
+def _enum(value, allowed, field):
+    if not isinstance(value, str) or value not in allowed:
+        raise _Bad("%s: 只能是 %s" % (field, "、".join(allowed)))
+    return value
+
+
+def _is_control(c):
+    # SPEC's ranges, plus lone surrogates, which cannot be written back out.
+    return c < " " or "\x7f" <= c <= "\x9f" or "\ud800" <= c <= "\udfff"
+
+
+def _text(value, limit, field, newlines=False):
+    if not isinstance(value, str):
+        raise _Bad("%s: 必須是字串" % field)
+    if len(value) > limit:
+        raise _Bad("%s: 超過 %d 字" % (field, limit))
+    if any(_is_control(c) and not (newlines and c == "\n") for c in value):
+        raise _Bad("%s: 不能有控制字元%s" % (field, "（換行除外）" if newlines else "或換行"))
+    return value.replace("\n", " ")
+
+
+def _time(value, legacy=False):
+    match = isinstance(value, str) and _TIME.fullmatch(value)
+    if not match or not (legacy or match.group(3)):
+        raise _Bad("updated: 必須是%s ISO 8601 時間" % ("" if legacy else "帶時區的"))
+    # Python 3.9 fromisoformat takes neither "Z" nor "+0800" nor 1-5 fraction digits.
+    value = re.sub(r"Z$", "+00:00", value)
+    value = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", value)
+    value = re.sub(r"\.(\d+)", lambda m: "." + m.group(1).ljust(6, "0"), value)
+    try:
+        parsed = datetime.fromisoformat(value)
+        # Only legacy files get here without a zone: SPEC reads them as this machine's local time.
+        return parsed if parsed.tzinfo else parsed.astimezone()
+    except (ValueError, OverflowError, OSError):
+        raise _Bad("updated: 不是有效的時間")
+
+
+def _task_list(value):
+    if not isinstance(value, list):
+        raise _Bad("tasks: 必須是陣列")
+    if len(value) > MAX_TASKS:
+        raise _Bad("tasks: 超過 %d 個" % MAX_TASKS)
+    for i, task in enumerate(value):
+        if not isinstance(task, dict):
+            raise _Bad("tasks[%d]: 必須是物件" % i)
+        yield i, "tasks[%d]." % i, task
+
+
+def _current(doc, stem):
+    agent = _name(_required(doc, "agent"), "agent")
+    if agent != stem:
+        raise _Bad("agent: 跟檔名不一致（檔名要是 <agent>.json）")
+    data = {"legacy": False, "agent": agent,
+            "project": _name(_required(doc, "project"), "project"),
+            "updated": _time(_required(doc, "updated")),
+            "state": _enum(doc["state"], STATES, "state") if "state" in doc else None,
+            "tasks": []}
+    seen = set()
+    for _, where, task in _task_list(_required(doc, "tasks")):
+        task_id = _name(task["id"], where + "id") if "id" in task else None
+        if task_id is not None and task_id in seen:
+            raise _Bad(where + "id: 跟前面的任務重複")
+        seen.add(task_id)
+        data["tasks"].append({
+            "id": task_id,
+            "title": _title(_required(task, "title", where), where),
+            "desc": _text(task.get("desc", ""), MAX_DESC, where + "desc", newlines=True),
+            "status": _enum(_required(task, "status", where), STATUSES, where + "status"),
+        })
+    return data
+
+
+def _title(value, where):
+    title = _text(value, MAX_TITLE, where + "title")
+    if not title:
+        raise _Bad(where + "title: 不能是空的")
+    return title
+
+
+def _legacy_title(value, field):
+    """Old files had no title rules, so long or odd text is cleaned up instead of rejected."""
+    if not isinstance(value, str):
+        raise _Bad(field + ": 必須是字串")
+    return "".join(" " if _is_control(c) else c for c in value)[:MAX_TITLE]
+
+
+def _legacy(doc, stem):
+    if not NAME.fullmatch(stem):
+        raise _Bad("檔名: 必須是 <agent>.json")
+    updated = _time(_required(doc, "updated"), legacy=True)
+    tasks = []
+
+    def add(title, status):
+        tasks.append({"id": None, "title": title, "desc": "", "status": status})
+
+    if "tasks" in doc:
+        for _, where, task in _task_list(doc["tasks"]):
+            add(_legacy_title(_required(task, "title", where), where + "title"),
+                _enum(_required(task, "status", where), STATUSES, where + "status"))
+    else:
+        for key, status in (("done", "done"), ("doing", "doing"), ("waiting_user", "waiting")):
+            items = _required(doc, key)
+            if not isinstance(items, list) or len(items) > MAX_TASKS:
+                raise _Bad("%s: 必須是最多 %d 個的陣列" % (key, MAX_TASKS))
+            for i, item in enumerate(items):
+                add(_legacy_title(item, "%s[%d]" % (key, i)), status)
+    return {"legacy": True, "agent": stem, "project": stem, "updated": updated,
+            "state": None, "tasks": tasks}

@@ -1,0 +1,12 @@
+# local settings and secrets
+/config.json
+token
+status/
+*.env
+.env
+.secret/
+
+__pycache__/
+*.egg-info/
+build/
+dist/

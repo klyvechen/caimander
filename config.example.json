@@ -1,0 +1,5 @@
+{
+  "machine": "laptop",
+  "status_dirs": ["~/example-project/status"],
+  "budgets": {"example": {"weekly_tokens": 20000000}}
+}
