@@ -1,4 +1,5 @@
 """<agent>.usage.<YYYY-MM>.jsonl files (SPEC section 9)."""
+import io
 import os
 import re
 
@@ -49,7 +50,8 @@ class _Capped:
     """The first MAX_BYTES of a file, in the shape new_lines reads."""
 
     def __init__(self, data, fd):
-        self.lines, self.fd, self.at = data.splitlines(keepends=True), fd, 0
+        # split on \n only: a lone \r must not swallow the lines after it
+        self.lines, self.fd, self.at = io.BytesIO(data).readlines(), fd, 0
 
     def fileno(self):
         return self.fd

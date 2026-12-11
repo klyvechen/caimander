@@ -3,7 +3,7 @@ import hashlib
 import os
 import re
 import stat
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, Optional
 
 MAX_TOKENS = 10 ** 9
@@ -35,7 +35,9 @@ def timestamp(value):
     """A log timestamp ("...Z"), or None."""
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo and parsed.year >= 2000 else None
+        # a time far in the future (9999-12-31) would break the weekly sums
+        ok = parsed.tzinfo and parsed.year >= 2000 and parsed <= datetime.now(timezone.utc) + timedelta(minutes=5)
+        return parsed if ok else None
     except (AttributeError, ValueError):
         return None
 
