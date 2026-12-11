@@ -6,9 +6,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import board, usage
+from . import board, images, usage
 from .collect import collect
-from .spec import NAME
+from .spec import NAME, SHOT_NAME
 
 TOKEN_PATH = "~/.config/caimander/token"
 CACHE_SECONDS = 20
@@ -60,6 +60,40 @@ class Board:
                 self.read_at = time.monotonic()
             return self.data, self.usage
 
+    def shot_urls(self, data):
+        """For board's urls=: addresses of the listed screenshots that can really be served."""
+        if not self.config.images:
+            return board.no_shots
+        directories = self._directories(data)
+
+        def urls(task):
+            directory = directories.get((task["machine"], task["agent"]))
+            if not directory:
+                return []
+            return ["/b/%s/s/%s/%s/%s" % (self.token, task["agent"], task["id"], name)
+                    for name in task["shots"]
+                    if images.read(directory, task["agent"], task["id"], name,
+                                   self.config.image_max_kb * 1024, head_only=True)]
+
+        return urls
+
+    def _directories(self, data):
+        # Only this machine: a snapshot from elsewhere has no local directory.
+        return {(a.machine, a.agent): a.directory for a in data.agents if a.directory and not a.error}
+
+    def shot(self, agent, task_id, name):
+        """(content type, bytes) for a screenshot that a file read this time lists, else None."""
+        if not (self.config.images and NAME.fullmatch(agent) and NAME.fullmatch(task_id)
+                and SHOT_NAME.fullmatch(name)):
+            return None
+        data, _ = self.collected()
+        for a in data.agents:
+            if a.agent == agent and a.directory and not a.error:
+                if any(t["id"] == task_id and name in t["shots"] for t in a.tasks):
+                    raw = images.read(a.directory, agent, task_id, name, self.config.image_max_kb * 1024)
+                    return images.clean(raw) if raw else None
+        return None
+
     def failed(self, source):
         """Record a wrong link; True when this source should be slowed down."""
         now = time.monotonic()
@@ -71,8 +105,8 @@ class Board:
             return len(recent) >= MAX_FAILURES
 
     def route(self, path, source):
-        """Return (status, html or None)."""
-        parts = path.split("/")  # "", "b", token, then "" or "p", project
+        """Return (status, html or (content type, bytes) or None)."""
+        parts = path.split("/")  # "", "b", token, then "", "p"/project or "s"/agent/task/name
         if (len(parts) >= 4 and parts[:2] == ["", "b"]
                 and hmac.compare_digest(parts[2].encode("utf-8", "replace"), self.token.encode())):
             base = "/b/%s/" % self.token
@@ -80,12 +114,18 @@ class Board:
             # A right token is always served: behind a tunnel everyone shares one source address.
             if rest == [""]:
                 data, used = self.collected()
-                return 200, board.render_board(data, self.config.budgets, used, base=base)
+                return 200, board.render_board(data, self.config.budgets, used, base=base,
+                                               urls=self.shot_urls(data))
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
-                body = board.render_project(data, rest[1], self.config.budgets, used, base=base)
+                body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
+                                            urls=self.shot_urls(data))
                 if body:
                     return 200, body
+            if len(rest) == 4 and rest[0] == "s":
+                image = self.shot(*rest[1:])
+                if image:
+                    return 200, image
             return 404, None
         return (429 if self.failed(source) else 404), None
 
@@ -109,13 +149,19 @@ class Handler(BaseHTTPRequestHandler):
         raise AttributeError(name)
 
     def reply(self, status, body=None):
-        data = (body or "%d\n" % status).encode("utf-8", "replace")
+        if isinstance(body, tuple):
+            content_type, data = body
+        else:
+            content_type = "text/%s; charset=utf-8" % ("html" if body else "plain")
+            data = (body or "%d\n" % status).encode("utf-8", "replace")
         self.send_response(status)
-        for header in HEADERS:
-            self.send_header(*header)
+        for name, value in HEADERS:
+            if name == "Content-Security-Policy" and self.server.board.config.images:
+                value += "; img-src 'self'"
+            self.send_header(name, value)
         if status == 405:
             self.send_header("Allow", "GET")
-        self.send_header("Content-Type", "text/%s; charset=utf-8" % ("html" if body else "plain"))
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         if self.command != "HEAD":

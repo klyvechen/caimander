@@ -284,3 +284,7 @@ footer .ag{color:var(--ink3)}
 .bud.over .bt i{background:var(--disp)}
 .bud.none{color:var(--ink3)}
 .cr{color:var(--ink3)}
+
+/* task screenshots: plain until designed */
+.shot{display:block;max-width:100%;max-height:120px;margin:4px 0;border:1px solid var(--line)}
+.shot.big{max-height:480px}

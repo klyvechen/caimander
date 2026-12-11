@@ -13,6 +13,7 @@ class AgentSnapshot(NamedTuple):
     error: Optional[str] = None   # "bad" | "unsupported" | "missing" (running, no file)
     stale: bool = False
     legacy: bool = False
+    directory: str = ""           # local status dir it came from; screenshots live beside it
 
 
 class Unavailable(Exception):

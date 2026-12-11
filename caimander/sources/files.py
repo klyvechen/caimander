@@ -20,7 +20,7 @@ class FilesSource(Source):
             for name in filter(is_status_name, names):
                 result = spec.load(os.path.join(directory, name))
                 if result.status != "none":
-                    snaps.append(snapshot(self.machine, name[:-5], result))
+                    snaps.append(snapshot(self.machine, name[:-5], result)._replace(directory=directory))
         return newest_per_agent(snaps)
 
 

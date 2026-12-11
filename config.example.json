@@ -2,6 +2,7 @@
   "machine": "laptop",
   "status_dirs": ["~/example-project/status"],
   "herdr": false,
+  "images": {"enabled": false, "max_kb": 500},
   "remotes": [{"machine": "build-box", "host": "build-box", "herdr": false, "usage": false}],
   "projects": {"example": {"paths": ["~/example-project"]}},
   "agents": {"example-bot": {"project": "example"}},

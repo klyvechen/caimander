@@ -162,22 +162,37 @@ def day_bars(project, usage):
         bars, usage.cache_read.get(project.name, 0) / 1e6)
 
 
-def card(task, tokens="—"):
+def no_shots(task):
+    return ()
+
+
+def shot_images(task, urls, big=False):
+    """urls(task) gives the program-built addresses of the images that can be served."""
+    return "".join(
+        '<img class="%s" src="%s" alt="%s 截圖 %d" loading="lazy">' % (
+            "shot big" if big else "shot", url, e(task["title"]), n)
+        for n, url in enumerate(urls(task), 1))
+
+
+def card(task, tokens="—", urls=no_shots):
     status = task["status"]
     small = {"waiting": "到 %s 回覆" % who(task), "doing": task["agent"]}.get(status)
     rows = [("完整標題", e(task["title"]))]
     if task["desc"]:
         rows.append(("描述", e(task["desc"])))
     rows += [("代號", e(task["id"] or "—")), ("負責", e(who(task))), ("Token 7 天", tokens)]
+    images = shot_images(task, urls)
+    if images:
+        rows.append(("截圖", images))
     return '<li class="c %s"><details class="cd"><summary>%s%s</summary><dl class="cm">%s</dl></details></li>' % (
         dict((s, c) for s, c, _ in SECTIONS)[status], e(task["title"], 20),
         "<small>%s</small>" % e(small) if small else "",
         "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows))
 
 
-def sections(project, usage=None):
+def sections(project, usage=None, urls=no_shots):
     def draw(task):
-        return card(task, feature_tokens(usage, project.name, task["id"]))
+        return card(task, feature_tokens(usage, project.name, task["id"]), urls)
 
     if not project.tasks:
         return '<p class="empty">0 張卡：進度檔裡沒有任務。</p>'
@@ -207,7 +222,7 @@ def agent_item(a):
         " blk" if a.state == "blocked" else "", css, e(a.agent), e(a.machine), label)
 
 
-def column(p, budget, usage, now, base):
+def column(p, budget, usage, now, base, urls):
     waiting = len(p.of("waiting"))
     name = e(p.name)
     if base:  # p.name passed spec's name rule, so it is safe as a path segment
@@ -222,7 +237,7 @@ def column(p, budget, usage, now, base):
             '<div class="win %s"><span>等你確認</span><b>%d</b></div></div>%s%s<ul class="ags">%s</ul>'
             '</header><div class="ln">%s%s</div><div class="tk"><h3>Token・近 7 天</h3>%s</div></section>') % (
         e(p.name), name, "on" if waiting else "off", waiting, budget_bar(p.name, budget, usage),
-        chip, "".join(map(agent_item, p.agents)), notes, sections(p, usage), token_table(p, usage, 20))
+        chip, "".join(map(agent_item, p.agents)), notes, sections(p, usage, urls), token_table(p, usage, 20))
 
 
 def master(waiting, blocked, over=None):
@@ -263,7 +278,7 @@ def strip(items):
         "<span>%s</span>" % e(i) for i in items)
 
 
-def render_board(data, budgets, usage: Optional[Usage] = None, base=None):
+def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=no_shots):
     """base is "/b/<token>/" when served; None (static file) leaves out links."""
     all_projects = projects(data.agents)
     now = data.at
@@ -290,7 +305,7 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None):
             '<span class="pw%s">%s</span></summary><div class="cols">%s</div></details>' % (
                 " open" if number == 1 else "", number, e("、".join(p.name for p in group)),
                 " on" if waiting else "", "等你確認 %d" % waiting if waiting else "沒有等你的事",
-                "".join(column(p, budgets.get(p.name), usage, now, base) for p in group)))
+                "".join(column(p, budgets.get(p.name), usage, now, base, urls) for p in group)))
     if not out:
         out.append('<p class="empty">還沒有任何進度檔。請 agent 照 SPEC.md 寫到 ~/.caimander/status/。</p>')
     footer = ('<footer><span>只讀・不會自動更新，重新整理頁面看最新狀態・點卡片看詳細・點頁碼列換頁・'
@@ -301,7 +316,7 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None):
                 '<main class="wrap">%s%s</main>' % ("".join(out), footer))
 
 
-def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/"):
+def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/", urls=no_shots):
     """None when no project of that name was read this time (404)."""
     p = next((p for p in projects(data.agents) if p.name == name), None)
     if p is None:
@@ -312,9 +327,9 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/")
               '<p>更新於 %s・%d 個 agent・%d 張卡</p></div>%s') % (
         base, e(p.name), clock(now, now), len(p.agents), len(p.tasks), master(len(waiting), p.blocked))
     asks = "".join(
-        '<li class="c w dw"><b>%s</b>%s<small>到 %s 回覆・代號 %s</small></li>' % (
+        '<li class="c w dw"><b>%s</b>%s<small>到 %s 回覆・代號 %s</small>%s</li>' % (
             e(t["title"]), '<p class="ds">%s</p>' % e(t["desc"]) if t["desc"] else "",
-            e(who(t)), e(t["id"] or "—")) for t in waiting) or '<li class="none">沒有等你的事</li>'
+            e(who(t)), e(t["id"] or "—"), shot_images(t, urls, big=True)) for t in waiting) or '<li class="none">沒有等你的事</li>'
     counts = [(letter, label, len(p.of(status))) for status, letter, label in SECTIONS]
     bar = "".join('<span class="sb s%s" style="width:%.1f%%"></span>' % (c, n * 100 / len(p.tasks))
                   for c, _, n in counts if n)
@@ -329,7 +344,9 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/")
     tasks = "".join(
         '<tr><td><span class="s-%s%s">%s</span></td><th scope="row">%s%s</th><td>%s</td><td>%s</td><td>%s</td></tr>' % (
             letter, " on" if status == "waiting" else "", label, e(t["title"]),
-            '<span class="ds">%s</span>' % e(t["desc"]) if t["desc"] else "",
+            ('<span class="ds">%s</span>' % e(t["desc"]) if t["desc"] else "")
+            # waiting tasks already show theirs above
+            + ("" if status == "waiting" else shot_images(t, urls, big=True)),
             e(t["id"] or "—"), e(t["agent"]), feature_tokens(usage, p.name, t["id"]))
         for status, letter, label in SECTIONS for t in p.of(status))
 

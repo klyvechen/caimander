@@ -20,6 +20,8 @@ STALE_AFTER = timedelta(hours=2)
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 # Invisible or direction-changing characters, not allowed in title and desc.
 _INVISIBLE = re.compile("[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+MAX_SHOTS = 3
+SHOT_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\.(png|jpg|jpeg)")
 STATES = ("working", "idle", "blocked", "done")
 STATUSES = ("todo", "doing", "waiting", "done")
 _TIME = re.compile(
@@ -258,8 +260,17 @@ def _current(doc, stem):
             "title": _title(_required(task, "title", where), where),
             "desc": _text(task.get("desc", ""), MAX_DESC, where + "desc", newlines=True),
             "status": _enum(_required(task, "status", where), STATUSES, where + "status"),
+            "shots": _shots(task.get("shots"), task_id),
         })
     return data
+
+
+def _shots(value, task_id):
+    """A wrong entry only hides that image; it never makes the file invalid (SPEC 10)."""
+    if task_id is None or not isinstance(value, list):
+        return []
+    names = [n for n in value if isinstance(n, str) and SHOT_NAME.fullmatch(n)]
+    return list(dict.fromkeys(names))[:MAX_SHOTS]
 
 
 def _title(value, where):
@@ -292,7 +303,7 @@ def _legacy(doc, stem):
     tasks = []
 
     def add(title, status):
-        tasks.append({"id": None, "title": title, "desc": "", "status": status})
+        tasks.append({"id": None, "title": title, "desc": "", "status": status, "shots": []})
 
     if "tasks" in doc:
         for _, where, task in _task_list(doc["tasks"]):

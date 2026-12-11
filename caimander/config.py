@@ -4,6 +4,7 @@ import os
 import re
 from typing import Dict, NamedTuple, Optional, Tuple
 
+from .images import DEFAULT_MAX_KB
 from .spec import NAME
 
 DEFAULT_PATH = "~/.config/caimander/config.json"
@@ -28,6 +29,8 @@ class Config(NamedTuple):
     remotes: Tuple[Remote, ...] = ()
     project_paths: Tuple[Tuple[str, str], ...] = ()  # (directory, project), longest first
     agent_projects: Dict[str, str] = {}              # agent name -> project
+    images: bool = False                             # show task screenshots
+    image_max_kb: int = DEFAULT_MAX_KB
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -44,11 +47,23 @@ def load(path=DEFAULT_PATH) -> Config:
     herdr = doc.get("herdr")
     if herdr is not None and type(herdr) is not bool:
         raise ValueError("config: herdr 必須是 true 或 false")
+    images, max_kb = _images(doc.get("images", {}))
     remotes = _remotes(doc.get("remotes", []))
     if len({machine, *(r.machine for r in remotes)}) != len(remotes) + 1:
         raise ValueError("config: machine 名稱不能重複")
     return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
-                  _paths(doc.get("projects", {})), _agents(doc.get("agents", {})))
+                  _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb)
+
+
+def _images(value):
+    if not isinstance(value, dict):
+        raise ValueError('config: images 要寫成 {"enabled": true, "max_kb": 500}')
+    enabled, max_kb = value.get("enabled", False), value.get("max_kb", DEFAULT_MAX_KB)
+    if type(enabled) is not bool:
+        raise ValueError("config: images.enabled 必須是 true 或 false")
+    if type(max_kb) is not int or not 1 <= max_kb <= 10240:
+        raise ValueError("config: images.max_kb 必須是 1 到 10240 的整數")
+    return enabled, max_kb
 
 
 def _named(value, field):
