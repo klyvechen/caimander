@@ -102,3 +102,56 @@ caimander check <file>
 ```
 
 Exit code 0 means the file is valid. Otherwise it prints which field is wrong and why, without echoing the content.
+
+## 9. Token usage records
+
+caimander reads token counts directly from the local logs of tools it supports (see section 7). An agent whose tool it cannot read, or a program that calls a model provider's API itself, reports its usage with this file instead.
+
+### 9.1 File
+
+- Path: `<status dir>/<agent>.usage.<YYYY-MM>.jsonl`, one file per agent per calendar month (local time). `<agent>` follows the name rule in section 1.
+- JSON Lines: one JSON object per line, UTF-8, no byte order mark. Writers only append; they never rewrite earlier lines.
+- Size: at most 4 MiB per file.
+- One line per API response, or one line summing several responses of the same model, task and minute.
+
+### 9.2 Line
+
+```json
+{"csf": 0, "ts": "2026-12-11T22:31:05+08:00", "provider": "anthropic", "model": "claude-sonnet-5-5", "task": "login-page", "input": 1200, "output": 340, "cache_write": 0, "cache_read": 5100, "req": "req_0123abcd"}
+```
+
+| Field | Required | Type and limits | Meaning |
+|---|---|---|---|
+| `csf` | yes | integer `0` | Format version. |
+| `ts` | yes | ISO 8601 date-time with a UTC offset | When the response arrived. |
+| `provider` | yes | name (section 1), for example `anthropic`, `openai`, `google` | Who served the request. |
+| `model` | yes | string, 1 to 64 characters of `[A-Za-z0-9._:/-]` | The model id the provider returned. |
+| `task` | no (SHOULD) | name (section 1) | The `id` of the task this usage belongs to (section 3). Without it, caimander uses the rules in section 7. |
+| `input` | yes | integer, 0 to 10^9 | Uncached input tokens. |
+| `output` | yes | integer, 0 to 10^9 | Output tokens, including reasoning or thinking tokens. |
+| `cache_write` | no | integer, 0 to 10^9, default 0 | Input tokens written to the prompt cache. |
+| `cache_read` | no | integer, 0 to 10^9, default 0 | Input tokens read from the prompt cache. |
+| `req` | no | string, 1 to 128 characters of `[A-Za-z0-9._:-]` | The provider's request or message id. Readers drop repeated `req` values, so retries are not counted twice. |
+
+Unknown fields are ignored; custom fields start with `x-`, as in section 5.
+
+### 9.3 Mapping from provider API responses
+
+Copy the numbers from the `usage` object the API returns. Do not estimate them.
+
+| CSF field | Anthropic Messages API (`usage`) | OpenAI Responses API (`usage`) | OpenAI Chat Completions (`usage`) | Google Gemini API (`usageMetadata`) |
+|---|---|---|---|---|
+| `input` | `input_tokens` | `input_tokens` minus `input_tokens_details.cached_tokens` | `prompt_tokens` minus `prompt_tokens_details.cached_tokens` | `promptTokenCount` minus `cachedContentTokenCount` |
+| `output` | `output_tokens` | `output_tokens` | `completion_tokens` | `candidatesTokenCount` plus `thoughtsTokenCount` |
+| `cache_write` | `cache_creation_input_tokens` | 0 | 0 | 0 |
+| `cache_read` | `cache_read_input_tokens` | `input_tokens_details.cached_tokens` | `prompt_tokens_details.cached_tokens` | `cachedContentTokenCount` |
+| `req` | message `id` | response `id` | completion `id` | `responseId` |
+
+A missing field in the response counts as 0. For other providers, map the same four quantities; if the provider does not separate cached input, put all input in `input`.
+
+### 9.4 Rules
+
+- A line holds numbers and ids only. It MUST NOT contain prompts, responses, tool output, API keys, or any other text from the conversation.
+- Never write an API key, account id or billing detail to this file.
+- If caimander already reads an agent's tool logs (section 7), that agent MUST NOT also write usage records; the same tokens would be counted twice. caimander ignores usage files from agents whose logs it reads.
+- Readers validate each line on its own. An invalid line is skipped and counted, and the board shows only the number of invalid lines, never their content. Lines with `ts` more than 5 minutes in the future are invalid.
