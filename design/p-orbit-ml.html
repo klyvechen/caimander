@@ -107,6 +107,27 @@ footer .ag{display:inline-flex}
 .pb>details>summary,.zero{font-weight:600}
 .pb>details>summary{justify-content:flex-start}
 .pb>details>summary::after{margin-left:auto}
+/* weekly token totals in the header */
+.wk{display:flex;gap:24px;margin:0}
+.wk div{display:flex;flex-direction:column;gap:2px}
+.wk dt{font-size:13px}
+.wk dd{margin:0;font-size:13px;white-space:nowrap}
+.wk b{font-size:18px;font-weight:700;margin-right:6px}
+/* weekly budget bar at the top of each project column (inside the header row) */
+.bud{display:flex;flex-direction:column;gap:5px;margin:10px 0 2px;font-size:13px}
+.bl{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bl b{font-weight:700}
+.bt{display:block;height:8px;overflow:hidden}
+.bt i{display:block;height:100%}
+.bud.over{padding:8px 10px;font-weight:700}
+.bud.over .bl span:first-child{font-size:15px}
+.bud.big{margin-top:0;font-size:14px}
+.bud.big .bt{height:14px}
+.cr{font-size:13px}
+@media (max-width:899px){
+  .wk{gap:16px;flex-wrap:wrap}
+  .master{flex-wrap:wrap}
+}
 
 /* card opens in place: full title, id, owner, tokens */
 .c{padding:0}
@@ -150,7 +171,7 @@ footer .ag{display:inline-flex}
 .tl td:last-child{text-align:right}
 .fs{font-weight:700}
 .days{display:flex;flex-direction:column;gap:6px}
-.days li{display:grid;grid-template-columns:3.5em minmax(0,1fr) 4.5em;align-items:center;gap:10px;font-size:13px}
+.days li{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;white-space:nowrap;align-items:center;gap:10px;font-size:13px}
 .db{height:12px}
 .db i{display:block;height:100%}
 .dv{text-align:right}
@@ -252,6 +273,25 @@ footer .ag{color:var(--ink3)}
 .dw .ds{color:var(--panel)}
 .tl .ds{color:var(--ink3)}
 .s-w:not(.on)::before{background:var(--idle)}
+/* budget: teal under 80%, amber 80-100%, over 100% takes the calling fill (it needs your decision) */
+:root{--budget-warn:#9a6200}
+.wk dt{color:var(--shell-ink)}
+.wk dd{color:var(--shell-ink)}
+.wk b{color:#fff}
+.side.hot{background:var(--call)}
+.side.hot span{color:var(--call-ink)}
+.bud{color:var(--ink2)}
+.bt{background:var(--line2);border-radius:4px}
+.bt i{border-radius:4px}
+.bud.ok .bt i{background:var(--teal)}
+.bud.warn .bl span:first-child{color:var(--budget-warn);font-weight:700}
+.bud.warn .bt i{background:var(--budget-warn)}
+.bud.over{background:var(--call);color:#fff;border-radius:6px}
+.bud.over .bl span:last-child{color:var(--call-ink)}
+.bud.over .bt{background:var(--call-ink)}
+.bud.over .bt i{background:var(--disp)}
+.bud.none{color:var(--ink3)}
+.cr{color:var(--ink3)}
 
 </style>
 </head>
@@ -261,16 +301,16 @@ footer .ag{color:var(--ink3)}
 <div class="master"><div class="disp"><span>等你確認</span><b>1</b></div><div class="side"><span>卡住</span><b>1</b></div></div></div></header>
 <main class="wrap dmain">
 <p class="note bad"><b>orbit-eval @ build-box：進度檔格式錯誤</b>，內容不顯示。請在 build-box 上用 caimander check 檢查 orbit-eval 的進度檔。</p>
-<section class="dsec"><h2 class="s-w">等你拍板 1</h2><ul class="cards"><li class="c w dw"><b>訓練資料要不要排除 2023 年的舊標註資料</b><p class="ds">2023 年的舊標註有一批標準不一致，排除後資料少 12%，但評估分數比較可信。要你決定要不要排除。</p><small>到 orbit-pm @ build-box 回覆・代號 drop-2023-labels・Token 7 天 —</small></li></ul></section>
+<section class="dsec"><h2 class="s-w on">等你拍板 1</h2><ul class="cards"><li class="c w dw"><b>訓練資料要不要排除 2023 年的舊標註資料</b><p class="ds">2023 年的舊標註有一批標準不一致，排除後資料少 12%，但評估分數比較可信。要你決定要不要排除。</p><small>到 orbit-pm @ build-box 回覆・代號 drop-2023-labels・Token 7 天 —</small></li></ul></section>
 <div class="dgrid">
-<section class="dsec"><h2>任務分布</h2><div class="sbar"><span class="sb sw" style="width:25.0%"></span><span class="sb sd" style="width:25.0%"></span><span class="sb sf" style="width:50.0%"></span></div><ul class="slist"><li class="s-w">等你確認 <b>1</b></li><li class="s-d">進行中 <b>1</b></li><li class="s-t">待辦 <b>0</b></li><li class="s-f">完成 <b>2</b></li></ul></section>
+<section class="dsec"><h2>任務分布</h2><div class="sbar"><span class="sb sw" style="width:25.0%"></span><span class="sb sd" style="width:25.0%"></span><span class="sb sf" style="width:50.0%"></span></div><ul class="slist"><li class="s-w on">等你確認 <b>1</b></li><li class="s-d on">進行中 <b>1</b></li><li class="s-t">待辦 <b>0</b></li><li class="s-f on">完成 <b>2</b></li></ul></section>
 <section class="dsec"><h2>Agent 與進度檔</h2><div class="ts"><table class="dt"><thead><tr><th scope="col">agent</th><th scope="col">機器</th><th scope="col">狀態</th><th scope="col">進度檔</th><th scope="col">最後更新</th><th scope="col">csf</th></tr></thead><tbody><tr><th scope="row">orbit-pm</th><td>build-box</td><td><span class="ag blk"><i class="blocked"></i>卡住</span></td><td class="">正常</td><td>14:12</td><td>0</td></tr><tr><th scope="row">orbit-eval</th><td>build-box</td><td><span class="ag"><i class="working"></i>工作中</span></td><td class="fs">格式錯誤</td><td>14:20</td><td>—</td></tr></tbody></table></div></section>
 </div>
-<section class="dsec"><h2>全部任務</h2><div class="ts"><table class="dt tl"><thead><tr><th scope="col">狀態</th><th scope="col">完整標題與描述</th><th scope="col">代號</th><th scope="col">負責</th><th scope="col">Token 7 天</th></tr></thead><tbody><tr><td><span class="s-w">等你確認</span></td><th scope="row">訓練資料要不要排除 2023 年的舊標註資料<span class="ds">2023 年的舊標註有一批標準不一致，排除後資料少 12%，但評估分數比較可信。要你決定要不要排除。</span></th><td>drop-2023-labels</td><td>orbit-pm</td><td>—</td></tr><tr><td><span class="s-d">進行中</span></td><th scope="row">模型評估報表<span class="ds">每週自動產生模型評估報表，比較上一版的準確率和延遲。</span></th><td>eval-report</td><td>orbit-pm</td><td>286.5k</td></tr><tr><td><span class="s-f">完成</span></td><th scope="row">資料清洗腳本</th><td>data-clean</td><td>orbit-pm</td><td>18.0k</td></tr><tr><td><span class="s-f">完成</span></td><th scope="row">GPU 排程</th><td>gpu-schedule</td><td>orbit-pm</td><td>—</td></tr></tbody></table></div></section>
 <div class="dgrid">
-<section class="dsec"><h2>每日 token・近 7 天</h2><ul class="days"><li><span class="dd">12/05</span><span class="db"><i style="width:33.4%"></i></span><span class="dv">40.3k</span></li><li><span class="dd">12/06</span><span class="db"><i style="width:46.3%"></i></span><span class="dv">55.8k</span></li><li><span class="dd">12/07</span><span class="db"><i style="width:75.6%"></i></span><span class="dv">91.2k</span></li><li><span class="dd">12/08</span><span class="db"><i style="width:100.0%"></i></span><span class="dv">120.6k</span></li><li><span class="dd">12/09</span><span class="db"><i style="width:64.2%"></i></span><span class="dv">77.4k</span></li><li><span class="dd">12/10</span><span class="db"><i style="width:53.1%"></i></span><span class="dv">64.0k</span></li><li><span class="dd">12/11</span><span class="db"><i style="width:46.4%"></i></span><span class="dv">55.9k</span></li></ul><p class="none">7 天合計 505.2k</p></section>
+<section class="dsec"><h2>本週配額與每日用量</h2><div class="bud over big"><div class="bl"><span>超出配額 <b>108%</b></span><span>409.1k / 380k</span></div><span class="bt" role="img" aria-label="本週已用 108%"><i style="width:100.0%"></i></span></div><ul class="days"><li><span class="dd">一 12/07</span><span class="db"><i style="width:75.6%"></i></span><span class="dv">91.2k</span></li><li><span class="dd">二 12/08</span><span class="db"><i style="width:100.0%"></i></span><span class="dv">120.6k</span></li><li><span class="dd">三 12/09</span><span class="db"><i style="width:64.2%"></i></span><span class="dv">77.4k</span></li><li><span class="dd">四 12/10</span><span class="db"><i style="width:53.1%"></i></span><span class="dv">64.0k</span></li><li><span class="dd">五 12/11</span><span class="db"><i style="width:46.4%"></i></span><span class="dv">55.9k</span></li></ul><p class="cr">讀取快取另計 <b>1.08M</b>，不算進配額。</p></section>
 <section class="dsec"><h2>依 feature 與 agent</h2><div class="ts"><table><caption class="vh">orbit-ml token 用量</caption><thead><tr><th scope="col">feature</th><th scope="col">orbit-pm</th><th scope="col">orbit-eval</th><th scope="col">合計</th></tr></thead><tbody><tr><th scope="row">模型評估報表</th><td>71.9k</td><td>214.6k</td><td>286.5k</td></tr><tr><th scope="row">資料清洗腳本</th><td>18.0k</td><td>—</td><td>18.0k</td></tr><tr class="un"><th scope="row">未分類<em>41%</em></th><td>153.2k</td><td>47.5k</td><td>200.7k</td></tr></tbody><tfoot><tr><th scope="row">總計</th><td>243.1k</td><td>262.1k</td><td>505.2k</td></tr></tfoot></table></div></section>
 </div>
+<section class="dsec"><h2>全部任務</h2><div class="ts"><table class="dt tl"><thead><tr><th scope="col">狀態</th><th scope="col">完整標題與描述</th><th scope="col">代號</th><th scope="col">負責</th><th scope="col">Token 7 天</th></tr></thead><tbody><tr><td><span class="s-w on">等你確認</span></td><th scope="row">訓練資料要不要排除 2023 年的舊標註資料<span class="ds">2023 年的舊標註有一批標準不一致，排除後資料少 12%，但評估分數比較可信。要你決定要不要排除。</span></th><td>drop-2023-labels</td><td>orbit-pm</td><td>—</td></tr><tr><td><span class="s-d">進行中</span></td><th scope="row">模型評估報表<span class="ds">每週自動產生模型評估報表，比較上一版的準確率和延遲。</span></th><td>eval-report</td><td>orbit-pm</td><td>286.5k</td></tr><tr><td><span class="s-f">完成</span></td><th scope="row">資料清洗腳本</th><td>data-clean</td><td>orbit-pm</td><td>18.0k</td></tr><tr><td><span class="s-f">完成</span></td><th scope="row">GPU 排程</th><td>gpu-schedule</td><td>orbit-pm</td><td>—</td></tr></tbody></table></div></section>
 <footer><span>只讀・完整標題和描述在點開卡片或詳細頁顯示</span><span class="ag"><i class="working"></i>工作中</span><span class="ag"><i class="idle"></i>閒置或完成</span><span class="ag"><i class="blocked"></i>卡住</span><span class="ag"><i class="na"></i>狀態無法取得</span><span>範例資料，專案與機器名稱皆為虛構</span></footer></main>
 </body>
 </html>

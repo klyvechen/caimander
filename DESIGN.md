@@ -32,6 +32,7 @@ colors:
   unlit: "#525f5c"
   mark-todo: "#5b6f8f"
   mark-done: "#2f7d4f"
+  budget-warn: "#9a6200"
   working: "#1f8a4c"
   idle: "#7a8784"
   blocked: "#c62828"
@@ -193,6 +194,30 @@ components:
     backgroundColor: "{colors.teal}"
     rounded: "{rounded.badge}"
     size: "10px"
+  budget-bar-ok:
+    backgroundColor: "{colors.teal}"
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.tag}"
+    height: "8px"
+  budget-bar-warn:
+    backgroundColor: "{colors.budget-warn}"
+    textColor: "{colors.budget-warn}"
+    typography: "{typography.label}"
+    rounded: "{rounded.tag}"
+    height: "8px"
+  budget-bar-over:
+    backgroundColor: "{colors.call}"
+    textColor: "{colors.panel}"
+    typography: "{typography.label}"
+    rounded: "{rounded.tile}"
+    padding: "8px 10px"
+  master-over:
+    backgroundColor: "{colors.call}"
+    textColor: "{colors.panel}"
+    typography: "{typography.headline}"
+    rounded: "{rounded.tile}"
+    padding: "8px 14px"
   status-mark-todo:
     backgroundColor: "{colors.mark-todo}"
     rounded: "{rounded.badge}"
@@ -318,7 +343,7 @@ A cool, desaturated teal-grey field with exactly one warm voice, plus four small
 - **Stale Amber** (`warn-bg`, `warn`): the 過期 chip and the 未分類 share badge in token tables.
 
 ### Named Rules
-**The One Caller Rule.** The calling colours (`call`, `lit`, `lit-soft`) appear only where a `waiting` count or card is greater than zero. A waiting section with zero cards keeps a grey heading; a project or page with zero waiting gets the unlit display; a detail page with zero waiting dims its master display to `shell-ink` digits. The 10px waiting status mark follows the same rule: `call` when the section has cards, `idle` grey at zero. Blocked uses its own red, never the calling orange.
+**The One Caller Rule.** The calling colours (`call`, `lit`, `lit-soft`) appear only where a `waiting` count or card is greater than zero. A waiting section with zero cards keeps a grey heading; a project or page with zero waiting gets the unlit display; a detail page with zero waiting dims its master display to `shell-ink` digits. The 10px waiting status mark follows the same rule: `call` when the section has cards, `idle` grey at zero. The one other thing that calls is a project over its weekly token budget, because it also needs your decision (raise the budget or slow the work): its budget bar becomes a `call` block and the header's 超出配額 tile takes the `call` fill. 80–100% of budget is `budget-warn` amber text and bar only, never a fill. Blocked uses its own red, never the calling orange.
 
 **The Dark Display Rule.** Lit digits sit only on `display` black. Orange digits on white or teal are not part of this system.
 
@@ -380,7 +405,18 @@ Small, consistent rounding that reads as hardware, not pills: 8px on project col
 ## Components
 
 ### Master Display (signature)
-Two tiles at the right of the teal header. The first is the calling display: `display` black, label 等你確認 in `lit-soft` 15px/600, the count in `lit` at display-number size. The second is the 卡住 tile in `shell-raised` with `shell-ink` label and white headline-size count, at least 88px wide. On a detail page with zero waiting the display stays black but its label and digits turn `shell-ink` (dimmed, not lit). Below 900px the calling display stretches to fill the row.
+Two tiles at the right of the teal header. The first is the calling display: `display` black, label 等你確認 in `lit-soft` 15px/600, the count in `lit` at display-number size. The second is the 卡住 tile in `shell-raised` with `shell-ink` label and white headline-size count, at least 88px wide. On a detail page with zero waiting the display stays black but its label and digits turn `shell-ink` (dimmed, not lit). A third tile, 超出配額 N, sits after 卡住 with the same shape: `shell-raised` at 0, `call` fill with `call-ink` label when any project is over budget. Below 900px the calling display stretches to fill the row and the tiles wrap.
+
+### Weekly Totals
+A `<dl class="wk">` in the header band between the wordmark and the master display: 上週 token (last week's counted total, 18px/700 white, in M with two decimals) followed by 比前一週 +12% as plain `shell-ink` text, and 本週到目前（週一起） with this week's total. The change carries no colour or arrow: more tokens is not by itself good or bad. Counted tokens are input + output + cache write; the week starts Monday 00:00 local time.
+
+### Budget Bar
+At the top of each project column, directly under the name row, so bars line up across the page. A 13px label line (left: state word and percent; right: used / budget in k) over an 8px bar on a `hairline-soft` track, 4px corners, fill width capped at 100%.
+- **Under 80%:** label 本週配額 in `ink-2`, `teal` fill.
+- **80% to 100%:** label 接近配額 in bold `budget-warn`, `budget-warn` fill. No background, no icon.
+- **Over 100%:** the whole bar becomes a `call` block (6px corners, 8px 10px padding, 700 weight, 15px label 超出配額 N%), used / budget in `call-ink`, the track in `call-ink` with a `display` black fill. Same weight as a waiting card.
+- **No budget set:** one `ink-3` line, 本週已用 44.3k・未設配額, no bar. **Usage unreadable:** 本週用量讀不到・未設配額.
+Budgets live in the user's config.json, never in progress files. caimander only reports; it never stops an agent.
 
 ### Page Bar (signature)
 The `<summary>` of each page. Closed: white, hairline border, 8px corners, `ink-2` 14px text, bold 第 N 頁, project names wrapping anywhere, then the page waiting badge (13px/700, lit `display`/`lit` when the page has waiting cards, `unlit-bg`/`unlit` reading 沒有等你的事 otherwise), and 打開這頁 in `teal` at the far right. Open: `shell` fill and border, white text, 目前這頁 in `shell-ink`. Native marker hidden; default cursor. Below 900px the bar wraps with 8px 12px padding.
@@ -433,7 +469,7 @@ White panel, 1px `hairline`, 8px corners, 14px 16px padding, 10px gap, a 16px/70
 - **任務分布:** a 16px proportion bar (4px corners, 2px gaps, segments min 4px, zero-count segments omitted) in the four status-mark colours, above a 14px `ink-2` list of each status with its mark and bold count.
 - **Agent 與進度檔:** a left-aligned table: agent, 機器, 狀態 (dot plus word), 進度檔, 最後更新, csf. An abnormal file status (過期, 格式錯誤, 版本不支援, 尚無進度檔) is bold `blocked-ink`.
 - **全部任務:** a table of every task under the header 完整標題與描述: full title (min 14em, 500 weight) with the description, when present, on its own line beneath (13px/400 `ink-3`, max-width 44em), with status (mark plus word), 代號, 負責 and a right-aligned Token 7 天.
-- **每日 token・近 7 天:** a CSS bar list, one row per day: date (3.5em), a 12px bar of `teal` on a `hairline-soft` track (3px corners), value right-aligned (4.5em), 13px `ink-2`; a 7 天合計 line under it.
+- **本週配額與每日用量:** placed before 全部任務 so an over-budget project is seen early. The budget bar at large size (14px label, 14px bar, no top margin), then a CSS bar list with one row per day of this week (weekday and date, 5.5em, no wrap; a 12px `teal` bar on a `hairline-soft` track scaled to the busiest day; value right-aligned 4.5em; 13px `ink-2`). Under it, 13px `ink-3`: 讀取快取另計 X，不算進配額. A project with no budget gets a line saying how to add one in config.json.
 - **依 feature 與 agent:** the token table at full feature names.
 
 ## Do's and Don'ts

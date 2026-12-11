@@ -107,6 +107,27 @@ footer .ag{display:inline-flex}
 .pb>details>summary,.zero{font-weight:600}
 .pb>details>summary{justify-content:flex-start}
 .pb>details>summary::after{margin-left:auto}
+/* weekly token totals in the header */
+.wk{display:flex;gap:24px;margin:0}
+.wk div{display:flex;flex-direction:column;gap:2px}
+.wk dt{font-size:13px}
+.wk dd{margin:0;font-size:13px;white-space:nowrap}
+.wk b{font-size:18px;font-weight:700;margin-right:6px}
+/* weekly budget bar at the top of each project column (inside the header row) */
+.bud{display:flex;flex-direction:column;gap:5px;margin:10px 0 2px;font-size:13px}
+.bl{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bl b{font-weight:700}
+.bt{display:block;height:8px;overflow:hidden}
+.bt i{display:block;height:100%}
+.bud.over{padding:8px 10px;font-weight:700}
+.bud.over .bl span:first-child{font-size:15px}
+.bud.big{margin-top:0;font-size:14px}
+.bud.big .bt{height:14px}
+.cr{font-size:13px}
+@media (max-width:899px){
+  .wk{gap:16px;flex-wrap:wrap}
+  .master{flex-wrap:wrap}
+}
 
 /* card opens in place: full title, id, owner, tokens */
 .c{padding:0}
@@ -150,7 +171,7 @@ footer .ag{display:inline-flex}
 .tl td:last-child{text-align:right}
 .fs{font-weight:700}
 .days{display:flex;flex-direction:column;gap:6px}
-.days li{display:grid;grid-template-columns:3.5em minmax(0,1fr) 4.5em;align-items:center;gap:10px;font-size:13px}
+.days li{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;white-space:nowrap;align-items:center;gap:10px;font-size:13px}
 .db{height:12px}
 .db i{display:block;height:100%}
 .dv{text-align:right}
@@ -252,6 +273,25 @@ footer .ag{color:var(--ink3)}
 .dw .ds{color:var(--panel)}
 .tl .ds{color:var(--ink3)}
 .s-w:not(.on)::before{background:var(--idle)}
+/* budget: teal under 80%, amber 80-100%, over 100% takes the calling fill (it needs your decision) */
+:root{--budget-warn:#9a6200}
+.wk dt{color:var(--shell-ink)}
+.wk dd{color:var(--shell-ink)}
+.wk b{color:#fff}
+.side.hot{background:var(--call)}
+.side.hot span{color:var(--call-ink)}
+.bud{color:var(--ink2)}
+.bt{background:var(--line2);border-radius:4px}
+.bt i{border-radius:4px}
+.bud.ok .bt i{background:var(--teal)}
+.bud.warn .bl span:first-child{color:var(--budget-warn);font-weight:700}
+.bud.warn .bt i{background:var(--budget-warn)}
+.bud.over{background:var(--call);color:#fff;border-radius:6px}
+.bud.over .bl span:last-child{color:var(--call-ink)}
+.bud.over .bt{background:var(--call-ink)}
+.bud.over .bt i{background:var(--disp)}
+.bud.none{color:var(--ink3)}
+.cr{color:var(--ink3)}
 
 </style>
 </head>
@@ -266,11 +306,11 @@ footer .ag{color:var(--ink3)}
 <section class="dsec"><h2>任務分布</h2><p class="none">沒有任務</p><ul class="slist"><li class="s-w">等你確認 <b>0</b></li><li class="s-d">進行中 <b>0</b></li><li class="s-t">待辦 <b>0</b></li><li class="s-f">完成 <b>0</b></li></ul></section>
 <section class="dsec"><h2>Agent 與進度檔</h2><div class="ts"><table class="dt"><thead><tr><th scope="col">agent</th><th scope="col">機器</th><th scope="col">狀態</th><th scope="col">進度檔</th><th scope="col">最後更新</th><th scope="col">csf</th></tr></thead><tbody><tr><th scope="row">pixel-pm</th><td>build-box</td><td><span class="ag"><i class="working"></i>工作中</span></td><td class="fs">尚無進度檔</td><td>—</td><td>—</td></tr></tbody></table></div></section>
 </div>
-<section class="dsec"><h2>全部任務</h2><div class="ts"><p class="none">沒有可讀的任務：進度檔不存在或讀不懂。</p></div></section>
 <div class="dgrid">
-<section class="dsec"><h2>每日 token・近 7 天</h2><ul class="days"><li><span class="dd">12/05</span><span class="db"><i style="width:71.3%"></i></span><span class="dv">8.2k</span></li><li><span class="dd">12/06</span><span class="db"><i style="width:100.0%"></i></span><span class="dv">11.5k</span></li><li><span class="dd">12/07</span><span class="db"><i style="width:86.1%"></i></span><span class="dv">9.9k</span></li><li><span class="dd">12/08</span><span class="db"><i style="width:61.7%"></i></span><span class="dv">7.1k</span></li><li><span class="dd">12/09</span><span class="db"><i style="width:90.4%"></i></span><span class="dv">10.4k</span></li><li><span class="dd">12/10</span><span class="db"><i style="width:78.3%"></i></span><span class="dv">9.0k</span></li><li><span class="dd">12/11</span><span class="db"><i style="width:68.7%"></i></span><span class="dv">7.9k</span></li></ul><p class="none">7 天合計 64.0k</p></section>
+<section class="dsec"><h2>本週配額與每日用量</h2><div class="bud none"><span>本週已用 <b>44.3k</b>・未設配額</span></div><ul class="days"><li><span class="dd">一 12/07</span><span class="db"><i style="width:95.2%"></i></span><span class="dv">9.9k</span></li><li><span class="dd">二 12/08</span><span class="db"><i style="width:68.3%"></i></span><span class="dv">7.1k</span></li><li><span class="dd">三 12/09</span><span class="db"><i style="width:100.0%"></i></span><span class="dv">10.4k</span></li><li><span class="dd">四 12/10</span><span class="db"><i style="width:86.5%"></i></span><span class="dv">9.0k</span></li><li><span class="dd">五 12/11</span><span class="db"><i style="width:76.0%"></i></span><span class="dv">7.9k</span></li></ul><p class="none">未設配額：在 config.json 的 budgets 加上這個專案，這裡就會出現進度條。</p><p class="cr">讀取快取另計 <b>120.4k</b>，不算進配額。</p></section>
 <section class="dsec"><h2>依 feature 與 agent</h2><p class="none">沒有進度檔，對不到 feature：64.0k 全部算未分類。</p></section>
 </div>
+<section class="dsec"><h2>全部任務</h2><div class="ts"><p class="none">沒有可讀的任務：進度檔不存在或讀不懂。</p></div></section>
 <footer><span>只讀・完整標題和描述在點開卡片或詳細頁顯示</span><span class="ag"><i class="working"></i>工作中</span><span class="ag"><i class="idle"></i>閒置或完成</span><span class="ag"><i class="blocked"></i>卡住</span><span class="ag"><i class="na"></i>狀態無法取得</span><span>範例資料，專案與機器名稱皆為虛構</span></footer></main>
 </body>
 </html>
