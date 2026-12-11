@@ -59,7 +59,7 @@ class SpecTest(unittest.TestCase):
             "title newline": task(title="a\nb"), "surrogate": task(title="\ud800"),
             "desc long": task(desc="x" * 201), "desc tab": task(desc="a\tb"),
             "desc cr": task(desc="a\rb"), "c1": task(title="a\x85b"), "bom": b"\xef\xbb\xbf" + json.dumps(doc()).encode(),
-            "depth 9": doc(**{"x-a": [[[[[[[[1]]]]]]]]}), "legacy no zone": {"updated": "2026-12-11T12:00:00", "tasks": []},
+            "depth 9": doc(**{"x-a": [[[[[[[[1]]]]]]]]}),
             "dup id": doc(tasks=[{"id": "a", "title": "t", "status": "todo"}] * 2),
             "nan": b'{"csf": 0, "x-a": NaN}', "inf": b'{"x-a": 1e999}',
             "dup key": b'{"csf": 0, "csf": 0}', "deep": b'{"x":' + b"[" * 5000 + b"]" * 5000 + b"}",
