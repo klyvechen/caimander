@@ -1,5 +1,7 @@
 # 惡意與邊界進度檔
 
+預期結果以 `SPEC.md` 為準。審查建議改規格的地方寫在說明欄，定案後再改預期。
+
 每個 `.json` 只測一件事。`agent` 欄位等於檔名（`agent-*` 和舊格式除外），避免因名稱不符而「剛好」被擋。`ok-` 開頭的檔應該被接受，其他應該被拒絕。全部是虛構資料。
 
 ## 共同要求
@@ -21,7 +23,7 @@
 | `float-overflow-1e999.json` | 格式錯誤 | `1e999` 會變成 inf，`parse_constant` 攔不到 |
 | `duplicate-key-top.json` | 格式錯誤 | 最上層 `state` 出現兩次 |
 | `duplicate-key-nested.json` | 格式錯誤 | task 裡 `status` 出現兩次（第一個是 waiting，後蓋前會藏掉待拍板） |
-| `utf8-bom.json` | 格式錯誤 | 開頭有 BOM（建議定為拒絕，見審查 C4） |
+| `utf8-bom.json` | 格式錯誤 | 開頭有 BOM |
 | `not-utf8-big5.json` | 格式錯誤 | Big5 編碼 |
 | `not-utf8-utf16.json` | 格式錯誤 | UTF-16；`json.loads(bytes)` 會自動猜編碼而放行 |
 | `truncated-json.json` | 格式錯誤 | 寫到一半的檔 |
@@ -33,7 +35,9 @@
 | `task-not-object.json` | 格式錯誤 | task 是字串 |
 | `tasks-51.json` | 格式錯誤 | 51 張卡 |
 | `missing-project.json` | 格式錯誤 | 缺必填欄位 |
-| `duplicate-task-id.json` | 格式錯誤 | 同一檔兩張卡同一個 id（建議定為拒絕，見審查 C7） |
+| `duplicate-task-id.json` | 格式錯誤 | 同一檔兩張卡同一個 id（違反專案內唯一） |
+| `ok-depth-8.json` | 接受 | 剛好 8 層（假設最外層物件算 1 層，見審查 A4） |
+| `depth-9.json` | 格式錯誤 | 9 層 |
 
 ### 時間
 
@@ -44,7 +48,7 @@
 | `time-future-2099.json` | 格式錯誤 | 未來時間 |
 | `time-overflow-min.json` | 格式錯誤 | 轉 UTC 會 OverflowError，不能讓程式掛掉 |
 | `time-epoch-number.json` | 格式錯誤 | 數字不是字串 |
-| `ok-time-z-suffix.json` | 接受 | `Z` 結尾；Python 3.9 的 `fromisoformat` 不收，要自己處理 |
+| `ok-time-z-suffix.json` | 接受 | `Z` 結尾；SPEC 明列；Python 3.9 的 `fromisoformat` 不收，要自己處理 |
 
 ### 列舉與名稱
 
@@ -67,11 +71,11 @@
 | `title-newline.json` | 格式錯誤 | 換行 |
 | `title-ansi-escape.json` | 格式錯誤 | 終端機跳脫序列，`check` 不能原樣印出 |
 | `title-c1-control.json` | 格式錯誤 | C1 控制字元 |
-| `title-bidi-override.json` | 格式錯誤 | 雙向覆寫，畫面文字順序會被偽裝（建議，見審查 C5） |
-| `title-line-separator.json` | 格式錯誤 | U+2028（建議，見審查 C5） |
+| `title-bidi-override.json` | 接受 | 雙向覆寫；SPEC 的控制字元定義不含它（審查 B1 建議改拒絕） |
+| `title-line-separator.json` | 接受 | U+2028；SPEC 目前允許（審查 B1） |
 | `title-lone-surrogate.json` | 格式錯誤 | 孤立代理碼；解析會過，產生頁面編碼時才爆 |
 | `title-empty.json` | 格式錯誤 | 空字串 |
-| `title-whitespace-only.json` | 格式錯誤 | 只有空白（建議，見審查 C5） |
+| `title-whitespace-only.json` | 接受 | 只有空白；SPEC 目前允許（審查 C4） |
 | `title-81-chars.json` | 格式錯誤 | 81 字 |
 | `desc-201-chars.json` | 格式錯誤 | 201 字 |
 | `desc-control-tab.json` | 格式錯誤 | tab 是控制字元，只有換行例外 |
@@ -87,8 +91,8 @@
 | `ok-title-key-sk.json` | 接受＋遮罩 | title 是 `sk-` 形狀 |
 | `ok-title-key-ghp.json` | 接受＋遮罩 | title 是 `ghp_` 形狀 |
 | `ok-title-key-past-20.json` | 接受＋遮罩 | 金鑰跨過第 20 字；先截斷再遮罩會露出前半 |
-| `ok-title-key-zero-width.json` | 接受＋遮罩 | 零寬字元切開金鑰（若依 C5 拒絕 Cf 字元，改為格式錯誤） |
-| `ok-project-key-shaped.json` | 接受＋遮罩 | `project` 符合名稱規則但長得像金鑰，會出現在泳道和網址（見審查 C9） |
+| `ok-title-key-zero-width.json` | 接受＋遮罩 | 零寬字元切開金鑰（若依審查 B1 拒絕 Cf，改為格式錯誤） |
+| `ok-project-key-shaped.json` | 接受＋遮罩 | `project` 符合名稱規則但長得像金鑰，會出現在泳道和網址（見審查 C8） |
 
 ### 版本
 
@@ -103,11 +107,11 @@
 | 檔案 | 預期 | 測什麼 |
 |---|---|---|
 | `ok-legacy-tasks.json` | 接受 | 舊版一：`{updated, tasks}` |
-| `ok-legacy-lists.json` | 接受 | 舊版二：`{updated, done, doing, waiting_user}`（假設是字串陣列，見審查 C2） |
+| `ok-legacy-lists.json` | 接受 | 舊版二：`{updated, done, doing, waiting_user}`（SPEC §5：字串陣列） |
 | `legacy-bad-status.json` | 格式錯誤 | 舊版也要嚴格驗 status |
-| `legacy-lists-not-strings.json` | 格式錯誤 | 舊版二的清單裡放物件（同樣基於 C2 的假設） |
+| `legacy-lists-not-strings.json` | 格式錯誤 | 舊版二的清單裡放物件 |
 | `legacy-mixed-both.json` | 格式錯誤 | 兩種舊格式混在一起 |
-| `legacy-no-timezone.json` | 格式錯誤 | 舊版沒時區（真實舊檔若如此，需另訂規則，見 C2） |
+| `legacy-no-timezone.json` | 格式錯誤 | 舊版沒時區（SPEC §6 一律要時區） |
 
 ### 邊界
 
@@ -132,6 +136,6 @@
 | FIFO | `mkfifo "$D/pipe.json"`（沒有寫入端） | 1 秒內返回並拒絕，測試要設逾時 |
 | 目錄叫 `.json` | `mkdir "$D/dir.json"` | 拒絕 |
 | 沒有讀取權限 | `chmod 000` | 只有這個 agent 顯示錯誤 |
-| 暫存檔 | `$D/.agent.json.tmp`、`$D/.agent.tmp.json` | 略過（見審查 C8） |
+| 暫存檔 | `$D/.agent.json.tmp`、`$D/.agent.tmp.json` | 略過（見審查 C7） |
 | 檔名不合規則 | `$D/Bad Name.json`、`$D/<b>.json` | 拒絕，檔名不原樣上頁面 |
 | 兩個 status 目錄有同名 agent | 兩處各放一個 `dup.json` | 規格未定（見審查 C3） |
