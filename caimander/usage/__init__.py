@@ -113,7 +113,7 @@ def _update(data, config, cache, path):
         commits.refresh(memo, config.project_paths, data.at.timestamp(), data.at.timestamp() - KEEP_DAYS * 86400)
         _read(db, memo, config, agent_project, data.at, oldest)
         db.execute("DELETE FROM entries WHERE day < ?", (oldest.isoformat(),))
-        totals = _totals(db, config.machine, agent_project, commits.index(memo.get("commits", {}).get("by", {})))
+        totals = _totals(db, config.machine, agent_project, commits.index(memo.get("commits")))
         changed = db.total_changes > 0 or not row or json.loads(row[0]) != memo
         if changed:
             db.execute("DELETE FROM memo")
