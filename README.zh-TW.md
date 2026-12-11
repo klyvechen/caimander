@@ -61,7 +61,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 | 欄位 | 用途 |
 |---|---|
-| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。**下一版才會支援**，在那之前看板固定是中文。 |
+| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
 | `machine` | 這台機器在看板上的名稱。 |
 | `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
 | `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。 |

@@ -61,7 +61,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 
 | Key | What it does |
 |---|---|
-| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. **Coming in the next release**; until then the board is in Chinese. |
+| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
 | `machine` | This machine's name on the board. |
 | `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
 | `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |
