@@ -58,7 +58,7 @@ tailscale serve --bg --https=9791 http://127.0.0.1:8791
 {"tailnet_logins": ["demo@example.com"]}
 ```
 
-Serve adds a `Tailscale-User-Login` header with the account that is really calling. caimander answers the paths without `/b/<token>` only when all of this holds: `tailnet_logins` is not empty, the request comes from this machine, there is exactly one `Tailscale-User-Login` and it is exactly one of your logins, there is no `Tailscale-Funnel-Request` header, and there is exactly one `Host` header of the form `<name>.ts.net` or `<name>.ts.net:<port>`. Anything else gets 404. The token links work as before.
+Serve adds a `Tailscale-User-Login` header with the account that is really calling. caimander answers the paths without `/b/<token>` only when all of this holds: `tailnet_logins` is not empty, the request comes from this machine, there is exactly one `Tailscale-User-Login` and it is exactly one of your logins, there is no `Tailscale-Funnel-Request` header, and there is exactly one `Host` header of the form `<name>.ts.net` or `<name>.ts.net:<port>`. Anything else gets 404 (429 after more than 20 failed tries from one address in a row). The token links work as before.
 
 **Do not use Funnel.** Funnel can only listen on ports 443, 8443 and 10000, so the board on 9791 cannot be made public that way. If someone did start a Funnel to it, requests through a Funnel carry no login header (and Serve strips a forged one), so they are refused.
 

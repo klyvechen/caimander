@@ -58,7 +58,7 @@ tailscale serve --bg --https=9791 http://127.0.0.1:8791
 {"tailnet_logins": ["demo@example.com"]}
 ```
 
-Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳號。只有下列條件全部成立，caimander 才會放行不帶 `/b/<token>` 的路徑：`tailnet_logins` 不是空的、請求來自本機、`Tailscale-User-Login` 剛好只有一個而且完全等於其中一個登入名稱、沒有 `Tailscale-Funnel-Request` 標頭、`Host` 剛好只有一個而且格式是 `<名稱>.ts.net` 或 `<名稱>.ts.net:<port>`。其他一律回 404。帶 token 的連結照舊。
+Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳號。只有下列條件全部成立，caimander 才會放行不帶 `/b/<token>` 的路徑：`tailnet_logins` 不是空的、請求來自本機、`Tailscale-User-Login` 剛好只有一個而且完全等於其中一個登入名稱、沒有 `Tailscale-Funnel-Request` 標頭、`Host` 剛好只有一個而且格式是 `<名稱>.ts.net` 或 `<名稱>.ts.net:<port>`。其他一律回 404；同一個來源連續失敗超過 20 次後，會改回 429。帶 token 的連結照舊。
 
 **不要用 Funnel。** Funnel 只能開在 443、8443、10000 這幾個 port，所以 9791 上的看板不可能被這樣公開。就算有人對它開了 Funnel，經過 Funnel 的請求沒有登入標頭（偽造的也會被 Serve 拿掉），一樣進不來。
 
