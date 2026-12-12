@@ -42,6 +42,28 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 The private link token is created on first start in `~/.config/caimander/token` (mode 0600). To change the link, delete that file and restart. To see the board from another device, put your own tunnel in front of it (for example Tailscale Serve); caimander itself only listens on 127.0.0.1. `caimander render > board.html` writes a static page instead.
 
+If you only look at the board on the machine that runs it, set `"local_no_token": true` and open `http://127.0.0.1:8787/`.
+
+> **Warning:** do not turn on `local_no_token` if a tunnel or reverse proxy (Tailscale, cloudflared, ssh port forwarding, nginx and the like) leads to this port. What comes through it also arrives from this machine, so the board could be open to others with no token at all. Any other user or program on this machine can read it too.
+
+### Phone over Tailscale
+
+To open the board from your phone without the token, put Tailscale Serve in front of it and list your own Tailscale login in `tailnet_logins`:
+
+```
+tailscale serve --bg --https=9791 http://127.0.0.1:8791
+```
+
+```json
+{"tailnet_logins": ["demo@example.com"]}
+```
+
+Serve adds a `Tailscale-User-Login` header with the account that is really calling. caimander answers the paths without `/b/<token>` only when all of this holds: `tailnet_logins` is not empty, the request comes from this machine, there is exactly one `Tailscale-User-Login` and it is exactly one of your logins, there is no `Tailscale-Funnel-Request` header, and there is exactly one `Host` header of the form `<name>.ts.net` or `<name>.ts.net:<port>`. Anything else gets 404 (429 after more than 20 failed tries from one address in a row). The token links work as before.
+
+**Do not use Funnel.** Funnel can only listen on ports 443, 8443 and 10000, so the board on 9791 cannot be made public that way. If someone did start a Funnel to it, requests through a Funnel carry no login header (and Serve strips a forged one), so they are refused.
+
+What remains: another program or another OS account on this machine can connect to `127.0.0.1` directly and send these headers itself. A program of your own account can already read the token file, so this only matters on a machine shared with other people.
+
 ## Things to know before you start
 
 1. **The link is the password.** Anyone with `/b/<token>/` sees the board, including task titles, descriptions and token use. Do not paste it into chats or tickets. If it leaks, delete `~/.config/caimander/token` and restart.
@@ -49,7 +71,7 @@ The private link token is created on first start in `~/.config/caimander/token` 
 3. **`waiting` is for you only.** Ask agents to use it only when you must decide; otherwise it stops standing out.
 4. **Names are lowercase.** `agent`, `project` and task `id` use `a-z 0-9 . _ -`. A capital letter or a non-ASCII letter makes the whole file invalid; `caimander check` tells you which field.
 5. **Times need a time zone, from the clock.** A guessed time more than 5 minutes ahead makes the file invalid.
-6. **Token numbers need a first scan.** The first start reads three weeks of logs (tens of seconds). Usage counts for the right project only if `projects.paths` lists its folders, and for the right task only if branches are named after task ids; the rest shows as unclassified.
+6. **Token numbers need a first scan.** The first start reads three weeks of logs (tens of seconds). Usage counts for the right project only if `projects.paths` lists its folders, and for the right task only if branches are named after task ids; tokens no branch name places can go to a commit instead (below); the rest shows as unclassified.
 7. **Budgets warn, they do not stop.** caimander never stops an agent.
 8. **Screenshots are off by default.** Images cannot be masked; turn them on only if your agents keep secrets out of them.
 9. **Other machines need ssh without a password**, and `python3` (plus `caimander` for token counts) on the non-interactive `PATH` (see below).
@@ -61,10 +83,15 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 
 | Key | What it does |
 |---|---|
-| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. **Coming in the next release**; until then the board is in Chinese. |
+| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
+| `status_required` | Agent name patterns (`a-z 0-9 . _ -` plus `*` and `?`), default `["*-pm", "ceo"]`. Only an agent matching one of them is listed under "Needs attention" when it runs (in herdr) but has no status file. `[]` never warns. Other agents show their herdr state as usual. |
+| `local_no_token` | `true`: open the board on this machine without the token, at `/` (off by default). Only requests from this machine whose address is `127.0.0.1`, `localhost` or `[::1]` with the right port. **Never with a tunnel or proxy in front** (see the warning above). |
+| `tailnet_logins` | Up to 8 Tailscale logins (usually an email; 1 to 254 visible ASCII characters, no spaces), default `[]`. Requests that come through Tailscale Serve from one of these accounts need no token. See "Phone over Tailscale". |
+| `projects.<name>.owner` | The agent you talk to about that project, usually its PM. |
+| `reply_url` | An `https://` address template of an outside messenger such as Relay, for the "Message the project owner" and "Reply" links. `{project}`, `{owner}` and `{task}` may only be whole query values, e.g. `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`. Shown only with an owner, and never in `caimander render` files. The board itself sends nothing. |
 | `machine` | This machine's name on the board. |
 | `status_dirs` | More status directories to read, besides `~/.caimander/status/`. |
-| `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). |
+| `remotes` | Other machines whose status directories are read over ssh (read-only; the remote needs `python3`). Optional per remote: `herdr_bin` and `caimander_bin`, the program to run over there (default `herdr` and `caimander`). See "Other machines". |
 | `herdr` | Read agent states (working, idle, blocked) from herdr. |
 | `projects` | `{"<project>": {"paths": [...], "description": "...", "links": {"github": "https://...", "qa": "https://...", "staging": "https://...", "live": "https://..."}}}`: `paths` counts token usage from tool sessions under those directories for the project. `description` and `links` show on the project's detail page; links must be `https://`, and only this file can set them (never a status file). |
 | `agents` | `{"<agent>": {"project": "<project>"}}`: the project for an agent whose logs carry no project directory. |
@@ -83,13 +110,28 @@ Token usage is read from Claude Code and Codex logs on this machine (numbers onl
 
 `"usage": true` also counts that machine's tokens. It needs caimander installed over there (`pip install git+https://github.com/klyvechen/caimander`): your board runs `ssh <host> caimander usage --json` and gets back sums only, no paths, branch names or message ids. Put that machine's `projects` and `agents` mapping in **its own** `config.json`. Numbers are refreshed in the background every 5 minutes, and the board says so when they are missing or old.
 
-ssh runs that command in a non-interactive shell, which often does not have pip's script directory in `PATH`. Test with:
+ssh runs commands in a non-interactive shell, which often does not have pip's script directory (or herdr's) in `PATH`. **The simplest fix is the full path in your config; you do not need to touch the other machine's shell files:**
+
+```json
+"remotes": [{"machine": "build-box", "host": "build-box", "usage": true, "herdr": true,
+             "caimander_bin": "~/.local/bin/caimander", "herdr_bin": "/opt/homebrew/bin/herdr"}]
+```
+
+Each value must be an absolute path (`/...`) or start with `~/` (the other machine's home), use only `a-z A-Z 0-9 . _ / -`, and contain no `..`; anything else is a configuration error, because the value is put into the command that ssh runs. To find the path, run `command -v caimander` in a normal terminal on that machine (or `python3 -m site --user-base`, then `bin/`).
+
+If you would rather not set paths, make `ssh <host> command -v caimander` print something: add the directory to `PATH` in `~/.zshenv` (zsh) or near the top of `~/.bashrc`, above any "not interactive, return" line (bash), or link the program into a directory that is already there, such as `/usr/local/bin`.
+
+### Tokens by commit
+
+For tokens that no branch name and no `doing` card could place, caimander looks at the git repositories at (or directly under) each of the project's `paths`. End every commit message with `Agent: <agent name>` and start the first line with the task id:
 
 ```
-ssh <host> command -v caimander
+[login-page] Add the form
+
+Agent: demo-dev
 ```
 
-If that prints nothing, find the script (`python3 -m site --user-base` on the other machine, then `bin/`), and either add that directory to `PATH` in `~/.zshenv` (zsh) or near the top of `~/.bashrc`, above any "not interactive, return" line (bash), or link it into a directory that is already there, such as `/usr/local/bin`.
+The tokens an agent used between its previous commit and this one go to `login-page`, if that commit is less than 24 hours after them (older tokens stay unclassified, rather than being counted wrongly). caimander reads only the commit time, the `[id]` and the `Agent` trailer, never a diff, and keeps nothing else. Worktrees of one repository are read once. For an agent on another machine, that machine counts it with its own `projects.paths`.
 
 ## Safety
 

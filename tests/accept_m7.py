@@ -38,7 +38,7 @@ def write(path, doc):
 
 
 def project(**item):
-    write(CONFIG, {"herdr": False, "projects": {"demo": item}})
+    write(CONFIG, {"lang": "zh-Hant", "herdr": False, "projects": {"demo": item}})
 
 
 def render():

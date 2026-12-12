@@ -1,5 +1,4 @@
 import glob
-import hashlib
 import json
 import os
 import shutil
@@ -10,10 +9,9 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from caimander import board, collect, config, usage
+from caimander import board, collect, config, i18n, usage
 from caimander.sources.base import Unavailable
 from caimander.usage import remote
-from caimander.usage.common import key
 from caimander.sources.base import AgentSnapshot
 
 # Everything here is made up. SECRET stands for conversation text and paths.
@@ -118,18 +116,16 @@ class ClaudeTest(Case):
         self.assertEqual({"login-page": {"demo-dev": 16}, "oauth": {"demo-dev": 17},
                           None: {"demo-dev": 18 + 19}}, u.tables["acme"])
 
-    def test_cwd_project_takes_precedence_over_agent_mapping(self):
-        self.config = self.config._replace(agent_projects={"demo-dev": "other"})
+    def test_agent_project_takes_precedence_over_cwd(self):
         self.append(self.LOG, {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
-                    self.assistant("branch", 1, branch="feat/login-page"),
-                    self.assistant("doing", 2),
-                    dict(self.assistant("fallback", 3), cwd=self.home + "/unknown"))
-        agents = (snap("demo-dev", "other", "billing"), snap("demo-pm", "acme", "login-page", "billing"))
-        data, summary = self.run_usage(*agents)
-        self.assertEqual({"login-page": {"demo-dev": 16}, None: {"demo-dev": 17}},
-                         summary.tables["acme"])
-        self.assertEqual({"billing": {"demo-dev": 18}}, summary.tables["other"])
-        self.assertEqual({"acme", "other"}, {r["project"] for r in usage.export(data, self.config)["rows"]})
+                    self.assistant("m1", 1))
+        self.append(".claude/projects/p/s2.jsonl", self.assistant("m2", 2, session="s2"))  # no name: cwd decides
+        agents = (snap("demo-dev", "other", "billing"), snap("demo-pm", "acme", "login-page"))
+        for mapping, project in (({}, "other"), ({"demo-dev": "third"}, "third")):
+            self.config = self.config._replace(agent_projects=mapping)
+            data, summary = self.run_usage(*agents)
+            self.assertEqual({"demo-dev": 16}, {a: n for r in summary.tables[project].values() for a, n in r.items()})
+            self.assertEqual({project, "acme"}, {r["project"] for r in usage.export(data, self.config)["rows"]})
 
 
 class CodexTest(Case):
@@ -159,34 +155,88 @@ class CodexTest(Case):
                                                 "cache_write", "cache_read")))
         self.assertEqual(94, u.this_week)
 
-    def test_session_ids_distinguish_equal_counters_and_dedup_fork_history(self):
-        count = self.count(100)
-        self.append(self.LOG + "a.jsonl", self.meta(id="parent"), count, count)
-        self.append(self.LOG + "b.jsonl", self.meta(id="independent"), count)
-        self.append(self.LOG + "c.jsonl", self.meta(0.5, id="child", forked_from_id="parent"), count)
-        self.assertEqual(94, self.run_usage()[1].this_week)
-        self.append(self.LOG + "c.jsonl", self.count(100, 0.25))
-        self.assertEqual(141, self.run_usage()[1].this_week)
-        self.assertEqual(141, self.run_usage()[1].this_week)
+    def week(self):
+        return self.run_usage()[1].this_week
 
-    def test_replays_existing_ledger_once_to_replace_legacy_key(self):
-        self.run_usage()
-        path = self.LOG + "a.jsonl"
-        self.append(path, self.meta(id="first"), self.count(100))
-        self.append(self.LOG + "b.jsonl", self.meta(id="second"), self.count(100))
-        log = os.path.join(self.home, path)
-        info = os.stat(log)
-        numbers = [100, 0, 0, 0, 0, 100, 60, 10, 7, 0]
-        legacy_id = "x:" + hashlib.sha256(repr(numbers).encode()).hexdigest()[:24]
-        with sqlite3.connect(os.path.join(self.home, ".cache/caimander/state.db")) as db:
-            db.execute("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                       (legacy_id, "codex", NOW.date().isoformat(), "codex", "acme", None,
-                        "unknown", 30, 7, 10, 60))
-            memo = json.loads(db.execute("SELECT value FROM memo").fetchone()[0])
-            memo["files"][key(log)] = {"ino": info.st_ino, "off": info.st_size}
-            db.execute("UPDATE memo SET value = ?", (json.dumps(memo),))
-        self.assertEqual(94, self.run_usage()[1].this_week)
-        self.assertEqual(94, self.run_usage()[1].this_week)
+    def fork(self, parent, child):
+        return self.meta(0.5, id=child, parent_thread_id=parent)
+
+    def test_fork_of_a_fork_counts_copied_history_once(self):
+        event = self.count(100)
+        self.append(self.LOG + "a.jsonl", self.meta(id="a"), event)
+        self.append(self.LOG + "b.jsonl", self.fork("a", "b"), event)
+        self.assertEqual(47, self.week())  # one level
+        self.append(self.LOG + "c.jsonl", self.fork("b", "c"), event)
+        self.assertEqual(47, self.week())  # two
+        self.append(self.LOG + "d.jsonl", self.fork("c", "d"), event)
+        self.assertEqual(47, self.week())  # three
+        self.append(self.LOG + "d.jsonl", self.count(200, 0.25))
+        self.assertEqual(94, self.week())  # its own new event
+        self.assertEqual(94, self.week())
+
+    def test_an_event_logged_again_later_counts_once(self):
+        log = self.LOG + "a.jsonl"
+        self.append(log, self.meta(id="a"), self.count(100, 1), self.count(100, 0.75))
+        self.assertEqual(47, self.week())
+        self.append(log, self.count(100, 0.5))  # read in a later run
+        self.assertEqual(47, self.week())
+        self.append(self.LOG + "b.jsonl", self.fork("a", "b"), self.count(100, 1), self.count(100, 0.75))
+        self.assertEqual(47, self.week())
+
+    def test_same_numbers_at_another_time_count_again(self):
+        self.append(self.LOG + "a.jsonl", self.meta(id="a"), self.count(100, 1))
+        self.append(self.LOG + "b.jsonl", self.meta(id="b"), self.count(100, 0.5))
+        self.assertEqual(94, self.week())
+
+    def test_a_log_without_meta_removes_nothing(self):
+        self.append(self.LOG + "a.jsonl", self.meta(id="a"), self.count(100, 1))
+        self.append(self.LOG + "b.jsonl", self.meta(id="b"), self.count(100, 0.5))
+        self.assertEqual(94, self.week())
+        self.append(self.LOG + "0.jsonl", self.count(100, 1), self.count(200, 0.75))  # no session_meta
+        self.assertEqual(141, self.week())  # the copy of a's event is not counted, the other one is added
+        self.assertEqual(141, self.week())
+
+    def test_older_codex_rows_are_replaced_once_and_nothing_else_changes(self):
+        log, other = self.LOG + "a.jsonl", ".claude/projects/p/s1.jsonl"
+        self.append(log, self.meta(id="a"), self.count(100))
+        self.append(other, self.assistant("m1", 5))
+        status = snap("demo-dev", "acme", "oauth")
+        self.run_usage(status)
+        state = os.path.join(self.home, ".cache/caimander/state.db")
+
+        def ledger():
+            with sqlite3.connect(state) as db:
+                memo = json.loads(db.execute("SELECT value FROM memo").fetchone()[0])
+                return memo, sorted(db.execute("SELECT * FROM entries").fetchall())
+
+        def insert(row_id, source):
+            with sqlite3.connect(state) as db:
+                db.execute("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (row_id, source, NOW.date().isoformat(), source, None, None,
+                            "unknown", 30, 7, 10, 60, NOW.timestamp()))
+
+        # what an older version left behind: its two kinds of codex ids, and no flag
+        memo, rows = ledger()
+        kept = [r for r in rows if r[1] != "codex"]
+        with sqlite3.connect(state) as db:
+            db.execute("DELETE FROM entries WHERE source = 'codex'")
+            old = dict(memo)
+            del old["codex_ids"]
+            db.execute("UPDATE memo SET value = ?", (json.dumps(old),))
+        insert("x:one", "codex")
+        insert("x2:two", "codex")
+        insert("x:not-codex", "records")
+        for _ in range(2):
+            self.run_usage(status)
+            after, rows = ledger()
+            self.assertEqual(["x3:"], [r[0][:3] for r in rows if r[1] == "codex"])
+            self.assertEqual(sorted(kept), [r for r in rows if r[1] == "claude"])
+            self.assertEqual(["x:not-codex"], [r[0] for r in rows if r[1] == "records"])
+            self.assertEqual(memo["doing"], after["doing"])
+            self.assertEqual(memo["files"], after["files"])
+        insert("x:later", "codex")  # the flag is set: no second clean-up
+        self.run_usage(status)
+        self.assertIn("x:later", [r[0] for r in ledger()[1]])
 
 
 class RecordsTest(Case):
@@ -228,6 +278,7 @@ class RecordsTest(Case):
         self.assertEqual(1, u.truncated_files)
         self.assertGreater(u.projects["acme"], 0)
         self.assertEqual({"big"}, {r["agent"] for r in self.rows()})  # the BOM line was the only one
+        i18n.set_lang("zh-Hant")  # not left over from another test
         self.assertIn("只讀前段", board.render_board(data, {}, u))
 
     def test_records_of_a_logged_agent_are_ignored(self):
@@ -251,6 +302,7 @@ class LedgerTest(Case):
 
 class RemoteTest(Case):
     def setUp(self):
+        i18n.set_lang("zh-Hant")
         super().setUp()
         self.config = self.config._replace(remotes=(config.Remote("box", "h", ("~",), False, True),))
         self.cache = os.path.join(self.home, ".cache/caimander")

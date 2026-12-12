@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from caimander import config, spec
+from caimander import config, i18n, spec
 from caimander.sources.files import FilesSource
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -106,6 +106,7 @@ class SpecTest(unittest.TestCase):
 
 class FilesTest(unittest.TestCase):
     def setUp(self):
+        i18n.set_lang("zh-Hant")
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name

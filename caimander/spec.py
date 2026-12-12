@@ -8,6 +8,8 @@ import stat
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, Optional
 
+from .i18n import t
+
 from .mask import mask
 
 MAX_BYTES = 128 * 1024
@@ -43,12 +45,12 @@ def load(path, now=None) -> Result:
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except (FileNotFoundError, NotADirectoryError):
-        return Result("none", error="找不到檔案")
+        return Result("none", error=t("spec.not_found"))
     except OSError as e:
-        return Result("bad", error="不能是 symlink" if e.errno == errno.ELOOP else "無法開啟")
+        return Result("bad", error=t("spec.symlink" if e.errno == errno.ELOOP else "spec.cannot_open"))
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return Result("bad", error="不是一般檔案")
+            return Result("bad", error=t("spec.not_regular"))
         raw = b""
         while len(raw) <= MAX_BYTES:
             chunk = os.read(fd, MAX_BYTES + 1 - len(raw))
@@ -56,7 +58,7 @@ def load(path, now=None) -> Result:
                 break
             raw += chunk
     except OSError:
-        return Result("bad", error="無法讀取")
+        return Result("bad", error=t("spec.cannot_read"))
     finally:
         os.close(fd)
     name = os.path.basename(os.fspath(path))
@@ -69,15 +71,15 @@ def parse(raw: bytes, stem: str, now=None) -> Result:
         doc = _decode(raw)
         if "csf" in doc:
             if type(doc["csf"]) is not int:
-                raise _Bad("csf: 必須是整數")
+                raise _Bad(t("spec.csf_integer"))
             if doc["csf"] != 0:
-                return Result("unsupported", error="csf: 版本不支援")
+                return Result("unsupported", error=t("spec.csf_version"))
             data = _current(doc, stem)
         else:
             data = _legacy(doc, stem)
         age = now - data["updated"]
         if -age > FUTURE_SLACK:
-            raise _Bad("updated: 比現在晚超過 5 分鐘")
+            raise _Bad(t("spec.future"))
         data["stale"] = age > STALE_AFTER
     except _Bad as e:
         return Result("bad", error=str(e))
@@ -113,27 +115,27 @@ def parse_record(line: bytes, now):
 
 def _match(pattern, value):
     if not isinstance(value, str) or not pattern.fullmatch(value):
-        raise _Bad("格式不符")
+        raise _Bad(t("spec.pattern"))
     return value
 
 
 def _decode(raw):
     if len(raw) > MAX_BYTES:
-        raise _Bad("檔案超過 128 KiB")
+        raise _Bad(t("spec.too_big"))
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise _Bad("不是 UTF-8")
+        raise _Bad(t("spec.utf8"))
     _check_depth(text)
     try:
         doc = json.loads(text, parse_constant=_reject_number, parse_float=_float,
                          object_pairs_hook=_pairs)
     except json.JSONDecodeError as e:
-        raise _Bad("JSON 語法錯誤（第 %d 行第 %d 字）" % (e.lineno, e.colno))
+        raise _Bad(t("spec.syntax", line=e.lineno, column=e.colno))
     except ValueError:  # e.g. an integer too long to convert
-        raise _Bad("JSON 數字不合法")
+        raise _Bad(t("spec.number"))
     if not isinstance(doc, dict):
-        raise _Bad("最外層必須是物件")
+        raise _Bad(t("spec.top"))
     return doc
 
 
@@ -153,13 +155,13 @@ def _check_depth(text):
         elif c in "[{":
             depth += 1
             if depth > MAX_DEPTH:
-                raise _Bad("巢狀太深")
+                raise _Bad(t("spec.depth"))
         elif c in "]}":
             depth -= 1
 
 
 def _reject_number(_):
-    raise _Bad("不允許 NaN 或 Infinity")
+    raise _Bad(t("spec.nan"))
 
 
 def _float(s):
@@ -172,25 +174,25 @@ def _float(s):
 def _pairs(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise _Bad("有重複的 key")
+        raise _Bad(t("spec.duplicate_key"))
     return obj
 
 
 def _required(obj, key, where=""):
     if key not in obj:
-        raise _Bad("%s%s: 缺少必填欄位" % (where, key))
+        raise _Bad(t("spec.missing", field=where + key))
     return obj[key]
 
 
 def _name(value, field):
     if not isinstance(value, str) or not NAME.fullmatch(value):
-        raise _Bad("%s: 只能用 a-z 0-9 . _ -，開頭是字母或數字，最多 64 字" % field)
+        raise _Bad(t("spec.name", field=field))
     return value
 
 
 def _enum(value, allowed, field):
     if not isinstance(value, str) or value not in allowed:
-        raise _Bad("%s: 只能是 %s" % (field, "、".join(allowed)))
+        raise _Bad(t("spec.enum", field=field, values=t("sep.list").join(allowed)))
     return value
 
 
@@ -201,13 +203,13 @@ def _is_control(c):
 
 def _text(value, limit, field, newlines=False):
     if not isinstance(value, str):
-        raise _Bad("%s: 必須是字串" % field)
+        raise _Bad(t("spec.string", field=field))
     if len(value) > limit:
-        raise _Bad("%s: 超過 %d 字" % (field, limit))
+        raise _Bad(t("spec.too_long", field=field, limit=limit))
     if _INVISIBLE.search(value):
-        raise _Bad("%s: 不能有看不見或改變文字方向的字元" % field)
+        raise _Bad(t("spec.invisible", field=field))
     if any(_is_control(c) and not (newlines and c == "\n") for c in value):
-        raise _Bad("%s: 不能有控制字元%s" % (field, "（換行除外）" if newlines else "或換行"))
+        raise _Bad(t("spec.control_desc" if newlines else "spec.control", field=field))
     return value.replace("\n", " ")
 
 
@@ -222,7 +224,7 @@ def clean_text(value, limit, field):
 def _time(value, legacy=False):
     match = isinstance(value, str) and _TIME.fullmatch(value)
     if not match or not (legacy or match.group(3)):
-        raise _Bad("updated: 必須是%s ISO 8601 時間" % ("" if legacy else "帶時區的"))
+        raise _Bad(t("spec.time" if legacy else "spec.time_zone"))
     # Python 3.9 fromisoformat takes neither "Z" nor "+0800" nor 1-5 fraction digits.
     value = re.sub(r"Z$", "+00:00", value)
     value = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", value)
@@ -230,28 +232,28 @@ def _time(value, legacy=False):
     try:
         parsed = datetime.fromisoformat(value)
         if parsed.year < 2000:  # also keeps later time zone conversions from overflowing
-            raise _Bad("updated: 年份要在 2000 到 9999 之間")
+            raise _Bad(t("spec.year"))
         # Only legacy files get here without a zone: SPEC reads them as this machine's local time.
         return parsed if parsed.tzinfo else parsed.astimezone()
     except (ValueError, OverflowError, OSError):
-        raise _Bad("updated: 不是有效的時間")
+        raise _Bad(t("spec.bad_time"))
 
 
 def _task_list(value):
     if not isinstance(value, list):
-        raise _Bad("tasks: 必須是陣列")
+        raise _Bad(t("spec.tasks_array"))
     if len(value) > MAX_TASKS:
-        raise _Bad("tasks: 超過 %d 個" % MAX_TASKS)
+        raise _Bad(t("spec.tasks_many", limit=MAX_TASKS))
     for i, task in enumerate(value):
         if not isinstance(task, dict):
-            raise _Bad("tasks[%d]: 必須是物件" % i)
+            raise _Bad(t("spec.task_object", i=i))
         yield i, "tasks[%d]." % i, task
 
 
 def _current(doc, stem):
     agent = _name(_required(doc, "agent"), "agent")
     if agent != stem:
-        raise _Bad("agent: 跟檔名不一致（檔名要是 <agent>.json）")
+        raise _Bad(t("spec.agent_name"))
     data = {"legacy": False, "agent": agent,
             "project": _name(_required(doc, "project"), "project"),
             "updated": _time(_required(doc, "updated")),
@@ -261,7 +263,7 @@ def _current(doc, stem):
     for _, where, task in _task_list(_required(doc, "tasks")):
         task_id = _name(task["id"], where + "id") if "id" in task else None
         if task_id is not None and task_id in seen:
-            raise _Bad(where + "id: 跟前面的任務重複")
+            raise _Bad(t("spec.id_repeat", field=where + "id"))
         seen.add(task_id)
         data["tasks"].append({
             "id": task_id,
@@ -284,14 +286,14 @@ def _shots(value, task_id):
 def _title(value, where):
     title = _text(value, MAX_TITLE, where + "title")
     if not title:
-        raise _Bad(where + "title: 不能是空的")
+        raise _Bad(t("spec.empty", field=where + "title"))
     return title
 
 
 def _legacy_title(value, field):
     """Old files had no title rules, so long or odd text is cleaned up instead of rejected."""
     if not isinstance(value, str):
-        raise _Bad(field + ": 必須是字串")
+        raise _Bad(t("spec.string", field=field))
     value = _INVISIBLE.sub(" ", value)
     # mask before cutting (SPEC section 6), or a key across the cut would show in part
     return mask("".join(" " if _is_control(c) else c for c in value))[:MAX_TITLE]
@@ -300,13 +302,13 @@ def _legacy_title(value, field):
 def _legacy_list(doc, key):
     items = _required(doc, key)
     if not isinstance(items, list) or len(items) > MAX_TASKS:
-        raise _Bad("%s: 必須是最多 %d 個的陣列" % (key, MAX_TASKS))
+        raise _Bad(t("spec.list_max", field=key, limit=MAX_TASKS))
     return [_legacy_title(item, "%s[%d]" % (key, i)) for i, item in enumerate(items)]
 
 
 def _legacy(doc, stem):
     if not NAME.fullmatch(stem):
-        raise _Bad("檔名: 必須是 <agent>.json")
+        raise _Bad(t("spec.file_name"))
     updated = _time(_required(doc, "updated"), legacy=True)
     tasks = []
 

@@ -2,15 +2,18 @@
 import json
 import os
 import re
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from typing import Dict, NamedTuple, Optional, Tuple
 
+from .i18n import LANGS, t
 from .images import DEFAULT_MAX_KB
 from .spec import NAME, clean_text
 
 DEFAULT_PATH = "~/.config/caimander/config.json"
 DEFAULT_STATUS_DIR = "~/.caimander/status"
 # No leading "-", so a host can never be taken as an ssh option.
+# A program path that goes into the command ssh runs over there: nothing but these characters, no "..".
+BIN = re.compile(r"(/|~/)[A-Za-z0-9._/-]{1,200}")
 HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
 
 
@@ -18,6 +21,9 @@ LINK_KEYS = ("github", "qa", "staging", "live")  # shown first, in this order
 MAX_OWN_LINKS = 4
 MAX_URL = 300
 MAX_DESCRIPTION = 500
+DEFAULT_REQUIRED = ("*-pm", "ceo")
+PATTERN = re.compile(r"[a-z0-9._*?-]{1,64}")  # a name, with * and ? as wildcards
+PLACEHOLDERS = ("{project}", "{owner}", "{task}")
 
 
 class Info(NamedTuple):
@@ -32,6 +38,8 @@ class Remote(NamedTuple):
     status_dirs: Tuple[str, ...]  # "~" is the home directory over there
     herdr: bool
     usage: bool = False  # needs caimander installed over there
+    herdr_bin: str = "herdr"          # or an absolute path (or ~/...) over there
+    caimander_bin: str = "caimander"
 
 
 class Config(NamedTuple):
@@ -45,6 +53,12 @@ class Config(NamedTuple):
     images: bool = False                             # show task screenshots
     image_max_kb: int = DEFAULT_MAX_KB
     project_info: Dict[str, Info] = {}
+    lang: str = "en"
+    local_no_token: bool = False                    # serve this machine without the token link
+    owners: Dict[str, str] = {}                      # project -> the agent to talk to
+    status_required: Tuple[str, ...] = DEFAULT_REQUIRED  # agents that must have a status file
+    reply_url: str = ""                              # address template of an outside messenger
+    tailnet_logins: Tuple[str, ...] = ()             # Tailscale accounts let in by Serve without a token
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -55,36 +69,47 @@ def load(path=DEFAULT_PATH) -> Config:
     except FileNotFoundError:
         doc = {}
     if not isinstance(doc, dict):
-        raise ValueError("config: 最外層必須是物件")
+        raise ValueError(t("config.top"))
     machine = _machine(doc.get("machine", "local"))
     dirs = [os.path.expanduser(d) for d in [DEFAULT_STATUS_DIR] + _dirs(doc.get("status_dirs", []))]
     herdr = doc.get("herdr")
     if herdr is not None and type(herdr) is not bool:
-        raise ValueError("config: herdr 必須是 true 或 false")
+        raise ValueError(t("config.bool", field="herdr"))
+    local_no_token = doc.get("local_no_token", False)
+    if type(local_no_token) is not bool:
+        raise ValueError(t("config.bool", field="local_no_token"))
     images, max_kb = _images(doc.get("images", {}))
+    lang = doc.get("lang", "en")
+    if lang not in LANGS:
+        raise ValueError(t("config.lang"))
     remotes = _remotes(doc.get("remotes", []))
     if len({machine, *(r.machine for r in remotes)}) != len(remotes) + 1:
-        raise ValueError("config: machine 名稱不能重複")
-    return Config(machine, tuple(dict.fromkeys(dirs)), _budgets(doc.get("budgets", {})), herdr, remotes,
-                  _paths(doc.get("projects", {})), _agents(doc.get("agents", {})), images, max_kb,
-                  _info(doc.get("projects", {})))
+        raise ValueError(t("config.machines"))
+    # by name: positional arguments here were silently swapped once when two branches each added a field
+    return Config(machine=machine, status_dirs=tuple(dict.fromkeys(dirs)), budgets=_budgets(doc.get("budgets", {})),
+                  herdr=herdr, remotes=remotes, project_paths=_paths(doc.get("projects", {})),
+                  agent_projects=_agents(doc.get("agents", {})), images=images, image_max_kb=max_kb,
+                  project_info=_info(doc.get("projects", {})), lang=lang, local_no_token=local_no_token,
+                  owners=_owners(doc.get("projects", {})), reply_url=_template(doc.get("reply_url", "")),
+                  status_required=_required(doc.get("status_required", DEFAULT_REQUIRED)),
+                  tailnet_logins=_logins(doc.get("tailnet_logins", [])))
 
 
 def _images(value):
     if not isinstance(value, dict):
-        raise ValueError('config: images 要寫成 {"enabled": true, "max_kb": 500}')
+        raise ValueError(t("config.images"))
     enabled, max_kb = value.get("enabled", False), value.get("max_kb", DEFAULT_MAX_KB)
     if type(enabled) is not bool:
-        raise ValueError("config: images.enabled 必須是 true 或 false")
+        raise ValueError(t("config.bool", field="images.enabled"))
     if type(max_kb) is not int or not 1 <= max_kb <= 10240:
-        raise ValueError("config: images.max_kb 必須是 1 到 10240 的整數")
+        raise ValueError(t("config.max_kb"))
     return enabled, max_kb
 
 
 def _named(value, field):
     if not isinstance(value, dict) or not all(
             NAME.fullmatch(k) and isinstance(v, dict) for k, v in value.items()):
-        raise ValueError("config: %s 必須是 名稱 -> 物件" % field)
+        raise ValueError(t("config.named", field=field))
     return value.items()
 
 
@@ -107,18 +132,80 @@ def _info(value):
     return found
 
 
+def _required(value):
+    if not isinstance(value, (list, tuple)) or not all(isinstance(p, str) and PATTERN.fullmatch(p) for p in value):
+        raise ValueError(t("config.status_required"))
+    return tuple(value)
+
+
+def _logins(value):
+    ok = (isinstance(value, list) and len(value) <= 8
+          and all(isinstance(v, str) and re.fullmatch(r"[\x21-\x7e]{1,254}", v) for v in value))
+    if not ok:
+        raise ValueError(t("config.tailnet_logins"))  # never repeats the value: it is usually an email
+    return tuple(value)
+
+
+def _owners(value):
+    owners = {}
+    for project, item in _named(value, "projects"):
+        if "owner" in item:
+            owner = item["owner"]
+            if not isinstance(owner, str) or not NAME.fullmatch(owner):
+                raise ValueError(t("config.owner", project=project))
+            owners[project] = owner
+    return owners
+
+
+def _fill(template, values):
+    """The template with each ?key={name} filled in; a parameter with no value is left out whole."""
+    # the fragment first: a "?" after "#" is not a query, so placeholders there stay unfilled and are refused
+    head, hashmark, fragment = template.partition("#")
+    base, mark, query = head.partition("?")
+    parts = []
+    for part in query.split("&"):
+        key, equals, value = part.partition("=")
+        if equals and value in PLACEHOLDERS:
+            value = values.get(value[1:-1])
+            if not value or not NAME.fullmatch(value):
+                continue
+            part = key + "=" + quote(value, safe="")
+        parts.append(part)
+    query = "&".join(parts)
+    return base + (mark if query else "") + query + hashmark + fragment
+
+
+def _template(value):
+    """Placeholders may only be whole query values, so nothing from a status file can reach the host or path."""
+    if value == "":
+        return value
+    filled = _fill(value, dict.fromkeys(("project", "owner", "task"), "x")) if isinstance(value, str) else value
+    if isinstance(filled, str) and ("{" in filled or "}" in filled):
+        raise ValueError(t("config.reply_url"))
+    _domain(filled, "config: reply_url")
+    return value
+
+
+def reply_link(settings, project, task=None):
+    """The address for writing to a project's owner, or None when none is configured."""
+    owner = settings.owners.get(project)
+    if not (settings.reply_url and owner):
+        return None
+    return _fill(settings.reply_url, {"project": project, "owner": owner, "task": task})
+
+
 def _links(value, field):
     if not isinstance(value, dict) or not all(NAME.fullmatch(k) for k in value):
-        raise ValueError("%s 必須是物件，key 只能用 a-z 0-9 . _ -" % field)
+        raise ValueError(t("config.link_keys", field=field))
     if len(set(value) - set(LINK_KEYS)) > MAX_OWN_LINKS:
-        raise ValueError("%s: 自訂的 key 最多 %d 個" % (field, MAX_OWN_LINKS))
+        raise ValueError(t("config.own_links", field=field, limit=MAX_OWN_LINKS))
     order = [k for k in LINK_KEYS if k in value] + [k for k in value if k not in LINK_KEYS]
     return tuple((k, _domain(value[k], "%s.%s" % (field, k)), value[k]) for k in order)
 
 
 def _domain(url, field):
     """The host of an acceptable https URL. The message never repeats the URL."""
-    error = ValueError("%s: 只接受 https:// 網址，不能有帳密、空白、引號、角括號，最長 %d 字" % (field, MAX_URL))
+    error = ValueError(t("config.url", field=field, limit=MAX_URL))
     # Visible ASCII only: no spaces, controls or look-alike letters. Browsers read "\" as "/".
     if (not isinstance(url, str) or len(url) > MAX_URL or not url.startswith("https://")
             or not all("!" <= c <= "~" and c not in "\"'<>`\\" for c in url)):
@@ -141,47 +228,56 @@ def _agents(value):
     for agent, item in _named(value, "agents"):
         project = item.get("project")
         if not isinstance(project, str) or not NAME.fullmatch(project):
-            raise ValueError("config: agents.%s.project 不合法" % agent)
+            raise ValueError(t("config.agent_project", agent=agent))
         agents[agent] = project
     return agents
 
 
 def _machine(value):
     if not isinstance(value, str) or not NAME.fullmatch(value):
-        raise ValueError("config: machine 只能用 a-z 0-9 . _ -")
+        raise ValueError(t("config.machine"))
     return value
 
 
 def _dirs(value):
     if not isinstance(value, list) or not all(isinstance(d, str) and d for d in value):
-        raise ValueError("config: status_dirs 必須是字串陣列")
+        raise ValueError(t("config.status_dirs"))
     return value
 
 
 def _remotes(value):
     if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
-        raise ValueError("config: remotes 必須是物件陣列")
+        raise ValueError(t("config.remotes"))
     remotes = []
     for r in value:
         host, herdr, usage = r.get("host"), r.get("herdr", False), r.get("usage", False)
         if not isinstance(host, str) or not HOST.fullmatch(host):
-            raise ValueError("config: remotes 的 host 不合法")
+            raise ValueError(t("config.host"))
         if type(herdr) is not bool or type(usage) is not bool:
-            raise ValueError("config: remotes 的 herdr 和 usage 必須是 true 或 false")
+            raise ValueError(t("config.remote_bool"))
         dirs = _dirs(r.get("status_dirs", [DEFAULT_STATUS_DIR]))
-        remotes.append(Remote(_machine(r.get("machine")), host, tuple(dirs), herdr, usage))
+        remotes.append(Remote(machine=_machine(r.get("machine")), host=host, status_dirs=tuple(dirs),
+                              herdr=herdr, usage=usage, herdr_bin=_bin(r, "herdr_bin", "herdr"),
+                              caimander_bin=_bin(r, "caimander_bin", "caimander")))
     return tuple(remotes)
+
+
+def _bin(remote, key, default):
+    value = remote.get(key, default)
+    if value != default and not (isinstance(value, str) and BIN.fullmatch(value) and ".." not in value):
+        raise ValueError(t("config.bin", field="remotes.%s" % key))
+    return value
 
 
 def _budgets(value):
     if not isinstance(value, dict):
-        raise ValueError("config: budgets 必須是物件")
+        raise ValueError(t("config.budgets"))
     budgets = {}
     for project, budget in value.items():
         if not NAME.fullmatch(project):
-            raise ValueError("config: budgets 的專案名稱只能用 a-z 0-9 . _ -")
+            raise ValueError(t("config.budget_name"))
         tokens = budget.get("weekly_tokens") if isinstance(budget, dict) else None
         if type(tokens) is not int or tokens <= 0:
-            raise ValueError("config: budgets.%s.weekly_tokens 必須是正整數" % project)
+            raise ValueError(t("config.weekly", project=project))
         budgets[project] = tokens
     return budgets

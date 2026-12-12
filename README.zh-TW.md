@@ -42,6 +42,28 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 第一次啟動時，會在 `~/.config/caimander/token`（權限 0600）產生私密連結用的 token。要換連結，就刪掉這個檔再重啟。想從其他裝置看，請自己在前面接通道，例如 Tailscale Serve；caimander 本身只聽 127.0.0.1。也可以用 `caimander render > board.html` 產生靜態頁。
 
+如果只在執行看板的這台機器上看，可以設 `"local_no_token": true`，直接開 `http://127.0.0.1:8787/`。
+
+> **警告：** 只要有通道或反向代理（Tailscale、cloudflared、ssh port forwarding、nginx 等）接到這個 port，就不要開 `local_no_token`。通道轉進來的請求也是從本機來的，看板可能不用任何 token 就被別人看到。這台機器上的其他使用者和程式也都讀得到。
+
+### 用手機透過 Tailscale 看
+
+想在手機上不用 token 開看板，可以在前面放 Tailscale Serve，並把自己的 Tailscale 登入名稱寫進 `tailnet_logins`：
+
+```
+tailscale serve --bg --https=9791 http://127.0.0.1:8791
+```
+
+```json
+{"tailnet_logins": ["demo@example.com"]}
+```
+
+Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳號。只有下列條件全部成立，caimander 才會放行不帶 `/b/<token>` 的路徑：`tailnet_logins` 不是空的、請求來自本機、`Tailscale-User-Login` 剛好只有一個而且完全等於其中一個登入名稱、沒有 `Tailscale-Funnel-Request` 標頭、`Host` 剛好只有一個而且格式是 `<名稱>.ts.net` 或 `<名稱>.ts.net:<port>`。其他一律回 404；同一個來源連續失敗超過 20 次後，會改回 429。帶 token 的連結照舊。
+
+**不要用 Funnel。** Funnel 只能開在 443、8443、10000 這幾個 port，所以 9791 上的看板不可能被這樣公開。就算有人對它開了 Funnel，經過 Funnel 的請求沒有登入標頭（偽造的也會被 Serve 拿掉），一樣進不來。
+
+剩下的風險：這台機器上的其他程式或其他 OS 帳號，可以直接連 `127.0.0.1` 自己送出這些標頭。同一個帳號的程式本來就讀得到 token 檔，所以只有在多人共用的機器上才有差別。
+
 ## 開始前要知道的事
 
 1. **連結就是密碼。** 拿到 `/b/<token>/` 的人都看得到看板，包括任務標題、描述和 token 用量。不要貼進聊天室或工單。外流的話，刪掉 `~/.config/caimander/token` 再重啟。
@@ -49,7 +71,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 3. **「等你確認」只留給你。** 請 agent 只在真的需要你決定時才用 `waiting`，不然它就不醒目了。
 4. **名稱一律小寫。** `agent`、`project` 和任務 `id` 只能用 `a-z 0-9 . _ -`。有大寫或中文，整個進度檔都會失效；`caimander check` 會告訴你是哪個欄位。
 5. **時間要帶時區，而且要從時鐘取得。** 用猜的時間如果比現在晚 5 分鐘以上，整個檔會失效。
-6. **token 數字要先掃描一次。** 第一次啟動會讀三週的記錄檔，需要幾十秒。要讓用量算到正確的專案，`projects.paths` 要列出專案的資料夾；要算到正確的任務，分支名要用任務 id 命名。對不到的會顯示成「未分類」。
+6. **token 數字要先掃描一次。** 第一次啟動會讀三週的記錄檔，需要幾十秒。要讓用量算到正確的專案，`projects.paths` 要列出專案的資料夾；要算到正確的任務，分支名要用任務 id 命名。分支名對不到的，可以改用 commit 對（見下）；還是對不到的會顯示成「未分類」。
 7. **配額只提醒，不阻擋。** caimander 不會停掉任何 agent。
 8. **截圖預設關閉。** 圖片沒辦法像文字一樣遮罩，確定 agent 不會把機密截進去，再打開。
 9. **其他機器要能免密碼 ssh 登入**，而且非互動模式的 `PATH` 裡要找得到 `python3`（要讀 token 的話，還要有 `caimander`），見下方說明。
@@ -61,10 +83,15 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 | 欄位 | 用途 |
 |---|---|
-| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。**下一版才會支援**，在那之前看板固定是中文。 |
+| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
+| `status_required` | agent 名稱樣式（`a-z 0-9 . _ -` 加上 `*` 和 `?`），預設 `["*-pm", "ceo"]`。只有符合樣式的 agent 在執行中（herdr）卻沒有進度檔時，才會列進「需要留意」。設成 `[]` 就完全不警告。其他 agent 的 herdr 狀態照常顯示。 |
+| `local_no_token` | `true`：在本機開看板不用 token，直接開 `/`（預設關閉）。只接受來自本機、而且網址是 `127.0.0.1`、`localhost` 或 `[::1]` 加上正確 port 的請求。**前面接了通道或代理就絕對不要開**（見上方警告）。 |
+| `tailnet_logins` | 最多 8 個 Tailscale 登入名稱（通常是 email；1 到 254 個可見 ASCII 字元，不含空白），預設 `[]`。經 Tailscale Serve 進來、帳號在這份名單裡的請求不用 token。見「用手機透過 Tailscale 看」。 |
+| `projects.<name>.owner` | 這個專案的溝通對象，通常是它的 PM。 |
+| `reply_url` | 外部傳話工具（例如 Relay）的 `https://` 網址樣板，用在「跟負責人溝通」和「回覆」連結。`{project}`、`{owner}`、`{task}` 只能當完整的查詢值，例如 `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`。專案有設 owner 才會顯示，`caimander render` 產生的檔案裡不會有。看板本身不送出任何東西。 |
 | `machine` | 這台機器在看板上的名稱。 |
 | `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
-| `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。 |
+| `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。每台遠端可另外設 `herdr_bin`、`caimander_bin`：要在那台機器上執行的程式（預設 `herdr`、`caimander`），見「其他機器」。 |
 | `herdr` | 從 herdr 讀 agent 狀態（工作中、閒置、卡住）。 |
 | `projects` | `{"<project>": {"paths": [...], "description": "...", "links": {"github": "https://...", "qa": "https://...", "staging": "https://...", "live": "https://..."}}}`。`paths` 底下的工具工作階段，token 會算給這個專案。`description` 和 `links` 顯示在專案詳細頁；連結必須是 `https://`，而且只能寫在這個設定檔，進度檔永遠不能設定連結。 |
 | `agents` | `{"<agent>": {"project": "<project>"}}`：記錄檔看不出專案資料夾的 agent，指定它屬於哪個專案。 |
@@ -83,13 +110,28 @@ token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀
 
 `"usage": true` 會一起計算那台機器的 token。遠端需要先安裝 caimander（`pip install git+https://github.com/klyvechen/caimander`）：你的看板會執行 `ssh <host> caimander usage --json`，只取回加總數字，不包含路徑、分支名或訊息代號。那台機器的 `projects` 和 `agents` 對應，要寫在**它自己的** `config.json`。數字每 5 分鐘在背景更新一次，讀不到或資料太舊時，看板上會註明。
 
-ssh 是用非互動模式的 shell 執行指令，這種 shell 的 `PATH` 常常沒有 pip 安裝程式的目錄。用這個指令測試：
+ssh 是用非互動模式的 shell 執行指令，這種 shell 的 `PATH` 常常沒有 pip（或 herdr）安裝程式的目錄。**最簡單的做法是在設定檔寫完整路徑，不必改遠端的 shell 設定檔：**
+
+```json
+"remotes": [{"machine": "build-box", "host": "build-box", "usage": true, "herdr": true,
+             "caimander_bin": "~/.local/bin/caimander", "herdr_bin": "/opt/homebrew/bin/herdr"}]
+```
+
+值必須是絕對路徑（`/...`）或以 `~/`（那台機器的家目錄）開頭，只能用 `a-z A-Z 0-9 . _ / -`，不能有 `..`；其他寫法一律是設定錯誤，因為這個值會被放進 ssh 在遠端執行的指令。要找路徑，在那台機器的一般終端機執行 `command -v caimander`（或 `python3 -m site --user-base`，再看底下的 `bin/`）。
+
+不想設路徑的話，就讓 `ssh <host> command -v caimander` 印得出東西：把目錄加進 `~/.zshenv`（zsh）的 `PATH`，或加在 `~/.bashrc`（bash）的開頭附近、任何「非互動就 return」那一行之前；或者把程式連結到已經在 `PATH` 裡的目錄，例如 `/usr/local/bin`。
+
+### 用 commit 對 token
+
+分支名和 `doing` 任務都對不到的 token，caimander 會去讀專案 `paths` 本身（或底下一層）的 git repo。請每個 commit 訊息的第一行以任務 id 開頭，最後加上 `Agent: <agent 名稱>`：
 
 ```
-ssh <host> command -v caimander
+[login-page] Add the form
+
+Agent: demo-dev
 ```
 
-如果什麼都沒印出來，先在那台機器上找到程式的位置（執行 `python3 -m site --user-base`，再看底下的 `bin/`），然後擇一處理：把那個目錄加進 `~/.zshenv`（zsh）的 `PATH`，或加在 `~/.bashrc`（bash）的開頭附近、任何「非互動就 return」那一行之前；或者把程式連結到已經在 `PATH` 裡的目錄，例如 `/usr/local/bin`。
+某個 agent 在「前一個 commit 到這一個 commit」之間用掉的 token，會算給這一個 commit 的 `login-page`，前提是那些 token 比這個 commit 早不到 24 小時（再早的寧可維持「未分類」，不要算錯）。caimander 只讀 commit 的時間、`[id]` 和 `Agent` trailer，不讀 diff，其他內容一概不保存。同一個 repo 的多個 worktree 只讀一次。其他機器上的 agent，由那台機器用它自己的 `projects.paths` 計算。
 
 ## 安全
 

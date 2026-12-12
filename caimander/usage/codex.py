@@ -4,16 +4,27 @@ import hashlib
 import json
 import os
 
-from .common import BRANCH, ID, MODEL, Event, key, new_lines, number, open_regular, timestamp
+from .common import BRANCH, MODEL, Event, key, new_lines, number, open_regular, timestamp
 
 PATTERN = "~/.codex/sessions/**/*.jsonl"
 WANTED = (b'"token_count"', b'"turn_context"')
+ID_PREFIX = "x3:"
 FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens",
           "reasoning_output_tokens")
 
 
+def _paths():
+    return sorted(glob.glob(os.path.expanduser(PATTERN), recursive=True))
+
+
+def forget(files):
+    """Drop the read positions of the codex logs, so the next scan reads them from the start."""
+    for path in _paths():
+        files.pop(key(path), None)
+
+
 def scan(files, since):
-    for path in sorted(glob.glob(os.path.expanduser(PATTERN), recursive=True)):
+    for path in _paths():
         try:
             if os.path.getmtime(path) < since:
                 continue
@@ -23,36 +34,29 @@ def scan(files, since):
         if f is None:
             continue
         with f:
-            cwd, branch, session, parent, started = _meta(f.readline())  # first line; cwd is not kept between runs
+            cwd, branch = _meta(f.readline())  # first line; cwd is not kept between runs
             memo = files.setdefault(key(path), {})
-            if not memo.get("session_keys"):
-                memo.clear()  # replay existing logs once to upgrade their ledger keys
             for _, line in new_lines(f, memo):
                 if any(w in line for w in WANTED):
-                    event = _line(line, memo, cwd, branch, session, parent, started)
+                    event = _line(line, memo, cwd, branch)
                     if event:
                         yield event
-            memo["session_keys"] = True
 
 
 def _meta(line):
     try:
         d = json.loads(line)
         if d["type"] != "session_meta":
-            return "", "", "", "", None
+            return "", ""
         payload = d["payload"]
         cwd, branch = payload.get("cwd"), (payload.get("git") or {}).get("branch")
-        session, parent = payload.get("id"), payload.get("forked_from_id")
         return (cwd if isinstance(cwd, str) else "",
-                branch if isinstance(branch, str) and BRANCH.fullmatch(branch) else "",
-                session if isinstance(session, str) and ID.fullmatch(session) else "",
-                parent if isinstance(parent, str) and ID.fullmatch(parent) else "",
-                timestamp(payload.get("timestamp") or d.get("timestamp")))
+                branch if isinstance(branch, str) and BRANCH.fullmatch(branch) else "")
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        return "", "", "", "", None
+        return "", ""
 
 
-def _line(line, memo, cwd, branch, session, parent, started):
+def _line(line, memo, cwd, branch):
     try:
         d = json.loads(line)
         payload = d["payload"]
@@ -72,16 +76,15 @@ def _line(line, memo, cwd, branch, session, parent, started):
         output = n["output_tokens"]
         if info.get("last_usage_includes_reasoning") is False:
             output += n["reasoning_output_tokens"]
-        # Identical cumulative counters are common across independent sessions.
-        # Inherited events retain their timestamp from before the fork.
+        # A fork (of a fork) copies its parents' events with the same time and numbers, so those are the id.
+        # The session is left out on purpose; two sessions matching to the millisecond can be ignored.
         numbers = [number(u.get(name)) for u in (running, last) for name in FIELDS]
-        legacy_id = "x:" + hashlib.sha256(repr(numbers).encode()).hexdigest()[:24]
-        owner = parent if parent and started and when < started else session
-        event_id = legacy_id
-        if owner:
-            event_id = "x2:" + hashlib.sha256((owner + legacy_id).encode()).hexdigest()[:32]
+        if numbers == memo.get("last"):
+            return None  # Codex logs the previous event again, later: the totals did not move
+        memo["last"] = numbers
         return Event(
-            id=event_id, legacy_id=legacy_id if owner else None, source="codex",
+            id=ID_PREFIX + hashlib.sha256(repr([d["timestamp"]] + numbers).encode()).hexdigest()[:32],
+            source="codex",
             when=when, agent="codex", model=memo.get("model", "unknown"),
             # OpenAI counts cached and cache-written tokens inside input_tokens (SPEC 9.3).
             input=max(0, n["input_tokens"] - n["cached_input_tokens"] - n["cache_write_input_tokens"]),
