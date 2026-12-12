@@ -176,6 +176,7 @@ class RecordsTest(Case):
         self.assertEqual(1, u.truncated_files)
         self.assertGreater(u.projects["acme"], 0)
         self.assertEqual({"big"}, {r["agent"] for r in self.rows()})  # the BOM line was the only one
+        i18n.set_lang("zh-Hant")  # not left over from another test
         self.assertIn("只讀前段", board.render_board(data, {}, u))
 
     def test_records_of_a_logged_agent_are_ignored(self):

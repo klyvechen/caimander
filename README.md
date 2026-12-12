@@ -46,6 +46,24 @@ If you only look at the board on the machine that runs it, set `"local_no_token"
 
 > **Warning:** do not turn on `local_no_token` if a tunnel or reverse proxy (Tailscale, cloudflared, ssh port forwarding, nginx and the like) leads to this port. What comes through it also arrives from this machine, so the board could be open to others with no token at all. Any other user or program on this machine can read it too.
 
+### Phone over Tailscale
+
+To open the board from your phone without the token, put Tailscale Serve in front of it and list your own Tailscale login in `tailnet_logins`:
+
+```
+tailscale serve --bg --https=9791 http://127.0.0.1:8791
+```
+
+```json
+{"tailnet_logins": ["demo@example.com"]}
+```
+
+Serve adds a `Tailscale-User-Login` header with the account that is really calling. caimander answers the paths without `/b/<token>` only when all of this holds: `tailnet_logins` is not empty, the request comes from this machine, there is exactly one `Tailscale-User-Login` and it is exactly one of your logins, there is no `Tailscale-Funnel-Request` header, and there is exactly one `Host` header of the form `<name>.ts.net` or `<name>.ts.net:<port>`. Anything else gets 404. The token links work as before.
+
+**Do not use Funnel.** Funnel can only listen on ports 443, 8443 and 10000, so the board on 9791 cannot be made public that way. If someone did start a Funnel to it, requests through a Funnel carry no login header (and Serve strips a forged one), so they are refused.
+
+What remains: another program or another OS account on this machine can connect to `127.0.0.1` directly and send these headers itself. A program of your own account can already read the token file, so this only matters on a machine shared with other people.
+
 ## Things to know before you start
 
 1. **The link is the password.** Anyone with `/b/<token>/` sees the board, including task titles, descriptions and token use. Do not paste it into chats or tickets. If it leaks, delete `~/.config/caimander/token` and restart.
@@ -68,6 +86,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
 | `status_required` | Agent name patterns (`a-z 0-9 . _ -` plus `*` and `?`), default `["*-pm", "ceo"]`. Only an agent matching one of them is listed under "Needs attention" when it runs (in herdr) but has no status file. `[]` never warns. Other agents show their herdr state as usual. |
 | `local_no_token` | `true`: open the board on this machine without the token, at `/` (off by default). Only requests from this machine whose address is `127.0.0.1`, `localhost` or `[::1]` with the right port. **Never with a tunnel or proxy in front** (see the warning above). |
+| `tailnet_logins` | Up to 8 Tailscale logins (usually an email; 1 to 254 visible ASCII characters, no spaces), default `[]`. Requests that come through Tailscale Serve from one of these accounts need no token. See "Phone over Tailscale". |
 | `projects.<name>.owner` | The agent you talk to about that project, usually its PM. |
 | `reply_url` | An `https://` address template of an outside messenger such as Relay, for the "Message the project owner" and "Reply" links. `{project}`, `{owner}` and `{task}` may only be whole query values, e.g. `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`. Shown only with an owner, and never in `caimander render` files. The board itself sends nothing. |
 | `machine` | This machine's name on the board. |

@@ -58,6 +58,7 @@ class Config(NamedTuple):
     owners: Dict[str, str] = {}                      # project -> the agent to talk to
     status_required: Tuple[str, ...] = DEFAULT_REQUIRED  # agents that must have a status file
     reply_url: str = ""                              # address template of an outside messenger
+    tailnet_logins: Tuple[str, ...] = ()             # Tailscale accounts let in by Serve without a token
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -90,7 +91,8 @@ def load(path=DEFAULT_PATH) -> Config:
                   agent_projects=_agents(doc.get("agents", {})), images=images, image_max_kb=max_kb,
                   project_info=_info(doc.get("projects", {})), lang=lang, local_no_token=local_no_token,
                   owners=_owners(doc.get("projects", {})), reply_url=_template(doc.get("reply_url", "")),
-                  status_required=_required(doc.get("status_required", DEFAULT_REQUIRED)))
+                  status_required=_required(doc.get("status_required", DEFAULT_REQUIRED)),
+                  tailnet_logins=_logins(doc.get("tailnet_logins", [])))
 
 
 def _images(value):
@@ -133,6 +135,14 @@ def _info(value):
 def _required(value):
     if not isinstance(value, (list, tuple)) or not all(isinstance(p, str) and PATTERN.fullmatch(p) for p in value):
         raise ValueError(t("config.status_required"))
+    return tuple(value)
+
+
+def _logins(value):
+    ok = (isinstance(value, list) and len(value) <= 8
+          and all(isinstance(v, str) and re.fullmatch(r"[\x21-\x7e]{1,254}", v) for v in value))
+    if not ok:
+        raise ValueError(t("config.tailnet_logins"))  # never repeats the value: it is usually an email
     return tuple(value)
 
 

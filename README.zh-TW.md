@@ -46,6 +46,24 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 
 > **警告：** 只要有通道或反向代理（Tailscale、cloudflared、ssh port forwarding、nginx 等）接到這個 port，就不要開 `local_no_token`。通道轉進來的請求也是從本機來的，看板可能不用任何 token 就被別人看到。這台機器上的其他使用者和程式也都讀得到。
 
+### 用手機透過 Tailscale 看
+
+想在手機上不用 token 開看板，可以在前面放 Tailscale Serve，並把自己的 Tailscale 登入名稱寫進 `tailnet_logins`：
+
+```
+tailscale serve --bg --https=9791 http://127.0.0.1:8791
+```
+
+```json
+{"tailnet_logins": ["demo@example.com"]}
+```
+
+Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳號。只有下列條件全部成立，caimander 才會放行不帶 `/b/<token>` 的路徑：`tailnet_logins` 不是空的、請求來自本機、`Tailscale-User-Login` 剛好只有一個而且完全等於其中一個登入名稱、沒有 `Tailscale-Funnel-Request` 標頭、`Host` 剛好只有一個而且格式是 `<名稱>.ts.net` 或 `<名稱>.ts.net:<port>`。其他一律回 404。帶 token 的連結照舊。
+
+**不要用 Funnel。** Funnel 只能開在 443、8443、10000 這幾個 port，所以 9791 上的看板不可能被這樣公開。就算有人對它開了 Funnel，經過 Funnel 的請求沒有登入標頭（偽造的也會被 Serve 拿掉），一樣進不來。
+
+剩下的風險：這台機器上的其他程式或其他 OS 帳號，可以直接連 `127.0.0.1` 自己送出這些標頭。同一個帳號的程式本來就讀得到 token 檔，所以只有在多人共用的機器上才有差別。
+
 ## 開始前要知道的事
 
 1. **連結就是密碼。** 拿到 `/b/<token>/` 的人都看得到看板，包括任務標題、描述和 token 用量。不要貼進聊天室或工單。外流的話，刪掉 `~/.config/caimander/token` 再重啟。
@@ -68,6 +86,7 @@ caimander serve            # http://127.0.0.1:8787/b/<token>/
 | `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
 | `status_required` | agent 名稱樣式（`a-z 0-9 . _ -` 加上 `*` 和 `?`），預設 `["*-pm", "ceo"]`。只有符合樣式的 agent 在執行中（herdr）卻沒有進度檔時，才會列進「需要留意」。設成 `[]` 就完全不警告。其他 agent 的 herdr 狀態照常顯示。 |
 | `local_no_token` | `true`：在本機開看板不用 token，直接開 `/`（預設關閉）。只接受來自本機、而且網址是 `127.0.0.1`、`localhost` 或 `[::1]` 加上正確 port 的請求。**前面接了通道或代理就絕對不要開**（見上方警告）。 |
+| `tailnet_logins` | 最多 8 個 Tailscale 登入名稱（通常是 email；1 到 254 個可見 ASCII 字元，不含空白），預設 `[]`。經 Tailscale Serve 進來、帳號在這份名單裡的請求不用 token。見「用手機透過 Tailscale 看」。 |
 | `projects.<name>.owner` | 這個專案的溝通對象，通常是它的 PM。 |
 | `reply_url` | 外部傳話工具（例如 Relay）的 `https://` 網址樣板，用在「跟負責人溝通」和「回覆」連結。`{project}`、`{owner}`、`{task}` 只能當完整的查詢值，例如 `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`。專案有設 owner 才會顯示，`caimander render` 產生的檔案裡不會有。看板本身不送出任何東西。 |
 | `machine` | 這台機器在看板上的名稱。 |

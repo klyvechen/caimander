@@ -3,6 +3,7 @@
 With local_no_token, the same paths without /b/<token> for requests from and addressed to this machine.
 """
 import hmac
+import re
 import os
 import secrets
 import threading
@@ -18,6 +19,7 @@ from .spec import NAME, SHOT_NAME
 TOKEN_PATH = "~/.config/caimander/token"
 CACHE_SECONDS = 20
 LOCAL = ("127.0.0.1", "::1")
+TS_HOST = re.compile(r"[a-z0-9.-]+\.ts\.net(:[0-9]{1,5})?")
 MAX_FAILURES = 20  # per source address within WINDOW seconds
 WINDOW = 60
 HEADERS = (
@@ -120,7 +122,13 @@ class Board:
         return (source in LOCAL and len(hosts) == 1
                 and hosts[0] in ("127.0.0.1:%d" % port, "localhost:%d" % port, "[::1]:%d" % port))
 
-    def route(self, path, source, hosts=(), port=0):
+    def via_tailscale(self, source, hosts, logins, funnel):
+        """Tailscale Serve runs on this machine and adds the login of the tailnet account; Funnel adds none."""
+        return (bool(self.config.tailnet_logins) and source in LOCAL and not funnel
+                and len(logins) == 1 and logins[0] in self.config.tailnet_logins
+                and len(hosts) == 1 and TS_HOST.fullmatch(hosts[0]) is not None)
+
+    def route(self, path, source, hosts=(), port=0, logins=(), funnel=False):
         """Return (status, html or (content type, bytes) or None)."""
         parts = path.split("/")  # "", "b", token, then "", "p"/project or "s"/agent/task/name
         base, rest = None, []
@@ -131,6 +139,9 @@ class Board:
         elif self.config.local_no_token and len(parts) >= 2 and parts[0] == "" and parts[1] != "b":
             if not self.addressed_here(source, hosts, port):
                 return 404, None  # no secret to guess here, so nothing to slow down
+            base, rest = "/", parts[1:]
+        elif (len(parts) >= 2 and parts[0] == "" and parts[1] != "b"
+              and self.via_tailscale(source, hosts, logins, funnel)):
             base, rest = "/", parts[1:]
         if base:
             # Links stay in the style of the request: a visitor with a token link never gets bare ones.
@@ -161,7 +172,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             status, body = self.server.board.route(self.path, self.client_address[0],
-                                                   self.headers.get_all("Host", []), self.server.server_port)
+                                                   self.headers.get_all("Host", []), self.server.server_port,
+                                                   self.headers.get_all("Tailscale-User-Login", []),
+                                                   "Tailscale-Funnel-Request" in self.headers)
         except Exception as error:  # never a traceback or a path to the client
             print("caimander: %s" % type(error).__name__, flush=True)
             status, body = 500, None
