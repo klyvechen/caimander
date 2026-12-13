@@ -183,6 +183,42 @@ class CodexTest(Case):
         self.append(self.LOG + "b.jsonl", self.fork("a", "b"), self.count(100, 1), self.count(100, 0.75))
         self.assertEqual(47, self.week())
 
+    def session(self, thread, root="p", **fields):
+        return self.meta(0.5, id=thread, session_id=root, **fields)
+
+    def test_copied_history_with_new_times_counts_once(self):
+        self.append(self.LOG + "p.jsonl", self.session("p"), self.count(100, 1), self.count(200, 1))
+        self.append(self.LOG + "c.jsonl", self.session("c", forked_from_id="p"), self.session("p"),
+                    self.count(100, 0.4), self.count(200, 0.4), self.count(300, 0.4))
+        self.assertEqual(141, self.week())
+        self.assertEqual(141, self.week())
+        self.assertEqual({"x4:"}, {i[:3] for i in self.codex_ids()})
+
+    def test_three_levels_of_forks_with_new_times(self):
+        self.append(self.LOG + "a.jsonl", self.session("a", "a"), self.count(100, 1))
+        self.append(self.LOG + "b.jsonl", self.session("b", "a", forked_from_id="a"), self.count(100, 0.75),
+                    self.count(200, 0.75))
+        self.append(self.LOG + "c.jsonl", self.session("c", "a", forked_from_id="b"),
+                    self.session("other", "other"),  # a copied meta line is not this log's own
+                    self.count(100, 0.4), self.count(200, 0.4), self.count(300, 0.4))
+        self.assertEqual(141, self.week())
+
+    def test_sub_agents_share_the_session_and_count_their_own(self):
+        self.append(self.LOG + "p.jsonl", self.session("p"), self.count(100), self.count(200))
+        self.append(self.LOG + "s.jsonl", self.session("s", parent_thread_id="p"),
+                    self.count(50), self.count(150))
+        self.assertEqual(188, self.week())
+
+    def test_logs_without_session_id_keep_time_and_counters(self):
+        self.append(self.LOG + "a.jsonl", self.meta(id="a"), self.count(100, 1))
+        self.append(self.LOG + "b.jsonl", self.meta(id="b"), self.count(100, 1), self.count(200, 0.5))
+        self.assertEqual(94, self.week())
+        self.assertEqual({"x3:"}, {i[:3] for i in self.codex_ids()})
+
+    def codex_ids(self):
+        with sqlite3.connect(os.path.join(self.home, ".cache/caimander/state.db")) as db:
+            return [r[0] for r in db.execute("SELECT id FROM entries WHERE source = 'codex'")]
+
     def test_same_numbers_at_another_time_count_again(self):
         self.append(self.LOG + "a.jsonl", self.meta(id="a"), self.count(100, 1))
         self.append(self.LOG + "b.jsonl", self.meta(id="b"), self.count(100, 0.5))
@@ -198,7 +234,7 @@ class CodexTest(Case):
 
     def test_older_codex_rows_are_replaced_once_and_nothing_else_changes(self):
         log, other = self.LOG + "a.jsonl", ".claude/projects/p/s1.jsonl"
-        self.append(log, self.meta(id="a"), self.count(100))
+        self.append(log, self.meta(id="a", session_id="a"), self.count(100))
         self.append(other, self.assistant("m1", 5))
         status = snap("demo-dev", "acme", "oauth")
         self.run_usage(status)
@@ -215,21 +251,22 @@ class CodexTest(Case):
                            (row_id, source, NOW.date().isoformat(), source, None, None,
                             "unknown", 30, 7, 10, 60, NOW.timestamp()))
 
-        # what an older version left behind: its two kinds of codex ids, and no flag
+        # what older versions left behind: their codex ids, and the flag of the x3 upgrade
         memo, rows = ledger()
         kept = [r for r in rows if r[1] != "codex"]
         with sqlite3.connect(state) as db:
             db.execute("DELETE FROM entries WHERE source = 'codex'")
             old = dict(memo)
-            del old["codex_ids"]
+            old["codex_ids"] = "x3:"
             db.execute("UPDATE memo SET value = ?", (json.dumps(old),))
         insert("x:one", "codex")
         insert("x2:two", "codex")
+        insert("x3:three", "codex")
         insert("x:not-codex", "records")
         for _ in range(2):
             self.run_usage(status)
             after, rows = ledger()
-            self.assertEqual(["x3:"], [r[0][:3] for r in rows if r[1] == "codex"])
+            self.assertEqual(["x4:"], [r[0][:3] for r in rows if r[1] == "codex"])
             self.assertEqual(sorted(kept), [r for r in rows if r[1] == "claude"])
             self.assertEqual(["x:not-codex"], [r[0] for r in rows if r[1] == "records"])
             self.assertEqual(memo["doing"], after["doing"])

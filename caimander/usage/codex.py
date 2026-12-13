@@ -8,7 +8,7 @@ from .common import BRANCH, MODEL, Event, key, new_lines, number, open_regular, 
 
 PATTERN = "~/.codex/sessions/**/*.jsonl"
 WANTED = (b'"token_count"', b'"turn_context"')
-ID_PREFIX = "x3:"
+ID_VERSION = 4  # raise it when the ids change: older rows are then replaced once
 FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens",
           "reasoning_output_tokens")
 
@@ -34,11 +34,12 @@ def scan(files, since):
         if f is None:
             continue
         with f:
-            cwd, branch = _meta(f.readline())  # first line; cwd is not kept between runs
+            # Only the first line is this log's own meta; a fork copies its ancestors' further down.
+            cwd, branch, session = _meta(f.readline())  # cwd is not kept between runs
             memo = files.setdefault(key(path), {})
             for _, line in new_lines(f, memo):
                 if any(w in line for w in WANTED):
-                    event = _line(line, memo, cwd, branch)
+                    event = _line(line, memo, cwd, branch, session)
                     if event:
                         yield event
 
@@ -47,16 +48,18 @@ def _meta(line):
     try:
         d = json.loads(line)
         if d["type"] != "session_meta":
-            return "", ""
+            return "", "", ""
         payload = d["payload"]
         cwd, branch = payload.get("cwd"), (payload.get("git") or {}).get("branch")
+        session = payload.get("session_id")  # the root thread: the same for a whole line of forks
         return (cwd if isinstance(cwd, str) else "",
-                branch if isinstance(branch, str) and BRANCH.fullmatch(branch) else "")
+                branch if isinstance(branch, str) and BRANCH.fullmatch(branch) else "",
+                session if isinstance(session, str) else "")
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        return "", ""
+        return "", "", ""
 
 
-def _line(line, memo, cwd, branch):
+def _line(line, memo, cwd, branch, session):
     try:
         d = json.loads(line)
         payload = d["payload"]
@@ -76,14 +79,16 @@ def _line(line, memo, cwd, branch):
         output = n["output_tokens"]
         if info.get("last_usage_includes_reasoning") is False:
             output += n["reasoning_output_tokens"]
-        # A fork (of a fork) copies its parents' events with the same time and numbers, so those are the id.
-        # The session is left out on purpose; two sessions matching to the millisecond can be ignored.
         numbers = [number(u.get(name)) for u in (running, last) for name in FIELDS]
         if numbers == memo.get("last"):
             return None  # Codex logs the previous event again, later: the totals did not move
         memo["last"] = numbers
+        # Codex stamps each line when it writes it, so history copied into a fork has new times: the
+        # root thread and the counters are the id.
+        # shortcut: logs without session_id keep time and counters, which misses a copy with new times.
+        prefix, parts = ("x4:", [session]) if session else ("x3:", [d["timestamp"]])
         return Event(
-            id=ID_PREFIX + hashlib.sha256(repr([d["timestamp"]] + numbers).encode()).hexdigest()[:32],
+            id=prefix + hashlib.sha256(repr(parts + numbers).encode()).hexdigest()[:32],
             source="codex",
             when=when, agent="codex", model=memo.get("model", "unknown"),
             # OpenAI counts cached and cache-written tokens inside input_tokens (SPEC 9.3).

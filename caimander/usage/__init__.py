@@ -109,10 +109,11 @@ def _update(data, config, cache, path):
         oldest = today - timedelta(days=KEEP_DAYS)
         if upgrade:  # read the logs again; what only grows while caimander runs (doing history) stays
             memo["files"], memo["sessions"] = {}, {}
-        if memo.get("codex_ids") != codex.ID_PREFIX:  # once: rows under the older ids would count twice
-            db.execute("DELETE FROM entries WHERE source = 'codex' AND (id LIKE 'x:%' OR id LIKE 'x2:%')")
+        if memo.get("codex_ids") != codex.ID_VERSION:  # once: rows under older ids would count twice
+            db.execute("DELETE FROM entries WHERE source = 'codex'"
+                       " AND (id LIKE 'x:%' OR id LIKE 'x2:%' OR id LIKE 'x3:%')")
             codex.forget(memo["files"])  # read the codex logs again; nothing else is touched
-            memo["codex_ids"] = codex.ID_PREFIX
+            memo["codex_ids"] = codex.ID_VERSION
         _remember_tasks(memo, data.agents, known, config.machine, oldest)
         commits.refresh(memo, config.project_paths, data.at.timestamp(), data.at.timestamp() - KEEP_DAYS * 86400)
         _read(db, memo, config, agent_project, data.at, oldest)
