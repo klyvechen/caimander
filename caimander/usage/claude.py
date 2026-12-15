@@ -4,14 +4,24 @@ import json
 import os
 
 from ..spec import NAME
+from . import skills as skill_uses
 from .common import BRANCH, ID, MODEL, Event, key, new_lines, number, open_regular, timestamp
 
 PATTERNS = ("~/.claude*/projects/*/*.jsonl", "~/.claude*/projects/*/*/subagents/*.jsonl")
 WANTED = (b'"type":"assistant"', b'"type":"agent-name"', b'"type":"custom-title"')
 
 
-def scan(files, sessions, since):
-    """files: per-file memo; sessions: session id -> agent name, so subagent files find theirs."""
+def forget(files):
+    """Drop the read positions of the Claude logs: the next scan reads them from the start."""
+    for pattern in PATTERNS:
+        for path in glob.glob(os.path.expanduser(pattern)):
+            files.pop(key(path), None)
+
+
+def scan(files, sessions, since, uses=None):
+    """files: per-file memo; sessions: session id -> agent name, so subagent files find theirs.
+
+    uses: a list that gets the skill uses found (skills.Use, with the agent)."""
     for pattern in PATTERNS:  # main logs first: they carry the agent names
         for path in sorted(glob.glob(os.path.expanduser(pattern))):
             try:
@@ -23,12 +33,14 @@ def scan(files, sessions, since):
             if f is None:
                 continue
             with f:
-                yield from _file(f, files.setdefault(key(path), {}), sessions)
+                yield from _file(f, files.setdefault(key(path), {}), sessions, uses)
 
 
-def _file(f, memo, sessions):
-    records = []
+def _file(f, memo, sessions, uses):
+    records, found = [], []
     for _, line in new_lines(f, memo):
+        if uses is not None and any(w in line for w in skill_uses.MARKERS):
+            found += skill_uses.parse(line)
         if not any(w in line for w in WANTED):
             continue
         record = _pick(line)
@@ -41,6 +53,8 @@ def _file(f, memo, sessions):
                 sessions[session] = name
         else:
             records.append(record[1:])
+    if uses is not None:
+        uses += [use._replace(agent=sessions.get(session, "claude")) for session, use in found]
     for session, fields in records:  # after the loop, so a name written later still applies
         yield Event(agent=sessions.get(session, "claude"), source="claude", **fields)
 

@@ -97,6 +97,16 @@ This section is informative. caimander counts tokens from the tools' own local l
 
 So: give every task an `id`, name branches after it, keep one `doing` task at a time, and end each commit message with `Agent: <your agent name>` after a first line like `[login-page] Add the form`.
 
+### 7.1 Skill uses per task
+
+Also informative. For the tools whose logs caimander reads (Claude Code first), it counts how many times each task used each skill. Only the skill's name and the time are read; no other text of the line is kept, and no tokens are counted for it.
+
+- A call of the `Skill` tool counts once per call (its `input.skill`).
+- A command the user typed, `<command-name>/name</command-name>`, counts once per message. The tool's own commands (`/clear`, `/compact` and the like) are not skills and are left out.
+- A name is 1 to 64 characters of `a-z A-Z 0-9 . _ : -`; anything else is ignored.
+- A use goes to a task by the same rules as tokens (section 7). The last 7 days are shown per task, and a shown name goes through the same masking as every other string.
+- Reading the same line again never counts it twice.
+
 ## 8. Checking a file
 
 ```

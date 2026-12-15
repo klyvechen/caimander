@@ -20,6 +20,7 @@ MAX_DESC = 200
 FUTURE_SLACK = timedelta(minutes=5)
 STALE_AFTER = timedelta(hours=2)
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+SKILL = re.compile(r"[A-Za-z0-9_.:-]{1,64}")  # a skill: "commit", "plugin:skill"
 # Invisible or direction-changing characters, not allowed in title and desc.
 _INVISIBLE = re.compile("[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 MAX_SHOTS = 3
