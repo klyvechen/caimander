@@ -110,9 +110,10 @@ def _update(data, config, cache, path):
         oldest = today - timedelta(days=KEEP_DAYS)
         if upgrade:  # read the logs again; what only grows while caimander runs (doing history) stays
             memo["files"], memo["sessions"] = {}, {}
-        if not memo.get("skills_read"):  # once: the Claude logs read so far held no skill uses
+        if memo.get("skills_read") != skills.VERSION:  # once: read the Claude logs again for skill uses
+            db.execute("DELETE FROM skill_uses WHERE id LIKE 'u:%'")  # typed ones an older rule let in
             claude.forget(memo["files"])
-            memo["skills_read"] = True
+            memo["skills_read"] = skills.VERSION
         _remember_tasks(memo, data.agents, known, config.machine, oldest)
         commits.refresh(memo, config.project_paths, data.at.timestamp(), data.at.timestamp() - KEEP_DAYS * 86400)
         _read(db, memo, config, agent_project, data.at, oldest)
