@@ -3,11 +3,11 @@ import json
 import os
 import re
 from urllib.parse import quote, urlsplit
-from typing import Dict, NamedTuple, Optional, Tuple
+from typing import Dict, NamedTuple, Optional, Tuple, Union
 
 from .i18n import LANGS, t
 from .images import DEFAULT_MAX_KB
-from .spec import NAME, clean_text
+from .spec import NAME, SKILL, clean_text
 
 DEFAULT_PATH = "~/.config/caimander/config.json"
 DEFAULT_STATUS_DIR = "~/.caimander/status"
@@ -58,6 +58,7 @@ class Config(NamedTuple):
     owners: Dict[str, str] = {}                      # project -> the agent to talk to
     status_required: Tuple[str, ...] = DEFAULT_REQUIRED  # agents that must have a status file
     reply_url: str = ""                              # address template of an outside messenger
+    skills: Union[str, Tuple[str, ...]] = "all"       # skills shown per card: "all", "none" or these names
     tailnet_logins: Tuple[str, ...] = ()             # Tailscale accounts let in by Serve without a token
 
 
@@ -92,6 +93,7 @@ def load(path=DEFAULT_PATH) -> Config:
                   project_info=_info(doc.get("projects", {})), lang=lang, local_no_token=local_no_token,
                   owners=_owners(doc.get("projects", {})), reply_url=_template(doc.get("reply_url", "")),
                   status_required=_required(doc.get("status_required", DEFAULT_REQUIRED)),
+                  skills=_skills(doc.get("skills", "all")),
                   tailnet_logins=_logins(doc.get("tailnet_logins", [])))
 
 
@@ -135,6 +137,15 @@ def _info(value):
 def _required(value):
     if not isinstance(value, (list, tuple)) or not all(isinstance(p, str) and PATTERN.fullmatch(p) for p in value):
         raise ValueError(t("config.status_required"))
+    return tuple(value)
+
+
+def _skills(value):
+    if value in ("all", "none"):
+        return value
+    if not isinstance(value, list) or len(value) > 200 or not all(
+            isinstance(v, str) and SKILL.fullmatch(v) for v in value):
+        raise ValueError(t("config.skills"))
     return tuple(value)
 
 

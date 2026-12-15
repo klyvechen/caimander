@@ -65,6 +65,9 @@ EN = {
     "usage.unreadable": "Can't read token usage.", "usage.empty": "No usage in the last 7 days.",
     "usage.unassigned": "Unassigned", "usage.total": "Total", "usage.sum": "Total",
     "usage.caption": "{project} token usage",
+    "skills.title": "Skills each card used · 7 days",
+    "skills.caption": "{project} skills used per card, last 7 days", "skills.card": "Card",
+    "skills.used": "Skills (times used)",
     "usage.cache_read": "Cache reads <b>{tokens}</b>, not counted toward the budget.",
     # project page
     "page.back": "← Back to board", "page.summary": "Updated {time}{sep}{agents}{sep}{cards}",
@@ -120,6 +123,7 @@ EN = {
     "config.reply_url": "config: reply_url may only use {{project}}, {{owner}} and {{task}}, "
                         "each as a whole query value such as ?task={{task}}",
     "config.status_required": "config: status_required must be an array of agent name patterns (a-z 0-9 . _ - with * and ?)",
+    "config.skills": 'config: skills must be "all", "none" or an array of skill names (a-z 0-9 . _ : -)',
     "config.tailnet_logins": "config: tailnet_logins must be an array of at most 8 login names "
                              "(1 to 254 visible ASCII characters, no spaces)",
     "config.bin": "config: {field} must be an absolute path (or start with ~/) using only a-z A-Z 0-9 . _ / -, without ..",
@@ -186,6 +190,9 @@ ZH = {
     "usage.unreadable": "讀不到 token 用量。", "usage.empty": "近 7 天沒有用量。",
     "usage.unassigned": "未分類", "usage.total": "總計", "usage.sum": "合計",
     "usage.caption": "{project} token 用量",
+    "skills.title": "每張卡用到的 skill・近 7 天",
+    "skills.caption": "{project} 每張卡用到的 skill，近 7 天", "skills.card": "卡片",
+    "skills.used": "Skill（次數）",
     "usage.cache_read": "讀取快取另計 <b>{tokens}</b>，不算進配額。",
     "page.back": "← 回總覽", "page.summary": "更新於 {time}{sep}{agents}{sep}{cards}",
     "info.title": "專案資訊", "ask.title": "等你拍板 {n}",
@@ -233,6 +240,7 @@ ZH = {
     "config.owner": "config: projects.{project}.owner 必須是 agent 名稱（a-z 0-9 . _ -）",
     "config.reply_url": "config: reply_url 只能用 {{project}}、{{owner}}、{{task}}，而且要放在完整的查詢值，例如 ?task={{task}}",
     "config.status_required": "config: status_required 必須是 agent 名稱樣式的陣列（a-z 0-9 . _ - 加上 * 和 ?）",
+    "config.skills": 'config: skills 必須是 "all"、"none" 或 skill 名稱的陣列（a-z 0-9 . _ : -）',
     "config.tailnet_logins": "config: tailnet_logins 必須是最多 8 個登入名稱的陣列（1 到 254 個可見 ASCII 字元，不含空白）",
     "config.bin": "config: {field} 必須是絕對路徑（或以 ~/ 開頭），只能用 a-z A-Z 0-9 . _ / -，不能有 ..",
     "config.top": "config: 最外層必須是物件", "config.lang": 'config: lang 只能是 "en" 或 "zh-Hant"',

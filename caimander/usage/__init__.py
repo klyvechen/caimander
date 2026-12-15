@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from ..board import Usage, projects
-from . import claude, codex, commits, records, remote
+from . import claude, codex, commits, records, remote, skills
 from .common import save_json
 
 CACHE_DIR = "~/.cache/caimander"
@@ -37,7 +37,7 @@ def refresh_remotes(config, wait=False):
 
 def update(data, config):
     """Read what is new in the logs and return the board.Usage for it, other machines included."""
-    totals, known, memo = _scan_here(data, config)
+    totals, known, memo, skill_table = _scan_here(data, config)
     today = data.at.astimezone().date()
     rows, notes, invalid, truncated, read = remote.rows(
         config, os.path.expanduser(CACHE_DIR), data.at, today - timedelta(days=KEEP_DAYS))
@@ -57,12 +57,12 @@ def update(data, config):
     return summary._replace(
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
-        notes=notes)
+        notes=notes, skills=skill_table)
 
 
 def export(data, config):
     """This machine only, as sent to the machine that shows the board: sums, no paths or ids."""
-    totals, _, memo = _scan_here(data, config)
+    totals, _, memo, _ = _scan_here(data, config)
     return {"rows": [_row(key, counts) for key, counts in totals.items()],
             "invalid_lines": sum(m.get("bad", 0) for m in memo["files"].values()),
             "truncated_files": sum(bool(m.get("truncated")) for m in memo["files"].values())}
@@ -74,7 +74,7 @@ def _row(key, counts):
 
 
 def _scan_here(data, config):
-    """(totals, projects, memo) from this machine's logs; also writes usage.json."""
+    """(totals, projects, memo, skill table) from this machine's logs; also writes usage.json."""
     cache = os.path.expanduser(CACHE_DIR)
     os.makedirs(cache, mode=0o700, exist_ok=True)
     path = os.path.join(cache, "state.db")
@@ -94,6 +94,7 @@ def _update(data, config, cache, path):
         db.executescript(TABLES)
         db.execute("BEGIN IMMEDIATE")  # two processes must not read the same lines
         db.execute(ENTRIES)
+        db.execute(skills.TABLE)
         # An older ledger has no "at" (exact time, for commit matching): rebuild only this table from the logs.
         upgrade = "at" not in {r[1] for r in db.execute("PRAGMA table_info(entries)")}
         if upgrade:
@@ -109,11 +110,17 @@ def _update(data, config, cache, path):
         oldest = today - timedelta(days=KEEP_DAYS)
         if upgrade:  # read the logs again; what only grows while caimander runs (doing history) stays
             memo["files"], memo["sessions"] = {}, {}
+        if not memo.get("skills_read"):  # once: the Claude logs read so far held no skill uses
+            claude.forget(memo["files"])
+            memo["skills_read"] = True
         _remember_tasks(memo, data.agents, known, config.machine, oldest)
         commits.refresh(memo, config.project_paths, data.at.timestamp(), data.at.timestamp() - KEEP_DAYS * 86400)
         _read(db, memo, config, agent_project, data.at, oldest)
         db.execute("DELETE FROM entries WHERE day < ?", (oldest.isoformat(),))
-        totals = _totals(db, config.machine, agent_project, commits.index(memo.get("commits")))
+        index = commits.index(memo.get("commits"))
+        totals = _totals(db, config.machine, agent_project, index)
+        skill_table = skills.table(db, config.skills, agent_project, today,
+                                   lambda project, agent, at: commits.lookup(index, project, agent, at))
         changed = db.total_changes > 0 or not row or json.loads(row[0]) != memo
         if changed:
             db.execute("DELETE FROM memo")
@@ -124,13 +131,14 @@ def _update(data, config, cache, path):
     if changed:
         save_json(os.path.join(cache, "usage.json"),
                   [_row(key, counts) for key, counts in sorted(totals.items(), key=str)])
-    return totals, known, memo
+    return totals, known, memo, skill_table
 
 
 def _read(db, memo, config, agent_project, now, oldest):
     since = now.timestamp() - KEEP_DAYS * 86400
     # shortcut: the first run reads three weeks of logs before the page appears (tens of seconds).
-    for source in (claude.scan(memo["files"], memo["sessions"], since),
+    uses = []
+    for source in (claude.scan(memo["files"], memo["sessions"], since, uses),
                    codex.scan(memo["files"], since),
                    records.scan(config.status_dirs, memo["files"], now)):
         for event in source:
@@ -149,6 +157,7 @@ def _read(db, memo, config, agent_project, now, oldest):
                        (event.id, event.source, day.isoformat(), event.agent, by_path, feature,
                         event.model, event.input, event.output, event.cache_write, event.cache_read,
                         event.when.timestamp()))
+    skills.store(db, uses, memo, _feature, agent_project, config.project_paths, oldest)
 
 
 def _totals(db, machine, agent_project, commit_index):

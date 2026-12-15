@@ -302,3 +302,7 @@ html:lang(en) .dt thead th{white-space:normal}
 .talk{font-size:13px;font-weight:700}
 .talk a{color:inherit;text-decoration:underline}
 .c .talk{padding:0 12px 10px}
+
+/* skills used per card */
+.sk{display:flex;flex-wrap:wrap;gap:2px 16px}
+.sk b{font-weight:700}

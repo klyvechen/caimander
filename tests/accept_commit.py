@@ -277,9 +277,9 @@ def privacy():
         check(all(len(r) == 3 and isinstance(r[0], int) and r[2] == "demo-dev" for r in rows),
               "memo rows have more than time, id and agent: %r" % rows)
         check({r[1] for r in rows} == {"card-one", "card-two"}, "memo ids: %r" % rows)
-        # the ledger has no commit table
+        # the ledger has no commit table (skill_uses is the skill-usage card's)
         db = sqlite3.connect(w.home + "/.cache/caimander/state.db")
-        check(sorted(r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")) == ["entries", "memo"],
+        check(sorted(r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")) == ["entries", "memo", "skill_uses"],
               "unexpected tables in state.db")
     finally:
         w.close()

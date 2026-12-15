@@ -36,6 +36,7 @@ class Usage(NamedTuple):
     invalid_lines: int = 0
     truncated_files: int = 0
     notes: Tuple[str, ...] = ()  # machines whose numbers are missing or old
+    skills: Dict[str, dict] = {}  # project -> {feature or None: {skill: uses}}, last 7 days, this machine
 
 
 class Project(NamedTuple):
@@ -151,6 +152,24 @@ def token_table(project, usage, width=None):
         t("usage.caption", project=e(project.name)),
         "".join('<th scope="col">%s</th>' % h for h in ["feature"] + [e(a) for a in agents] + [t("usage.sum")]),
         body, t("usage.total"), cells([sum(row.get(a, 0) for row in rows.values()) for a in agents]))
+
+
+def skill_table(project, usage, width=None):
+    """Skills each card used in the last 7 days; nothing at all when there are none to show."""
+    rows = usage.skills.get(project.name) if usage else None
+    if not rows:
+        return ""
+    titles = {t["id"]: t["title"] for t in project.tasks if t["id"]}
+    body = ""
+    for feature, row in sorted(rows.items(), key=lambda i: (i[0] is None, -sum(i[1].values()), str(i[0]))):
+        head = t("usage.unassigned") if feature is None else e(titles.get(feature, feature), width)
+        uses = "".join("<li>%s <b>%d</b></li>" % (e(name), n)
+                       for name, n in sorted(row.items(), key=lambda i: (-i[1], i[0])))
+        body += '<tr%s><th scope="row">%s</th><td><ul class="sk">%s</ul></td></tr>' % (
+            ' class="un"' if feature is None else "", head, uses)
+    return ('<p class="cr">%s</p><div class="ts"><table class="dt"><caption class="vh">%s</caption><thead><tr><th scope="col">%s</th>'
+            '<th scope="col">%s</th></tr></thead><tbody>%s</tbody></table></div>') % (
+        t("skills.title"), t("skills.caption", project=e(project.name)), t("skills.card"), t("skills.used"), body)
 
 
 def day_bars(project, usage):
@@ -423,7 +442,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         t("week.title"), budget_bar(p.name, budgets.get(p.name), usage, big=True),
         "" if p.name in budgets else '<p class="cr">%s</p>' % t("budget.how"),
         day_bars(p, usage),
-        t("matrix.title"), token_table(p, usage),
+        t("matrix.title"), token_table(p, usage) + skill_table(p, usage, TITLE_WIDTH),
         t("all.title"),
         table("dt tl", [t("col.status"), t("col.title"), t("card.id"), t("card.owner"), t("card.tokens")],
               tasks))
