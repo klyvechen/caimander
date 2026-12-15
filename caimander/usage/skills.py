@@ -9,13 +9,23 @@ from ..spec import NAME, SKILL
 
 TABLE = """CREATE TABLE IF NOT EXISTS skill_uses (id TEXT PRIMARY KEY, day TEXT, agent TEXT,
     project TEXT, feature TEXT, skill TEXT, at REAL)"""
-COMMAND = re.compile(r"<command-name>/([A-Za-z0-9_.:-]{1,64})</command-name>")
+# Only a message that begins with the tags was typed as a command; a pasted log or a summary only quotes them.
+COMMAND = re.compile(r"\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>/([A-Za-z0-9_.:-]{1,64})</command-name>")
+VERSION = 2  # raise it when what counts as a typed command changes
 MARKERS = (b'"name":"Skill"', b"<command-name>")  # a line without one of these holds no skill use
-# Commands of Claude Code itself, typed as /name like a skill but not one.
-BUILTIN = frozenset("""add-dir agents bashes bug clear compact config context copy cost doctor exit export fast
-    feedback fork help hooks ide install-github-app login logout mcp memory model output-style permissions plugin
-    plugins pr-comments privacy-settings quit release-notes rename resume rewind statusline status
-    terminal-setup theme todos upgrade usage vim""".split())
+# Commands of Claude Code itself (and aliases), typed as /name like a skill but not one. init, security-review
+# and schedule are skills (they also run through the Skill tool).
+# shortcut: goes stale as Claude Code adds commands; update it from https://code.claude.com/docs/en/commands
+BUILTIN = frozenset("""access add-dir advisor agents allowed-tools android artifacts auto-mode-setup autocompact
+    autofix-pr background bashes bg branch btw buddy bug cd changelog chrome clear color compact config context
+    continue checkpoint copy cost design-login desktop app diff doctor effort exit export fast feedback focus fork
+    goal heapdump help hooks ide import insights install-github-app install-slack-app ios keybindings list-agents
+    login logout mcp memory mobile model new output-style passes peers permissions plan plugin plugins powerup
+    pr-comments privacy-settings quit radio rate-limit-options rc recap release-notes reload-plugins reload-skills
+    remote-control remote-env rename reset restart resume rewind sandbox scroll-speed settings setup-bedrock
+    setup-vertex share skill-doctor skills stats status statusline stickers stop subtask tags tasks
+    team-onboarding teleport terminal-setup theme todos tp tui ultrareview undo update upgrade usage
+    usage-credits vim voice web-setup workflows""".split())
 
 
 class Use(NamedTuple):
@@ -49,7 +59,7 @@ def parse(line):
             texts = [content] if isinstance(content, str) else [
                 b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
             for text in texts:
-                match = COMMAND.search(text) if isinstance(text, str) else None
+                match = COMMAND.match(text) if isinstance(text, str) else None
                 if match and match.group(1) not in BUILTIN and isinstance(ident, str) and ID.fullmatch(ident):
                     found.append((session, Use("u:" + ident, when, match.group(1), **extra)))
                     break

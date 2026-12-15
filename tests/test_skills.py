@@ -90,6 +90,28 @@ class SkillTest(Case):
         self.assertEqual((before.this_week, before.projects), (after.this_week, after.projects))
         self.assertEqual(after, self.run_usage(snap("demo-dev", "acme", "oauth"))[1])
 
+    def test_only_a_message_that_begins_with_the_tags_is_a_typed_command(self):
+        tag = "<command-name>/quoted</command-name>"
+        self.append(LOG, NAME, self.typed("u1", "the log says %s, why?" % tag),
+                    self.typed("u2", "This session is being continued. Summary: %s" % tag),
+                    self.typed("u3", [{"type": "text", "text": "pasted:\n<command-message>quoted</command-message>\n" + tag}]),
+                    self.typed("u4", "  \n<command-name>/first</command-name>"),
+                    self.typed("u5", "<command-message>second</command-message>\n<command-name>/second</command-name>"))
+        self.assertEqual({"oauth": {"first": 1, "second": 1}}, self.table())
+
+    def test_typed_rows_of_an_older_rule_are_redone_once(self):
+        self.append(LOG, NAME, self.command("u1", "commit"), self.call("m1", "a"))
+        self.table()
+        db = os.path.join(self.home, ".cache/caimander/state.db")
+        with sqlite3.connect(db) as con:  # as the first version left it
+            con.execute("INSERT INTO skill_uses SELECT 'u:old', day, agent, project, feature, 'clear', at"
+                        " FROM skill_uses LIMIT 1")
+            memo = json.loads(con.execute("SELECT value FROM memo").fetchone()[0])
+            memo["skills_read"] = True
+            con.execute("UPDATE memo SET value = ?", (json.dumps(memo),))
+        self.assertEqual({"oauth": {"a": 1, "commit": 1}}, self.table())
+        self.assertEqual({"oauth": {"a": 1, "commit": 1}}, self.table())
+
     def test_shown_setting_all_none_or_a_list(self):
         self.append(LOG, NAME, self.call("m1", "a"), self.call("m2", "b"), self.call("m3", "b"))
         self.assertEqual({"oauth": {"a": 1, "b": 2}}, self.table(skills="all"))

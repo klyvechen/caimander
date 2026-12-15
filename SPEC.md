@@ -102,7 +102,7 @@ So: give every task an `id`, name branches after it, keep one `doing` task at a 
 Also informative. For the tools whose logs caimander reads (Claude Code first), it counts how many times each task used each skill. Only the skill's name and the time are read; no other text of the line is kept, and no tokens are counted for it.
 
 - A call of the `Skill` tool counts once per call (its `input.skill`).
-- A command the user typed, `<command-name>/name</command-name>`, counts once per message. The tool's own commands (`/clear`, `/compact` and the like) are not skills and are left out.
+- A command the user typed, `<command-name>/name</command-name>`, counts once per message. Only a message that begins with `<command-name>` or `<command-message>` (after any white space) is one; a pasted log or a summary that quotes the tag is not. The tool's own commands (`/clear`, `/compact` and the like) are not skills and are left out.
 - A name is 1 to 64 characters of `a-z A-Z 0-9 . _ : -`; anything else is ignored.
 - A use goes to a task by the same rules as tokens (section 7). The last 7 days are shown per task, and a shown name goes through the same masking as every other string.
 - Reading the same line again never counts it twice.
