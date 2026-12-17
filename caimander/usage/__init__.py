@@ -11,8 +11,12 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
+from .. import config as config_module
 from ..board import Usage, projects
+from ..guard import limits
 from . import claude, codex, commits, records, remote, skills
+from ..i18n import t
+from ..files import write_atomic
 from .common import save_json
 
 CACHE_DIR = "~/.cache/caimander"
@@ -54,10 +58,68 @@ def update(data, config):
         machines.setdefault(agent, set()).add(machine)
     shared = {agent for agent, where in machines.items() if len(where) > 1}
     summary = _summary(totals, today, known, shared, read | {config.machine})
+    stale, extra, doc = _write_limits(data, config, summary, memo["sessions"])
+    notes = notes + extra
+    if doc:  # the numbers the guard acts on are the ones shown, higher-water marks included
+        cards = doc["cards"]
+        newly = tuple((n, doc["agents"][n]["project"]) for n in limits.newly_limited(doc, config, data.at.timestamp()))
+        summary = summary._replace(projects=dict(summary.projects, **{p: v["used"] for p, v in doc["projects"].items()}))
+    else:
+        cards, newly = limits.card_table(config, summary, known), ()
     return summary._replace(
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
-        notes=notes, skills=skill_table)
+        notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale, new_agents=newly,
+        thresholds=tuple(config.guard.thresholds))
+
+
+HIGH_WATER = """CREATE TABLE IF NOT EXISTS guard_hw (key TEXT PRIMARY KEY, week TEXT, used INT)"""
+
+
+def _high_water(path, doc=None, week=None):
+    """The same week's used numbers kept in the ledger, a second copy of the limits file's; doc, when given, is stored."""
+    db = sqlite3.connect(path, timeout=60, isolation_level=None)
+    try:
+        db.execute(HIGH_WATER)
+        if doc is None:
+            return {k: used for k, w, used in db.execute("SELECT key, week, used FROM guard_hw") if w == week}
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM guard_hw")
+        for prefix, items in (("c:", doc["cards"]), ("p:", doc["projects"])):
+            db.executemany("INSERT INTO guard_hw VALUES (?,?,?)",
+                           [(prefix + k, doc["week"], v["used"]) for k, v in items.items()])
+        db.execute("COMMIT")
+    finally:
+        db.close()
+
+
+def _write_limits(data, config, summary, sessions):
+    """Build and write the file the guard reads. Returns (seconds its data is old now, notes, the file's content).
+
+    Old now only when the write failed; a gap before this scan is a note, since the guard let everything through."""
+    if not config.guard.enabled:
+        return None, (), None
+    cache = os.path.expanduser(CACHE_DIR)
+    path = os.path.join(cache, "guard-limits.json")
+    before = limits.read(path) or {}
+    now = data.at.timestamp()
+    age = now - before["generated"] if type(before.get("generated")) is int else None
+    floor = _high_water(os.path.join(cache, "state.db"), week=limits.week_of(data.at))
+    doc = limits.build(data, config, summary, sessions, data.at, before, floor)
+    notes = [t("guard.regressed")] if doc["regressed"] else []
+    marker = os.path.join(os.path.expanduser(os.path.dirname(config_module.DEFAULT_PATH)), "guard-scanned")
+    if not before and (floor or os.path.exists(marker)):  # the ledger or the config directory remember what the cache lost
+        notes.append(t("guard.wiped"))
+    try:
+        save_json(path, doc)
+        _high_water(os.path.join(cache, "state.db"), doc)
+        os.makedirs(os.path.dirname(marker), mode=0o700, exist_ok=True)
+        write_atomic(marker, str(int(now)))  # outside the cache: it says a scan was here even when the cache is gone
+    except OSError:
+        return int(age or config.guard.max_age), tuple(notes), doc  # could not write: the file stays as old as it was
+    if age is not None and age > config.guard.max_age:
+        notes.append(t("guard.old_note"))
+    return None, tuple(notes), doc
 
 
 def export(data, config):
@@ -148,16 +210,19 @@ def _read(db, memo, config, agent_project, now, oldest):
                 continue
             by_path = next((p for path, p in config.project_paths
                             if event.cwd == path or event.cwd.startswith(path + "/")), None)
-            old = db.execute("SELECT feature FROM entries WHERE id = ?", (event.id,)).fetchone()
+            old = db.execute("SELECT feature, input, output, cache_write, cache_read FROM entries WHERE id = ?",
+                             (event.id,)).fetchone()
             if old and event.source == "codex":
                 continue  # a repeat or a replay; the first sighting had the right model and place
             # A streamed response is logged again with larger numbers: keep where it was first put.
             feature = old[0] if old else event.task or _feature(
                 memo, agent_project.get(event.agent, by_path), event)
+            # The same response again counts the larger numbers: a log line rewritten smaller does not lower usage.
+            counts = [max(new, before) for new, before in zip(
+                (event.input, event.output, event.cache_write, event.cache_read), old[1:] if old else (0, 0, 0, 0))]
             db.execute("INSERT OR REPLACE INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                        (event.id, event.source, day.isoformat(), event.agent, by_path, feature,
-                        event.model, event.input, event.output, event.cache_write, event.cache_read,
-                        event.when.timestamp()))
+                        event.model, *counts, event.when.timestamp()))
     skills.store(db, uses, memo, _feature, agent_project, config.project_paths, oldest)
 
 

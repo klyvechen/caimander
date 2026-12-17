@@ -61,6 +61,7 @@ EN = {
     "budget.none": "No budget set", "budget.limit": "Budget {limit}",
     "budget.over": "Over budget", "budget.warn": "Near budget", "budget.ok": "Weekly budget",
     "budget.aria": "{percent}% of this week's budget used",
+    
     "budget.how": "To set a budget, add budgets to config.json.",
     "usage.unreadable": "Can't read token usage.", "usage.empty": "No usage in the last 7 days.",
     "usage.unassigned": "Unassigned", "usage.total": "Total", "usage.sum": "Total",
@@ -123,6 +124,65 @@ EN = {
     "config.reply_url": "config: reply_url may only use {{project}}, {{owner}} and {{task}}, "
                         "each as a whole query value such as ?task={{task}}",
     "config.status_required": "config: status_required must be an array of agent name patterns (a-z 0-9 . _ - with * and ?)",
+    "spec.budget": "{field} must be a whole number of tokens from 1 to {limit}",
+    "config.guard": "config: guard takes enabled (true/false), warn <= block_prompt <= block_tool (percent), "
+                    "max_age (seconds) and exempt (an array of agent names)",
+    "config.routing": "config: routing is an array (at most 100) of {{prefix, ai, budget}}; prefix is lower-case "
+                      "letters, digits . _ -, and each needs an ai (a model name) or a budget (tokens)",
+    "card.ai": "Suggested AI", 
+    "guard.stalled": "Guard stopped: its data was last made {age}, so nothing is being limited. Keep caimander running.",
+    "guard.notify.stalled": "The guard's data has stopped updating ({minutes} min), so nothing is being limited. "
+                            "Keep caimander running.",
+    "guard.stalled_off": "Guard stopped: its data is dated in the future (is this computer's clock right?), so nothing is being limited. Keep caimander running.",
+    "guard.notify.off": "The guard's data is dated in the future (is the clock right?), so nothing is being limited.",
+    "guard.subject_unknown": "this work", "age.off": "clock is off",
+    "guard.help.stale_off": "The usage data is dated in the future, so this computer's clock may be wrong and these numbers may be off; nothing is paused automatically meanwhile. Check the clock and keep caimander running.",
+    "guard.old_note": "The guard's data had gone out of date, so it let everything through until this scan",
+    "guard.say_warn": "caimander: {subject} has used {percent}% of its token budget. It is getting close to the limit.",
+    "guard.say_wrapup": "caimander: {subject} has used {percent}% of its token budget, so the budget is used up. "
+                        "Please wrap up now: save your files, commit, and update your progress.",
+    "guard.say_deny": "caimander: {subject} has used {percent}% of its token budget, so this step was stopped. "
+                  "Please tell the user.",
+    "guard.protected": "caimander: changing the guard's limits is for the user to do, in a terminal. Please tell the user.",
+    "guard.unreadable": "caimander: this step could not be checked, so it was stopped. Please tell the user.",
+    "guard.terminal_only": "caimander: run this yourself in a terminal; it is not available to an agent.",
+    "guard.usage": "usage: caimander guard claude | status | install claude [--apply] | "
+                   "uninstall claude [--apply] | allow <project/card> --tokens N",
+    "guard.cannot_open": "cannot open the settings file", "guard.not_json": "the settings file is not valid JSON",
+    "guard.unknown_format": "Not changed: the settings file is in a form caimander does not know ({error}).",
+    "guard.already": "Already installed: nothing to change.",
+    "guard.nothing_to_remove": "Nothing of caimander's is installed: nothing to change.",
+    "guard.will_change": "Will change {path}:", "guard.dry_run": "Dry run: nothing written. Add --apply to write it.",
+    "guard.backup": "Backed up to {name}", "guard.done": "Done.",
+    "guard.on": "installed", "guard.off": "not installed", "guard.alongside": ", next to other hooks",
+    "guard.alone": ", no other hooks",
+    "guard.data_none": "guard data: none yet (it is written by each scan once guard.enabled is true)",
+    "guard.data_fresh": "guard data: updated {minutes} min ago",
+    "guard.data_stale": "guard data: out of date ({minutes} min ago); the guard lets everything through",
+    "guard.bad_key": "name a project or a card as project/card", "guard.unknown_key": "no such project or card in the limits file",
+    "guard.bad_tokens": "--tokens must be a whole number from 1 to {limit}",
+    "guard.override_unreadable": "the override file cannot be read, so it was left alone",
+    "guard.allowed": "Added {tokens} tokens to {key}.",
+    "age.minutes": "{n}m ago", "guard.self_over": "Over its own budget {p}%, reminder only", "guard.wiped": "The guard's memory was cleared; its numbers start again from the ledger",
+    "guard.new_agent": "Newly limited by the guard (not in your agents mapping): {names}", "guard.regressed": "Usage went down since the last scan, so the guard kept the higher numbers",
+    "guard.io_error": "Could not write the file, so nothing was changed", "guard.self_set": "(set by the agent)",
+    "guard.ok": "On track {p}%", "guard.warn": "Running low {p}%",
+    "guard.hold": "Budget used up, new work paused {p}%", "guard.stop": "Far over budget, all work stopped {p}%",
+    "guard.stale": "Usage unknown for now \u00b7 {age}", "guard.none": "No limit set",
+    "guard.suggest": "Suggested <b>{ai}</b>", "guard.budget": "7-day budget <b>{used} / {limit}</b>",
+    "guard.no_budget": "used <b>{used}</b>", "guard.card_used": "7-day use <b>{used}</b>", "guard.gap": " ", "guard.sep": " \u00b7 ", "guard.used": "{used} / {limit} this week",
+    "guard.aria": "{p}% of this week's budget used; reminder at 80%, new work paused at 100%, everything stops at 110%",
+    "guard.help.hold": "This week's budget is used up. The AI takes no new prompts and is told to wrap up: save, commit and update its progress. "
+                       "To go on, raise this project's weekly budget.",
+    "guard.help.stop": "Usage is more than 10% over budget, so the AI has stopped, including the work it was on. "
+                       "To go on, raise this project's weekly budget.",
+    # not the design's wording: with old data nothing is paused, it does not "follow the real usage"
+    "guard.help.stale": "The last usage came in {age}, so these numbers may be out of date, and nothing is "
+                        "paused automatically meanwhile. To fix it, keep caimander running.",
+    "guard.help.none": "This project has no weekly limit, so it never pauses. To keep usage in check, "
+                       "set a weekly budget for it.",
+    "guard.notify.warn": "{p}% of this week's budget is used. When it runs out, the AI will pause new work.",
+    "guard.how": "To change it, edit weekly_tokens for this project under budgets in config.json.",
     "config.skills": 'config: skills must be "all", "none" or an array of skill names (a-z 0-9 . _ : -)',
     "config.tailnet_logins": "config: tailnet_logins must be an array of at most 8 login names "
                              "(1 to 254 visible ASCII characters, no spaces)",
@@ -186,6 +246,7 @@ ZH = {
     "budget.none": "未設配額", "budget.limit": "配額 {limit}",
     "budget.over": "超出配額", "budget.warn": "接近配額", "budget.ok": "本週配額",
     "budget.aria": "本週已用 {percent}%",
+    
     "budget.how": "要設配額，在 config.json 加 budgets。",
     "usage.unreadable": "讀不到 token 用量。", "usage.empty": "近 7 天沒有用量。",
     "usage.unassigned": "未分類", "usage.total": "總計", "usage.sum": "合計",
@@ -240,6 +301,59 @@ ZH = {
     "config.owner": "config: projects.{project}.owner 必須是 agent 名稱（a-z 0-9 . _ -）",
     "config.reply_url": "config: reply_url 只能用 {{project}}、{{owner}}、{{task}}，而且要放在完整的查詢值，例如 ?task={{task}}",
     "config.status_required": "config: status_required 必須是 agent 名稱樣式的陣列（a-z 0-9 . _ - 加上 * 和 ?）",
+    "spec.budget": "{field} 必須是 1 到 {limit} 的整數 token 數",
+    "config.guard": "config: guard 只能有 enabled（true/false）、warn <= block_prompt <= block_tool（百分比）、"
+                    "max_age（秒）和 exempt（agent 名稱陣列）",
+    "config.routing": "config: routing 是最多 100 筆的陣列，每筆 {{prefix, ai, budget}}；prefix 是小寫字母、數字和 . _ -，"
+                      "且至少要有 ai（模型名稱）或 budget（token）",
+    "card.ai": "建議用的 AI", 
+    "guard.stalled": "守門資料停了：最後一次更新是 {age}，目前不會擋任何工作。請讓 caimander 保持執行。",
+    "guard.notify.stalled": "守門資料停了（{minutes} 分鐘沒更新），目前不會擋任何工作。請讓 caimander 保持執行。",
+    "guard.stalled_off": "守門資料停了：它的時間在未來（這台電腦的時間對嗎？），目前不會擋任何工作。請讓 caimander 保持執行。",
+    "guard.notify.off": "守門資料停了：它的時間在未來（電腦時間對嗎？），目前不會擋任何工作。",
+    "guard.subject_unknown": "這項工作", "age.off": "時間有誤",
+    "guard.help.stale_off": "用量資料的時間在未來，可能是這台電腦的時間不對，所以這裡的數字可能不準，這段時間也不會自動暫停任何工作。請確認電腦時間，並讓 caimander 保持執行。",
+    "guard.old_note": "守門資料曾經過舊，到這次掃描之前一律放行",
+    "guard.say_warn": "caimander：{subject} 已用掉 token 額度的 {percent}%，快到上限了。",
+    "guard.say_wrapup": "caimander：{subject} 已用掉 token 額度的 {percent}%，預算用完了。請收尾：存檔、commit、更新進度。",
+    "guard.say_deny": "caimander：{subject} 已用掉 token 額度的 {percent}%，所以這一步先擋下。"
+                  "請告訴使用者。",
+    "guard.protected": "caimander：改守門的額度要由使用者在終端機自己做。請告訴使用者。",
+    "guard.unreadable": "caimander：這一步無法檢查，所以先擋下。請告訴使用者。",
+    "guard.terminal_only": "caimander：請自己在終端機執行，agent 不能用這個指令。",
+    "guard.usage": "用法：caimander guard claude | status | install claude [--apply] | "
+                   "uninstall claude [--apply] | allow <專案/卡片> --tokens N",
+    "guard.cannot_open": "打不開設定檔", "guard.not_json": "設定檔不是合法的 JSON",
+    "guard.unknown_format": "沒有改動：設定檔的格式 caimander 不認得（{error}）。",
+    "guard.already": "已經裝好了，沒有要改的。",
+    "guard.nothing_to_remove": "沒有 caimander 加的項目，沒有要改的。",
+    "guard.will_change": "會修改 {path}：", "guard.dry_run": "只是預覽，沒有寫入。要寫入請加 --apply。",
+    "guard.backup": "已備份為 {name}", "guard.done": "完成。",
+    "guard.on": "已安裝", "guard.off": "未安裝", "guard.alongside": "，和其他 hook 並列",
+    "guard.alone": "，沒有其他 hook",
+    "guard.data_none": "守門資料：還沒有（guard.enabled 開啟後，每次掃描都會寫）",
+    "guard.data_fresh": "守門資料：{minutes} 分鐘前更新",
+    "guard.data_stale": "守門資料：過舊（{minutes} 分鐘前），守門一律放行",
+    "guard.bad_key": "請用 專案/卡片 指定專案或卡片", "guard.unknown_key": "限額檔裡沒有這個專案或卡片",
+    "guard.bad_tokens": "--tokens 必須是 1 到 {limit} 的整數",
+    "guard.override_unreadable": "放行檔讀不了，所以沒有動它",
+    "guard.allowed": "已替 {key} 加 {tokens} 個 token。",
+    "age.minutes": "{n} 分鐘前", "guard.self_over": "超過自訂額度 {p}%，只提醒", "guard.wiped": "守門記憶被清掉了，數字從帳本重新算起",
+    "guard.new_agent": "守門新納管（不在你的 agents 對照裡）：{names}", "guard.regressed": "用量比上次掃描還低，守門沿用較高的數字",
+    "guard.io_error": "寫不進檔案，所以沒有改動", "guard.self_set": "（agent 自訂）",
+    "guard.ok": "用量正常 {p}%", "guard.warn": "配額快用完 {p}%",
+    "guard.hold": "配額用完，已暫停新工作 {p}%", "guard.stop": "超出太多，已全部停下 {p}%",
+    "guard.stale": "用量暫時不明・{age}", "guard.none": "沒設上限",
+    "guard.suggest": "建議 <b>{ai}</b>", "guard.budget": "7 天配額 <b>{used} / {limit}</b>",
+    "guard.no_budget": "已用 <b>{used}</b>", "guard.card_used": "7 天已用 <b>{used}</b>", "guard.gap": "", "guard.sep": "\u3000", "guard.used": "本週 {used} / {limit}",
+    "guard.aria": "本週配額已用 {p}%；用到 80% 提醒，100% 暫停新工作，110% 全部停下",
+    "guard.help.hold": "本週的配額用完了，AI 不再接新的指令，並被要求收尾：存檔、commit、更新進度。要繼續，請提高這個專案的本週配額。",
+    "guard.help.stop": "用量超過配額一成，AI 已經全部停下，連手上的工作也暫停了。要繼續，請提高這個專案的本週配額。",
+    # 和設計稿不同：資料過舊時什麼都不會被暫停，並不是「仍照實際用量判斷」
+    "guard.help.stale": "最後一次收到用量是 {age}，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。",
+    "guard.help.none": "這個專案沒設每週上限，所以不會暫停。想控制用量，可以替它設一個本週配額。",
+    "guard.notify.warn": "本週配額已用 {p}%，用完後 AI 會暫停接新工作。",
+    "guard.how": "設定方法：在 config.json 的 budgets 改這個專案的 weekly_tokens。",
     "config.skills": 'config: skills 必須是 "all"、"none" 或 skill 名稱的陣列（a-z 0-9 . _ : -）',
     "config.tailnet_logins": "config: tailnet_logins 必須是最多 8 個登入名稱的陣列（1 到 254 個可見 ASCII 字元，不含空白）",
     "config.bin": "config: {field} 必須是絕對路徑（或以 ~/ 開頭），只能用 a-z A-Z 0-9 . _ / -，不能有 ..",
@@ -299,6 +413,8 @@ def tokens(n):
 
 def total(n):
     """A weekly total."""
+    if n == 0:
+        return "0"
     return tokens(n) if _lang == "en" else "%.2fM" % (n / 10 ** 6)
 
 

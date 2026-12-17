@@ -7,7 +7,9 @@ from typing import Dict, NamedTuple, Optional, Tuple, Union
 
 from .i18n import LANGS, t
 from .images import DEFAULT_MAX_KB
-from .spec import NAME, SKILL, clean_text
+from .files import write_atomic
+from .guard.core import MAX_AGE, Thresholds, valid
+from .spec import MAX_BUDGET, NAME, SKILL, clean_text
 
 DEFAULT_PATH = "~/.config/caimander/config.json"
 DEFAULT_STATUS_DIR = "~/.caimander/status"
@@ -42,6 +44,20 @@ class Remote(NamedTuple):
     caimander_bin: str = "caimander"
 
 
+class Guard(NamedTuple):
+    """The usage guard (SPEC 11). Off unless the user turns it on."""
+    enabled: bool = False
+    thresholds: Thresholds = Thresholds()
+    max_age: int = MAX_AGE            # seconds; the guard lets everything through when its data is older
+    exempt: Tuple[str, ...] = ()      # agents that are never stopped
+
+
+class Route(NamedTuple):
+    prefix: str                       # a card id starts with this
+    ai: Optional[str] = None          # suggested tool or model
+    budget: Optional[int] = None      # default tokens for the card
+
+
 class Config(NamedTuple):
     machine: str
     status_dirs: Tuple[str, ...]  # the default directory first, then the configured ones
@@ -60,6 +76,8 @@ class Config(NamedTuple):
     reply_url: str = ""                              # address template of an outside messenger
     skills: Union[str, Tuple[str, ...]] = "all"       # skills shown per card: "all", "none" or these names
     tailnet_logins: Tuple[str, ...] = ()             # Tailscale accounts let in by Serve without a token
+    guard: Guard = Guard()
+    routing: Tuple[Route, ...] = ()                  # first match wins
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -69,6 +87,32 @@ def load(path=DEFAULT_PATH) -> Config:
             doc = json.load(f)
     except FileNotFoundError:
         doc = {}
+    return parse(doc)
+
+
+def read_doc(path=DEFAULT_PATH) -> dict:
+    """The file as a plain dict ({} when missing), for a program that edits and saves it; see save()."""
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            doc = json.load(f)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(doc, dict):
+        raise ValueError(t("config.top"))
+    return doc
+
+
+def save(doc, path=DEFAULT_PATH) -> Config:
+    """Check doc with the same rules as load(), then write it atomically (mode 0600). Raises ValueError, writing nothing."""
+    settings = parse(doc)
+    path = os.path.expanduser(path)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    write_atomic(path, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    return settings
+
+
+def parse(doc) -> Config:
+    """A config dict checked and turned into a Config: the one place the rules live."""
     if not isinstance(doc, dict):
         raise ValueError(t("config.top"))
     machine = _machine(doc.get("machine", "local"))
@@ -94,7 +138,8 @@ def load(path=DEFAULT_PATH) -> Config:
                   owners=_owners(doc.get("projects", {})), reply_url=_template(doc.get("reply_url", "")),
                   status_required=_required(doc.get("status_required", DEFAULT_REQUIRED)),
                   skills=_skills(doc.get("skills", "all")),
-                  tailnet_logins=_logins(doc.get("tailnet_logins", [])))
+                  tailnet_logins=_logins(doc.get("tailnet_logins", [])),
+                  guard=_guard(doc.get("guard", {})), routing=_routing(doc.get("routing", [])))
 
 
 def _images(value):
@@ -147,6 +192,35 @@ def _skills(value):
             isinstance(v, str) and SKILL.fullmatch(v) for v in value):
         raise ValueError(t("config.skills"))
     return tuple(value)
+
+
+def _guard(value):
+    known = {"enabled", "warn", "block_prompt", "block_tool", "max_age", "exempt"}
+    if not isinstance(value, dict) or not set(value) <= known:
+        raise ValueError(t("config.guard"))
+    base = Thresholds()
+    levels = Thresholds(*(value.get(name, getattr(base, name)) for name in Thresholds._fields))
+    max_age, exempt = value.get("max_age", MAX_AGE), value.get("exempt", [])
+    if (type(value.get("enabled", False)) is not bool or not valid(levels)
+            or type(max_age) is not int or not 1 <= max_age <= 86400
+            or not isinstance(exempt, list) or len(exempt) > 50
+            or not all(isinstance(a, str) and NAME.fullmatch(a) for a in exempt)):
+        raise ValueError(t("config.guard"))
+    return Guard(value.get("enabled", False), levels, max_age, tuple(exempt))
+
+
+def _routing(value):
+    routes = []
+    for item in value if isinstance(value, list) and len(value) <= 100 else [None]:
+        ai, budget = (item.get("ai"), item.get("budget")) if isinstance(item, dict) else (None, None)
+        if not (isinstance(item, dict) and set(item) <= {"prefix", "ai", "budget"}
+                and isinstance(item.get("prefix"), str) and re.fullmatch(r"[a-z0-9._-]{1,64}", item["prefix"])
+                and (ai is None or isinstance(ai, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,64}", ai))
+                and (budget is None or type(budget) is int and 1 <= budget <= MAX_BUDGET)
+                and (ai or budget)):
+            raise ValueError(t("config.routing"))
+        routes.append(Route(item["prefix"], ai, budget))
+    return tuple(routes)
 
 
 def _logins(value):

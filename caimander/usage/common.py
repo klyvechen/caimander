@@ -7,6 +7,8 @@ import stat
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, Optional
 
+from ..files import write_atomic
+
 MAX_TOKENS = 10 ** 9
 BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 MODEL = re.compile(r"[A-Za-z0-9_.:/-]{1,64}")
@@ -45,11 +47,7 @@ def timestamp(value):
 
 def save_json(path, value):
     """Atomic, readable by the user only."""
-    temp = "%s.%d.tmp" % (path, os.getpid())
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(value, f, separators=(",", ":"))
-    os.replace(temp, path)
+    write_atomic(path, json.dumps(value, separators=(",", ":")))
 
 
 def key(path):

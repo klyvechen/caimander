@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Dict, FrozenSet, NamedTuple, Optional, Tuple
 
 from .i18n import clock, day, lang, t, tokens, total as week_total, weekday_day
+from .guard import core
 from .mask import mask
 
 with open(os.path.join(os.path.dirname(__file__), "board.css"), encoding="utf-8") as _f:
@@ -37,6 +38,11 @@ class Usage(NamedTuple):
     truncated_files: int = 0
     notes: Tuple[str, ...] = ()  # machines whose numbers are missing or old
     skills: Dict[str, dict] = {}  # project -> {feature or None: {skill: uses}}, last 7 days, this machine
+    thresholds: Tuple[int, int, int] = (80, 100, 110)  # the guard's warn / stop prompts / stop tools, percent
+    guard: bool = False                 # the guard is on: levels are shown instead of the plain budget bar
+    new_agents: Tuple[Tuple[str, str], ...] = ()  # (agent, project) the guard took on within the last day
+    guard_stale: Optional[int] = None   # seconds since its data was last made, when that is too long ago
+    cards: Dict[str, dict] = {}   # "project/card" -> {used, budget, ai}: only cards with a budget or a suggested tool
 
 
 class Project(NamedTuple):
@@ -119,9 +125,80 @@ def budget_bar(name, budget, usage, big=False):
                          t("budget.aria", percent=round(percent)), min(percent, 100))
 
 
+GUARD_CLASS = {core.ALLOW: "g-ok", core.WARN: "g-warn", core.BLOCK_PROMPT: "g-hold", core.BLOCK_TOOL: "g-stop"}
+
+
+def ago(seconds):
+    if seconds < 0:  # data dated in the future: the clock is wrong, not "minus 5 minutes"
+        return t("age.off")
+    minutes = seconds // 60
+    return t("age.minutes", n=minutes) if minutes < 60 else t("age.hours", n=minutes // 60) if minutes < 2880 \
+        else t("age.days", n=minutes // 1440)
+
+
+def guard_level(usage, used, budget, reminder=False):
+    """(class, label, percent): the same comparison the hook makes, so a level shown is a level enforced.
+
+    No budget is g-none and old guard data is g-stale, whatever the number was. reminder: a budget the agent
+    wrote itself, which never goes past a warning."""
+    if not budget:
+        return "g-none", t("guard.none"), None
+    percent = used * 100 // budget
+    if usage.guard_stale is not None:
+        return "g-stale", t("guard.stale", age=ago(usage.guard_stale)), percent
+    decision = core.decide(used, budget, 0, 0, core.Thresholds(*usage.thresholds))
+    if reminder and decision in (core.BLOCK_PROMPT, core.BLOCK_TOOL):  # past its own budget: said as it is
+        return "g-warn", t("guard.self_over", p=percent), percent
+    css = GUARD_CLASS[decision]
+    return css, t("guard." + css[2:], p=percent), percent
+
+
+def guard_item(usage, project, card_id):
+    """{used, budget, ai, self} of a card while the guard is on, else None."""
+    return usage.cards.get("%s/%s" % (project, card_id)) if usage and usage.guard and card_id else None
+
+
+def card_guard(usage, project, card_id):
+    """The line under a card's title: level, suggested AI and budget. "" when the guard is off or the card has neither."""
+    item = guard_item(usage, project, card_id)
+    if not item:
+        return ""
+    budget = item["budget"] or item["own"]
+    css, label, _ = guard_level(usage, item["used"], budget, reminder=item["self"])
+    parts = ([t("guard.suggest", ai=e(item["ai"]))] if item["ai"] else []) + [
+        t("guard.budget", used=tokens(item["used"]), limit=tokens(budget)) if budget
+        else t("guard.card_used", used=tokens(item["used"]))] + ([t("guard.self_set")] if item["self"] else [])
+    return '<span class="gc %s"><span class="gk">%s</span><span class="gs">%s</span></span>' % (
+        css, label, t("guard.sep").join(parts))
+
+
+def guard_bar(name, budget, usage, big=False):
+    """The project's level, in place of the weekly budget bar when the guard is on (design/guard.md)."""
+    used = None if usage is None or name in usage.unreadable else usage.projects.get(name, 0)
+    if used is None or not usage.guard:
+        return budget_bar(name, budget, usage, big)
+    css, label, percent = guard_level(usage, used, budget)
+    if budget:
+        meter = '<span class="gt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>' % (
+            t("guard.aria", p=percent), min(used * 100 / budget / 1.1, 100))
+        figures = t("guard.used", used=tokens(used), limit=tokens(budget))
+    else:
+        meter, figures = "", t("guard.no_budget", used=tokens(used))
+    help_ = ""
+    if big and css in ("g-hold", "g-stop", "g-stale", "g-none"):
+        age = ago(usage.guard_stale) if usage.guard_stale is not None else ""
+        help_ = '<p class="gh">%s%s</p>' % (
+            t("guard.help." + (("stale_off" if usage.guard_stale < 0 else "stale") if css == "g-stale" else css[2:]), age=age),
+            "" if css == "g-stale" or not budget else t("guard.gap") + t("guard.how"))
+    return '<div class="gd %s%s"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>%s%s</div>' % (
+        css, " big" if big else "", label, figures, meter, help_)
+
+
 def feature_tokens(usage, project, feature):
+    """The card's tokens, last 7 days: the very number the guard line shows when the card has one."""
+    item = guard_item(usage, project, feature)
     row = usage.tables.get(project, {}).get(feature) if usage and feature else None
-    return tokens(sum(row.values())) if row else "—"
+    return tokens(item["used"]) if item else tokens(sum(row.values())) if row else "—"
 
 
 def token_table(project, usage, width=None):
@@ -215,7 +292,7 @@ def reply_to(reply, project, task):
     return reply(project, tid if tid and mask(tid) == tid else None)
 
 
-def card(task, spent="—", urls=no_shots, link=None):
+def card(task, spent="—", urls=no_shots, link=None, guard=""):
     status = task["status"]
     small = {"waiting": who(task) if link else t("card.reply_to", who=who(task)), "doing": task["agent"]}.get(status)
     rows = [(t("card.title"), e(task["title"]))]
@@ -227,7 +304,7 @@ def card(task, spent="—", urls=no_shots, link=None):
         rows.append((t("card.shots"), images))
     return '<li class="c %s"><details class="cd"><summary>%s%s</summary><dl class="cm">%s</dl>%s</details></li>' % (
         dict(SECTIONS)[status], e(task["title"], TITLE_WIDTH),
-        "<small>%s</small>" % e(small) if small else "",
+        ("<small>%s</small>" % e(small) if small else "") + guard,
         "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows),
         talk(link, "talk.reply"))
 
@@ -235,7 +312,8 @@ def card(task, spent="—", urls=no_shots, link=None):
 def sections(project, usage=None, urls=no_shots, reply=no_reply):
     def draw(task):
         link = reply_to(reply, project.name, task) if task["status"] == "waiting" else None
-        return card(task, feature_tokens(usage, project.name, task["id"]), urls, link)
+        return card(task, feature_tokens(usage, project.name, task["id"]), urls, link,
+                    card_guard(usage, project.name, task["id"]))
 
     if not project.tasks:
         return '<p class="empty">%s</p>' % t("empty.tasks")
@@ -281,7 +359,7 @@ def column(p, budget, usage, now, base, urls, reply=no_reply):
             '<div class="win %s"><span>%s</span><b>%d</b></div></div>%s%s%s<ul class="ags">%s</ul>'
             '</header><div class="ln">%s%s</div><div class="tk"><h3>%s</h3>%s</div></section>') % (
         e(p.name), name, "on" if waiting else "off", t("tile.waiting"), waiting,
-        talk(reply(p.name), "talk.owner"), budget_bar(p.name, budget, usage), chip,
+        talk(reply(p.name), "talk.owner"), guard_bar(p.name, budget, usage), chip,
         "".join(map(agent_item, p.agents)), notes, sections(p, usage, urls, reply), t("tokens_7d"), token_table(p, usage, TITLE_WIDTH))
 
 
@@ -305,8 +383,22 @@ def page(title, header, strip, main):
             ) % (lang(), title, labels, CSS, header, strip, main)
 
 
+def new_agent_notes(usage, project=None):
+    """The "newly limited" line: on the board for every agent, on a project page only for that project's own."""
+    names = [a for a, p in usage.new_agents if project in (None, p)] if usage else []
+    return [t("guard.new_agent", names=t("sep.list").join(names))] if names else []
+
+
+def stall_band(usage):
+    """The band above everything when the guard's data has stopped: nothing is being limited meanwhile."""
+    if not (usage and usage.guard and usage.guard_stale is not None):
+        return ""
+    words = t("guard.stalled", age=ago(usage.guard_stale)) if usage.guard_stale >= 0 else t("guard.stalled_off")
+    return '<div class="stall" role="status"><div class="wrap">%s</div></div>\n' % e(words)
+
+
 def problem_strip(data, usage=None):
-    items = list(data.problems) + list(usage.notes if usage else ())
+    items = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage)
     if usage and usage.invalid_lines:
         items.append(t("strip.invalid_lines", n=usage.invalid_lines))
     if usage and usage.truncated_files:
@@ -363,7 +455,7 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
             ("na", "state.unknown"))
     footer = '<footer><span>%s</span>%s</footer>' % (t("footer"), "".join(
         '<span class="ag"><i class="%s"></i>%s</span>' % (css, t(key)) for css, key in dots))
-    return page("caimander", header, problem_strip(data, usage),
+    return page("caimander", header, stall_band(usage) + problem_strip(data, usage),
                 '<main class="wrap">%s%s</main>' % ("".join(out), footer))
 
 
@@ -398,7 +490,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         return '<li class="c w dw"><b>%s</b>%s<small>%s</small>%s%s</li>' % (
             e(task["title"]), '<p class="ds">%s</p>' % e(task["desc"]) if task["desc"] else "",
             t("ask.small_linked" if link else "ask.small", who=e(who(task)), sep=t("sep.dot"),
-              id=e(task["id"] or "—")),
+              id=e(task["id"] or "—")) + card_guard(usage, p.name, task["id"]),
             shot_images(task, urls, big=True), talk(link, "talk.reply"))
 
     asks = "".join(map(ask, waiting)) or '<li class="none">%s</li>' % t("empty.waiting")
@@ -439,7 +531,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         t("spread.title"), bar, legend,
         t("agents.title"),
         table("dt", [t("col." + c) for c in ("agent", "machine", "state", "file", "updated")] + ["csf"], rows),
-        t("week.title"), budget_bar(p.name, budgets.get(p.name), usage, big=True),
+        t("week.title"), guard_bar(p.name, budgets.get(p.name), usage, big=True),
         "" if p.name in budgets else '<p class="cr">%s</p>' % t("budget.how"),
         day_bars(p, usage),
         t("matrix.title"), token_table(p, usage) + skill_table(p, usage, TITLE_WIDTH),
@@ -447,5 +539,5 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         table("dt tl", [t("col.status"), t("col.title"), t("card.id"), t("card.owner"), t("card.tokens")],
               tasks))
     # Without these a machine's missing tokens would look like a real, smaller number.
-    notes = list(data.problems) + list(usage.notes if usage else ())
-    return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, strip(notes), main)
+    notes = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage, p.name)
+    return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, stall_band(usage) + strip(notes), main)

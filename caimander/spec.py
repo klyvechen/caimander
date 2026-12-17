@@ -24,6 +24,7 @@ SKILL = re.compile(r"[A-Za-z0-9_.:-]{1,64}")  # a skill: "commit", "plugin:skill
 # Invisible or direction-changing characters, not allowed in title and desc.
 _INVISIBLE = re.compile("[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 MAX_SHOTS = 3
+MAX_BUDGET = 10 ** 10  # tokens
 SHOT_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\.(png|jpg|jpeg)")
 STATES = ("working", "idle", "blocked", "done")
 STATUSES = ("todo", "doing", "waiting", "done")
@@ -272,8 +273,16 @@ def _current(doc, stem):
             "desc": _text(task.get("desc", ""), MAX_DESC, where + "desc", newlines=True),
             "status": _enum(_required(task, "status", where), STATUSES, where + "status"),
             "shots": _shots(task.get("shots"), task_id),
+            "ai": _match(_MODEL, task["ai"]) if "ai" in task else None,
+            "budget": _budget(task["budget"], where + "budget") if "budget" in task else None,
         })
     return data
+
+
+def _budget(value, field):
+    if type(value) is not int or not 1 <= value <= MAX_BUDGET:
+        raise _Bad(t("spec.budget", field=field, limit=MAX_BUDGET))
+    return value
 
 
 def _shots(value, task_id):
@@ -314,7 +323,7 @@ def _legacy(doc, stem):
     tasks = []
 
     def add(title, status):
-        tasks.append({"id": None, "title": title, "desc": "", "status": status, "shots": []})
+        tasks.append({"id": None, "title": title, "desc": "", "status": status, "shots": [], "ai": None, "budget": None})
 
     if "tasks" in doc:
         for _, where, task in _task_list(doc["tasks"]):

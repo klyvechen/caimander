@@ -1,0 +1,148 @@
+"""The limits file (written by every scan) and the override file (written only by the user)."""
+import json
+import os
+import re
+from datetime import datetime, timedelta
+
+from ..files import read_regular
+from ..spec import NAME
+
+LIMITS = "~/.cache/caimander/guard-limits.json"
+OVERRIDE = "~/.config/caimander/guard-override.json"
+MAX_BYTES = 1024 * 1024
+MAX_SESSIONS = 2000
+MAX_EXTRA = 10 ** 10
+KEY = re.compile(r"%s(/%s)?" % (NAME.pattern, NAME.pattern))  # "project" or "project/card"
+
+
+def read(path):
+    """The parsed file, or None when it is missing, not a regular file, too big or not a JSON object."""
+    try:
+        raw = read_regular(os.path.expanduser(path), MAX_BYTES)
+        doc = json.loads(raw) if len(raw) <= MAX_BYTES else None
+    except (OSError, ValueError, RecursionError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def stalled(path, max_age, now, since=None):
+    """Seconds the guard's data has been standing still when that is longer than max_age, else None. Negative when
+    its time is in the future (a clock that is wrong); the hook does not trust such data either.
+
+    A missing or unreadable file stands still since `since` (when the watcher started), so a first scan gets its time."""
+    doc = read(path)
+    made = doc.get("generated") if doc else None
+    if type(made) is not int:
+        made = since
+    return int(now - made) if made is not None and abs(now - made) > max_age else None
+
+
+def _count(value):
+    return value if type(value) is int and 0 <= value <= MAX_EXTRA else 0
+
+
+def extra(overrides, key, now):
+    """Tokens the user added to a card or project this week. Budgets are counted per week (Monday 00:00, local
+    time), so what was added in an earlier week is gone."""
+    allow = (overrides or {}).get("allow")
+    item = allow.get(key) if isinstance(allow, dict) else None
+    if not isinstance(item, dict) or type(item.get("at")) not in (int, float):
+        return 0
+    try:
+        if week_of(datetime.fromtimestamp(item["at"])) != week_of(datetime.fromtimestamp(now)):
+            return 0
+    except (ValueError, OverflowError, OSError):
+        return 0
+    return _count(item.get("tokens"))
+
+
+def _used(items, key):
+    value = (items.get(key) or {}).get("used") if isinstance(items, dict) else None
+    return value if type(value) is int and value >= 0 else 0
+
+
+HOLD_DAYS = 7  # a known agent whose status file stays gone this long is let go
+NEW_HOURS = 24  # how long the board says an agent is newly limited
+
+
+def week_of(now):
+    """The Monday of this week, local time: what "this week" in a limits file means."""
+    return (now.astimezone().date() - timedelta(days=now.astimezone().weekday())).isoformat()
+
+
+def build(data, config, summary, sessions, now, previous=None, floor=None):
+    """What the guard reads: no text of any card, no path, only ids, counts and times.
+
+    previous is the file written last time, floor the same week's used numbers kept in the ledger ("c:project/card",
+    "p:project"). Of both the higher counts, and from previous the new file keeps what the agent it limits should
+    not be able to reset by itself: who a known agent is (project, doing cards, sessions). Raises the bar, no more."""
+    from ..board import projects  # not at the top: the guard command must start fast
+    previous = previous if isinstance(previous, dict) else {}
+    floor = floor or {}
+    when = now.timestamp()
+    week = week_of(now)
+    same_week = previous.get("week") == week
+    cards = card_table(config, summary, projects(data.agents))
+    shown = {p: {"used": summary.projects.get(p, 0), "budget": b} for p, b in config.budgets.items()}
+    regressed = []
+    for key, prefix, items in (("cards", "c:", cards), ("projects", "p:", shown)):
+        for name, item in items.items():
+            before = max(_used(previous.get(key), name) if same_week else 0, floor.get(prefix + name, 0))
+            if item["used"] < before:  # logs or the ledger were cut
+                item["used"] = before
+                regressed.append(name)
+    agents = {n: dict(a) for n, a in previous["agents"].items() if isinstance(a, dict)} \
+        if isinstance(previous.get("agents"), dict) else {}
+    for a in data.agents:  # a missing, broken or renamed status file keeps what was known (above)
+        usable = not a.error and a.updated is not None
+        project = config.agent_projects.get(a.agent) or a.project  # the user's mapping wins over the file
+        if a.machine == config.machine and (usable or a.agent not in agents) and project:
+            known = agents.get(a.agent, {})
+            agents[a.agent] = {"project": project, "first": known.get("first", int(when)),
+                               "seen": int(when) if usable else known.get("seen", int(when)),
+                               "doing": [t["id"] for t in a.tasks if t["status"] == "doing"] if usable else []}
+    for name, project in config.agent_projects.items():
+        if name in agents:
+            agents[name]["project"] = project
+    agents = {n: a for n, a in agents.items()  # gone for a week: let go
+              if when - (a["seen"] if type(a.get("seen")) is int else when) <= HOLD_DAYS * 86400}
+    named = dict(previous["sessions"]) if isinstance(previous.get("sessions"), dict) else {}
+    for session, agent in sessions.items():
+        named.setdefault(session, agent)  # a later agent-name in the log does not move a session out of its limits
+    named = {s: a for s, a in named.items() if a in agents}
+    guard = config.guard
+    return {"version": 1, "generated": int(when), "week": week, "lang": config.lang,
+            "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
+            "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
+            "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
+
+
+def newly_limited(doc, config, now):
+    """Agents first seen within a day and not named in the user's own `agents` mapping."""
+    return sorted(n for n, a in doc["agents"].items()
+                  if n not in config.agent_projects and now - a.get("first", 0) < NEW_HOURS * 3600)
+
+
+def card_table(config, summary, known):
+    """"project/card" -> card_numbers, for the cards that have a budget or a suggested tool."""
+    table = {}
+    for p in known:
+        for task in p.tasks:
+            card = card_numbers(config, summary, p.name, task) if task["id"] else None
+            if card:
+                table["%s/%s" % (p.name, task["id"])] = card
+    return table
+
+
+def card_numbers(config, summary, project, task):
+    """{used, budget, own, ai, self} for a card with a budget or a suggested tool, else None.
+
+    budget: the routing one, the only card number that can stop anything. own: what the card itself says, written by
+    the agent it limits, so it only reminds. self: that is all there is (boards mark it)."""
+    route = next((r for r in config.routing if (task["id"] or "").startswith(r.prefix)), None)
+    own, routed = task.get("budget"), route.budget if route else None
+    ai = task.get("ai") or (route.ai if route else None)
+    if not (own or routed or ai):
+        return None
+    used = sum(summary.tables.get(project, {}).get(task["id"], {}).values())
+    return {"used": used, "budget": routed, "own": own, "ai": ai, "self": bool(own and not routed)}
