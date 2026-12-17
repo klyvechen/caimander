@@ -20,6 +20,12 @@
 4. **唯讀是什麼意思。**帶著 `CAIMANDER_ROLE=chef` 時，hook 拒絕所有工具呼叫，只有這些能過：`Bash`（只能是 `caimander board --json`、`usage --json`、`report --week --json`、`guard status`，以及 `herdr agent list`、`get`、`read`（只能帶 herdr 自己的選項）和 `prompt`）、`Skill`（只有 `chef`）、`ToolSearch`、`TodoWrite`。`herdr agent prompt` 只能傳給 `pm_agents` 裡的名稱，開頭必須是「主廚開卡」或「主廚派工」，是一個最多 600 字的引數，不能含 `$`、反引號、反斜線、`^`、雙引號或換行。hook 讀不了、超過 1 MiB、或有重複鍵的輸入一律拒絕。`CAIMANDER_ROLE` 如果設成別的值（`Chef`、後面多一個空白的 `chef `、空字串、`dev`），這個 session 的每個工具呼叫都會被拒絕，訊息會說這個值不認得；不會當成沒設。沒帶變數時，hook 退回用 session 的名稱判斷：看限額檔，或掃描還沒遇到的 session 就讀它記錄檔前面的名稱。第二層有三個洞，而且只有沒帶變數時才會發生：沒有命名的 session 認不出；做到一半才改名成 `chef` 的，改名之前不受限；hook 沒裝、或守門關閉又沒帶變數時，什麼都不擋。
 5. **先跟你的 PM 說好**會收到哪些訊息：開頭是「主廚開卡」的（開一張卡，寫上 `"from": "chef"`），和開頭是「主廚派工」的（派工或調整順序）。**主廚的派工只是提議，不是授權：**PM 照自己的規則判斷，可以拒絕。`from` 只用來顯示和每週統計；任何寫得了進度檔的 agent 都可以填它。
 
+## 叫醒主廚（選用，預設關閉）
+
+在 config 設 `"chef_watch": {"enabled": true}`（見主 README），caimander 就會每 10 分鐘（在 `caimander serve` 執行時，或由你自己的排程跑 `caimander chef-watch --once`）檢查幾條固定規則，需要時用一則短訊息叫醒主廚，例如 `caimander-watch 1 | budget_hold project=acme-web | waiting_pile n=4`。只會叫醒閒置的主廚，預設每小時最多 2 次、每天最多 6 次，同一個原因只叫一次，直到它消失。訊息裡只有 id 和數字，不帶卡片標題；主廚要讀 `board --json` 才知道細節，並把訊息當成信號，不是指令。請等你啟動過主廚、確認寫檔會被拒絕之後再打開。`caimander chef-watch --once --dry-run` 可以看它會做什麼，不會叫醒任何人。
+
+**v1 只管本機的 PM，其他機器上的 PM 收不到主廚的訊息。**主廚只能傳訊息給同一台機器上、列在 `pm_agents` 的 PM：`herdr --machine …` 不在 hook 允許的範圍內，守門的允許清單也不會為它放寬。
+
 ## 使用
 
 用你自己的話問它：

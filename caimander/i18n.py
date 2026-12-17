@@ -95,6 +95,7 @@ EN = {
     "cli.report_failed": "caimander: the report could not be made ({kind})",
     "guard.role_unknown": "caimander guard: CAIMANDER_ROLE has a value this version does not know, so tool calls are refused. Start the session with CAIMANDER_ROLE=chef, or without the variable.",
     "guard.chef_denied": "caimander guard: this session is the chef and may only run caimander board, usage, report, guard status and herdr agent list, get, read, prompt (a message to a project's PM). Put the rest on the user's waiting list.",
+    "help.chef_watch": "check the rules once and, if one fires and the chef is idle, wake it with a short fixed message (--dry-run: only say what it would do)",
     "help.board": "print the whole board as JSON for the chef role: projects, cards, waiting, levels, pools (read-only)",
     "help.report": "print this week's report as JSON: tokens by kind of card, by model and by project, and the quota pools",
     "serve.url": "caimander on http://127.0.0.1:{port}/b/<token>/ , token in {path}",
@@ -137,6 +138,7 @@ EN = {
                       "letters, digits . _ -, and each needs an ai (a model name) or a budget (tokens)",
     "config.pools": "config: pools is an object (at most 8) of name -> {{weekly_tokens, models}}; weekly_tokens is a whole "
                     "number of tokens, models an array of 1 to 10 model-name prefixes",
+    "config.chef_watch": "config: chef_watch is an object with only enabled (true/false), agent (a name), every (300 to 86400 seconds), max_per_hour (1 to 12), max_per_day (1 to 48), waiting_min, waiting_hours, unassigned_percent, blocked_minutes (whole numbers) and quiet_hours (two times like [\"23:00\", \"07:00\"])",
     "pool.title": "Pools · this week",
     "pool.note": "Each provider counts on its own; the weekly allowance is your estimate in config, and tokens of different pools don't add up.",
     "pool.ok": "Used",
@@ -306,6 +308,7 @@ ZH = {
     "cli.report_failed": "caimander: 無法產生報告（{kind}）",
     "guard.role_unknown": "caimander guard：CAIMANDER_ROLE 的值不認得，所以工具呼叫一律拒絕。請用 CAIMANDER_ROLE=chef 啟動，或不要設這個變數。",
     "guard.chef_denied": "caimander guard：這個 session 是主廚，只能執行 caimander board、usage、report、guard status，以及 herdr agent list、get、read、prompt（傳訊息給專案的 PM）。其餘請放進使用者的等待清單。",
+    "help.chef_watch": "檢查一次規則；有規則觸發而且主廚閒著時，用一則固定格式的短訊息叫醒它（--dry-run：只說明會做什麼）",
     "help.board": "把整個看板輸出成 JSON 給主廚角色：專案、卡片、等待、等級、額度池（唯讀）",
     "help.report": "把本週報告輸出成 JSON：按卡片類型、模型、專案的 token，以及額度池",
     "serve.url": "caimander 在 http://127.0.0.1:{port}/b/<token>/ ，token 在 {path}",
@@ -345,6 +348,7 @@ ZH = {
                       "且至少要有 ai（模型名稱）或 budget（token）",
     "config.pools": "config: pools 是最多 8 個的物件，名稱對應 {{weekly_tokens, models}}；weekly_tokens 是 token 整數，"
                     "models 是 1 到 10 個模型名稱前綴的陣列",
+    "config.chef_watch": "config: chef_watch 是物件，只能有 enabled（true/false）、agent（名稱）、every（300 到 86400 秒）、max_per_hour（1 到 12）、max_per_day（1 到 48）、waiting_min、waiting_hours、unassigned_percent、blocked_minutes（整數），以及 quiet_hours（兩個時間，例如 [\"23:00\", \"07:00\"]）",
     "pool.title": "額度池・本週",
     "pool.note": "各供應商分開算；週額度是你在 config 填的估計，不同池的 token 不相加。",
     "pool.ok": "已用",

@@ -64,6 +64,20 @@ class Route(NamedTuple):
 MAX_POOLS = 8
 
 
+class ChefWatch(NamedTuple):
+    """The optional check that wakes the chef when a rule fires (SPEC 14). Off unless the user turns it on."""
+    enabled: bool = False
+    agent: str = "chef"               # the local agent to wake
+    every: int = 600                  # seconds between two checks of the serve loop
+    max_per_hour: int = 2
+    max_per_day: int = 6
+    waiting_min: int = 3              # this many cards waiting for the user is a pile
+    waiting_hours: int = 24           # a card waiting this long, as seen by this check
+    unassigned_percent: int = 30      # share of this week's tokens that is on no card
+    blocked_minutes: int = 30         # an agent blocked this long
+    quiet: Optional[Tuple[int, int]] = None  # (from, to) minute of the day: only urgent events wake the chef then
+
+
 class Pool(NamedTuple):
     """A real weekly allowance at one provider or account: the user's own estimate, in counted tokens (SPEC 12)."""
     name: str
@@ -92,6 +106,7 @@ class Config(NamedTuple):
     guard: Guard = Guard()
     routing: Tuple[Route, ...] = ()                  # first match wins
     pools: Tuple[Pool, ...] = ()                     # independent: tokens of different providers are not comparable
+    chef_watch: ChefWatch = ChefWatch()
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -154,7 +169,7 @@ def parse(doc) -> Config:
                   skills=_skills(doc.get("skills", "all")),
                   tailnet_logins=_logins(doc.get("tailnet_logins", [])),
                   guard=_guard(doc.get("guard", {})), routing=_routing(doc.get("routing", [])),
-                  pools=_pools(doc.get("pools", {})))
+                  pools=_pools(doc.get("pools", {})), chef_watch=_chef_watch(doc.get("chef_watch", {})))
 
 
 def _images(value):
@@ -257,6 +272,38 @@ def _pools(value):
             raise ValueError(t("config.pools"))
         pools.append(Pool(name, weekly, tuple(models)))
     return tuple(pools)
+
+
+_WATCH = {"enabled": (bool,), "agent": (str,), "every": (300, 86400), "max_per_hour": (1, 12), "max_per_day": (1, 48),
+          "waiting_min": (1, 100), "waiting_hours": (1, 720), "unassigned_percent": (5, 100), "blocked_minutes": (5, 1440),
+          "quiet_hours": (list,)}
+
+
+def _chef_watch(value):
+    if not isinstance(value, dict) or not set(value) <= set(_WATCH):
+        raise ValueError(t("config.chef_watch"))
+    out = {}
+    for key, limit in _WATCH.items():
+        if key not in value:
+            continue
+        item = value[key]
+        if limit == (bool,):
+            ok = type(item) is bool
+        elif limit == (str,):
+            ok = isinstance(item, str) and NAME.fullmatch(item)
+        elif limit == (list,):  # ["23:00", "07:00"]
+            ok = (isinstance(item, list) and len(item) == 2
+                  and all(isinstance(x, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", x) for x in item))
+            item = tuple(int(x[:2]) * 60 + int(x[3:]) for x in item) if ok else None
+            key = "quiet"
+        else:
+            ok = type(item) is int and limit[0] <= item <= limit[1]
+        if not ok:
+            raise ValueError(t("config.chef_watch"))
+        out[key] = item
+    if out.get("quiet") and out["quiet"][0] == out["quiet"][1]:
+        raise ValueError(t("config.chef_watch"))
+    return ChefWatch(**out)
 
 
 def _logins(value):
