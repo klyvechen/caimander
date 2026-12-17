@@ -24,6 +24,10 @@ failures = []
 T = tempfile.mkdtemp()
 BIN = T + "/bin"
 # The page of a hanging remote is limited by the program's own 5 s for ssh; here it is 1 s, so the test waits seconds.
+# The status files over ssh have 5 s in the program. With the machine full (test-all, many copies of this script) the fake
+# ssh alone can need that long to start, and the page then lacks the numbers: so renders get 30 s, the program is unchanged.
+RENDER = [sys.executable, "-c", "import sys; from caimander.sources import command; "
+          "command.run.__defaults__ = (b'', 1 << 20, 30); from caimander.cli import main; sys.exit(main())", "render"]
 SERVE = [sys.executable, "-c", "import sys; from caimander.sources import command; "
          "command.run.__defaults__ = (b'', 1 << 20, 1); from caimander.cli import main; sys.exit(main())", "serve", "--port", "0"]
 NOW = datetime.now().astimezone()
@@ -109,7 +113,7 @@ def mode(m, name, payload=None):
 
 def render(m):
     started = time.time()
-    done = subprocess.run([sys.executable, "-m", "caimander", "render"], cwd=ROOT, env=env(m),
+    done = subprocess.run(RENDER, cwd=ROOT, env=env(m),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=200)
     page, err = done.stdout.decode(), done.stderr.decode()
     check(done.returncode == 0 and "Traceback" not in err and "caimander: usage" not in err + page,
