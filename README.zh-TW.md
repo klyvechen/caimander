@@ -141,25 +141,50 @@ Agent: demo-dev
 
 守門會提醒、也會擋下已經用完專案（或卡片）token 額度的 agent。**它是防手滑的提醒，不是能擋住故意繞過的 agent 的鎖：**agent 和守門是同一個作業系統使用者，原則上改得到同樣的檔案。請用它管住守規矩的 agent，平常的權限規則照常保留。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，120% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。有進度檔的 agent 一律受專案額度限制；卡片額度只在剛好一張 `doing` 卡片時才算。**真正的上限是專案額度。**卡片額度只是提醒：換一張新卡，用量就從零算。卡片只能調低 routing 的額度，不能調高；沒有 routing 時，agent 自己寫的額度會標示「agent 自訂」，而且只提醒、不擋。沒有進度檔的 session（你自己的對話）和列在 `guard.exempt` 的 agent 不會被擋。
 
-三行裝好（Claude Code；加 `--apply` 之前不會改任何東西）：
+### 安裝（Claude Code）
 
-```
-caimander guard install claude            # 先看會改哪個檔，以 diff 顯示
-caimander guard install claude --apply    # 先在同一個目錄備份原檔，再加上 hook
-caimander guard status                    # 裝好了嗎？有沒有和其他 hook 並列？資料幾分鐘前更新？
-```
+請在你自己的終端機裡做，不要透過 agent：守門的指令沒有終端機就不會執行。
 
-接著在 `config.json` 設 `"guard": {"enabled": true}`，每次掃描就會寫出 `~/.cache/caimander/guard-limits.json`；請讓 `caimander serve` 保持執行，它會每隔幾秒更新一次。安裝只會在你其他的 hook 旁邊加兩筆（不刪除、不改順序），重跑也不會重複加。`caimander guard uninstall claude [--apply]` 只移除執行 `caimander guard claude` 的那幾筆。設定檔如果不是預期結構的 JSON，就完全不動它。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
+1. **先設額度。**在 `~/.config/caimander/config.json` 替專案設每週額度（`budgets`），或替某一類卡片設預設額度（`routing`），並打開守門：
 
-hook 只讀限額檔（幾毫秒；連同 Python 啟動約 30 毫秒）。檔案不存在、讀不了，或比 `max_age`（10 分鐘）舊，就一律放行，看板會顯示「守門資料過舊」。
+   ```json
+   "budgets": {"acme-web": {"weekly_tokens": 2000000}},
+   "guard": {"enabled": true}
+   ```
 
-要讓某張卡多一點空間，由使用者自己在終端機執行（在額度之上加 token；也可以用專案名稱）：
+   各個設定鍵見「設定」那張表；卡片自己的 `budget` 欄位見 [SPEC.md](SPEC.md) 第 3 節。
+2. **讓 caimander 保持執行：**`caimander serve`。每次掃描（每隔幾秒）都會寫出 hook 要讀的限額檔 `~/.cache/caimander/guard-limits.json`。
+3. **先看會改什麼：**`caimander guard install claude`。它會用 diff 顯示 `~/.claude/settings.json` 要改的地方，不寫入任何東西。
+4. **安裝：**`caimander guard install claude --apply`。先在同一個目錄備份原檔，再在你其他的 hook 旁邊加兩筆。不刪除、不改順序，重跑也不會重複加。
+5. **檢查：**`caimander guard status`。要看到 `claude: 已安裝`，以及「守門資料：N 分鐘前更新」，N 要小於 10。
+6. **看看板。**有額度的卡片和專案會顯示級別：用量正常、配額快用完（80%）、配額用完已暫停新工作（100%）、超出太多已全部停下（120%）。
+
+移除：`caimander guard uninstall claude --apply` 只拿掉執行 `caimander guard claude` 的那幾筆。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
+
+### 被擋下時
+
+agent 的這一步會被拒絕，並顯示一則短訊息：哪張卡、用了幾 %，以及「請告訴使用者」。要讓它繼續，可以到設定檔調高 `budget` 或 `budgets`，或在你的終端機替它在額度之上再加 token（也可以用專案名稱）：
 
 ```
 caimander guard allow <專案>/<卡片> --tokens 50000
 ```
 
-或到設定檔調高 `budget`、`budgets`。`install`、`uninstall`、`allow` 會檢查有沒有終端機，沒有就拒絕；agent 的工具呼叫如果在 command 或檔案路徑裡執行它們，或碰到限額檔、放行檔、設定檔，守門會擋下。這兩道都只是減速，不是鎖：執行時才拼出來的指令擋不住，同一個使用者也能假造終端機。檔案權限是 0600，本週掃描看過的用量也不會被調低。守門擋下時只說卡片、百分比和「請告訴使用者」。
+### 排錯
+
+| 你看到的 | 原因 | 怎麼辦 |
+|---|---|---|
+| `guard status` 顯示 `claude: 未安裝` | `~/.claude/settings.json` 裡沒有守門的 hook。 | 做第 3、4 步。 |
+| 「沒有改動：設定檔的格式 caimander 不認得」 | `settings.json` 不是預期結構的純 JSON（例如有註解），caimander 不會動它。 | 改成純 JSON，再做一次第 4 步。 |
+| 「守門資料：還沒有」 | 還沒有任何一次掃描寫出限額檔。 | 確認設定裡有 `"guard": {"enabled": true}`，再啟動 `caimander serve`（第 2 步）。 |
+| 「守門資料：過舊」，看板顯示「用量暫時不明」 | 限額檔比 `max_age`（10 分鐘）舊，通常是 `caimander serve` 停了。資料過舊時，**守門一律放行**。 | 重新啟動 `caimander serve`，讓它保持執行。 |
+| 「請自己在終端機執行，agent 不能用這個指令」 | `install`、`uninstall`、`allow` 是 agent 執行的，或不是在終端機執行。 | 自己在終端機執行。 |
+| 「這一步無法檢查，所以先擋下」 | hook 收到讀不懂的輸入，與其不檢查就放行，不如先擋下。 | 一直發生的話，先跑 `caimander guard status`；更新 Claude Code 或 caimander 之後，再做一次第 4 步。 |
+| 看板顯示「配額用完」，agent 卻還在做 | 100% 只擋*新的*指令，正在做的那一步會做完；工具呼叫到 120% 才擋。 | 等那一步結束，或看下面幾列。 |
+| 某個 agent 從來沒被擋過 | 它沒有進度檔（你自己的 session 永遠不擋）、列在 `guard.exempt`、守門資料過舊，或它不是 Claude Code 的 session（目前只支援 Claude Code）。卡片額度只在 agent 剛好有一張 `doing` 卡時才算；專案額度一律算。 | 用 `guard status` 和看板逐項確認。 |
+| 卡片顯示「（agent 自訂）」 | 卡片的額度是 agent 自己寫的，沒有 `routing` 涵蓋這張卡。這種額度只提醒，不會擋。 | 想要卡片額度真的能擋，就替這類卡片加一筆 `routing`。 |
+| 卡片額度用完了，工作卻換一張新卡繼續 | 卡片額度只是提醒：換一張新卡，用量就從零算。 | 以專案額度（`budgets`）為準，它才是真正的上限。 |
+
+`install`、`uninstall`、`allow` 會檢查有沒有終端機；agent 的工具呼叫如果在 command 或檔案路徑裡執行它們，或碰到限額檔、放行檔、設定檔，守門會擋下。這兩道都只是減速，不是鎖：執行時才拼出來的指令擋不住，同一個使用者也能假造終端機。檔案權限是 0600，本週掃描看過的用量也不會被調低。hook 只讀限額檔，只要幾毫秒（連同 Python 啟動約 30 毫秒）。
 
 ## 安全
 
