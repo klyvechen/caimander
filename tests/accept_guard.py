@@ -2349,6 +2349,7 @@ class CU:
         admin = main + "/.git/worktrees/" + name
         os.makedirs(admin, exist_ok=True)
         put(admin + "/commondir", b"../..\n")
+        put(admin + "/gitdir", (os.path.realpath(top) + "/.git\n").encode())  # git's pointer back to the worktree
         target = os.path.relpath(admin, top) if relative else admin
         put(top + "/.git", (text if text is not None else "gitdir: %s\n" % target).encode())
         return top
@@ -2403,10 +2404,53 @@ def cu_worktrees():
         cases = (("the main repository", c.main, "acme"), ("a folder in it", c.main, "acme"), ("a worktree", wt, "acme"), ("a folder in the worktree", wt + "/src", "acme"),
                  ("a folder in the worktree that is not made", wt + "/not/made/yet", "acme"), ("a worktree with a relative gitdir", wt_rel, "acme"),
                  ("a worktree with CRLF in its .git file", wt_crlf, "acme"), ("the worktree through a symlink", home + "/link-to-wt/src", "acme"),
-                 ("a worktree inside acme's folder of a repository of other", wt_in, "other"), ("a worktree of other's repository", wt_other, "other"),
+                 ("a worktree inside acme's folder of a repository of other (the folder it lies in comes first)", wt_in, "acme"), ("a worktree of other's repository", wt_other, "other"),
                  ("a worktree whose admin folder is gone", wt_gone_main, None), ("a worktree whose common dir is no .git", wt_bare, None),
                  ("a deleted worktree under acme's folder (matched as text)", home + "/work/gone-wt", "acme"),
                  ("a deleted worktree outside every folder", home + "/gone-wt/x", None), ("a folder of no project", home + "/elsewhere", None))
+        # a folder that only says it is a worktree: two small files anyone can write, and no pointer back
+        forged = home + "/forged"
+        os.makedirs(forged)
+        put(forged + "/.git", ("gitdir: %s/.git/worktrees/wt-a\n" % c.main).encode())          # wt-a's admin folder points at wt-a, not here
+        forged2 = home + "/forged2"
+        os.makedirs(forged2 + "/.git-x")
+        os.makedirs(c.main + "/.git/worktrees/forged2")
+        put(c.main + "/.git/worktrees/forged2/commondir", b"../..\n")
+        put(forged2 + "/.git", ("gitdir: %s/.git/worktrees/forged2\n" % c.main).encode())       # an admin folder with no gitdir file at all
+        forged3 = home + "/forged3"
+        os.makedirs(forged3)
+        os.makedirs(c.main + "/.git/worktrees/forged3")
+        put(c.main + "/.git/worktrees/forged3/commondir", b"../..\n")
+        put(c.main + "/.git/worktrees/forged3/gitdir", b"/somewhere/else/.git\n")
+        put(forged3 + "/.git", ("gitdir: %s/.git/worktrees/forged3\n" % c.main).encode())       # a gitdir file naming another folder
+        forged4 = home + "/forged4"
+        os.makedirs(forged4)
+        put(forged4 + "/.git", ("gitdir: %s/.git/worktrees/../worktrees/wt-a\n" % c.main).encode())  # the same admin folder by a longer way
+        inside_forged = home + "/work/forged-inside"
+        os.makedirs(inside_forged)
+        put(inside_forged + "/.git", ("gitdir: %s/.git/worktrees/x\n" % (home + "/lab/r")).encode())  # inside acme's folder, claims other
+        os.makedirs(home + "/lab/r/.git/worktrees/x")
+        pipes = home + "/pipes"
+        os.makedirs(pipes + "/gitfile")
+        os.mkfifo(pipes + "/gitfile/.git")                                               # .git is a pipe
+        os.makedirs(pipes + "/commondir")
+        admin = c.main + "/.git/worktrees/pipes-c"
+        os.makedirs(admin)
+        os.mkfifo(admin + "/commondir")
+        put(pipes + "/commondir/.git", ("gitdir: %s\n" % admin).encode())               # commondir is a pipe
+        os.makedirs(pipes + "/back")
+        admin2 = c.main + "/.git/worktrees/pipes-b"
+        os.makedirs(admin2)
+        put(admin2 + "/commondir", b"../..\n")
+        os.mkfifo(admin2 + "/gitdir")
+        put(pipes + "/back/.git", ("gitdir: %s\n" % admin2).encode())                   # the pointer back is a pipe
+        cases += (("a folder that says it is wt-a's worktree (its admin folder points at wt-a)", forged, None),
+                  ("a worktree claim with no gitdir file in the admin folder", forged2, None),
+                  ("a worktree claim whose admin folder names another folder", forged3, None),
+                  ("a claim through a longer path to wt-a's admin folder", forged4, None),
+                  ("a claim inside acme's folder (the folder it lies in decides)", inside_forged, "acme"),
+                  ("a .git that is a pipe", pipes + "/gitfile", None), ("a commondir that is a pipe", pipes + "/commondir", None),
+                  ("a gitdir pointer that is a pipe", pipes + "/back", None))
         cases += tuple(("a .git file that is %r" % open(t + "/.git").read()[:10], t, None) for t in wt_bad)
         for path in (home + "/elsewhere",):
             os.makedirs(path, exist_ok=True)
@@ -2461,6 +2505,19 @@ def cu_parents():
         c.session(c.main, parent=ring[1], id=ring[0])
         c.session(free, parent=ring[2], id=ring[1])
         c.session(free + "/2", parent=ring[0], id=ring[2])
+        pipe_id = cu_id(960)                                             # a parent that is a pipe: not waited for
+        pipe_path = "%s/.codex/sessions/2026/12/11/rollout-t-%s.jsonl" % (home, pipe_id)
+        os.makedirs(os.path.dirname(pipe_path), exist_ok=True)
+        os.mkfifo(pipe_path)
+        pipe_child = c.n + 1
+        c.session(free, parent=pipe_id)
+        huge = c.n + 1                                                   # a first line over 1 MB is no header, whatever it says
+        c.session(c.main, first=json.dumps({"type": "session_meta", "timestamp": iso(w.now - 120),
+                                            "payload": {"id": cu_id(970), "cwd": c.main, "base_instructions": "x" * (1 << 21)}}).encode())
+        huge_parent = cu_id(971)
+        c.session(c.main, id=huge_parent, first=json.dumps({"type": "session_meta", "payload": {"cwd": c.main, "pad": "x" * (2 << 20)}}).encode())
+        huge_child = c.n + 1
+        c.session(free, parent=huge_parent)
         # chains: ids 1000.. ; the root (in acme) is at the top; a session reaches at most 8 parents up
         chain = [cu_id(1000 + i) for i in range(12)]
         first_chain = c.n + 1
@@ -2473,6 +2530,9 @@ def cu_parents():
         want.update({17: None, 18: None, 19: None, 20: None, 21: None})
         for n, project in want.items():
             check(got.get(n) == project, "codex-usage: parent chain, session %d: %r, wanted %r" % (n, got.get(n), project))
+        check(got.get(pipe_child) is None, "codex-usage: a session whose parent is a pipe: %r" % got.get(pipe_child))
+        check(got.get(huge) is None, "codex-usage: a first line over 1 MB gave a project: %r" % got.get(huge))
+        check(got.get(huge_child) is None and got.get(huge_child - 1) is None, "codex-usage: a parent with a first line over 1 MB: %r" % got.get(huge_child))
         for n, project in ((ring_first, "acme"), (ring_first + 1, None), (ring_first + 2, None)):
             check(got.get(n) == project, "codex-usage: a ring of three, session %d: %r, wanted %r" % (n - ring_first, got.get(n), project))
         for i in range(12):
