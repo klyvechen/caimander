@@ -46,8 +46,13 @@ def main(argv=None) -> int:
         elif args.command == "report":
             usage.refresh_remotes(settings, wait=True)
             data = collect(settings)
-            numbers, totals, today = usage.gather(data, settings, write=False)  # reads; the guard's file is not touched
-            print(json.dumps(_report.build(numbers, totals, today, settings, data.at)))
+            try:
+                numbers, totals, today = usage.gather(data, settings, write=False)  # the guard's limits file is not touched
+                text = json.dumps(_report.build(numbers, totals, today, settings, data.at))
+            except Exception as error:  # the message could carry a path or a line of a log: a fixed one is given instead
+                print(t("cli.report_failed", kind=type(error).__name__), file=sys.stderr)
+                return 1
+            print(text)
         elif args.command == "serve":
             serve(settings, args.port)
         else:

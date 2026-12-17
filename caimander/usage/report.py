@@ -7,8 +7,10 @@ import re
 from datetime import date, timedelta
 
 VERSION = 1
-KIND = re.compile(r"[a-z0-9._]{1,64}")
-MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,64}")
+# Models shown in the report by their own name: those of a pool's prefixes, and these well-known families. Any other
+# name (it comes from a log, or from another machine) is "other": a name is never a way to carry text to the reader.
+KNOWN_MODELS = re.compile(r"(?:claude-|gpt-|codex|gemini-|o[1-9](?![A-Za-z]))[A-Za-z0-9._-]{0,63}")
+MAX_ITEMS = 50  # of each list in the report; the rest is added up as "other", so the sums stay the same
 LEVELS = ("ok", "warn", "hold", "stop")
 
 
@@ -22,19 +24,45 @@ def level(used, budget, thresholds):
 
 
 def kind_of(feature, routing):
-    """The kind of a card: the prefix of the first routing entry it starts with, else the part of its id before the
-    first "-", else "other". "unassigned" for usage that is on no card."""
+    """The kind of a card: the prefix of the first routing entry (the user's config) it starts with, else "other".
+    "unassigned" for usage that is on no card. Nothing is taken from the card's id itself: an agent writes it."""
     if not feature:
         return "unassigned"
     for route in routing:
         if feature.startswith(route.prefix):
             return route.prefix.rstrip("-") or "other"
-    head = feature.split("-", 1)[0] if "-" in feature else ""
-    return head if KIND.fullmatch(head) else "other"
+    return "other"
+
+
+def shown_model(model, pools):
+    """The model's name when it is one of a pool's prefixes or a well-known family and is a plain name, else "other"."""
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", model):
+        return "other"
+    return model if KNOWN_MODELS.fullmatch(model) or pool_of(model, pools) else "other"
+
+
+def capped(items, key, merge, other):
+    """The first MAX_ITEMS of the items (sorted by the caller), the rest merged into one entry made by other();
+    an entry whose key is already that of other() takes the rest in as well. merge(a, b) adds two entries."""
+    if len(items) <= MAX_ITEMS:
+        return items
+    head, rest = items[:MAX_ITEMS - 1], items[MAX_ITEMS - 1:]
+    tail = other()
+    for item in rest:
+        tail = merge(tail, item)
+    for n, item in enumerate(head):
+        if key(item) == key(tail):  # "other" is already there
+            head[n] = merge(item, tail)
+            tail = None
+            break
+    result = head if tail is None else head + [tail]
+    return sorted(result, key=lambda x: -x["used"])  # stable: largest first, "other" where its size puts it
 
 
 def pool_of(model, pools):
     """The name of the first pool one of whose prefixes the model starts with, or None."""
+    if not isinstance(model, str):
+        return None
     for pool in pools:
         if any(model.startswith(prefix) for prefix in pool.models):
             return pool.name
@@ -88,15 +116,17 @@ def pools_table(totals, today, config):
         average = total // elapsed
         projected = None
         if 0 < total < pool.weekly_tokens:
-            end = today + timedelta(days=int((pool.weekly_tokens - total) / (total / elapsed)))
-            projected = end.isoformat() if end < monday + timedelta(days=7) else None
+            days_left = (pool.weekly_tokens - total) / (total / elapsed)  # a number, not yet a date: it can be enormous
+            if days_left < (monday + timedelta(days=7) - today).days:
+                projected = (today + timedelta(days=int(days_left))).isoformat()
         projects = sorted(by_project.get(pool.name, {}).items(), key=lambda kv: (-kv[1], kv[0]))
         committed = sum(config.budgets.get(p, 0) for p, _ in projects)
         item.update(used=total, level=level(total, pool.weekly_tokens, config.guard.thresholds),
                     remaining=max(0, pool.weekly_tokens - total), per_day_avg=average, over_day=over_day,
                     projected_end=projected, committed=committed,
                     over_committed=committed if committed > pool.weekly_tokens else None,
-                    by_project=[{"project": p, "used": n} for p, n in projects])
+                    by_project=capped([{"project": p, "used": n} for p, n in projects], lambda x: x["project"],
+                                      lambda a, b: dict(a, used=a["used"] + b["used"]), lambda: {"project": "other", "used": 0}))
         table.append(item)
     return tuple(table)
 
@@ -112,7 +142,7 @@ def build(usage, totals, today, config, generated):
             continue
         counted = i + o + cache_write
         cache_read += read
-        model = model if isinstance(model, str) and MODEL.fullmatch(model) else "unknown"
+        model = shown_model(model, config.pools)
         kind = kind_of(feature, config.routing)
         kinds[kind] = kinds.get(kind, 0) + counted
         models[model] = models.get(model, 0) + counted
@@ -136,16 +166,33 @@ def build(usage, totals, today, config, generated):
         projects.append({"name": name, "used": used, "budget": budget,
                          "level": "stale" if name in usage.unreadable else level(used, budget, config.guard.thresholds),
                          "over_day": over_day, "days": [{"date": d.isoformat(), "used": n} for d, n in series]})
-    order = lambda items: sorted(items, key=lambda x: (-x["used"], x.get("kind") or x.get("model")))  # noqa: E731
+    def order(items, *names):
+        return sorted(items, key=lambda x: (-x["used"],) + tuple(x[n] for n in names))
+
+    def add(a, b):
+        return dict(a, used=a["used"] + b["used"], **({"cards": a["cards"] + b["cards"]} if "cards" in a else {}))
+
+    def add_projects(a, b):
+        days = {d["date"]: d["used"] for d in a["days"]}
+        for d in b["days"]:
+            days[d["date"]] = days.get(d["date"], 0) + d["used"]
+        return dict(a, used=a["used"] + b["used"], days=[{"date": k, "used": v} for k, v in sorted(days.items())])
+
+    projects = capped(order(projects, "name"), lambda x: x["name"], add_projects,
+                      lambda: {"name": "other", "used": 0, "budget": None, "level": "none", "over_day": None, "days": []})
     return {
         "version": VERSION, "generated": generated.isoformat(timespec="seconds"),
         "week": {"start": monday.isoformat(), "end": (monday + timedelta(days=7)).isoformat(), "today": today.isoformat()},
         "counted": "input+output+cache_write",
         "totals": {"used": total, "cache_read": cache_read, "last_week": usage.last_week, "prev_week": usage.prev_week},
-        "by_kind": order([{"kind": k, "used": n, "cards": len(cards.get(k, ()))} for k, n in kinds.items()]),
-        "by_model": order([{"model": m, "used": n} for m, n in models.items()]),
-        "by_kind_model": order([{"kind": k, "model": m, "used": n, "cards": len(cards.get((k, m), ()))}
-                                for (k, m), n in crossing.items()]),
+        "by_kind": capped(order([{"kind": k, "used": n, "cards": len(cards.get(k, ()))} for k, n in kinds.items()], "kind"),
+                          lambda x: x["kind"], add, lambda: {"kind": "other", "used": 0, "cards": 0}),
+        "by_model": capped(order([{"model": m, "used": n} for m, n in models.items()], "model"),
+                           lambda x: x["model"], add, lambda: {"model": "other", "used": 0}),
+        "by_kind_model": capped(order([{"kind": k, "model": m, "used": n, "cards": len(cards.get((k, m), ()))}
+                                       for (k, m), n in crossing.items()], "kind", "model"),
+                                lambda x: (x["kind"], x["model"]), add,
+                                lambda: {"kind": "other", "model": "other", "used": 0, "cards": 0}),
         "projects": projects,
         "unassigned": {"used": unassigned, "share": round(unassigned / total, 4) if total else 0.0},
         "chef_cards": None,  # shortcut: the card field `from` is not in the spec yet; filled in when chef-impl adds it

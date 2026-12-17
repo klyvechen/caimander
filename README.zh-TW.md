@@ -103,9 +103,7 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 | `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`：id 以 `prefix` 開頭的卡片，預設建議用哪個 AI 和多少 token 額度。第一筆符合的生效；卡片自己寫的 `ai`、`budget` 優先。 |
 | `pools` | `{"claude": {"weekly_tokens": 40000000, "models": ["claude-"]}}`：你在某個供應商或帳號那邊真正的每週額度，是你自己估的數字，單位是計入的 token（input＋output＋cache write）。模型名稱以哪個池的 `models` 前綴開頭，就屬於第一個符合的池；各池互相獨立，因為不同供應商的 token 不能相加。caimander 還沒讀的工具對應的池會顯示「未計入」，不會顯示 0。最多 8 個。顯示在看板標頭下面的一排進度條，也由 `caimander report` 輸出；只報告，不擋任何事。 |
 
-token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀數字），加上用量紀錄檔（SPEC.md 第 9 節）。其他機器的 token，只有在 remotes 設了 `caimander report --week --json` 把本週輸出成 JSON 給別的程式讀（主廚角色會用）：按卡片類型（`routing` 的 prefix，沒有就取卡片 id 的第一段）、模型、類型加模型、專案（含 level 與超額那天）的 token，沒有對到卡片的用量比例，以及 `pools`。只有計入的 token，沒有 agent 名稱、標題或路徑；不讀也不寫你的任何檔案。
-
-`"usage": true` 才會計算（見下方）。
+token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀數字），加上用量紀錄檔（SPEC.md 第 9 節）。其他機器的 token，只有在 remotes 設了 `"usage": true` 才會計算（見下方）。
 
 ### 其他機器
 
@@ -114,6 +112,8 @@ token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀
 ```
 
 `host` 就是你在 `ssh` 後面會打的名稱，必須能免密碼登入。讀進度檔時，遠端只需要有 `python3`。
+
+`caimander report --week --json` 把本週輸出成 JSON 給別的程式讀（主廚角色會用）：按卡片類型（符合的 `routing` 前綴，沒有就是 `other`）、模型（只有屬於你某個池的前綴、或常見模型家族如 `claude-`、`gpt-`、`codex`、`gemini-`、`o1` 的名稱才照原樣顯示，其餘一律 `other`）、類型加模型、專案（含 level 與超額那天）的 token，沒有對到卡片的用量比例，以及 `pools`。只有計入的 token，沒有 agent 名稱、標題或路徑；每個清單最多 50 筆，其餘加總成 `other`，總數不變。它不會寫守門的限額檔，但照常掃描：會寫用量帳本、`usage.json` 和遠端機器的快取（每次執行結果相同）。產生不出報告時，只在 stderr 印一行固定訊息並 exit 1。
 
 `"usage": true` 會一起計算那台機器的 token。遠端需要先安裝 caimander（`pip install git+https://github.com/klyvechen/caimander`）：你的看板會執行 `ssh <host> caimander usage --json`，只取回加總數字，不包含路徑、分支名或訊息代號。那台機器的 `projects` 和 `agents` 對應，要寫在**它自己的** `config.json`。數字每 5 分鐘在背景更新一次，讀不到或資料太舊時，看板上會註明。
 
