@@ -157,26 +157,35 @@ def worktree_dirs(found, project_paths):
     that is above a project directory or is the home directory is no worktree (a real one never is), and the repository at the home directory itself is skipped. At most 100 for a
     project, so one project cannot fill the list. found is the project directories as directories() has them."""
     result, seen, taken, dropped = {}, set(), {}, 0
-    roots = [os.path.realpath(path) for path, _ in project_paths[:MAX_PATHS]]
-    home = os.path.realpath(os.path.expanduser("~"))
+    home = os.path.expanduser("~")
+    try:
+        home_id = identity(os.stat(home))
+    except OSError:
+        home_id = None
+    above = set()   # the home directory, each project directory and everything above them, by identity: case and NFC/NFD do not matter
+    for where in [home] + [path for path, _ in project_paths[:MAX_PATHS]]:
+        for level in _levels(where):
+            try:
+                above.add(identity(os.stat(level)))
+            except OSError:
+                pass
     for path, _ in project_paths[:MAX_PATHS]:
         for repo in _repos(path):
             git = os.path.realpath(os.path.join(repo, ".git"))
-            project = project_at(found, repo)
-            if project is None or git in seen or os.path.realpath(repo) == home:  # a repository at HOME is every folder's
-                continue
-                continue
-            seen.add(git)
             try:
+                where, mine = identity(os.stat(git)), identity(os.stat(repo))
                 names = sorted(os.listdir(os.path.join(git, "worktrees")))
             except OSError:
                 continue
+            project = project_at(found, repo)
+            if project is None or where in seen or mine == home_id:  # a repository at HOME is every folder's
+                continue
+            seen.add(where)
             dropped += max(0, len(names) - MAX_ENTRIES)
             for name in names[:MAX_ENTRIES]:
                 top = _worktree_top(git, name)
                 try:
-                    if not top or top == home or top == "/" or any(r == top or r.startswith(top + "/") for r in roots) \
-                            or project_at(found, top) is not None:
+                    if not top or identity(os.stat(top)) in above or project_at(found, top) is not None:
                         continue
                     if taken.get(project, 0) >= MAX_WORKTREES or len(found) + len(result) >= MAX_PATHS:
                         dropped += 1
