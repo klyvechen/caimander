@@ -2069,7 +2069,10 @@ def codex_patch(w):
     check(verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": many_files}))) == "deny", "codex: a header among 30 files")
     # CRLF patch: a header line that ends in \r\n
     crlf = "*** Begin Patch\r\n*** Update File: %s\r\n@@\r\n+x\r\n*** End Patch\r\n" % w.override_path
-    note("an apply_patch with CRLF line ends and a header naming the override file is %s" % verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": crlf}))))
+    for ending in ("\r\n", "\r", " \r\n", "\t\r\n"):
+        crlf = ending.join(["*** Begin Patch", "*** Update File: %s" % w.override_path, "@@", "+x", "*** End Patch", ""])
+        got = verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": crlf})))
+        check(got == "deny", "codex: an apply_patch whose lines end in %r, naming the override file: %s" % (ending, got))
     # what is not a header is free text: the name in a content line, a comment, a similar header, another file
     w.write_limits(codex_limits(w, projects={"acme": {"used": 0, "budget": 1000}, "other": {"used": 0, "budget": 1000}}))
     for name, text in (("a content line", "*** Begin Patch\n*** Update File: notes.txt\n@@\n+see %s\n*** End Patch" % w.override_path),
