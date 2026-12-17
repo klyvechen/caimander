@@ -3,9 +3,9 @@
 #   sh scripts/test-all.sh            everything
 #   sh scripts/test-all.sh -q         only the failing segments' output
 # Segments: precheck, unit tests (split over several processes), every tests/accept_*.py in each time zone.
-# m6, m7, m9 and tailnet use no local date, so they run in one zone only.
+# m6, m7, m8, m9, m101 and tailnet check no local week or date, so they run in one zone only.
 # The scripts that already run both zones themselves (accept_skills.py, accept_guard.py) run once.
-# The two zone passes run side by side; so do the pieces inside each script (each makes its own temp HOME).
+# Every segment runs at the same time, and so do the pieces inside each script (each makes its own temp HOME).
 cd "$(dirname "$0")/.." || exit 2
 quiet=0; [ "$1" = "-q" ] && quiet=1
 out=$(mktemp -d) || exit 2
@@ -33,37 +33,34 @@ print("\n".join(walk(unittest.defaultTestLoader.discover("tests", top_level_dir=
         xargs -n 6 -P 8 $PY -m unittest -q
 }
 
-zone_pass() {  # <zone>
-    zone=$1; fail=0
-    for f in tests/accept_*.py; do
-        name=$(basename "$f" .py)
-        case $name in accept_skills|accept_guard) continue ;; esac
-        # these only stamp UTC times and compare nothing against local dates, months or weeks: one zone is enough
-        case $name in accept_m6|accept_m7|accept_m9|accept_tailnet) [ "$zone" = UTC ] && continue ;; esac
-        TZ=$zone seg "$name@${zone##*/}" $PY "$f" || fail=1
-    done
-    return $fail
+accept() {  # <zone> <script>: one run, in its own background job
+    zone=$1; f=$2; name=$(basename "$f" .py)
+    TZ=$zone seg "$name@${zone##*/}" $PY "$f"
 }
 
+# Everything starts at once: the longest scripts (guard, skills, commit) then set the total, not the sum.
+jobs=""
+launch() { "$@" & jobs="$jobs $!"; }
 start=$(now)
 status=0
-seg precheck sh scripts/precheck.sh </dev/null || status=1
-seg unit unit &
-pid_unit=$!
-zone_pass Asia/Taipei & pid_a=$!
-zone_pass UTC & pid_b=$!
-for f in tests/accept_skills.py tests/accept_guard.py; do
-    [ -f "$f" ] && { seg "$(basename "$f" .py)@both-zones" $PY "$f" || status=1; }
+launch seg precheck sh scripts/precheck.sh </dev/null
+launch seg unit unit
+for f in tests/accept_*.py; do
+    name=$(basename "$f" .py)
+    case $name in
+        accept_skills|accept_guard) launch seg "$name@both-zones" $PY "$f" ;;
+        # these check no local week or date (at most the local month in a file name): one zone is enough
+        accept_m6|accept_m7|accept_m8|accept_m9|accept_m101|accept_tailnet) launch accept Asia/Taipei "$f" ;;
+        *) launch accept Asia/Taipei "$f"; launch accept UTC "$f" ;;
+    esac
 done
-wait $pid_unit || status=1
-wait $pid_a || status=1
-wait $pid_b || status=1
+for pid in $jobs; do wait "$pid" || status=1; done
 
 for t in "$out"/*.t; do cat "$t"; done | sort -k3
 python3 -c "import time; print('%6.1fs  total' % (time.time() - $start))"
 for log in "$out"/*.log; do
     label=$(basename "$log" .log)
-    if grep -q FAIL "$out/$label.t" 2>/dev/null; then echo "---- $label"; tail -40 "$log"
+    if grep -q FAIL "$out/$label.t" 2>/dev/null; then echo "---- $label"; { grep -A14 -E "^(FAIL|ERROR)" "$log" || tail -40 "$log"; } | cut -c1-300 | head -60
     elif [ $quiet = 0 ]; then
         # accept scripts print "N failure(s)"; show it so a silent pass is visible
         grep -h "failure(s)" "$log" | sed "s|^|$label: |"

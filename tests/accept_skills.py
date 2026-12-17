@@ -474,6 +474,8 @@ def branch_line(w):
 
 CASES = (sources, other_builtins, quoted_tag, bad_names, shown_names, cards, window, once, upgrade, settings, privacy)
 
+ZONE_CASES = (shown_names, cards, window, once, upgrade)  # these depend on the local day or week
+
 
 def run_cases():
     """Every case makes its own worlds, so they run side by side (one zone per process: zone is a global)."""
@@ -482,8 +484,10 @@ def run_cases():
             case()
         except Exception as error:
             check(False, "%s crashed: %r" % (case.__name__, error))
-    with ThreadPoolExecutor(len(CASES)) as pool:
-        list(pool.map(one, CASES))
+    # The others read no local day or week (names, settings, privacy): once, in the first zone.
+    cases = CASES if zone == list(ZONES)[0] else [c for c in CASES if c in ZONE_CASES]
+    with ThreadPoolExecutor(len(cases)) as pool:
+        list(pool.map(one, cases))
 
 
 if os.environ.get("QA_ZONE"):
