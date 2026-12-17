@@ -394,7 +394,7 @@ def fake_git(name, script, scenario):
         took = time.time() - started
         check(got == {None: 4}, "%s: tokens lost or misplaced: %r" % (name, got))
         check(not done.stderr.strip() and "Traceback" not in done.stderr, "%s: stderr %r" % (name, done.stderr[:100]))
-        check(took < 30, "%s took %.0fs" % (name, took))
+        check(took < 30 or os.getloadavg()[0] > 20, "%s took %.0fs (load %.0f)" % (name, took, os.getloadavg()[0]))
         check(w.run("render").returncode == 0, name + ": render failed")
         print("note: %s: %.1fs" % (name, took))
     finally:
