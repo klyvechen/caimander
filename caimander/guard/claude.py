@@ -11,15 +11,48 @@ EVENTS = (("UserPromptSubmit", None), ("PreToolUse", "*"))
 KINDS = {"UserPromptSubmit": "prompt", "PreToolUse": "tool"}
 
 
+MAX_INPUT = 1 << 20  # up to this, the whole input is parsed; beyond it only its top-level strings are read
+TOKEN = re.compile(rb'"(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s"{}\[\]:,]+')
+
+
+def top_level(raw):
+    """{key: string} for the top-level strings of a JSON object, read without parsing the rest.
+
+    Works on big, truncated or broken input, and a key of the same name deeper down cannot stand in for it."""
+    found, depth, key, previous = {}, 0, None, b""
+    for match in TOKEN.finditer(raw):
+        token = match.group()
+        if token in (b"{", b"["):
+            depth += 1
+        elif token in (b"}", b"]"):
+            depth -= 1
+        elif depth == 1 and token[:1] == b'"':
+            try:
+                text = json.loads(token)
+            except ValueError:
+                text = None
+            if previous in (b"{", b","):
+                key = text
+            elif previous == b":" and key is not None and isinstance(text, str):
+                found.setdefault(key, text)
+        previous = token
+    return found
+
+
 def parse(raw):
     """{kind, tool, session, cwd, agent, input} from the hook's stdin; None for an event that is not ours to judge.
 
-    ValueError when the input cannot be read at all. input is what a tool call would do; it is never printed."""
-    try:
-        doc = json.loads(raw)
-        kind = KINDS.get(doc["hook_event_name"])
-    except (ValueError, KeyError, TypeError, RecursionError):
-        raise ValueError("unreadable")
+    ValueError when the input cannot be read. Over MAX_INPUT only the top-level strings are read, so input is None:
+    the call is judged on its session's budget alone. input is what a tool call would do; it is never printed."""
+    if len(raw) > MAX_INPUT:
+        doc = top_level(raw)
+    else:
+        try:
+            doc = json.loads(raw)
+            doc["hook_event_name"]
+        except (ValueError, KeyError, TypeError, RecursionError):
+            raise ValueError("unreadable")
+    kind = KINDS.get(doc.get("hook_event_name"))
     if kind is None:
         return None
     return {"kind": kind, "tool": str(doc.get("tool_name") or "")[:64] if kind == "tool" else "",
@@ -27,13 +60,9 @@ def parse(raw):
             "agent": None, "input": doc.get("tool_input") if kind == "tool" else None}
 
 
-SESSION = re.compile(rb'"session_id"\s*:\s*"([^"\\]{1,128})"')
-
-
 def session_of(raw):
-    """The session id of input that cannot be parsed, found by looking for it, or "" ."""
-    found = SESSION.search(raw)
-    return found.group(1).decode("utf-8", "replace") if found else ""
+    """The session id of input that cannot be parsed, from its top-level strings, or ""."""
+    return _short(top_level(raw).get("session_id"))
 
 
 def _short(value, limit=128):

@@ -59,11 +59,16 @@ def action(decision, kind):
     return "allow"
 
 
-# The user's own things: a tool call that runs one of these, or writes these files, is refused whatever the budget says.
-# Looked at: the fields that say what to run or where to write, not free text (a README that mentions them is fine).
-_RUN = re.compile(r"guard(?:\s+-+[\w-]+(?:=\S*)?)*\s+\$?(?:allow|install|uninstall)\b", re.I)
-_FILE = re.compile(r"guard-[lo]|caimander/config\.json", re.I)  # guard-limits*, guard-override* (a glob too), the config
-FIELDS = ("command", "cmd", "script", "file_path", "path", "notebook_path", "new_path", "target", "dest")
+# The user's own things: a call that runs one of these, or writes these files, is refused whatever the budget says.
+# Looked at: the fields that say what to run or where to write, never free text; and not at all for tools that only read.
+READ_ONLY = ("Read", "Grep", "Glob", "LS", "NotebookRead", "WebFetch", "WebSearch", "TodoWrite")
+COMMAND_FIELDS = ("command", "cmd", "script", "args", "code")
+PATH_FIELDS = ("file_path", "path", "notebook_path", "new_path", "file", "filename", "target", "dest")
+_FLAGS = r"(?:\s+-+[\w-]+(?:=\S*)?)*"
+_RUN = re.compile(r"\bcaimander\b%s\s+guard\b%s\s+\$?(?:allow|install|uninstall)\b" % (_FLAGS, _FLAGS), re.I)
+_NAMES = r"guard-limits\.json|guard-override\.json"
+_IN_TEXT = re.compile(r"/caimander/(?:%s|config\.json)\b|(?<![\w/.-])(?:%s)" % (_NAMES, _NAMES), re.I)
+_PATH = re.compile(r"(?:(?:^|/)caimander/(?:%s|config\.json)|^(?:%s))$" % (_NAMES, _NAMES), re.I)
 MAX_DEPTH = 12
 
 
@@ -73,24 +78,38 @@ def _plain(text):
     return re.sub(r"/(?:\.?/)+", "/", text)
 
 
-def touches_limits(value, depth=0):
-    """True when a tool call's arguments run `guard allow|install|uninstall` or touch the limits, override or config file.
+def _words(value, depth=0):
+    """Every string in a field's value, a list of words (or a list in a list) too."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list) and depth < MAX_DEPTH:
+        for item in value:
+            yield from _words(item, depth + 1)
 
-    value is the tool's input (any nesting). Too deep to read counts as a hit.
-    shortcut: a command built at run time (variables, base64, a script file) gets through; the terminal check
-    in allow() and install.change() and the 0600 files are the other barrier, and neither stops the same user."""
-    if depth > MAX_DEPTH:
-        return True
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if key in FIELDS and isinstance(item, str):
-                text = _plain(item)
-                if _RUN.search(text) or _FILE.search(os.path.normpath(text) if key.endswith("path") else text):
-                    return True
-            elif isinstance(item, (dict, list)) and touches_limits(item, depth + 1):
-                return True
+
+def touches_limits(tool, value, depth=0):
+    """True when a tool call runs `caimander guard allow|install|uninstall` or writes the limits, override or config file.
+
+    tool is the tool's name, value its input (any nesting; deeper than MAX_DEPTH is not read).
+    shortcut: a command built at run time (variables, base64, a script file) gets through; the terminal check in
+    allow() and install.change() and the 0600 files are the other barrier, and neither stops the same user."""
+    if tool in READ_ONLY or depth > MAX_DEPTH:
         return False
-    return isinstance(value, list) and any(touches_limits(v, depth + 1) for v in value)
+    if isinstance(value, list):
+        return any(touches_limits(tool, item, depth + 1) for item in value)
+    if not isinstance(value, dict):
+        return False
+    for key, item in value.items():
+        if key in COMMAND_FIELDS:
+            words = list(_words(item))
+            if any(_RUN.search(_plain(w)) or _IN_TEXT.search(_plain(w)) for w in words + [" ".join(words)]):
+                return True
+        elif key in PATH_FIELDS:
+            if any(_PATH.search(os.path.normpath(_plain(w))) for w in _words(item)):
+                return True
+        elif touches_limits(tool, item, depth + 1):
+            return True
+    return False
 
 
 def at_terminal():

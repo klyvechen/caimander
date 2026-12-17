@@ -31,14 +31,18 @@ def judge(event, doc, overrides, now):
             pairs.insert(0, (project + "/" + doing[0], doc["cards"].get(project + "/" + doing[0])))
         best = Verdict(core.ALLOW)
         for key, item in pairs:
-            if not (item and item.get("budget")):
+            if not item:
                 continue
-            budget = item["budget"] + limits.extra(overrides, key)
-            decision = core.decide(item["used"], budget, generated, now, thresholds, max_age)
-            if item.get("self") and core.ORDER.index(decision) > core.ORDER.index(core.WARN):
-                decision = core.WARN  # a budget the agent wrote for itself only reminds; the project's is the limit
-            if core.ORDER.index(decision) > core.ORDER.index(best.decision):
-                best = Verdict(decision, key, item["used"] * 100 // budget)
+            # "budget" is the user's (routing, or the project's) and can stop; "own" is what the agent wrote, and only reminds
+            for budget, ceiling in ((item.get("budget"), core.BLOCK_TOOL), (item.get("own"), core.WARN)):
+                if not budget:
+                    continue
+                budget += limits.extra(overrides, key)
+                decision = core.decide(item["used"], budget, generated, now, thresholds, max_age)
+                if core.ORDER.index(decision) > core.ORDER.index(ceiling):
+                    decision = ceiling
+                if core.ORDER.index(decision) > core.ORDER.index(best.decision):
+                    best = Verdict(decision, key, item["used"] * 100 // budget)
         return best
     except (KeyError, TypeError, ValueError, AttributeError):
         return Verdict(core.ALLOW)  # a file we cannot read lets everything through

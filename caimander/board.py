@@ -133,16 +133,18 @@ def ago(seconds):
         else t("age.days", n=minutes // 1440)
 
 
-def guard_level(usage, used, budget):
+def guard_level(usage, used, budget, reminder=False):
     """(class, label, percent): the same comparison the hook makes, so a level shown is a level enforced.
 
-    No budget is g-none and old guard data is g-stale, whatever the number was."""
+    No budget is g-none and old guard data is g-stale, whatever the number was. reminder: a budget the agent
+    wrote itself, which never goes past a warning."""
     if not budget:
         return "g-none", t("guard.none"), None
     percent = used * 100 // budget
     if usage.guard_stale is not None:
         return "g-stale", t("guard.stale", age=ago(usage.guard_stale)), percent
-    css = GUARD_CLASS[core.decide(used, budget, 0, 0, core.Thresholds(*usage.thresholds))]
+    decision = core.decide(used, budget, 0, 0, core.Thresholds(*usage.thresholds))
+    css = GUARD_CLASS[core.WARN if reminder and decision in (core.BLOCK_PROMPT, core.BLOCK_TOOL) else decision]
     return css, t("guard." + css[2:], p=percent), percent
 
 
@@ -156,10 +158,11 @@ def card_guard(usage, project, card_id):
     item = guard_item(usage, project, card_id)
     if not item:
         return ""
-    css, label, _ = guard_level(usage, item["used"], item["budget"])
+    budget = item["budget"] or item["own"]
+    css, label, _ = guard_level(usage, item["used"], budget, reminder=item["self"])
     parts = ([t("guard.suggest", ai=e(item["ai"]))] if item["ai"] else []) + [
-        t("guard.budget", used=tokens(item["used"]), limit=tokens(item["budget"])) if item["budget"]
-        else t("guard.card_used", used=tokens(item["used"]))] + ([t("guard.self_set")] if item.get("self") else [])
+        t("guard.budget", used=tokens(item["used"]), limit=tokens(budget)) if budget
+        else t("guard.card_used", used=tokens(item["used"]))] + ([t("guard.self_set")] if item["self"] else [])
     return '<span class="gc %s"><span class="gk">%s</span><span class="gs">%s</span></span>' % (
         css, label, t("guard.sep").join(parts))
 

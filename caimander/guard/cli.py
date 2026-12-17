@@ -13,7 +13,7 @@ from . import claude, core, install, judge, limits
 TOOLS = {"claude": claude}  # the next tool is one more entry (and its own module)
 
 
-MAX_INPUT = 1 << 20
+READ_LIMIT = 32 << 20  # a hook's input is read up to this much; bigger is read as far as this
 
 
 def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRIDE):
@@ -22,17 +22,15 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
     quiet = tool.respond("allow", "", "")  # each tool says "nothing to say" in its own way
     doc = limits.read(limits_path)
     try:
-        if len(raw) > MAX_INPUT:
-            raise ValueError("too big")
         event = tool.parse(raw)
-    except ValueError:
-        session = tool.session_of(raw[:MAX_INPUT])
+    except ValueError:  # not readable: refused only when it is from a session we know is limited, which we cannot check
+        session = tool.session_of(raw)
         if session and session in ((doc or {}).get("sessions") or {}):
             return tool.respond("deny", "", t("guard.unreadable"))
         return quiet
     if event is None:
         return quiet
-    if event["kind"] == "tool" and core.touches_limits(event["input"]):
+    if event["kind"] == "tool" and core.touches_limits(event["tool"], event["input"]):
         return tool.respond("deny", "tool", t("guard.protected"))  # even when the data is old or missing
     if not doc:
         return quiet
@@ -128,7 +126,7 @@ def main(argv, stdin=None, out=None, err=None, now=None,
     tool = TOOLS.get(rest[0]) if rest else None
     if command == "claude" and not rest:
         try:
-            answer = hook(claude, (stdin or sys.stdin.buffer).read(MAX_INPUT + 1), now, limits_path, override_path)
+            answer = hook(claude, (stdin or sys.stdin.buffer).read(READ_LIMIT), now, limits_path, override_path)
         except Exception:  # never a reason to stop the tool
             return 0
         if answer.out:
