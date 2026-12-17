@@ -957,14 +957,14 @@ class AgyHookTest(Case):
         many = json.dumps(dict(head, toolCall={"name": "x", "args": {"a": [{"workspacePaths": ["/p"]} for _ in range(30000)]}}, pad="y" * (3 << 20)))
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         env = dict(os.environ, PYTHONPATH=root, PYTHONDONTWRITEBYTECODE="1")
-        times = []
-        for _ in range(3):  # a real hook process, the best of three: neither this test run's memory nor a busy machine decides
-            started = time.perf_counter()
-            done = subprocess.run([sys.executable, "-m", "caimander", "guard", "agy"], input=many.encode(), capture_output=True,
-                                  env=env, timeout=60)
-            times.append(time.perf_counter() - started)
-            self.assertEqual((0, b""), (done.returncode, done.stdout))
-        self.assertLess(min(times), 1.0)
+        import resource
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
+        done = subprocess.run([sys.executable, "-m", "caimander", "guard", "agy"], input=many.encode(), capture_output=True,
+                              env=env, timeout=120)
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        self.assertEqual((0, b""), (done.returncode, done.stdout))
+        # the processor time of a real hook process (not the wall clock: a busy machine must not decide this)
+        self.assertLess((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime), 1.0)
 
     def test_argument_names_of_any_case_and_manage_task_input_are_read(self):
         self.put(0)
