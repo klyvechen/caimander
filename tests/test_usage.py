@@ -151,6 +151,8 @@ class CodexProjectTest(Case):
         os.makedirs(self.wt)
         with open(self.wt + "/.git", "w") as f:
             f.write("gitdir: %s/.git/worktrees/wt\n" % self.repo)
+        with open(self.repo + "/.git/worktrees/wt/gitdir", "w") as f:  # git writes this: where the worktree's .git is
+            f.write(self.wt + "/.git\n")
         self.config = self.with_paths((self.repo, "acme"))
 
     def with_paths(self, *paths):
@@ -189,6 +191,95 @@ class CodexProjectTest(Case):
         self.session(self.home + "/nowhere/wt-y")    # no such folder and no path: stays empty
         self.run_usage(snap())
         self.assertEqual({1: "other", 2: None}, self.projects())
+
+    def forge(self, where, gitdir, commondir="../.."):
+        """A folder that only says it is a worktree: a .git file and a commondir anyone can write."""
+        os.makedirs(where + "/.git-fake/worktrees/w", exist_ok=True)
+        with open(where + "/.git", "w") as f:
+            f.write("gitdir: %s\n" % gitdir)
+        with open(gitdir + "/commondir", "w") as f:
+            f.write(commondir)
+
+    def test_a_folder_inside_a_project_cannot_move_itself_to_another_by_claiming_to_be_a_worktree(self):
+        from caimander.guard import limits
+        wide = os.path.realpath(self.home) + "/wide"
+        os.makedirs(wide + "/.git/worktrees")
+        self.config = self.with_paths((self.repo, "acme"), (wide, "wide"))
+        dirs = limits.directories(self.config.project_paths)
+        sub = self.repo + "/sub"
+        os.makedirs(sub)
+        self.forge(sub, sub + "/.git-fake/worktrees/w", wide + "/.git")  # says: I am a worktree of wide
+        self.assertEqual("acme", limits.project_at(dirs, sub))   # the folder it lies in decides first
+        self.session(sub)
+        self.run_usage(snap())
+        self.assertEqual({1: "acme"}, self.projects())
+
+    def test_a_claim_that_the_main_repository_does_not_confirm_gives_no_project(self):
+        from caimander.guard import limits
+        wide = os.path.realpath(self.home) + "/wide"
+        os.makedirs(wide + "/.git/worktrees/theirs")
+        with open(wide + "/.git/worktrees/theirs/commondir", "w") as f:
+            f.write("../..")
+        with open(wide + "/.git/worktrees/theirs/gitdir", "w") as f:  # the real worktree of wide is somewhere else
+            f.write(self.home + "/theirs/.git\n")
+        self.config = self.with_paths((wide, "wide"))
+        dirs = limits.directories(self.config.project_paths)
+        away = os.path.realpath(self.home) + "/away"
+        os.makedirs(away)
+        with open(away + "/.git", "w") as f:  # names wide's real worktree directory, but it is not that worktree
+            f.write("gitdir: %s/.git/worktrees/theirs\n" % wide)
+        self.assertEqual("", limits.main_repo(away))
+        self.assertIsNone(limits.project_at(dirs, away))
+        forged = os.path.realpath(self.home) + "/forged"      # the same lie with files of its own: wide never agrees
+        os.makedirs(forged)
+        self.forge(forged, forged + "/.git-fake/worktrees/w", wide + "/.git")
+        self.assertEqual("", limits.main_repo(forged))
+        self.assertIsNone(limits.project_at(dirs, forged))
+        self.session(away)
+        self.run_usage(snap())
+        self.assertEqual({1: None}, self.projects())
+        for name, text in (("none", None), ("outside", "gitdir: %s/elsewhere\n" % self.home)):
+            if text:
+                with open(away + "/.git", "w") as f:
+                    f.write(text)
+            self.assertEqual("", limits.main_repo(away), name)
+
+    def test_a_pipe_where_a_git_file_should_be_is_not_waited_for(self):
+        import signal
+        from caimander.guard import limits
+        for name in ("pipe-a", "pipe-b"):
+            where = os.path.realpath(self.home) + "/" + name
+            os.makedirs(where)
+            if name == "pipe-a":
+                os.mkfifo(where + "/.git")
+            else:
+                os.makedirs(self.repo + "/.git/worktrees/p", exist_ok=True)
+                with open(where + "/.git", "w") as f:
+                    f.write("gitdir: %s/.git/worktrees/p\n" % self.repo)
+                os.mkfifo(self.repo + "/.git/worktrees/p/commondir")
+            signal.signal(signal.SIGALRM, lambda *a: (_ for _ in ()).throw(AssertionError("waited for a pipe")))
+            signal.alarm(5)
+            try:
+                self.assertEqual("", limits.main_repo(where))
+                self.assertIsNone(limits.project_at(limits.directories(self.config.project_paths), where))
+            finally:
+                signal.alarm(0)
+
+    def test_a_first_line_that_is_too_long_is_no_session_header(self):
+        root = self.session(self.repo)
+        long_line = self.home + "/.codex/sessions/2026/12/11/rollout-t-%036d.jsonl" % 777
+        os.makedirs(os.path.dirname(long_line), exist_ok=True)
+        with open(long_line, "wb") as f:  # a first line past 1 MiB, then a token count of its own
+            f.write(b'{"type":"session_meta","payload":{"id":"x","cwd":"' + b"a" * (1 << 21) + b'"}}\n')
+            f.write(json.dumps({"type": "turn_context", "payload": {"model": "m50"}}).encode() + b"\n")
+            f.write(json.dumps({"type": "event_msg", "timestamp": stamp(), "payload": {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 150}, "total_token_usage": {"input_tokens": 5000}}}}).encode() + b"\n")
+        self.session(self.home + "/elsewhere", parent="%036d" % 777)  # whose parent has such a line: no cwd from it
+        self.run_usage(snap())
+        found = self.projects()
+        self.assertEqual("acme", found[1])
+        self.assertIsNone(found[50])   # no header, so no folder: no project
+        self.assertIsNone(found[2])    # its parent had no header: its own folder is all there is
 
     def test_a_broken_or_odd_git_file_is_no_worktree(self):
         odd = os.path.realpath(self.home) + "/odd"

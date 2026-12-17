@@ -13,6 +13,7 @@ FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "ou
 
 
 MAX_PARENTS = 8  # a chain of sessions longer than this (or one that loops) is not followed further
+MAX_FIRST_LINE = 1 << 20  # a first line longer than this is no session header
 ID = 36  # a session file ends in its id and ".jsonl": rollout-<time>-<id>.jsonl
 
 
@@ -37,7 +38,7 @@ def scan(files, since):
         if f is None:
             continue
         with f:
-            line = f.readline()
+            line = _first(f)
             cwd, branch = _meta(line)  # first line; cwd is not kept between runs
             cwd = _root_cwd(line, cwd, by_id, roots)
             memo = files.setdefault(key(path), {})
@@ -46,6 +47,12 @@ def scan(files, since):
                     event = _line(line, memo, cwd, branch)
                     if event:
                         yield event
+
+
+def _first(f):
+    """The first line of a session file, or b"" when it is longer than MAX_FIRST_LINE (then it has no header for us)."""
+    line = f.readline(MAX_FIRST_LINE + 1)
+    return line if len(line) <= MAX_FIRST_LINE else b""
 
 
 def _parent(line):
@@ -71,7 +78,7 @@ def _root_cwd(line, cwd, by_id, seen):
             if f is None:
                 break
             with f:
-                first = f.readline()
+                first = _first(f)
             seen[parent] = (_meta(first)[0], _parent(first))
         parent_cwd, grand = seen[parent]
         cwd = parent_cwd or cwd

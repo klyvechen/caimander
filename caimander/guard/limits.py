@@ -85,51 +85,78 @@ def directories(project_paths):
 MAX_GITFILE = 4096
 
 
-def main_repo(path):
-    """The main repository of the worktree whose top directory is path ("" when it is not one). Files only, no git run:
-    path/.git is a file "gitdir: <main>/.git/worktrees/<name>", and that directory's commondir names <main>/.git."""
+def _small(path):
+    """The text of a small regular file (never a pipe, a link or a big file: reading must not block), or ""."""
     try:
-        with open(os.path.join(path, ".git"), "rb") as f:  # a directory here is a repository, not a worktree: IsADirectoryError
-            text = f.read(MAX_GITFILE).decode("utf-8", "replace")
+        raw = read_regular(path, MAX_GITFILE)
+    except OSError:
+        return ""
+    return "" if len(raw) > MAX_GITFILE else raw.decode("utf-8", "replace").strip()
+
+
+def main_repo(path):
+    """The main repository of the worktree whose top directory is path ("" when it is not one). Files only, no git run.
+
+    Taken for a worktree only when it checks out both ways: path/.git says "gitdir: <main>/.git/worktrees/<name>", that
+    directory's commondir leads back to <main>/.git, and its own gitdir file names this very path/.git. A folder that
+    only claims to be one (two small files anyone can write) is not."""
+    try:
+        real = os.path.realpath(path)
+        text = _small(os.path.join(real, ".git"))
         if not text.startswith("gitdir:"):
             return ""
-        gitdir = os.path.join(path, text[7:].strip().splitlines()[0])
-        with open(os.path.join(gitdir, "commondir"), "rb") as f:
-            common = os.path.realpath(os.path.join(gitdir, f.read(MAX_GITFILE).decode("utf-8", "replace").strip()))
-        return os.path.dirname(common) if os.path.basename(common) == ".git" else ""
+        gitdir = os.path.realpath(os.path.join(real, text[7:].strip()))
+        common = os.path.realpath(os.path.join(gitdir, _small(os.path.join(gitdir, "commondir")) or "\0"))
+        back = _small(os.path.join(gitdir, "gitdir"))
+        if (os.path.basename(common) != ".git" or os.path.dirname(gitdir) != os.path.join(common, "worktrees")
+                or not back or os.path.realpath(back) != os.path.join(real, ".git")):
+            return ""
+        return os.path.dirname(common)
     except (OSError, ValueError, IndexError):
         return ""
 
 
-def project_at(directories, cwd, _worktree=False):
+def _levels(cwd):
+    """cwd resolved, then each directory above it down to the root (a level that is not there is still named)."""
+    while os.path.islink(cwd) and not os.path.exists(cwd):  # a dangling link is where it stands, not where it points
+        cwd = os.path.dirname(cwd.rstrip("/"))
+    path = os.path.realpath(cwd)
+    while True:  # each step makes the path shorter, so this ends at the root
+        yield path
+        parent = os.path.dirname(path)
+        if parent == path:
+            return
+        path = parent
+
+
+def _found(directories, path):
+    try:
+        return directories.get(identity(os.stat(path)))
+    except OSError:
+        return None
+
+
+def project_at(directories, cwd, worktrees=True):
     """The project of the deepest directory, from cwd upwards, that is one of the directories (by identity), or None.
 
     The path is resolved first, so a symlink in it leads to where the session really is. A level that cannot be read
-    (deleted, not made yet, a dangling symlink) is skipped: the level above it is looked at instead. A level that is
-    a git worktree is looked at again as its main repository."""
+    (deleted, not made yet, a dangling symlink) is skipped: the level above it is looked at instead. Only when no level
+    is a project does a level that is a git worktree count as its main repository (checked, see main_repo): what a
+    folder claims about itself never overrides where it lies."""
     if not isinstance(directories, dict) or not isinstance(cwd, str) or not cwd.startswith("/"):
         return None
     try:
-        while os.path.islink(cwd) and not os.path.exists(cwd):  # a dangling link is where it stands, not where it points
-            cwd = os.path.dirname(cwd.rstrip("/"))
-        path = os.path.realpath(cwd)
-        while True:  # each step makes the path shorter, so this ends at the root
-            try:
-                project = directories.get(identity(os.stat(path)))
-            except OSError:
-                project = None
-            if project is not None:
+        levels = list(_levels(cwd))
+        for path in levels:
+            if (project := _found(directories, path)) is not None:
                 return project
-            if not _worktree and (main := main_repo(path)):  # a worktree belongs to the project of its main repository
-                project = project_at(directories, main, True)
-                if project is not None:
-                    return project
-            parent = os.path.dirname(path)
-            if parent == path:
-                return None
-            path = parent
+        for path in levels if worktrees else ():
+            main = main_repo(path)
+            if main and (project := project_at(directories, main, False)) is not None:
+                return project
     except (OSError, ValueError):
-        return None
+        pass
+    return None
 
 
 def week_of(now):
