@@ -70,24 +70,53 @@ def update(data, config):
         thresholds=tuple(config.guard.thresholds))
 
 
+HIGH_WATER = """CREATE TABLE IF NOT EXISTS guard_hw (key TEXT PRIMARY KEY, week TEXT, used INT)"""
+
+
+def _high_water(path, doc=None, week=None):
+    """The same week's used numbers kept in the ledger, a second copy of the limits file's; doc, when given, is stored."""
+    db = sqlite3.connect(path, timeout=60, isolation_level=None)
+    try:
+        db.execute(HIGH_WATER)
+        if doc is None:
+            return {k: used for k, w, used in db.execute("SELECT key, week, used FROM guard_hw") if w == week}
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM guard_hw")
+        for prefix, items in (("c:", doc["cards"]), ("p:", doc["projects"])):
+            db.executemany("INSERT INTO guard_hw VALUES (?,?,?)",
+                           [(prefix + k, doc["week"], v["used"]) for k, v in items.items()])
+        db.execute("COMMIT")
+    finally:
+        db.close()
+
+
 def _write_limits(data, config, summary, sessions):
     """Build and write the file the guard reads. Returns (seconds its data is old now, notes, the file's content).
 
     Old now only when the write failed; a gap before this scan is a note, since the guard let everything through."""
     if not config.guard.enabled:
         return None, (), None
-    path = os.path.join(os.path.expanduser(CACHE_DIR), "guard-limits.json")
+    cache = os.path.expanduser(CACHE_DIR)
+    path = os.path.join(cache, "guard-limits.json")
     before = limits.read(path) or {}
     now = data.at.timestamp()
     age = now - before["generated"] if type(before.get("generated")) is int else None
-    doc = limits.build(data, config, summary, sessions, data.at, before)
-    notes = (t("guard.regressed"),) if doc["regressed"] else ()
+    floor = _high_water(os.path.join(cache, "state.db"), week=limits.week_of(data.at))
+    doc = limits.build(data, config, summary, sessions, data.at, before, floor)
+    notes = [t("guard.regressed")] if doc["regressed"] else []
+    if not before and floor:  # the ledger remembers a week the file knows nothing of
+        notes.append(t("guard.wiped"))
+    new = limits.newly_limited(doc, config, now)
+    if new:
+        notes.append(t("guard.new_agent", names=t("sep.list").join(new)))
     try:
         save_json(path, doc)
+        _high_water(os.path.join(cache, "state.db"), doc)
     except OSError:
-        return int(age or config.guard.max_age), notes, doc  # could not write: the file stays as old as it was
-    gap = age is not None and age > config.guard.max_age
-    return None, notes + ((t("guard.old_note"),) if gap else ()), doc
+        return int(age or config.guard.max_age), tuple(notes), doc  # could not write: the file stays as old as it was
+    if age is not None and age > config.guard.max_age:
+        notes.append(t("guard.old_note"))
+    return None, tuple(notes), doc
 
 
 def export(data, config):

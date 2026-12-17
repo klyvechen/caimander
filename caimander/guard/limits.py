@@ -41,43 +41,66 @@ def _used(items, key):
     return value if type(value) is int and value >= 0 else 0
 
 
-def build(data, config, summary, sessions, now, previous=None):
+HOLD_DAYS = 7  # a known agent whose status file stays gone this long is let go
+NEW_HOURS = 24  # how long the board says an agent is newly limited
+
+
+def week_of(now):
+    """The Monday of this week, local time: what "this week" in a limits file means."""
+    return (now.astimezone().date() - timedelta(days=now.astimezone().weekday())).isoformat()
+
+
+def build(data, config, summary, sessions, now, previous=None, floor=None):
     """What the guard reads: no text of any card, no path, only ids, counts and times.
 
-    previous is the file written last time. From it the new one keeps what must not be lowered by the agent it
-    limits: who a known agent is (project, doing cards, sessions) and how much was used this week."""
+    previous is the file written last time, floor the same week's used numbers kept in the ledger ("c:project/card",
+    "p:project"). Of both the higher counts, and from previous the new file keeps what the agent it limits should
+    not be able to reset by itself: who a known agent is (project, doing cards, sessions). Raises the bar, no more."""
     from ..board import projects  # not at the top: the guard command must start fast
     previous = previous if isinstance(previous, dict) else {}
-    week = (now.astimezone().date() - timedelta(days=now.astimezone().weekday())).isoformat()
+    floor = floor or {}
+    when = now.timestamp()
+    week = week_of(now)
     same_week = previous.get("week") == week
     cards = card_table(config, summary, projects(data.agents))
     shown = {p: {"used": summary.projects.get(p, 0), "budget": b} for p, b in config.budgets.items()}
     regressed = []
-    for key, items in (("cards", cards), ("projects", shown)):
+    for key, prefix, items in (("cards", "c:", cards), ("projects", "p:", shown)):
         for name, item in items.items():
-            before = _used(previous.get(key), name) if same_week else 0
-            if item["used"] < before:  # logs or the ledger were cut: usage only goes up within a week
+            before = max(_used(previous.get(key), name) if same_week else 0, floor.get(prefix + name, 0))
+            if item["used"] < before:  # logs or the ledger were cut
                 item["used"] = before
                 regressed.append(name)
-    agents = dict(previous["agents"]) if isinstance(previous.get("agents"), dict) else {}
+    agents = {n: dict(a) for n, a in previous["agents"].items() if isinstance(a, dict)} \
+        if isinstance(previous.get("agents"), dict) else {}
     for a in data.agents:  # a missing, broken or renamed status file keeps what was known (above)
         usable = not a.error and a.updated is not None
         project = config.agent_projects.get(a.agent) or a.project  # the user's mapping wins over the file
         if a.machine == config.machine and (usable or a.agent not in agents) and project:
-            agents[a.agent] = {"project": project,
+            known = agents.get(a.agent, {})
+            agents[a.agent] = {"project": project, "first": known.get("first", int(when)),
+                               "seen": int(when) if usable else known.get("seen", int(when)),
                                "doing": [t["id"] for t in a.tasks if t["status"] == "doing"] if usable else []}
     for name, project in config.agent_projects.items():
         if name in agents:
-            agents[name] = dict(agents[name], project=project)
+            agents[name]["project"] = project
+    agents = {n: a for n, a in agents.items()  # gone for a week: let go
+              if when - (a["seen"] if type(a.get("seen")) is int else when) <= HOLD_DAYS * 86400}
     named = dict(previous["sessions"]) if isinstance(previous.get("sessions"), dict) else {}
     for session, agent in sessions.items():
         named.setdefault(session, agent)  # a later agent-name in the log does not move a session out of its limits
     named = {s: a for s, a in named.items() if a in agents}
     guard = config.guard
-    return {"version": 1, "generated": int(now.timestamp()), "week": week, "lang": config.lang,
+    return {"version": 1, "generated": int(when), "week": week, "lang": config.lang,
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
             "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
+
+
+def newly_limited(doc, config, now):
+    """Agents first seen within a day and not named in the user's own `agents` mapping."""
+    return sorted(n for n, a in doc["agents"].items()
+                  if n not in config.agent_projects and now - a.get("first", 0) < NEW_HOURS * 3600)
 
 
 def card_table(config, summary, known):
@@ -92,14 +115,14 @@ def card_table(config, summary, known):
 
 
 def card_numbers(config, summary, project, task):
-    """{used, budget, ai} for a card with a budget or a suggested tool, else None. The card's own fields win over routing."""
+    """{used, budget, own, ai, self} for a card with a budget or a suggested tool, else None.
+
+    budget: the routing one, the only card number that can stop anything. own: what the card itself says, written by
+    the agent it limits, so it only reminds. self: that is all there is (boards mark it)."""
     route = next((r for r in config.routing if (task["id"] or "").startswith(r.prefix)), None)
     own, routed = task.get("budget"), route.budget if route else None
-    # The card is written by the agent it limits: it may lower the routing budget, never raise it.
-    budget = min(own, routed) if own and routed else own or routed
     ai = task.get("ai") or (route.ai if route else None)
-    if not (budget or ai):
+    if not (own or routed or ai):
         return None
     used = sum(summary.tables.get(project, {}).get(task["id"], {}).values())
-    # "self": the only budget is one the agent wrote for itself, so it is a suggestion, not a limit the user set
-    return {"used": used, "budget": budget, "ai": ai, "self": bool(own and not routed)}
+    return {"used": used, "budget": routed, "own": own, "ai": ai, "self": bool(own and not routed)}
