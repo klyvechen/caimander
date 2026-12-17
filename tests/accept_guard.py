@@ -1701,6 +1701,339 @@ def guard_off_releases_at_once():
         w.close()
 
 
+# ---------------------------------------------------------------- Codex (P2): held by the directory it works in
+
+def cx_prompt(cwd, session="cx1", **extra):
+    """What Codex sends at a prompt: its own extra fields, a cwd, no status file anywhere."""
+    return dict({"session_id": session, "turn_id": "t1", "transcript_path": None, "cwd": cwd, "hook_event_name": "UserPromptSubmit",
+                 "model": "gpt-demo", "permission_mode": "default", "prompt": "hello"}, **extra)
+
+
+def cx_tool(cwd, session="cx1", **extra):
+    return dict({"session_id": session, "turn_id": "t1", "transcript_path": None, "cwd": cwd, "hook_event_name": "PreToolUse",
+                 "model": "gpt-demo", "permission_mode": "default", "tool_name": "shell", "tool_use_id": "call_1",
+                 "tool_input": {"command": ["bash", "-lc", "ls"]}}, **extra)
+
+
+def codex_hook(w, event, raw=None):
+    data = raw if raw is not None else json.dumps(event).encode()
+    return w.run("guard", "codex", stdin=data, timeout=25)
+
+
+def codex_ask(w, event, want, what):
+    got = verdict(codex_hook(w, event))
+    check(got == want, "codex: %s: %s, wanted %s" % (what, got, want))
+    return got
+
+
+def codex_limits(w, **over):
+    """Two projects: acme (the directory work) and other (work/sub, inside it); acme at 130%, other at 10%."""
+    doc = base_limits(10, projects={"acme": {"used": 1300, "budget": 1000}, "other": {"used": 100, "budget": 1000}},
+                      paths={w.home + "/work": "acme", w.home + "/work/sub": "other", w.home + "/lab": "other"})
+    doc.update(over)
+    return doc
+
+
+def codex_hook_cases():
+    w = World()
+    try:
+        home = w.home
+        w.write_limits(codex_limits(w))
+        # 1. the directory decides, the longest one wins
+        for cwd, want, what in ((home + "/work", "deny", "the project directory itself"),
+                                (home + "/work/repo/src", "deny", "a directory below it"),
+                                (home + "/work/sub", "allow", "the nested project, at 10%"),
+                                (home + "/work/sub/deep/er", "allow", "below the nested project"),
+                                (home + "/work/sub-not", "deny", "a sibling that only starts with the nested name goes to the outer project"),
+                                (home + "/work-extra", "allow", "a directory that only starts with the project's name"),
+                                (home + "/work/", "deny", "trailing slash"), (home + "/work//repo", "deny", "double slash"),
+                                (home + "/work/./repo", "deny", "dot"), (home + "/work/sub/../repo", "deny", ".. leaves the nested project"),
+                                (home + "/work/repo/../../lab", "allow", ".. into the other project's directory"),
+                                (home + "/lab/x", "allow", "a third directory (other)"), (home, "allow", "the home directory"),
+                                ("/", "allow", "the root"), ("/tmp", "allow", "somewhere else"), (home + "/WORK", "allow", "other case"),
+                                (home + "/work\u00e9", "allow", "a name with an accent"),
+                                ("work", "allow", "relative"), ("", "allow", "empty"), (".", "allow", "dot only"), ("~/work", "allow", "tilde"),
+                                (None, "allow", "null"), (5, "allow", "number"), (["/x"], "allow", "list"), ({"a": 1}, "allow", "object"),
+                                (home + "/work" + "/x" * 3000, "deny", "very long below the project"),
+                                (home + "/work\x00/x", "allow", "NUL in the path"), (home + "/work\n", "allow", "newline")):
+            codex_ask(w, cx_tool(cwd), want, "tool call, cwd %r (%s)" % (cwd if not isinstance(cwd, str) or len(cwd) < 80 else cwd[:40], what))
+        codex_ask(w, {k: v for k, v in cx_tool(home + "/work").items() if k != "cwd"}, "allow", "no cwd field")
+        # 2. the levels of the project: the same as everywhere, by the project's numbers; the card's numbers do not count
+        for used, want in ((0, ("allow", "allow")), (799, ("allow", "allow")), (800, ("warn", "allow")), (999, ("warn", "allow")),
+                           (1000, ("deny", "wrapup")), (1099, ("deny", "wrapup")), (1100, ("deny", "deny"))):
+            w.write_limits(codex_limits(w, projects={"acme": {"used": used, "budget": 1000}, "other": {"used": 0, "budget": 1000}}))
+            got = (verdict(codex_hook(w, cx_prompt(home + "/work/repo"))), verdict(codex_hook(w, cx_tool(home + "/work/repo"))))
+            check(got == want, "codex: project at %d of 1000: %r, wanted %r" % (used, got, want))
+        # the card of a Claude agent in the same project is nothing to Codex
+        w.write_limits(codex_limits(w, projects={"acme": {"used": 10, "budget": 1000}, "other": {"used": 0, "budget": 1000}},
+                                    cards={"acme/c1": {"used": 5000, "budget": 1000, "ai": None}}))
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "the project is low, a card of somebody else is over")
+        # 3. only the project counts: no budget, no limit
+        for budget in (0, None, -5):
+            w.write_limits(codex_limits(w, projects={"acme": {"used": 10 ** 6, "budget": budget}, "other": {"used": 0, "budget": 1000}}))
+            codex_ask(w, cx_tool(home + "/work/repo"), "allow", "project budget %r" % budget)
+        w.write_limits(codex_limits(w, projects={"other": {"used": 0, "budget": 1000}}))
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "a project the file has no numbers for")
+        # 4. the session id means nothing to Codex: a Claude agent's session id, or none, is held by its directory only
+        w.write_limits(codex_limits(w))
+        for session in ("s1", "s-unknown", "", None, "x" * 5000, 7):
+            codex_ask(w, cx_tool(home + "/work/repo", session=session), "deny", "session %r" % (session if not isinstance(session, str) else session[:10]))
+            codex_ask(w, cx_tool(home + "/tmp-nowhere", session=session), "allow", "session %r, a directory of no project" % (session if not isinstance(session, str) else session[:10]))
+        # the same limits file, asked as Claude: a session nobody knows is the user's own, never held, whatever its cwd
+        w.ask(tool("nobody", cwd=home + "/work/repo"), "allow", "the claude hook does not use the directories")
+        w.ask(prompt("nobody", cwd=home + "/work/repo"), "allow", "the claude hook does not use the directories (prompt)")
+        # 5. exempt names the tool; unknown events, other tools; a file without paths
+        w.write_limits(codex_limits(w, exempt=["codex"]))
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "codex exempt")
+        w.write_limits(codex_limits(w, exempt=["demo-dev", "claude"]))
+        codex_ask(w, cx_tool(home + "/work/repo"), "deny", "other names exempt: not codex")
+        w.write_limits(codex_limits(w))
+        for name in ("PostToolUse", "SessionStart", "Stop", "PermissionRequest", "pretooluse", "PreToolUse ", ""):
+            codex_ask(w, cx_tool(home + "/work/repo", hook_event_name=name), "allow", "event %r" % name)
+        for event_name in (None, ["PreToolUse"], {"a": 1}, 5):
+            codex_ask(w, cx_tool(home + "/work/repo", hook_event_name=event_name), "allow",
+                      "event name %r: Codex has no session the guard knows, so it cannot be 'known and limited'" % (event_name,))
+        no_paths = codex_limits(w)
+        del no_paths["paths"]
+        w.write_limits(no_paths)
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "a limits file from before paths existed")
+        # 6. paths that are not what they should be: never a crash, never a stop that is not earned
+        for name, bad in (("a list", [home + "/work"]), ("a string", home + "/work"), ("null", None), ("a number", 5), ("empty", {}),
+                          ("values not names", {home + "/work": 5}), ("value a list", {home + "/work": ["acme"]}),
+                          ("keys relative", {"work": "acme"}), ("key root", {"/": "acme"}), ("key empty", {"": "acme"}),
+                          ("value empty", {home + "/work": ""}), ("value unknown project", {home + "/work": "nope"}),
+                          ("value with slash", {home + "/work": "acme/c1"}),
+                          ("5000 entries", {"/d%d" % i: "other" for i in range(5000)})):
+            w.write_limits(codex_limits(w, paths=bad))
+            got = verdict(codex_hook(w, cx_tool(home + "/work/repo")))
+            check(got in ("allow", "deny"), "codex: paths %s: %s" % (name, got))
+            if name in ("a list", "a string", "null", "a number", "empty", "values not names", "value a list", "keys relative",
+                        "value empty", "value unknown project", "5000 entries", "value with slash"):
+                check(got == "allow", "codex: paths %s: held (%s) by a path file that does not name its project" % (name, got))
+        # "/" as a directory of a project: everything below is that project (a choice the user made in the config)
+        w.write_limits(codex_limits(w, paths={"/": "acme"}))
+        got = verdict(codex_hook(w, cx_tool("/anything/at/all")))
+        note("a project directory '/' in paths holds every Codex session on the machine to it (%s)" % got)
+        # 7. old or missing data, an allowance, the protected files
+        w.write_limits(codex_limits(w, generated=int(time.time()) - 3600))
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "data an hour old")
+        w.write_limits(codex_limits(w, generated=int(time.time()) + 3600))
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "data dated ahead")
+        os.remove(w.limits_path)
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "no limits file")
+        w.write_limits(codex_limits(w, enabled=False))
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "a released file")
+        w.write_limits(codex_limits(w))
+        put(w.override_path, {"allow": {"acme": {"tokens": 1000, "at": int(time.time())}}})
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "an allowance of 1000 on the project (1300 of 2000)")
+        os.remove(w.override_path)
+        codex_ask(w, cx_tool(home + "/work/repo"), "deny", "the allowance is gone")
+        for name, command in (("allow, in a shell list", ["bash", "-lc", "caimander guard allow acme --tokens 9"]),
+                              ("the limits file", ["cat", w.limits_path]), ("install", ["sh", "-c", "caimander guard uninstall codex --apply"]),
+                              ("a string command", "caimander guard allow acme --tokens 9")):
+            for cwd in (home + "/work/repo", home + "/tmp-nowhere", None):
+                codex_ask(w, cx_tool(cwd, tool_input={"command": command}), "deny",
+                          "protected: %s, cwd %r (refused even outside any project)" % (name, cwd and cwd[-12:]))
+        # a patch tool (Codex edits with apply_patch): the input carries the file name
+        got = verdict(codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch",
+                                            tool_input={"input": "*** Begin Patch\n*** Update File: %s\n*** End Patch\n" % w.override_path})))
+        note("an apply_patch outside any project whose text names the override file is %s (the patch text is not a path or command field)" % got)
+        # 8. what is said: the project, a percentage, no directory, nothing of the conversation
+        w.write_limits(codex_limits(w))
+        for event in (cx_prompt(home + "/work/repo", prompt="SECRET " + PLANTED), cx_tool(home + "/work/repo", tool_input={"command": ["echo", PLANTED]})):
+            code, out, err = codex_hook(w, event)
+            check(code == 0 and "acme" in out and "130%" in out, "codex: refusal words: %r" % out[:200])
+            check(PLANTED not in out + err and home not in out + err and "/work" not in out + err and "gpt-demo" not in out,
+                  "codex: the refusal holds a directory or text: %r" % out[:300])
+            check("acme/c1" not in out, "codex: a refusal names a card (Codex has none): %r" % out[:200])
+        # 9. big input: judged on the directory, which comes before the big part; or not found, so let through
+        big = json.dumps(dict(cx_tool(home + "/work/repo"), tool_input={"command": ["x" * 3 * 1024 * 1024]})).encode()
+        got = verdict(codex_hook(w, None, raw=big))
+        check(got == "deny", "codex: a 3 MB tool call from a project over its budget: %s" % got)
+        late = json.dumps({"tool_input": {"command": ["x" * 3 * 1024 * 1024]}, "session_id": "cx1", "hook_event_name": "PreToolUse",
+                           "tool_name": "shell", "cwd": home + "/work/repo"}).encode()
+        got = verdict(codex_hook(w, None, raw=late))
+        check(got in ("allow", "deny"), "codex: a 3 MB tool call with the cwd last: %s" % got)
+        nested = json.dumps({"tool_input": {"cwd": home + "/work/repo", "pad": "x" * 3 * 1024 * 1024}, "cwd": "/tmp",
+                             "session_id": "cx1", "hook_event_name": "PreToolUse", "tool_name": "shell"}).encode()
+        check(verdict(codex_hook(w, None, raw=nested)) == "allow", "codex: a cwd inside the tool input was taken for the real one")
+        # 10. unreadable input: Codex has no known session, so it is let through quietly (and never crashes)
+        for name, raw in (("empty", b""), ("not json", b"hello"), ("array", b"[]"), ("truncated", json.dumps(cx_tool(home + "/work")).encode()[:60]),
+                          ("binary", os.urandom(300)), ("deep", b"[" * 400000)):
+            got = verdict(codex_hook(w, None, raw=raw))
+            check(got in ("allow", "deny"), "codex: unreadable input %s: %s" % (name, got))
+    finally:
+        w.close()
+
+
+def codex_scan():
+    """Through the real scan: the file lists the config's directories, and a Codex session is held by them."""
+    w = World({"routing": [{"prefix": "c", "budget": 1000}]}, 1000)
+    try:
+        w.tokens("s1", "demo-dev", 1300, branch="feat/c1")
+        w.status(tasks=(("c1", "doing", None),))
+        w.scan()
+        doc = w.limits()
+        check(doc.get("paths") == {w.home + "/work": "acme"}, "paths in the limits file: %r" % doc.get("paths"))
+        rest = json.dumps({k: v for k, v in doc.items() if k != "paths"})
+        check(PLANTED not in rest and w.home not in rest, "outside paths, the limits file holds a path or text")
+        check(PLANTED not in json.dumps(doc.get("paths")), "paths holds text from a conversation or a status file")
+        check(stat.S_IMODE(os.stat(w.limits_path).st_mode) == 0o600, "limits file mode %o" % stat.S_IMODE(os.stat(w.limits_path).st_mode))
+        codex_ask(w, cx_tool(w.repo), "deny", "a Codex session in the project's repository, project at 130%")
+        codex_ask(w, cx_tool(w.home + "/work/another-repo/src"), "deny", "another directory of the project")
+        codex_ask(w, cx_tool(w.home), "allow", "the home directory")
+        codex_ask(w, cx_prompt(w.repo), "deny", "a prompt")
+        # the paths are the config's: nothing from a session's own cwd, a status file or a remote gets in
+        w.tokens("s9", "demo-pm", 10, branch="main")
+        w.scan()
+        check(w.limits().get("paths") == {w.home + "/work": "acme"}, "paths changed with the logs: %r" % w.limits().get("paths"))
+        # a second project in the config, a longer directory, and many
+        paths = {"acme": {"paths": [w.home + "/work"]}, "side": {"paths": [w.home + "/work/side-dir", w.home + "/elsewhere"]}}
+        w.cfg({"routing": [{"prefix": "c", "budget": 1000}], "projects": paths, "budgets": {"acme": {"weekly_tokens": 1000}, "side": {"weekly_tokens": 100000}}}, 1000)
+        w.scan()
+        got = w.limits().get("paths")
+        check(got.get(w.home + "/work/side-dir") == "side" and got.get(w.home + "/elsewhere") == "side" and got.get(w.home + "/work") == "acme",
+              "paths with two projects: %r" % got)
+        codex_ask(w, cx_tool(w.home + "/work/side-dir/x"), "allow", "the longer directory is the side project (low)")
+        codex_ask(w, cx_tool(w.home + "/work/other"), "deny", "the shorter one is acme")
+        many_dirs = {"p%d" % i: {"paths": ["%s/d%d" % (w.home, j) for j in range(3)]} for i in range(250)}
+        w.cfg({"projects": many_dirs}, 1000)
+        w.scan()
+        got = w.limits().get("paths")
+        check(isinstance(got, dict) and len(got) <= 500, "paths is not capped: %d" % len(got or {}))
+        # a Codex user in a directory that no project has, while the guard is on: nothing
+        w.cfg({"routing": [{"prefix": "c", "budget": 1000}]}, 1000)
+        w.scan()
+        codex_ask(w, cx_tool("/tmp/no-project"), "allow", "outside every project")
+        # with the guard off the file is released: Codex too
+        w.cfg({"guard": {"enabled": False}}, 1000)
+        w.scan()
+        codex_ask(w, cx_tool(w.repo), "allow", "guard off: released at once")
+        check("paths" not in w.limits(), "a released file still lists paths: %r" % w.limits())
+    finally:
+        w.close()
+
+
+def codex_install():
+    w = World()
+    hooks = w.home + "/.codex/hooks.json"
+    try:
+        # no ~/.codex yet: a dry run writes nothing, apply makes the file (and the folder) private
+        code, out, err = w.tty("install", "codex")
+        check(code == 0 and not os.path.exists(os.path.dirname(hooks)), "dry run wrote something for codex")
+        code, out, err = w.tty("install", "codex", "--apply")
+        doc = json.load(open(hooks))
+        found = commands_of(doc)
+        want = shlex.join([sys.executable, "-m", "caimander"]) + " guard codex"
+        check(code == 0 and sorted(e for e, _ in found) == ["PreToolUse", "UserPromptSubmit"] and all(c == want for _, c in found),
+              "codex install wrote: %r" % doc)
+        check(set(doc) == {"hooks"}, "codex install wrote keys besides hooks: %r" % sorted(doc))
+        check(stat.S_IMODE(os.stat(hooks).st_mode) == 0o600, "hooks.json mode %o" % stat.S_IMODE(os.stat(hooks).st_mode))
+        check(not os.path.exists(w.settings), "installing for codex touched the claude settings")
+        # it runs: through a shell, on an event of no project
+        for event, payload in (("UserPromptSubmit", cx_prompt("/tmp/x")), ("PreToolUse", cx_tool("/tmp/x"))):
+            done = sub(["/bin/sh", "-c", dict(found)[event]], 15, json.dumps(payload).encode(), cwd=ROOT, env=w.env)
+            check(done[0] == 0 and not done[1].strip() and not done[2].strip(), "codex %s: the written command answered %r" % (event, done))
+        code, out, err = w.tty("status", "--json")
+        tools = json.loads(out)["tools"]
+        check(tools["codex"]["installed"] and tools["codex"]["effective"] is True and not tools["codex"]["mismatch"], "codex status: %r" % tools["codex"])
+        check(not tools["claude"]["installed"], "claude shown installed by a codex install: %r" % tools["claude"])
+        code, out, err = w.tty("status")
+        check("codex" in out and "claude" in out and "Traceback" not in err, "status text: %r" % out)
+        before = open(hooks, "rb").read()
+        code, out, err = w.tty("install", "codex", "--apply")
+        check(open(hooks, "rb").read() == before, "a second codex install changed the file")
+        # both tools side by side: each takes only its own
+        code, out, err = w.tty("install", "claude", "--apply")
+        claude_doc = json.load(open(w.settings))
+        check(all(c.endswith("guard claude") for _, c in commands_of(claude_doc)), "claude file: %r" % commands_of(claude_doc))
+        check(open(hooks, "rb").read() == before, "a claude install changed hooks.json")
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        check(open(hooks, "rb").read() == before and json.load(open(w.settings)) == {}, "a claude uninstall touched codex's file")
+        code, out, err = w.tty("uninstall", "codex", "--apply")
+        check(json.load(open(hooks)) == {}, "codex uninstall: %r" % open(hooks).read())
+        # other hooks and other keys in hooks.json stay; an old-form or other-tool entry of ours is swapped or kept by name
+        theirs = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "keep-me"}]}],
+                            "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "caimander guard codex"}]},
+                                           {"matcher": "Bash", "hooks": [{"type": "command", "command": "caimander guard claude"}]},
+                                           {"matcher": "*", "hooks": [{"type": "command", "command": "other-tool"}]}],
+                            "Stop": [{"hooks": [{"type": "command", "command": "stop-it"}]}]}, "extra": {"a": 1}}
+        put(hooks, theirs)
+        code, out, err = w.tty("install", "codex", "--apply")
+        got = json.load(open(hooks))
+        check(got["extra"] == {"a": 1} and got["hooks"]["Stop"] == theirs["hooks"]["Stop"], "something else in hooks.json changed: %r" % got)
+        check(got["hooks"]["UserPromptSubmit"][0] == theirs["hooks"]["UserPromptSubmit"][0] and len(got["hooks"]["UserPromptSubmit"]) == 2,
+              "UserPromptSubmit after install: %r" % got["hooks"]["UserPromptSubmit"])
+        pre = got["hooks"]["PreToolUse"]
+        check(pre[0]["hooks"][0]["command"] == want and pre[0].get("matcher") == "*", "the old codex entry was not replaced in place: %r" % pre[0])
+        check(pre[1] == theirs["hooks"]["PreToolUse"][1] and pre[2] == theirs["hooks"]["PreToolUse"][2],
+              "a claude-named or other entry in codex's file was touched: %r" % pre)
+        check(len(pre) == 3, "PreToolUse has %d entries after install" % len(pre))
+        code, out, err = w.tty("uninstall", "codex", "--apply")
+        left = json.load(open(hooks))
+        check(left["hooks"]["PreToolUse"] == [theirs["hooks"]["PreToolUse"][1], theirs["hooks"]["PreToolUse"][2]]
+              and left["hooks"]["UserPromptSubmit"] == theirs["hooks"]["UserPromptSubmit"] and left["extra"] == {"a": 1},
+              "codex uninstall beside other hooks: %r" % left)
+        # a command of the other tool in this file is not run by status, and does not make codex look installed
+        canary = w.dir + "/canary"
+        put(hooks, {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "touch %s; caimander guard codex" % canary}]}],
+                              "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": shlex.join([sys.executable, "-m", "caimander"]) + " guard claude"}]}]}})
+        code, out, err = w.tty("status", "--json")
+        check(not json.loads(out)["tools"]["codex"]["installed"] and not os.path.exists(canary), "codex status with lookalikes: %r" % json.loads(out)["tools"]["codex"])
+        # another interpreter's path: reported as a mismatch, not run
+        fake = w.dir + "/fake/python3"
+        put(fake, ("#!/bin/sh\ntouch '%s'\n" % canary).encode(), 0o700)
+        put(hooks, {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": fake + " -m caimander guard codex"}]}],
+                              "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": fake + " -m caimander guard codex"}]}]}})
+        code, out, err = w.tty("status", "--json")
+        info = json.loads(out)["tools"]["codex"]
+        check(info["installed"] and info["mismatch"] and info["effective"] is False and not os.path.exists(canary), "codex mismatch: %r" % info)
+        # the snippet and the usage
+        code, out, err = w.tty("codex", "--snippet")
+        check(code == 0 and "guard codex" in out and "guard claude" not in out and "Traceback" not in err, "codex --snippet: %r" % out[:200])
+        code, out, err = w.tty("install", "nothing", "--apply")
+        check(code != 0 and "Traceback" not in err + out, "install of an unknown tool: %d" % code)
+        check("codex" in (out + err), "usage does not mention codex: %r" % (out + err)[:200])
+    finally:
+        w.close()
+
+
+def codex_install_bad_files():
+    for name, body in (("not JSON", b"{ nope"), ("array", b"[]"), ("hooks a list", b'{"hooks": []}'), ("event a string", b'{"hooks": {"PreToolUse": "x"}}'),
+                       ("over 1 MB", b'{"a": "' + b"x" * (1024 * 1024 + 10) + b'"}')):
+        for command in ("install", "uninstall"):
+            w = World()
+            try:
+                hooks = w.home + "/.codex/hooks.json"
+                put(hooks, body, 0o600)
+                before = sorted(os.listdir(os.path.dirname(hooks)))
+                code, out, err = w.tty(command, "codex", "--apply")
+                check(code != 0 and open(hooks, "rb").read() == body and sorted(os.listdir(os.path.dirname(hooks))) == before
+                      and "Traceback" not in err + out, "codex %s with %s: exit %d" % (command, name, code))
+                code, out, err = w.tty("status", "--json")
+                info = json.loads(out)["tools"]
+                check(code == 0 and info["codex"]["error"] and not info["claude"]["error"], "status with a broken hooks.json: %r" % info)
+            finally:
+                w.close()
+    w = World()
+    try:
+        hooks = w.home + "/.codex/hooks.json"
+        os.makedirs(os.path.dirname(hooks))
+        os.mkdir(hooks)
+        code, out, err = w.tty("install", "codex", "--apply")
+        check(code != 0 and os.path.isdir(hooks) and "Traceback" not in err + out, "hooks.json is a directory")
+        os.rmdir(hooks)
+        put(w.dir + "/real.json", b"{}")
+        os.symlink(w.dir + "/real.json", hooks)
+        code, out, err = w.tty("install", "codex", "--apply")
+        check(code != 0 and open(w.dir + "/real.json").read() == "{}" and os.path.islink(hooks), "hooks.json is a symlink: exit %d" % code)
+        os.remove(hooks)
+        code, out, err = w.tty("install", "codex")  # a plain dry run in the same state: only the plan
+        check("Traceback" not in err + out, "codex dry run crashed")
+    finally:
+        w.close()
+
+
 def install_bad_files():
     cases = [("not JSON", b"{ nope"), ("empty", b""), ("array", b"[]"), ("string", b'"x"'), ("null", b"null"),
              ("hooks a list", b'{"hooks": []}'), ("hooks a string", b'{"hooks": "x"}'),
@@ -1801,7 +2134,7 @@ def install_bad_files():
 ZONE_CASES = (install_writes, install_replaces_the_old_form, uninstall_takes_both_forms, merged_commands_are_not_touched,
               selftest_runs_only_what_install_writes, guard_off_releases_at_once, data_age, overrides, never_lowered,
               sessions_cap, week_and_zone, week_sequence, agent_expiry)
-CASES = ZONE_CASES + (wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
+CASES = ZONE_CASES + (codex_hook_cases, codex_scan, codex_install, codex_install_bad_files, wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
                       stalled_exit_code, subjects, levels, limits_files, hook_input, status_files, many, allow_command,
                       install, install_bad_files)
 
