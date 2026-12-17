@@ -49,7 +49,7 @@ class Guard(NamedTuple):
     enabled: bool = False
     thresholds: Thresholds = Thresholds()
     max_age: int = MAX_AGE            # seconds; the guard lets everything through when its data is older
-    exempt: Tuple[str, ...] = ()      # agents that are never stopped
+    exempt: Tuple[str, ...] = ()      # agents that are never stopped; "tool:codex" for a tool whose sessions have no agent
 
 
 class Route(NamedTuple):
@@ -204,7 +204,7 @@ def _guard(value):
     if (type(value.get("enabled", False)) is not bool or not valid(levels)
             or type(max_age) is not int or not 1 <= max_age <= 86400
             or not isinstance(exempt, list) or len(exempt) > 50
-            or not all(isinstance(a, str) and NAME.fullmatch(a) for a in exempt)):
+            or not all(isinstance(a, str) and NAME.fullmatch(a[5:] if a.startswith("tool:") else a) for a in exempt)):
         raise ValueError(t("config.guard"))
     return Guard(value.get("enabled", False), levels, max_age, tuple(exempt))
 

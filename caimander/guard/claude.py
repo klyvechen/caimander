@@ -64,6 +64,14 @@ def parse(raw):
             "agent": None, "input": doc.get("tool_input") if kind == "tool" else None}
 
 
+def parse_partial(raw):
+    """What can be read of input that is broken or cut off: the top-level strings. Always an event; input is None."""
+    doc = top_level(raw)
+    kind = KINDS.get(doc.get("hook_event_name"), "tool")
+    return {"kind": kind, "tool": _short(doc.get("tool_name"), 64) if kind == "tool" else "",
+            "session": _short(doc.get("session_id")), "cwd": _short(doc.get("cwd"), 4096), "agent": None, "input": None}
+
+
 def session_of(raw):
     """The session id of input that cannot be parsed, from its top-level strings, or ""."""
     return _short(top_level(raw).get("session_id"))

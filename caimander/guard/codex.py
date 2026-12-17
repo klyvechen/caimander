@@ -9,9 +9,10 @@ from . import claude
 NAME = "codex"
 MARK = "caimander guard codex"  # what is written when no command is given
 SETTINGS = "~/.codex/hooks.json"
+NOTE = "guard.codex_trust"  # said on its line of `status`
 BY_CWD = True  # a Codex session has no status file: its project is the one its working directory is in
 
-parse, session_of, respond = claude.parse, claude.session_of, claude.respond
+parse, parse_partial, session_of, respond = claude.parse, claude.parse_partial, claude.session_of, claude.respond
 
 
 def install_snippet(command=MARK):

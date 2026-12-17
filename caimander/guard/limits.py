@@ -61,9 +61,47 @@ def _used(items, key):
     return value if type(value) is int and value >= 0 else 0
 
 
-MAX_PATHS = 500  # directories of the config's projects; this file is the user's own and private, the hook never prints one
+MAX_PATHS = 500  # directories of the config's projects, kept as device and inode numbers, never as paths
+MAX_DEPTH_UP = 128
 HOLD_DAYS = 7  # a known agent whose status file stays gone this long is let go
 NEW_HOURS = 24  # how long the board says an agent is newly limited
+
+
+def identity(st):
+    """What makes a directory the same directory whatever it is called: symlinks, /tmp or /private/tmp, case, NFC or NFD."""
+    return "%d:%d" % (st.st_dev, st.st_ino)
+
+
+def directories(project_paths):
+    """{device:inode: project} for the config's project directories that exist (no path is kept)."""
+    found = {}
+    for path, project in project_paths[:MAX_PATHS]:
+        try:
+            found.setdefault(identity(os.stat(path)), project)  # the longest directory is first in the config's list
+        except OSError:
+            pass
+    return found
+
+
+def project_at(directories, cwd):
+    """The project of the deepest directory, from cwd upwards, that is one of the directories (by identity), or None.
+
+    The path is resolved first, so a symlink in it leads to where the session really is; any trouble reading it: None."""
+    if not isinstance(directories, dict) or not isinstance(cwd, str) or not cwd.startswith("/"):
+        return None
+    try:
+        path = os.path.realpath(cwd)
+        for _ in range(MAX_DEPTH_UP):
+            project = directories.get(identity(os.stat(path)))
+            if project is not None:
+                return project
+            parent = os.path.dirname(path)
+            if parent == path:
+                return None
+            path = parent
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def week_of(now):
@@ -114,7 +152,7 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
     guard = config.guard
     return {"version": 1, "generated": int(when), "week": week, "lang": config.lang,
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
-            "paths": {p: project for p, project in config.project_paths[:MAX_PATHS]},
+            "paths": directories(config.project_paths),
             "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
 

@@ -1100,8 +1100,7 @@ def many():
         check("demo-rem" not in doc["agents"], "a remote agent is in the agents of this machine: %r" % list(doc["agents"]))
         check(sorted(doc["agents"]) == ["demo-dev", "demo-pm"], "agents %r" % sorted(doc["agents"]))
         check(doc["sessions"] == {"s1": "demo-dev", "s2": "demo-dev", "s3": "demo-pm"}, "sessions %r" % doc["sessions"])
-        rest = json.dumps({k: v for k, v in doc.items() if k != "paths"})  # the project directories are listed in "paths" (P2)
-        check(PLANTED not in rest and w.home not in rest, "limits file holds a path or text")
+        check(PLANTED not in json.dumps(doc) and w.home not in json.dumps(doc), "limits file holds a path or text")
         for session, agent, want in (("s1", "demo-dev", "deny"), ("s2", "demo-dev", "deny"), ("s3", "demo-pm", "allow"),
                                      ("s4", "demo-rem", "allow"), ("s-unknown", "-", "allow")):
             w.ask(tool(session), want, "%s (%s), card 130%%, project 29%%" % (session, agent))
