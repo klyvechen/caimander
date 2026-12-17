@@ -369,6 +369,9 @@ html:lang(en) .dt thead th{white-space:normal}
 .gd.g-stale .gt i{background:repeating-linear-gradient(135deg,var(--idle) 0 3px,transparent 3px 6px)}
 .gd.g-none{color:var(--ink3)}
 .gd.g-none .gk::before{content:"–"/""}
+.gd.chef{margin-top:14px}
+.gd.chef .gk{white-space:normal}
+.gd.chef .gx{margin:0;font-size:13px;line-height:1.5}
 .gd.big{margin-top:0;font-size:14px}
 .gd.big .gt{height:14px}
 .gd.big .gk{font-size:15px}

@@ -45,6 +45,8 @@ class Usage(NamedTuple):
     cards: Dict[str, dict] = {}   # "project/card" -> {used, budget, ai}: only cards with a budget or a suggested tool
     pools: Tuple[dict, ...] = ()  # quota pools of the config, this week (usage.report.pools_table)
     agents: Dict[str, int] = {}   # per agent name, this week, counted tokens: for guard.agent_budgets
+    agent_budgets: Dict[str, int] = {}  # guard.agent_budgets of the config: agent name -> weekly tokens
+    agent_projects: Dict[str, Dict[str, int]] = {}  # agent name -> project -> this week's counted tokens
 
 
 class Project(NamedTuple):
@@ -194,6 +196,23 @@ def guard_bar(name, budget, usage, big=False):
             "" if css == "g-stale" or not budget else t("guard.gap") + t("guard.how"))
     return '<div class="gd %s%s"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>%s%s</div>' % (
         css, " big" if big else "", label, figures, meter, help_)
+
+
+def chef_bar(p, usage):
+    """The chef's own week, under the project's bar (design/guard-check.md 3.2): same levels, same numbers as the hook. Only when
+    the config gives the chef a budget and the chef used tokens in this project or opened a card in it."""
+    budget = usage.agent_budgets.get("chef") if usage and usage.guard else None
+    here = usage.agent_projects.get("chef", {}).get(p.name, 0) if budget else 0
+    opened = sum(task.get("from") == "chef" for task in p.tasks)
+    if not budget or not (here or opened):
+        return ""
+    used = usage.agents.get("chef", 0)
+    css, label, percent = guard_level(usage, used, budget)
+    return ('<div class="gd chef %s"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>'
+            '<span class="gt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span><p class="gx">%s</p></div>') % (
+        css, t("guard.chef", label=label), t("guard.used", used=tokens(used), limit=tokens(budget)),
+        t("guard.chef_aria", p=percent), min(used * 100 / budget / 1.1, 100),
+        t("guard.chef_here" if opened != 1 else "guard.chef_here1", used=tokens(here), n=opened))
 
 
 def feature_tokens(usage, project, feature):
@@ -586,7 +605,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         t("spread.title"), bar, legend,
         t("agents.title"),
         table("dt", [t("col." + c) for c in ("agent", "machine", "state", "file", "updated")] + ["csf"], rows),
-        t("week.title"), guard_bar(p.name, budgets.get(p.name), usage, big=True),
+        t("week.title"), guard_bar(p.name, budgets.get(p.name), usage, big=True) + chef_bar(p, usage),
         "" if p.name in budgets else '<p class="cr">%s</p>' % t("budget.how"),
         day_bars(p, usage),
         t("matrix.title"), token_table(p, usage) + skill_table(p, usage, TITLE_WIDTH),

@@ -87,7 +87,7 @@ def gather(data, config, write=True):
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
         notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale, new_agents=newly,
-        thresholds=tuple(config.guard.thresholds)), totals, today
+        thresholds=tuple(config.guard.thresholds), agent_budgets=dict(config.guard.agent_budgets)), totals, today
 
 
 HIGH_WATER = """CREATE TABLE IF NOT EXISTS guard_hw (key TEXT PRIMARY KEY, week TEXT, used INT)"""
@@ -339,6 +339,7 @@ def _summary(totals, today, known, shared, machines_read):
     monday = today - timedelta(days=today.weekday())
     weeks = [0, 0, 0]  # this, last, the one before
     used, cache_read, per_day, tables, seen, by_agent = {}, {}, {}, {}, set(), {}
+    by_agent_project = {}
     for (day, machine, agent, project, feature, _), (i, o, cache_write, read) in totals.items():
         name = agent  # a budget is for the name, on every machine
         if agent in shared:
@@ -350,6 +351,9 @@ def _summary(totals, today, known, shared, machines_read):
             weeks[week] += counted
         if week == 0:
             by_agent[name] = by_agent.get(name, 0) + counted
+            if project:
+                by_here = by_agent_project.setdefault(name, {})
+                by_here[project] = by_here.get(project, 0) + counted
         if not project:
             continue
         seen.add(project)
@@ -365,4 +369,4 @@ def _summary(totals, today, known, shared, machines_read):
             for p in seen | {p.name for p in known}}
     unreadable = frozenset(p.name for p in known
                            if p.name not in seen and not any(a.machine in machines_read for a in p.agents))
-    return Usage(weeks[1], weeks[2], weeks[0], used, cache_read, days, tables, unreadable, agents=by_agent)
+    return Usage(weeks[1], weeks[2], weeks[0], used, cache_read, days, tables, unreadable, agents=by_agent, agent_projects=by_agent_project)
