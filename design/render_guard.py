@@ -60,13 +60,13 @@ CARDS = {
 }
 
 
-FROM_CHEF = {"fix-login-timeout", "eval-report"}  # cards a PM opened because the chef asked
+FROM_CHEF = {"fix-login-timeout", "eval-report", "pricing-annual"}  # cards a PM opened because the chef asked
 CHEF = {"used": 41200, "budget": 300000, "here": {"acme-web": 8400, "orbit-ml": 3100}}
 MOCK = {
     "zh-Hant": {"tag": "主廚開卡", "dt": "開卡", "dd": "主廚", "label": "主廚本週額度・用量正常 {p}%",
                 "used": "{used} / {limit}", "here": "其中用在這個專案 {used}・主廚開的卡 {n} 張",
                 "aria": "主廚本週額度已用 {p}%"},
-    "en": {"tag": "Opened by chef", "dt": "Opened by", "dd": "chef", "label": "Chef this week · On track {p}%",
+    "en": {"tag": "From chef", "dt": "Opened by", "dd": "chef", "label": "Chef this week · On track {p}%",
            "used": "{used} / {limit}", "here": "{used} of it on this project · {n} opened by the chef",
            "aria": "{p}% of the chef's weekly allowance used"},
 }
@@ -78,16 +78,17 @@ def chef_mock(lang, html, project=None):
     for a in AGENTS:
         for item in a.tasks:
             if item["id"] in FROM_CHEF:
-                html = html.replace("<summary>%s" % item["title"], '<summary>%s<span class="fc">%s</span>' % (item["title"], m["tag"]), 1)
+                html = html.replace("<summary>%s" % item["title"], '<summary>%s <span class="fc">%s</span>' % (item["title"], m["tag"]), 1)
                 html = html.replace('<dd>%s</dd>' % item["id"], '<dd>%s</dd><dt>%s</dt><dd>%s</dd>' % (item["id"], m["dt"], m["dd"]), 1)
-                html = html.replace('<th scope="row">%s' % item["title"], '<th scope="row">%s<span class="fc">%s</span>' % (item["title"], m["tag"]), 1)
+                html = html.replace('<li class="c w dw"><b>%s</b>' % item["title"], '<li class="c w dw"><b>%s <span class="fc">%s</span></b>' % (item["title"], m["tag"]), 1)
+                html = html.replace('<th scope="row">%s' % item["title"], '<th scope="row">%s <span class="fc">%s</span>' % (item["title"], m["tag"]), 1)
     if project in CHEF["here"]:
         p = CHEF["used"] * 100 // CHEF["budget"]
         n = sum(1 for a in AGENTS if a.project == project for item in a.tasks if item["id"] in FROM_CHEF)
         block = ('<div class="gd chef g-ok"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>'
                  '<span class="gt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span><p class="gx">%s</p></div>') % (
             m["label"].format(p=p), m["used"].format(used=i18n.tokens(CHEF["used"]), limit=i18n.tokens(CHEF["budget"])),
-            m["aria"].format(p=p), p / 1.2, m["here"].format(used=i18n.tokens(CHEF["here"][project]), n=n))
+            m["aria"].format(p=p), p / 1.1, m["here"].format(used=i18n.tokens(CHEF["here"][project]), n=n))
         html = html.replace('<p class="cr">', block + '<p class="cr">', 1)
     return html
 
