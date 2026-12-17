@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlsplit
 
@@ -106,29 +107,40 @@ BAD = {
 }
 
 
-def injection():
+def attempt(doc):
+    """One render with this config, in a home of its own (so many can run at once)."""
     home = Home()
     try:
         status(home.dir, "demo-pm", "demo", [])
-        for name, template in BAD.items():
-            home.config({"reply_url": template, "projects": {"demo": {"owner": "demo-pm"}}})
-            done = home.render()
-            check(done.returncode == 1 and "Traceback" not in done.stderr, "template accepted: " + name)
-            check(TOKEN not in done.stderr and HOST not in done.stderr, "error repeats the template: " + name)
-        for name, doc in {"owner not a name": {"owner": "Demo PM"}, "owner with slash": {"owner": "a/b"},
-                          "owner number": {"owner": 1}, "owner empty": {"owner": ""},
-                          "owner query": {"owner": "a&owner=evil"}, "owner url": {"owner": "https://evil.example"},
-                          "owner space": {"owner": "a b"}}.items():
-            home.config({"reply_url": GOOD, "projects": {"demo": doc}})
-            check(home.render().returncode == 1, "owner accepted: " + name)
-        home.config({"reply_url": GOOD, "projects": {"demo": {"owner": "demo-pm"}}})
-        check(home.render().returncode == 0, "good template refused")
-        for ok in ("https://%s/c?a={project}" % HOST, "https://%s/c" % HOST, "https://%s/c?x=1&a={task}&b=2" % HOST,
-                   GOOD.replace("COMPOSE-TOKEN", "t")):
-            home.config({"reply_url": ok, "projects": {"demo": {"owner": "demo-pm"}}})
-            check(home.render().returncode == 0, "template refused: " + ok)
+        home.config(doc)
+        return home.render()
     finally:
         home.close()
+
+
+def bad_template(name, template):
+    done = attempt({"reply_url": template, "projects": {"demo": {"owner": "demo-pm"}}})
+    check(done.returncode == 1 and "Traceback" not in done.stderr, "template accepted: " + name)
+    check(TOKEN not in done.stderr and HOST not in done.stderr, "error repeats the template: " + name)
+
+
+def bad_owner(name, doc):
+    check(attempt({"reply_url": GOOD, "projects": {"demo": doc}}).returncode == 1, "owner accepted: " + name)
+
+
+def good_template(ok):
+    check(attempt({"reply_url": ok, "projects": {"demo": {"owner": "demo-pm"}}}).returncode == 0, "template refused: " + ok)
+
+
+def injection(pool):
+    owners = {"owner not a name": {"owner": "Demo PM"}, "owner with slash": {"owner": "a/b"},
+              "owner number": {"owner": 1}, "owner empty": {"owner": ""},
+              "owner query": {"owner": "a&owner=evil"}, "owner url": {"owner": "https://evil.example"},
+              "owner space": {"owner": "a b"}}
+    goods = ("https://%s/c?a={project}" % HOST, "https://%s/c" % HOST, "https://%s/c?x=1&a={task}&b=2" % HOST,
+             GOOD.replace("COMPOSE-TOKEN", "t"), GOOD)
+    return ([pool.submit(bad_template, n, t) for n, t in BAD.items()] + [pool.submit(bad_owner, n, d) for n, d in owners.items()]
+            + [pool.submit(good_template, ok) for ok in goods])
 
 
 # 2. links on the board
@@ -227,8 +239,9 @@ def elsewhere():
         home.close()
 
 
-injection()
-links()
-elsewhere()
+# Every part makes homes of its own, so they run side by side.
+with ThreadPoolExecutor(12) as pool:
+    for job in injection(pool) + [pool.submit(links), pool.submit(elsewhere)]:
+        job.result()
 print("%d failure(s)" % len(failures))
 sys.exit(1 if failures else 0)
