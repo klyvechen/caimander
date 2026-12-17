@@ -8,6 +8,7 @@
   "skills": "all",
   "guard": {"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []},
   "routing": [{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}],
+  "pools": {"claude": {"weekly_tokens": 40000000, "models": ["claude-"]}, "codex": {"weekly_tokens": 20000000, "models": ["gpt-", "codex"]}},
   "tailnet_logins": ["demo@example.com"],
   "reply_url": "https://relay.example.com/c/w/COMPOSE-TOKEN?project={project}&owner={owner}&task={task}",
   "images": {"enabled": false, "max_kb": 500},

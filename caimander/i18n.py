@@ -91,6 +91,7 @@ EN = {
     "help.check": "validate one status file", "help.serve": "serve the board (127.0.0.1 only)",
     "help.render": "write the board as static HTML",
     "help.usage": "print this machine's token totals (read by another machine)",
+    "help.report": "print this week's report as JSON: tokens by kind of card, by model and by project, and the quota pools",
     "serve.url": "caimander on http://127.0.0.1:{port}/b/<token>/ , token in {path}",
     "serve.url_local": "caimander on http://127.0.0.1:{port}/ (no token on this machine)",
     "token.short": "token file too short, delete it and restart: {path}",
@@ -129,6 +130,8 @@ EN = {
                     "max_age (seconds) and exempt (an array of agent names)",
     "config.routing": "config: routing is an array (at most 100) of {{prefix, ai, budget}}; prefix is lower-case "
                       "letters, digits . _ -, and each needs an ai (a model name) or a budget (tokens)",
+    "config.pools": "config: pools is an object (at most 8) of name -> {{weekly_tokens, models}}; weekly_tokens is a whole "
+                    "number of tokens, models an array of 1 to 10 model-name prefixes",
     "card.ai": "Suggested AI", 
     "guard.stalled": "Guard stopped: its data was last made {age}, so nothing is being limited. Keep caimander running.",
     "guard.notify.stalled": "The guard's data has stopped updating ({minutes} min), so nothing is being limited. "
@@ -278,6 +281,7 @@ ZH = {
     "cli.ok": "OK", "cli.ok_stale": "OK（過期：超過 2 小時沒更新）",
     "help.check": "驗證一個進度檔", "help.serve": "啟動看板（只聽 127.0.0.1）",
     "help.render": "把看板輸出成靜態 HTML", "help.usage": "輸出本機的 token 加總（給另一台機器讀）",
+    "help.report": "把本週報告輸出成 JSON：按卡片類型、模型、專案的 token，以及額度池",
     "serve.url": "caimander 在 http://127.0.0.1:{port}/b/<token>/ ，token 在 {path}",
     "serve.url_local": "caimander 在 http://127.0.0.1:{port}/ （本機不用 token）",
     "token.short": "token 檔太短，刪掉它再重啟：{path}",
@@ -313,6 +317,8 @@ ZH = {
                     "max_age（秒）和 exempt（agent 名稱陣列）",
     "config.routing": "config: routing 是最多 100 筆的陣列，每筆 {{prefix, ai, budget}}；prefix 是小寫字母、數字和 . _ -，"
                       "且至少要有 ai（模型名稱）或 budget（token）",
+    "config.pools": "config: pools 是最多 8 個的物件，名稱對應 {{weekly_tokens, models}}；weekly_tokens 是 token 整數，"
+                    "models 是 1 到 10 個模型名稱前綴的陣列",
     "card.ai": "建議用的 AI", 
     "guard.stalled": "守門資料停了：最後一次更新是 {age}，目前不會擋任何工作。請讓 caimander 保持執行。",
     "guard.notify.stalled": "守門資料停了（{minutes} 分鐘沒更新），目前不會擋任何工作。請讓 caimander 保持執行。",

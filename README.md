@@ -100,6 +100,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`: weekly token budget. Input, output and cache writes count; cache reads are shown but do not count. Weeks start Monday 00:00 local time. |
 | `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []}`: the usage guard (see "Usage guard" below). Off by default. Percentages of a card's or project's budget; `max_age` in seconds; `exempt` lists agents that are never stopped (`"tool:codex"` exempts the Codex tool). |
 | `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`: a default suggested AI and token budget for every card whose id starts with `prefix`. The first match wins; a card's own `ai` and `budget` win over it. |
+| `pools` | `{"claude": {"weekly_tokens": 40000000, "models": ["claude-"]}}`: your real weekly allowance at one provider or account, as your own estimate in counted tokens (input + output + cache write). A model belongs to the first pool one of whose `models` prefixes it starts with; pools are separate, because tokens of different providers cannot be added up. A pool whose tools caimander does not read yet shows "not counted", never 0. At most 8. Shown by `caimander report`; it only reports, it does not stop anything. |
 
 Token usage is read from Claude Code and Codex logs on this machine (numbers only), plus usage records (SPEC.md section 9). Tokens used on other machines are counted for remotes with `"usage": true` (below).
 
@@ -110,6 +111,8 @@ Token usage is read from Claude Code and Codex logs on this machine (numbers onl
 ```
 
 `host` is what you would type after `ssh`; it must log in without a password prompt. Status files are read with only `python3` on the other side.
+
+`caimander report --week --json` prints this week as JSON for another program (the chef role reads it): tokens by kind of card (the `routing` prefix, else the first part of the card id), by model, by kind and model, by project with its level and the day it went over, the share of usage on no card, and the `pools`. Counted tokens only, no names of agents, no titles, no paths. It reads and writes nothing of yours.
 
 `"usage": true` also counts that machine's tokens. It needs caimander installed over there (`pip install git+https://github.com/klyvechen/caimander`): your board runs `ssh <host> caimander usage --json` and gets back sums only, no paths, branch names or message ids. Put that machine's `projects` and `agents` mapping in **its own** `config.json`. Numbers are refreshed in the background every 5 minutes, and the board says so when they are missing or old.
 

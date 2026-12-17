@@ -1,0 +1,277 @@
+"""Quota pools and the weekly report (SPEC 12): same numbers as the board, no text, honest about what is not counted."""
+import contextlib
+import io
+import json
+import os
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+from caimander import board, cli, config, i18n
+from caimander.config import Pool, Route
+from caimander.usage import report
+
+from .test_usage import SECRET, Case
+
+TODAY = date(2026, 12, 17)  # a Thursday: the week began on Monday the 14th
+MON = date(2026, 12, 14)
+
+
+def row(day, model, used, project="acme", feature="fix-login", agent="demo-dev", machine="laptop", read=0):
+    return (day.isoformat(), machine, agent, project, feature, model), [used, 0, 0, read]
+
+
+def cfg(**kw):
+    base = dict(machine="laptop", status_dirs=(), budgets={"acme": 1000, "orbit": 500}, herdr=False)
+    base.update(kw)
+    return config.Config(**base)
+
+
+POOLS = (Pool("claude", 1000, ("claude-",)), Pool("codex", 500, ("gpt-", "codex")), Pool("agy", 800, ("gemini-",)))
+
+
+class ConfigTest(unittest.TestCase):
+    def test_pools_are_read_and_bad_ones_name_the_field_without_the_value(self):
+        good = config._pools({"claude": {"weekly_tokens": 40000000, "models": ["claude-"]},
+                              "codex": {"weekly_tokens": 5, "models": ["gpt-", "codex"]}})
+        self.assertEqual(("claude", "codex"), tuple(p.name for p in good))
+        self.assertEqual(("gpt-", "codex"), good[1].models)
+        self.assertEqual((), config._pools({}))
+        bad = (None, [], {"A": {"weekly_tokens": 1, "models": ["x"]}}, {"a": 5}, {"a": {}},
+               {"a": {"weekly_tokens": 0, "models": ["x"]}}, {"a": {"weekly_tokens": True, "models": ["x"]}},
+               {"a": {"weekly_tokens": 10 ** 11, "models": ["x"]}}, {"a": {"weekly_tokens": 1, "models": []}},
+               {"a": {"weekly_tokens": 1, "models": "x"}}, {"a": {"weekly_tokens": 1, "models": [5]}},
+               {"a": {"weekly_tokens": 1, "models": ["a b"]}}, {"a": {"weekly_tokens": 1, "models": ["x"] * 11}},
+               {"a": {"weekly_tokens": 1, "models": ["x"], "extra": 1}},
+               {"p%d" % n: {"weekly_tokens": 1, "models": ["x"]} for n in range(9)})
+        for value in bad:
+            with self.assertRaises(ValueError, msg=value) as raised:
+                config._pools(value)
+            self.assertNotIn("SECRET", str(raised.exception))
+
+
+class KindTest(unittest.TestCase):
+    def test_routing_prefix_first_then_the_first_part_of_the_id(self):
+        routing = (Route("fix-", "m", None), Route("docs", None, 5))
+        self.assertEqual("fix", report.kind_of("fix-login-timeout", routing))
+        self.assertEqual("docs", report.kind_of("docs-api", routing))
+        self.assertEqual("docs", report.kind_of("docsy", routing))          # a prefix is a prefix
+        self.assertEqual("seo", report.kind_of("seo-meta", routing))        # no route: first part of the id
+        self.assertEqual("other", report.kind_of("single", routing))         # no "-": no kind
+        self.assertEqual("other", report.kind_of("-x", ()))
+        self.assertEqual("unassigned", report.kind_of(None, routing))
+        self.assertEqual("unassigned", report.kind_of("", routing))
+        self.assertEqual("other", report.kind_of("Bad!-x", ()))             # never repeats a name that is not a plain id
+
+
+class PoolTest(unittest.TestCase):
+    def table(self, rows, pools=POOLS, today=TODAY, **kw):
+        totals = {}
+        for key, counts in rows:
+            totals[key] = counts
+        return {p["name"]: p for p in report.pools_table(totals, today, cfg(pools=pools, **kw))}
+
+    def test_a_model_belongs_to_the_first_pool_it_fits_and_each_pool_is_counted_alone(self):
+        rows = [row(MON, "claude-opus-5-5", 300), row(TODAY, "gpt-5-codex", 100), row(TODAY, "claude-haiku-5-5", 50),
+                row(TODAY, "gemini-4-neon", 70), row(TODAY, "mystery", 999)]
+        t = self.table(rows, pools=(Pool("a", 1000, ("claude-",)), Pool("b", 1000, ("claude-opus",)), POOLS[1], POOLS[2]))
+        self.assertEqual((350, 100, 70), (t["a"]["used"], t["codex"]["used"], t["agy"]["used"]))
+        self.assertEqual((False, None), (t["b"]["measured"], t["b"]["used"]))  # claude-opus fits "a" first: nothing reaches "b"
+
+    def test_a_pool_whose_tool_is_not_read_says_so_and_is_never_zero(self):
+        t = self.table([row(TODAY, "claude-opus-5-5", 10)])
+        self.assertTrue(t["claude"]["measured"])
+        for name in ("codex", "agy"):
+            self.assertEqual((False, None, None, None), (t[name]["measured"], t[name]["used"], t[name]["remaining"], t[name]["level"]), name)
+            for field in ("projected_end", "per_day_avg", "over_day", "over_committed"):
+                self.assertIsNone(t[name][field], (name, field))
+        t = self.table([row(TODAY - timedelta(days=30), "gemini-4-neon", 1)])  # seen once, long ago: it is read, this week is 0
+        self.assertEqual((True, 0), (t["agy"]["measured"], t["agy"]["used"]))
+
+    def test_levels_follow_the_guards_percentages_and_the_week_starts_on_monday(self):
+        for used, want in ((799, "ok"), (800, "warn"), (1000, "hold"), (1100, "stop")):
+            self.assertEqual(want, self.table([row(TODAY, "claude-x", used)])["claude"]["level"], used)
+        t = self.table([row(MON - timedelta(days=1), "claude-x", 5000), row(MON, "claude-x", 1)])  # Sunday is last week
+        self.assertEqual((1, "ok"), (t["claude"]["used"], t["claude"]["level"]))
+
+    def test_the_day_it_ran_out_and_the_estimate_of_when_it_will(self):
+        t = self.table([row(MON, "claude-x", 600), row(MON + timedelta(days=1), "claude-x", 500)])["claude"]
+        self.assertEqual("2026-12-15", t["over_day"])
+        self.assertEqual((0, "stop"), (t["remaining"], t["level"]))
+        self.assertIsNone(t["projected_end"])
+        t = self.table([row(MON, "claude-x", 200), row(TODAY, "claude-x", 200)])["claude"]    # 400 in 4 days: 100 a day
+        self.assertEqual((600, 100, None), (t["remaining"], t["per_day_avg"], t["over_day"]))
+        self.assertIsNone(t["projected_end"])  # 6 more days is next week: not this week
+        t = self.table([row(TODAY, "claude-x", 900)])["claude"]                                # 225 a day: ~0.4 day left
+        self.assertEqual("2026-12-17", t["projected_end"])
+        t = self.table([row(MON, "claude-x", 700)], pools=(Pool("claude", 1000, ("claude-",)),))["claude"]   # 175 a day: 1.7 days
+        self.assertEqual("2026-12-18", t["projected_end"])
+
+    def test_projects_in_the_pool_and_what_their_budgets_add_up_to(self):
+        rows = [row(TODAY, "claude-x", 60, project="acme"), row(TODAY, "claude-x", 40, project="orbit"),
+                row(TODAY, "claude-x", 5, project=None), row(TODAY, "gpt-5", 7, project="acme")]
+        t = self.table(rows, budgets={"acme": 800, "orbit": 500})
+        self.assertEqual([{"project": "acme", "used": 60}, {"project": "orbit", "used": 40}], t["claude"]["by_project"])
+        self.assertEqual((1300, 1300), (t["claude"]["committed"], t["claude"]["over_committed"]))  # promised more than it has: the sum
+        self.assertEqual((800, 800), (t["codex"]["committed"], t["codex"]["over_committed"]))     # codex holds 500
+        t = self.table(rows, budgets={"acme": 100, "orbit": 100})
+        self.assertEqual((200, None), (t["claude"]["committed"], t["claude"]["over_committed"]))  # within the pool: nothing to say
+        self.assertEqual(105, t["claude"]["used"])   # a row on no project still counts in the pool
+
+    def test_no_pools_no_table(self):
+        self.assertEqual((), report.pools_table({}, TODAY, cfg()))
+
+    def test_only_input_output_and_cache_write_are_counted(self):
+        totals = {("2026-12-17", "laptop", "a", "acme", "fix-x", "claude-x"): [1, 2, 4, 1000]}
+        t = report.pools_table(totals, TODAY, cfg(pools=POOLS[:1]))[0]
+        self.assertEqual(7, t["used"])
+
+
+def usage_of(totals, **kw):
+    """A board.Usage the way update() makes one: only the fields the report reads."""
+    used, days = {}, {}
+    for (day, _, _, project, _, _), (i, o, w, _) in totals.items():
+        if date.fromisoformat(day) >= MON and project:
+            used[project] = used.get(project, 0) + i + o + w
+            days.setdefault(project, {})[date.fromisoformat(day)] = days.get(project, {}).get(date.fromisoformat(day), 0) + i + o + w
+    series = {p: tuple((MON + timedelta(days=n), d.get(MON + timedelta(days=n), 0)) for n in range(4)) for p, d in days.items()}
+    this_week = sum(used.values())
+    return board.Usage(100, 50, this_week, used, {}, series, {}, frozenset(), **kw)
+
+
+class BuildTest(unittest.TestCase):
+    NOW = datetime(2026, 12, 17, 9, 30, tzinfo=timezone(timedelta(hours=8)))
+
+    def build(self, rows, **kw):
+        totals = dict(rows)
+        c = cfg(pools=POOLS, routing=(Route("fix-", "claude-haiku-5-5", None),), **kw)
+        u = usage_of(totals)._replace(pools=report.pools_table(totals, TODAY, c))
+        return report.build(u, totals, TODAY, c, self.NOW)
+
+    ROWS = [row(MON, "claude-opus-5-5", 400, feature="fix-login"), row(MON, "claude-haiku-5-5", 100, feature="fix-login"),
+            row(TODAY, "claude-haiku-5-5", 60, feature="fix-mail"), row(TODAY, "gpt-5", 90, feature="docs-api"),
+            row(TODAY, "claude-opus-5-5", 50, feature=None), row(TODAY, "claude-opus-5-5", 5, feature="docs-api", project="orbit"),
+            row(MON - timedelta(days=2), "claude-opus-5-5", 9999, feature="fix-old")]
+
+    def test_the_shape_and_the_week(self):
+        r = self.build(self.ROWS)
+        self.assertEqual(1, r["version"])
+        self.assertEqual({"start": "2026-12-14", "end": "2026-12-21", "today": "2026-12-17"}, r["week"])
+        self.assertEqual("2026-12-17T09:30:00+08:00", r["generated"])
+        self.assertEqual("input+output+cache_write", r["counted"])
+        self.assertEqual({"version", "generated", "week", "counted", "totals", "by_kind", "by_model", "by_kind_model", "projects",
+                          "unassigned", "chef_cards", "pools", "quality"}, set(r))
+        self.assertIsNone(r["chef_cards"])  # no `from` field yet
+        self.assertEqual({"used": 705, "cache_read": 0, "last_week": 100, "prev_week": 50}, r["totals"])
+        self.assertEqual(json.loads(json.dumps(r)), r)  # plain JSON
+
+    def test_kinds_models_and_the_cross_table_agree_and_leave_last_week_out(self):
+        r = self.build(self.ROWS)
+        self.assertEqual([{"kind": "fix", "used": 560, "cards": 2}, {"kind": "docs", "used": 95, "cards": 2},
+                          {"kind": "unassigned", "used": 50, "cards": 0}], r["by_kind"])
+        self.assertEqual(705, sum(k["used"] for k in r["by_kind"]))
+        self.assertEqual([("claude-opus-5-5", 455), ("claude-haiku-5-5", 160), ("gpt-5", 90)], [(m["model"], m["used"]) for m in r["by_model"]])
+        cross = {(c["kind"], c["model"]): (c["used"], c["cards"]) for c in r["by_kind_model"]}
+        self.assertEqual((400, 1), cross["fix", "claude-opus-5-5"])
+        self.assertEqual((160, 2), cross["fix", "claude-haiku-5-5"])
+        self.assertEqual(705, sum(used for used, _ in cross.values()))
+        self.assertNotIn(9999, [c["used"] for c in r["by_kind_model"]])  # last week's row is not in it
+
+    def test_unassigned_share_and_projects_with_their_level_and_the_day_they_went_over(self):
+        r = self.build(self.ROWS)
+        self.assertEqual({"used": 50, "share": round(50 / 705, 4)}, r["unassigned"])
+        acme = next(p for p in r["projects"] if p["name"] == "acme")
+        self.assertEqual((700, 1000, "ok", None), (acme["used"], acme["budget"], acme["level"], acme["over_day"]))
+        self.assertEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"], [d["date"] for d in acme["days"]])
+        r = self.build([row(MON, "claude-x", 700), row(MON + timedelta(days=2), "claude-x", 400)])
+        acme = r["projects"][0]
+        self.assertEqual(("stop", "2026-12-16"), (acme["level"], acme["over_day"]))
+
+    def test_no_text_no_path_and_a_model_that_is_not_a_plain_name_is_unknown(self):
+        rows = self.ROWS + [row(TODAY, "claude x/\n" + SECRET, 3), row(TODAY, "gpt-5", 2, feature="Bad Id " + SECRET)]
+        text = json.dumps(self.build(rows))
+        self.assertNotIn(SECRET, text)
+        self.assertNotIn("demo-dev", text)   # no agent is named: the review is about kinds and AIs
+        self.assertIn('"unknown"', text)
+        self.assertNotIn("/Users", text)
+
+    def test_empty_data_is_all_zeros_and_no_division_by_zero(self):
+        r = self.build([])
+        self.assertEqual(({"used": 0, "share": 0.0}, [], []), (r["unassigned"], r["by_kind"], r["by_model"]))
+        self.assertTrue(all(p["used"] is None for p in r["pools"]))
+
+    def test_a_project_whose_logs_are_not_readable_is_stale_not_ok(self):
+        totals = dict(self.ROWS)
+        c = cfg(pools=())
+        u = usage_of(totals)._replace(unreadable=frozenset({"orbit"}))
+        r = report.build(u, totals, TODAY, c, self.NOW)
+        self.assertEqual("stale", next(p for p in r["projects"] if p["name"] == "orbit")["level"])
+        self.assertEqual(["orbit"], r["quality"]["unreadable_projects"])
+
+
+class CommandTest(Case):
+    """caimander report --week --json on a made-up home: the numbers are the board's, and nothing from a log gets out."""
+
+    def run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(i18n.set_lang, "en")
+        os.environ["LANG"] = "en_US.UTF-8"
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        self.append(".claude/projects/p/s1.jsonl", {
+            "type": "assistant", "sessionId": "s1", "timestamp": stamp, "cwd": self.home + "/" + SECRET, "gitBranch": "feat/fix-login",
+            "toolUseResult": SECRET, "message": {"id": "msg_01Ab_x", "model": "claude-opus-5-5", "content": [{"type": "text", "text": SECRET}],
+                                                 "usage": {"input_tokens": 10, "output_tokens": 20, "cache_creation_input_tokens": 5,
+                                                           "cache_read_input_tokens": 100}}})
+        doc = {"projects": {"acme": {"paths": [self.home + "/" + SECRET]}}, "budgets": {"acme": {"weekly_tokens": 1000}},
+               "pools": {"claude": {"weekly_tokens": 100, "models": ["claude-"]}, "agy": {"weekly_tokens": 100, "models": ["gemini-"]}}}
+        os.makedirs(self.home + "/.config/caimander")
+        with open(self.home + "/.config/caimander/config.json", "w") as f:
+            json.dump(doc, f)
+
+    def test_the_report_comes_out_as_json_and_has_the_boards_numbers_and_no_content(self):
+        code, out, err = self.run_cli("report", "--week", "--json")
+        self.assertEqual((0, ""), (code, err))
+        r = json.loads(out)
+        self.assertEqual(35, r["totals"]["used"])
+        self.assertEqual(100, r["totals"]["cache_read"])
+        pools = {p["name"]: p for p in r["pools"]}
+        self.assertEqual((35, "ok"), (pools["claude"]["used"], pools["claude"]["level"]))
+        self.assertEqual((False, None), (pools["agy"]["measured"], pools["agy"]["used"]))
+        self.assertEqual([("acme", 35)], [(p["name"], p["used"]) for p in r["projects"] if p["used"]])
+        self.assertNotIn(SECRET, out)
+        self.assertNotIn(self.home, out)
+
+    def test_the_guards_file_is_not_written_by_a_report(self):
+        path = os.path.join(self.home, ".cache/caimander/guard-limits.json")
+        doc = json.load(open(self.home + "/.config/caimander/config.json"))
+        doc["guard"] = {"enabled": True}
+        json.dump(doc, open(self.home + "/.config/caimander/config.json", "w"))
+        self.assertEqual(0, self.run_cli("report", "--week", "--json")[0])
+        self.assertFalse(os.path.exists(path))
+
+    def test_a_broken_config_gives_no_json_and_a_one_line_error(self):
+        open(self.home + "/.config/caimander/config.json", "w").write("{")
+        code, out, err = self.run_cli("report", "--week", "--json")
+        self.assertEqual((1, ""), (code, out))
+        self.assertEqual(1, len(err.strip().splitlines()))
+
+    def test_both_flags_are_required(self):
+        for args in (("report",), ("report", "--json"), ("report", "--week")):
+            with self.assertRaises(SystemExit):
+                self.run_cli(*args)
+
+    def test_the_board_gets_the_same_pools(self):
+        from caimander import collect, usage
+        settings = config.load()
+        data = collect.collect(settings)
+        numbers = usage.update(data, settings)
+        self.assertEqual(json.loads(self.run_cli("report", "--week", "--json")[1])["pools"], json.loads(json.dumps(list(numbers.pools))))
+
+
+if __name__ == "__main__":
+    unittest.main()

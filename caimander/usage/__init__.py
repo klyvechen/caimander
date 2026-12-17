@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from .. import config as config_module
 from ..board import Usage, projects
 from ..guard import limits
-from . import claude, codex, commits, records, remote, skills
+from . import claude, codex, commits, records, remote, report, skills
 from ..i18n import t
 from ..files import write_atomic
 from .common import save_json
@@ -43,6 +43,11 @@ def refresh_remotes(config, wait=False):
 
 def update(data, config):
     """Read what is new in the logs and return the board.Usage for it, other machines included."""
+    return gather(data, config)[0]
+
+
+def gather(data, config, write=True):
+    """(the board.Usage, the totals it was made from, today). write=False leaves the guard's limits file alone."""
     totals, known, memo, skill_table = _scan_here(data, config)
     today = data.at.astimezone().date()
     rows, notes, invalid, truncated, read = remote.rows(
@@ -60,7 +65,7 @@ def update(data, config):
         machines.setdefault(agent, set()).add(machine)
     shared = {agent for agent, where in machines.items() if len(where) > 1}
     summary = _summary(totals, today, known, shared, read | {config.machine})
-    stale, extra, doc = _write_limits(data, config, summary, memo["sessions"])
+    stale, extra, doc = _write_limits(data, config, summary, memo["sessions"]) if write else (None, (), None)
     notes = notes + extra
     if doc:  # the numbers the guard acts on are the ones shown, higher-water marks included
         cards = doc["cards"]
@@ -69,10 +74,11 @@ def update(data, config):
     else:
         cards, newly = limits.card_table(config, summary, known), ()
     return summary._replace(
+        pools=report.pools_table(totals, today, config),
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
         notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale, new_agents=newly,
-        thresholds=tuple(config.guard.thresholds))
+        thresholds=tuple(config.guard.thresholds)), totals, today
 
 
 HIGH_WATER = """CREATE TABLE IF NOT EXISTS guard_hw (key TEXT PRIMARY KEY, week TEXT, used INT)"""

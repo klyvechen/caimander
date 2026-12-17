@@ -58,6 +58,16 @@ class Route(NamedTuple):
     budget: Optional[int] = None      # default tokens for the card
 
 
+MAX_POOLS = 8
+
+
+class Pool(NamedTuple):
+    """A real weekly allowance at one provider or account: the user's own estimate, in counted tokens (SPEC 12)."""
+    name: str
+    weekly_tokens: int
+    models: Tuple[str, ...]           # a model name starts with one of these; a model belongs to the first pool it fits
+
+
 class Config(NamedTuple):
     machine: str
     status_dirs: Tuple[str, ...]  # the default directory first, then the configured ones
@@ -78,6 +88,7 @@ class Config(NamedTuple):
     tailnet_logins: Tuple[str, ...] = ()             # Tailscale accounts let in by Serve without a token
     guard: Guard = Guard()
     routing: Tuple[Route, ...] = ()                  # first match wins
+    pools: Tuple[Pool, ...] = ()                     # independent: tokens of different providers are not comparable
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -139,7 +150,8 @@ def parse(doc) -> Config:
                   status_required=_required(doc.get("status_required", DEFAULT_REQUIRED)),
                   skills=_skills(doc.get("skills", "all")),
                   tailnet_logins=_logins(doc.get("tailnet_logins", [])),
-                  guard=_guard(doc.get("guard", {})), routing=_routing(doc.get("routing", [])))
+                  guard=_guard(doc.get("guard", {})), routing=_routing(doc.get("routing", [])),
+                  pools=_pools(doc.get("pools", {})))
 
 
 def _images(value):
@@ -221,6 +233,19 @@ def _routing(value):
             raise ValueError(t("config.routing"))
         routes.append(Route(item["prefix"], ai, budget))
     return tuple(routes)
+
+
+def _pools(value):
+    pools = []
+    for name, item in value.items() if isinstance(value, dict) and len(value) <= MAX_POOLS else [(None, None)]:
+        weekly, models = (item.get("weekly_tokens"), item.get("models")) if isinstance(item, dict) else (None, None)
+        if not (isinstance(name, str) and NAME.fullmatch(name) and isinstance(item, dict) and set(item) <= {"weekly_tokens", "models"}
+                and type(weekly) is int and 1 <= weekly <= MAX_BUDGET
+                and isinstance(models, list) and 1 <= len(models) <= 10
+                and all(isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,64}", m) for m in models)):
+            raise ValueError(t("config.pools"))
+        pools.append(Pool(name, weekly, tuple(models)))
+    return tuple(pools)
 
 
 def _logins(value):

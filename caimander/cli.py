@@ -3,6 +3,7 @@ import json
 import sys
 
 from . import board, config, i18n, spec, usage
+from .usage import report as _report
 from .collect import collect
 from .i18n import t
 from .server import serve
@@ -30,6 +31,9 @@ def main(argv=None) -> int:
     commands.add_parser("render", help=t("help.render"))
     summing = commands.add_parser("usage", help=t("help.usage"))
     summing.add_argument("--json", action="store_true", required=True)
+    reporting = commands.add_parser("report", help=t("help.report"))
+    reporting.add_argument("--week", action="store_true", required=True)
+    reporting.add_argument("--json", action="store_true", required=True)
     args = parser.parse_args(argv)
     if args.command == "check":
         return check(args.file)
@@ -39,6 +43,11 @@ def main(argv=None) -> int:
         if args.command == "usage":
             here = settings._replace(remotes=(), herdr=False)
             print(json.dumps(usage.export(collect(here), here)))
+        elif args.command == "report":
+            usage.refresh_remotes(settings, wait=True)
+            data = collect(settings)
+            numbers, totals, today = usage.gather(data, settings, write=False)  # reads; the guard's file is not touched
+            print(json.dumps(_report.build(numbers, totals, today, settings, data.at)))
         elif args.command == "serve":
             serve(settings, args.port)
         else:

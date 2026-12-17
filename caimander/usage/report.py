@@ -1,0 +1,156 @@
+"""The week in numbers, from the same totals the board is drawn from: quota pools and the weekly report (SPEC 12).
+
+Pure functions: the totals the ledger gives (and the other machines' rows) go in, plain numbers and ids come out.
+Nothing here reads a log, a title, a path or a name an agent wrote; a kind or a model is checked before it is shown."""
+import math
+import re
+from datetime import date, timedelta
+
+VERSION = 1
+KIND = re.compile(r"[a-z0-9._]{1,64}")
+MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,64}")
+LEVELS = ("ok", "warn", "hold", "stop")
+
+
+def level(used, budget, thresholds):
+    """"none" without a budget, else ok / warn / hold / stop by the guard's percentages (whole numbers, as the hook compares)."""
+    if not budget:
+        return "none"
+    percent = used * 100 // budget
+    return ("stop" if percent >= thresholds[2] else "hold" if percent >= thresholds[1]
+            else "warn" if percent >= thresholds[0] else "ok")
+
+
+def kind_of(feature, routing):
+    """The kind of a card: the prefix of the first routing entry it starts with, else the part of its id before the
+    first "-", else "other". "unassigned" for usage that is on no card."""
+    if not feature:
+        return "unassigned"
+    for route in routing:
+        if feature.startswith(route.prefix):
+            return route.prefix.rstrip("-") or "other"
+    head = feature.split("-", 1)[0] if "-" in feature else ""
+    return head if KIND.fullmatch(head) else "other"
+
+
+def pool_of(model, pools):
+    """The name of the first pool one of whose prefixes the model starts with, or None."""
+    for pool in pools:
+        if any(model.startswith(prefix) for prefix in pool.models):
+            return pool.name
+    return None
+
+
+def _week(day, monday):
+    back = (monday - day).days
+    return 0 if back <= 0 else (back + 6) // 7
+
+
+def pools_table(totals, today, config):
+    """One entry per pool of the config, for this week: {name, budget, measured, used, level, remaining, per_day_avg,
+    over_day, projected_end, committed, over_committed, by_project}.
+
+    measured is False when no row of the ledger has a model of this pool at all (its tool's usage is not read yet): used,
+    level, remaining and the rest are then None, never 0. over_committed is the sum of the budgets of the projects that
+    used the pool when that is more than the pool holds, else None. projected_end is an estimate from the average of the days so far, and only
+    when the pool would run out before the week ends."""
+    if not config.pools:
+        return ()
+    monday = today - timedelta(days=today.weekday())
+    elapsed = today.weekday() + 1
+    seen, used, per_day, by_project = set(), {}, {}, {}
+    for (day, _, _, project, _, model), (i, o, cache_write, _) in totals.items():
+        name = pool_of(model, config.pools)
+        if name is None:
+            continue
+        seen.add(name)
+        when = date.fromisoformat(day)
+        if _week(when, monday) == 0:
+            counted = i + o + cache_write
+            used[name] = used.get(name, 0) + counted
+            per_day[name, when] = per_day.get((name, when), 0) + counted
+            if project and counted:
+                by_project.setdefault(name, {})[project] = by_project.get(name, {}).get(project, 0) + counted
+    table = []
+    for pool in config.pools:
+        item = {"name": pool.name, "budget": pool.weekly_tokens, "measured": pool.name in seen}
+        if not item["measured"]:
+            item.update(used=None, level=None, remaining=None, per_day_avg=None, over_day=None, projected_end=None,
+                        committed=0, over_committed=None, by_project=[])
+            table.append(item)
+            continue
+        total = used.get(pool.name, 0)
+        over_day, running = None, 0
+        for n in range(elapsed):
+            running += per_day.get((pool.name, monday + timedelta(days=n)), 0)
+            if running > pool.weekly_tokens and over_day is None:
+                over_day = (monday + timedelta(days=n)).isoformat()
+        average = total // elapsed
+        projected = None
+        if 0 < total < pool.weekly_tokens:
+            end = today + timedelta(days=int((pool.weekly_tokens - total) / (total / elapsed)))
+            projected = end.isoformat() if end < monday + timedelta(days=7) else None
+        projects = sorted(by_project.get(pool.name, {}).items(), key=lambda kv: (-kv[1], kv[0]))
+        committed = sum(config.budgets.get(p, 0) for p, _ in projects)
+        item.update(used=total, level=level(total, pool.weekly_tokens, config.guard.thresholds),
+                    remaining=max(0, pool.weekly_tokens - total), per_day_avg=average, over_day=over_day,
+                    projected_end=projected, committed=committed,
+                    over_committed=committed if committed > pool.weekly_tokens else None,
+                    by_project=[{"project": p, "used": n} for p, n in projects])
+        table.append(item)
+    return tuple(table)
+
+
+def build(usage, totals, today, config, generated):
+    """The weekly report (version 1) for `caimander report --week --json`. usage is the board's Usage, so the numbers
+    shown on the board and in the report are the same ones."""
+    monday = today - timedelta(days=today.weekday())
+    kinds, models, crossing, cards, cache_read, unassigned = {}, {}, {}, {}, 0, 0
+    for (day, _, _, project, feature, model), (i, o, cache_write, read) in totals.items():
+        when = date.fromisoformat(day)
+        if _week(when, monday) != 0:
+            continue
+        counted = i + o + cache_write
+        cache_read += read
+        model = model if isinstance(model, str) and MODEL.fullmatch(model) else "unknown"
+        kind = kind_of(feature, config.routing)
+        kinds[kind] = kinds.get(kind, 0) + counted
+        models[model] = models.get(model, 0) + counted
+        crossing[kind, model] = crossing.get((kind, model), 0) + counted
+        if feature:
+            cards.setdefault(kind, set()).add((project, feature))
+            cards.setdefault((kind, model), set()).add((project, feature))
+        else:
+            unassigned += counted
+    total = usage.this_week
+    names = sorted(set(usage.days) | set(config.budgets))
+    projects = []
+    for name in names:
+        used, budget = usage.projects.get(name, 0), config.budgets.get(name)
+        series = usage.days.get(name, ())
+        running, over_day = 0, None
+        for when, n in series:
+            running += n
+            if budget and running > budget and over_day is None:
+                over_day = when.isoformat()
+        projects.append({"name": name, "used": used, "budget": budget,
+                         "level": "stale" if name in usage.unreadable else level(used, budget, config.guard.thresholds),
+                         "over_day": over_day, "days": [{"date": d.isoformat(), "used": n} for d, n in series]})
+    order = lambda items: sorted(items, key=lambda x: (-x["used"], x.get("kind") or x.get("model")))  # noqa: E731
+    return {
+        "version": VERSION, "generated": generated.isoformat(timespec="seconds"),
+        "week": {"start": monday.isoformat(), "end": (monday + timedelta(days=7)).isoformat(), "today": today.isoformat()},
+        "counted": "input+output+cache_write",
+        "totals": {"used": total, "cache_read": cache_read, "last_week": usage.last_week, "prev_week": usage.prev_week},
+        "by_kind": order([{"kind": k, "used": n, "cards": len(cards.get(k, ()))} for k, n in kinds.items()]),
+        "by_model": order([{"model": m, "used": n} for m, n in models.items()]),
+        "by_kind_model": order([{"kind": k, "model": m, "used": n, "cards": len(cards.get((k, m), ()))}
+                                for (k, m), n in crossing.items()]),
+        "projects": projects,
+        "unassigned": {"used": unassigned, "share": round(unassigned / total, 4) if total else 0.0},
+        "chef_cards": None,  # shortcut: the card field `from` is not in the spec yet; filled in when chef-impl adds it
+        "pools": list(usage.pools),
+        "quality": {"stale": usage.guard_stale is not None, "unreadable_projects": sorted(usage.unreadable),
+                    "invalid_lines": usage.invalid_lines, "truncated_files": usage.truncated_files,
+                    "notes_count": len(usage.notes)},
+    }
