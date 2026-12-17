@@ -158,7 +158,7 @@ hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了�
 2. **讓 caimander 保持執行：**`caimander serve`。每次掃描（每隔幾秒）都會寫出 hook 要讀的限額檔 `~/.cache/caimander/guard-limits.json`。
 3. **先看會改什麼：**`caimander guard install claude`。它會用 diff 顯示 `~/.claude/settings.json` 要改的地方，不寫入任何東西。
 4. **安裝：**`caimander guard install claude --apply`。先在同一個目錄備份原檔，再在你其他的 hook 旁邊加兩筆。hook 的指令寫成執行 caimander 的那個 Python 的完整路徑（`<python> -m caimander guard claude`），不靠 `PATH`。不刪除、不改順序，重跑也不會重複加（舊版寫的 `caimander guard claude` 會被改寫成完整路徑）。
-5. **檢查：**`caimander guard status`。它會用一個假的事件實際跑一次寫好的 hook 指令（不寫任何檔），要在 2 秒內以 exit code 0 結束。要看到 `claude: 已安裝`，以及「守門資料：N 分鐘前更新」，N 要小於 10。
+5. **檢查：**`caimander guard status`。它會用一個假的事件實際跑一次寫好的 hook 指令（不寫任何檔），要在 10 秒內以 exit code 0 結束（超過 2 秒會提醒）。要看到 `claude: 已安裝`，以及「守門資料：N 分鐘前更新」，N 要小於 10。
 6. **看看板。**有額度的卡片和專案會顯示級別：用量正常、配額快用完（80%）、配額用完已暫停新工作（100%）、超出太多已全部停下（110%）。
 
 移除：`caimander guard uninstall claude --apply` 只拿掉執行 `caimander guard claude` 的那幾筆。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
@@ -175,7 +175,7 @@ caimander guard allow <專案>/<卡片> --tokens 50000
 
 | 你看到的 | 原因 | 怎麼辦 |
 |---|---|---|
-| `guard status` 顯示 `claude: 已寫入但未生效` | hook 裡的指令跑不起來（它指的 Python 被移走或刪了），或超過 2 秒，所以工具會一律放行。 | 再做一次第 4 步，會寫入現在跑得起來的指令。 |
+| `guard status` 顯示 `claude: 已寫入但未生效` | hook 裡的指令跑不起來（它指的 Python 被移走或刪了），或超過 10 秒，所以工具會一律放行。（另一種：「沒有執行：指令和目前的安裝不同」；`status` 只會執行 install 寫的那條指令，其他的只列出名字。） | 再做一次第 4 步，會寫入現在跑得起來的指令。 |
 | `guard status` 顯示 `claude: 未安裝` | `~/.claude/settings.json` 裡沒有守門的 hook。 | 做第 3、4 步。 |
 | 「沒有改動：設定檔的格式 caimander 不認得」 | `settings.json` 不是預期結構的純 JSON（例如有註解），caimander 不會動它。 | 改成純 JSON，再做一次第 4 步。 |
 | 「守門資料：還沒有」 | 還沒有任何一次掃描寫出限額檔。 | 確認設定裡有 `"guard": {"enabled": true}`，再啟動 `caimander serve`（第 2 步）。 |

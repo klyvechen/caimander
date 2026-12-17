@@ -6,6 +6,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import time
 from datetime import datetime
 
 from . import core
@@ -13,7 +14,8 @@ from ..files import read_regular, write_atomic
 from ..i18n import t
 
 MAX_BYTES = 1024 * 1024
-SELFTEST_SECONDS = 2
+SELFTEST_SECONDS = 10  # Claude Code's own hook limit is 60 s; a busy machine must not be reported as broken
+SLOW_SECONDS = 2  # worth saying, not a failure
 # An event of no session the guard knows: the hook has to answer it with nothing, quickly. The text is not a real prompt.
 SELFTEST_EVENT = json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": "caimander-selftest", "prompt": ""})
 
@@ -24,14 +26,16 @@ def command_for(name):
 
 
 def selftest(command, seconds=None):
-    """Run the hook command as it is written in the settings on an event the guard has no say in: True when it ends with
-    exit code 0 within the time. Writes nothing (the hook only reads), and the ledger is not touched."""
+    """Run the hook command as it is written in the settings on an event the guard has no say in. Returns the seconds
+    it took when it ended with exit code 0 within the time, else None. Writes nothing (the hook only reads), and the
+    ledger is not touched."""
+    started = time.perf_counter()
     try:
         done = subprocess.run(shlex.split(command), input=SELFTEST_EVENT.encode(), stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=seconds or SELFTEST_SECONDS)
     except (OSError, ValueError, subprocess.SubprocessError):
-        return False
-    return done.returncode == 0
+        return None
+    return time.perf_counter() - started if done.returncode == 0 else None
 
 
 def read(path):

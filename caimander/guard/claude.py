@@ -6,7 +6,6 @@ import shlex
 from .core import Response
 
 NAME = "claude"
-NAME = "claude"
 MARK = "caimander guard claude"  # what older versions wrote, and what is written when no command is given
 SETTINGS = "~/.claude/settings.json"
 EVENTS = (("UserPromptSubmit", None), ("PreToolUse", "*"))
@@ -106,13 +105,14 @@ def install_snippet(command=MARK):
 
 
 def is_ours(command, name=NAME):
-    """Whether a hook command is the one we write, in either form: `caimander guard NAME` (older versions, needs PATH)
-    or `<python> -m caimander guard NAME` (full path of the interpreter)."""
+    """Whether a hook command is the one we write, in either form and no other: `caimander guard NAME` (older versions,
+    needs PATH) or `<python> -m caimander guard NAME` (one word for the interpreter, its full path)."""
     try:
         words = shlex.split(command) if isinstance(command, str) else []
     except ValueError:
         return False
-    return words == ["caimander", "guard", name] or (len(words) >= 5 and words[-4:] == ["-m", "caimander", "guard", name])
+    # exactly these: a command that does anything else as well (`a; python3 -m …`, `sh -c … -m …`) is not ours to touch
+    return words == ["caimander", "guard", name] or (len(words) == 5 and words[1:] == ["-m", "caimander", "guard", name])
 
 
 def ours(entry, name=NAME):
