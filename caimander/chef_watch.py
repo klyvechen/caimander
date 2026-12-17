@@ -6,12 +6,14 @@ a description, a log line or any text an agent wrote."""
 import contextlib
 import fcntl
 import json
+import math
 import os
-import re
+import stat
 import subprocess
 import time
 from datetime import datetime
 
+from .files import read_regular, write_atomic
 from .spec import NAME
 
 PREFIX = "caimander-watch 1"
@@ -22,6 +24,7 @@ AWAKE = ("idle", "done")  # the states of herdr in which the chef is not in the 
 URGENT = ("budget_hold", "pool_over", "agent_blocked")
 STATE = "~/.cache/caimander/chef-watch.json"
 KEEP = 24 * 3600
+MAX_STATE = 1 << 20
 BLOCKED = "blocked"
 RECENT = []   # the wake times of this process: they hold when the state file is deleted or rewritten under it
 
@@ -30,27 +33,42 @@ def _id(value):
     return isinstance(value, str) and bool(NAME.fullmatch(value))
 
 
+def known_names(config):
+    """The names that are in the config: projects and pools. Only these may be written into a message."""
+    return (set(config.budgets) | {p for _, p in config.project_paths} | set(config.project_info) | set(config.owners)
+            | set(config.agent_projects.values()) | {p.name for p in config.pools})
+
+
 def events(view, data, config, state, now):
     """The things that call for the chef, as {key: (kind, text)}. key is what dedupes: the same key is told once until it
     goes away. view is overview.build's result, data the collected agents. state["since"] is updated: when this check
     first saw a card waiting or an agent blocked (the board has no such time)."""
     watch, found, seen = config.chef_watch, {}, set()
+    known, counts = known_names(config), {}
 
     def add(kind, key, text):
         found[kind + ":" + key] = (kind, text)
 
+    def count(kind, noun):
+        """Agents and cards are only counted: their names are written by the agents themselves, so they stay out of the message."""
+        counts[kind] = counts.get(kind, 0) + 1
+        found[kind + ":all"] = (kind, "%s %s=%d" % (kind, noun, counts[kind]))
+
     for project in view["projects"]:
         name = project["name"]
         if project["level"] in ("hold", "stop") and _id(name):
-            add("budget_hold", name, "budget_hold project=%s" % name)
+            if name in known:
+                add("budget_hold", name, "budget_hold project=%s" % name)
+            else:
+                count("budget_hold", "projects")
         for agent in project["agents"]:
             if agent["state"] == BLOCKED and _id(agent["name"]):
                 seen.add("blocked:" + agent["name"])
                 first = state["since"].setdefault("blocked:" + agent["name"], now)
                 if now - first >= watch.blocked_minutes * 60:
-                    add("agent_blocked", agent["name"], "agent_blocked agent=%s" % agent["name"])
+                    count("agent_blocked", "agents")
     for pool in view["pools"]:
-        if pool.get("level") in ("hold", "stop") and _id(pool["name"]):
+        if pool.get("level") in ("hold", "stop") and _id(pool["name"]) and pool["name"] in known:
             add("pool_over", pool["name"], "pool_over pool=%s" % pool["name"])
     waiting = view["waiting"]
     if len(waiting) >= watch.waiting_min:
@@ -60,8 +78,7 @@ def events(view, data, config, state, now):
             mark = "waiting:%s/%s" % (item["project"], item["card"])
             seen.add(mark)
             if now - state["since"].setdefault(mark, now) >= watch.waiting_hours * 3600:
-                add("waiting_old", "%s/%s" % (item["project"], item["card"]),
-                    "waiting_old project=%s card=%s" % (item["project"], item["card"]))
+                count("waiting_old", "n")
     share = view["unassigned"]
     if share["used"] >= MIN_UNASSIGNED and share["share"] * 100 > watch.unassigned_percent:
         add("unassigned_high", "all", "unassigned_high share=%d" % round(share["share"] * 100))
@@ -70,7 +87,7 @@ def events(view, data, config, state, now):
     for a in data.agents:
         if (a.stale and a.updated is not None and now - a.updated.timestamp() >= watch.stalled_hours * 3600
                 and a.machine == config.machine and _id(a.agent) and any(t["status"] == "doing" for t in a.tasks)):
-            add("stalled", a.agent, "stalled agent=%s" % a.agent)
+            count("stalled", "agents")
     for key in [k for k in state["since"] if k not in seen]:
         del state["since"][key]  # it has cleared: the next time starts the clock again
     return found
@@ -85,23 +102,31 @@ def in_quiet(quiet, now):
     return start <= minute < end if start < end else minute >= start or minute < end
 
 
-def load(path, now):
-    """The state file as a dict. Missing is a first run; one that cannot be read counts as a wake just now, so a broken file
-    makes the check wait, never wake more."""
+def load(path, now, bad=False, hourly=2):
+    """The state file as a dict. A missing file is a first run. One that cannot be read (broken, not a plain file, over 1 MiB,
+    not a number in it) or a missing one whose lock file is still there (bad) counts as a full hour of wakes just now: the check
+    waits and never wakes more. This only raises the bar: whoever can write the cache can also delete both files."""
     fresh = {"since": {}, "sent": {}, "wakes": []}
+    waiting = dict(fresh, wakes=[now] * hourly)
     try:
-        with open(os.path.expanduser(path), encoding="utf-8") as f:
-            doc = json.load(f)
-        number = lambda v: type(v) in (int, float) and v == v  # noqa: E731
+        raw = read_regular(os.path.expanduser(path), MAX_STATE)
+        if len(raw) > MAX_STATE:
+            raise ValueError
+        doc = json.loads(raw.decode("utf-8"))
+        number = lambda v: type(v) in (int, float) and math.isfinite(v)  # noqa: E731
         if not (isinstance(doc, dict) and isinstance(doc.get("since"), dict) and isinstance(doc.get("sent"), dict)
                 and isinstance(doc.get("wakes"), list)
                 and all(number(v) for v in list(doc["since"].values()) + list(doc["sent"].values()) + doc["wakes"])):
             raise ValueError
-        return {"since": doc["since"], "sent": doc["sent"], "wakes": doc["wakes"]}
+        if any(v > now + KEEP for v in list(doc["since"].values()) + list(doc["sent"].values()) + doc["wakes"]):
+            raise ValueError  # a day ahead or more is not a clock that is a little off: it would stop the wakes for good
+        late = lambda v: min(v, now)  # noqa: E731 a time after now is now: a clock that went back opens nothing
+        return {"since": {k: late(v) for k, v in doc["since"].items()}, "sent": {k: late(v) for k, v in doc["sent"].items()},
+                "wakes": [late(v) for v in doc["wakes"]]}
     except FileNotFoundError:
-        return fresh
+        return waiting if bad else fresh
     except (OSError, ValueError, RecursionError):
-        return dict(fresh, wakes=[now])
+        return waiting
 
 
 def save(path, state, now):
@@ -110,15 +135,13 @@ def save(path, state, now):
     state["since"] = dict(list(state["since"].items())[-500:])
     state["sent"] = dict(list(state["sent"].items())[-500:])
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    from .files import write_atomic
     write_atomic(path, json.dumps(state, separators=(",", ":")))
 
 
 def allowed(state, watch, now):
     """Whether the hourly and the daily limit leave room. A time in the future (a clock that went back) counts as recent."""
-    times = set(state["wakes"]) | set(RECENT)
-    hour = sum(w > now - 3600 for w in times)
-    day = sum(w > now - KEEP for w in times)
+    hour = max(sum(w > now - 3600 for w in times) for times in (state["wakes"], RECENT))
+    day = max(sum(w > now - KEEP for w in times) for times in (state["wakes"], RECENT))
     return hour < watch.max_per_hour and day < watch.max_per_day
 
 
@@ -137,23 +160,42 @@ def wake(agent, message, run=subprocess.run):
 
 @contextlib.contextmanager
 def _locked(path, dry_run):
-    """One check at a time over the state file (serve and a scheduled --once may both run)."""
+    """One check at a time over the state file (serve and a scheduled --once may both run). Yields None when the lock is not
+    to have (someone holds it, or the lock file is not a plain file): that round is skipped. Otherwise yields whether the
+    lock file was there before, which with no state file means the state file was taken away."""
     if dry_run:
-        yield
+        yield os.path.lexists(os.path.expanduser(path) + ".lock")
         return
     path = os.path.expanduser(path)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    with open(path + ".lock", "a+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+    existed = os.path.lexists(path + ".lock")
+    try:
+        fd = os.open(path + ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    except OSError:
+        yield None
+        return
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            yield None
+            return
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield None
+            return
+        yield existed
+    finally:
+        os.close(fd)
 
 
 def check(view, data, config, now, path=STATE, dry_run=False, run=subprocess.run):
     """One check. Returns {"events": [text], "woke": bool, "reason": str}; reason is "" when it woke or when there was nothing
     new. Nothing is written with dry_run."""
     watch = config.chef_watch
-    with _locked(path, dry_run):
-        state = load(path, now)
+    with _locked(path, dry_run) as existed:
+        if existed is None:
+            return {"events": [], "woke": False, "reason": "locked"}
+        state = load(path, now, existed, watch.max_per_hour)
         found = events(view, data, config, state, now)
         for key in [k for k in state["sent"] if k not in found]:
             del state["sent"][key]  # gone: if it comes back it is new
@@ -171,7 +213,10 @@ def check(view, data, config, now, path=STATE, dry_run=False, run=subprocess.run
 
         if not order:
             return done("")
-        chef = next((a for a in data.agents if a.agent == watch.agent and a.machine == config.machine), None)
+        named = [a for a in data.agents if a.agent == watch.agent and a.machine == config.machine]
+        if len(named) > 1:
+            return done("ambiguous")   # two agents of this name: it is not clear who would be woken
+        chef = named[0] if named else None
         mine = next((a for a in view["agents"] if a["name"] == watch.agent), None)
         if chef is None or chef.state not in AWAKE:
             return done("busy")
@@ -199,6 +244,10 @@ def run(config, dry_run=False, wait=True, now=None):
     if wait:
         usage.refresh_remotes(config, wait=True)
     data = collect(config)
+    from .guard import limits
     numbers, totals, today = usage.gather(data, config, write=False)
     view = overview.build(data, numbers, totals, today, config, data.at, text=False)
-    return check(view, data, config, time.time() if now is None else now, dry_run=dry_run)
+    now = time.time() if now is None else now
+    if config.guard.enabled:  # the same test as the stall notice of serve; the scan above does not write the guard's file
+        view["guard"]["stale_seconds"] = limits.stalled(limits.LIMITS, config.guard.max_age, now)
+    return check(view, data, config, now, dry_run=dry_run)
