@@ -921,6 +921,51 @@ class AgyHookTest(Case):
         self.assertEqual("", self.ask(agy_json("PreToolUse", cwd="", pad="x" * (claude.MAX_INPUT + 10))).out)
         self.assertEqual("", self.ask(b'{"hookEventName": "PreToolUse", "cwd": "", "workspacePaths": [').out)
 
+    def test_two_spellings_of_one_argument_are_both_read_in_either_order(self):
+        self.put(0)
+        bad = "caimander guard allow acme --tokens 5"
+        for name, args in (("run_command", [("CommandLine", bad), ("command", "ls")]), ("run_command", [("command", "ls"), ("CommandLine", bad)]),
+                           ("write_file", [("Path", "guard-override.json"), ("file_path", "a.txt")]),
+                           ("write_file", [("file_path", "a.txt"), ("Path", "guard-override.json")]),
+                           ("manage_task", [("Input", bad), ("command", "ls")]), ("manage_task", [("command", "ls"), ("Input", bad)]),
+                           ("run_command", [("commandline", bad), ("CommandLine", "ls"), ("command", "pwd")]),
+                           ("run_command", [("command", "pwd"), ("CommandLine", "ls"), ("commandline", bad)])):
+            raw = json.dumps({"hookEventName": "PreToolUse", "conversationId": "c", "cwd": self.work,
+                              "toolCall": {"name": name, "args": dict(args)}}).encode()  # dict keeps the order given
+            self.assertEqual(dict(args).keys(), json.loads(raw)["toolCall"]["args"].keys())
+            self.assertIn("deny", self.ask(raw).out, args)
+        self.assertEqual({"command": ["ls", "pwd"]}, agy.parse(json.dumps({"hookEventName": "PreToolUse", "toolCall": {
+            "name": "run_command", "args": {"CommandLine": "ls", "command": "pwd"}}}).encode())["input"])
+
+    def test_in_big_input_only_the_top_level_workspaces_are_read_and_it_stays_fast(self):
+        self.put(130)
+        other = os.path.realpath(self.home) + "/other"
+        os.makedirs(other)
+        fake = {"workspacePaths": [other] * 40}  # in a tool's arguments: not the session's
+        head = {"hookEventName": "PreToolUse", "cwd": "", "toolCall": {"name": "run_command", "args": fake}}
+        pad = "x" * (claude.MAX_INPUT + 10)
+        for first in (True, False):
+            doc_ = dict(head, workspacePaths=[self.work]) if not first else dict({"workspacePaths": [self.work]}, **head)
+            raw = json.dumps(dict(doc_, pad=pad)).encode()
+            self.assertGreater(len(raw), claude.MAX_INPUT)
+            self.assertEqual([self.work], agy._workspaces(raw), first)
+            self.assertIn("deny", self.ask(raw).out, first)
+        raw = json.dumps(dict(head, pad=pad)).encode()   # no top-level array at all: the fakes do not stand in for it
+        self.assertEqual([], agy._workspaces(raw))
+        self.assertEqual("", self.ask(raw).out)
+        self.assertEqual(32, len(agy._workspaces(json.dumps({"workspacePaths": ["/a"] * 100}).encode())))
+        many = json.dumps(dict(head, toolCall={"name": "x", "args": {"a": [{"workspacePaths": ["/p"]} for _ in range(30000)]}}, pad="y" * (3 << 20)))
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = dict(os.environ, PYTHONPATH=root, PYTHONDONTWRITEBYTECODE="1")
+        times = []
+        for _ in range(3):  # a real hook process, the best of three: neither this test run's memory nor a busy machine decides
+            started = time.perf_counter()
+            done = subprocess.run([sys.executable, "-m", "caimander", "guard", "agy"], input=many.encode(), capture_output=True,
+                                  env=env, timeout=60)
+            times.append(time.perf_counter() - started)
+            self.assertEqual((0, b""), (done.returncode, done.stdout))
+        self.assertLess(min(times), 1.0)
+
     def test_argument_names_of_any_case_and_manage_task_input_are_read(self):
         self.put(0)
         for name, args in (("run_command", {"commandline": "caimander guard allow acme --tokens 5"}),
