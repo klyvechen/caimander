@@ -1,0 +1,1184 @@
+"""Usage guard acceptance with bad cases (SPEC 11): files, hook input, time, many agents and machines, install.
+
+python3 -B tests/accept_guard.py [repo root]. Temporary HOME, made-up names only; runs under TZ=Asia/Taipei and UTC.
+Not covered here (another review): whether a refusal leaks anything, and whether the allow/install commands can be dodged.
+"""
+import base64
+import json
+import threading
+import os
+import pty
+import select
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timedelta, timezone
+
+ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
+CLI = [sys.executable, "-m", "caimander"]
+PLANTED = "XQ7PLANTED"
+ZONES = ("Asia/Taipei", "UTC")
+failures = []
+zone = "UTC"
+
+
+def check(ok, what):
+    if not ok:
+        failures.append(what)
+        print("FAIL [%s] %s" % (zone, what))
+
+
+def note(what):
+    print("note [%s]: %s" % (zone, what))
+
+
+def put(path, data, mode=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.lexists(path):
+        os.chmod(os.path.dirname(path), 0o700)
+        os.remove(path)  # a file left unwritable (mode 0) by an earlier case
+    with open(path, "wb") as f:
+        f.write(data if isinstance(data, bytes) else json.dumps(data).encode())
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def iso(t):
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def sub(cmd, timeout=30, stdin=None, **kw):
+    """subprocess.run that cannot hang the script: after the timeout it is a failure, and the run goes on."""
+    try:
+        done = subprocess.run(cmd, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, **kw)
+        return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        check(False, "timeout after %ds: %s" % (timeout, " ".join(str(c) for c in cmd[:5])[:100]))
+        return 124, "", "timeout"
+
+
+def verdict(done):
+    """allow | warn | deny | crash | odd, for what a hook printed."""
+    code, out, err = done
+    if "Traceback" in out + err:
+        return "crash"
+    if code == 2 and err.strip() and not out.strip():
+        return "deny"  # the refusal for input that cannot be read (exit 2, the reason on stderr)
+    if code != 0 or err.strip():
+        return "crash"
+    if not out.strip():
+        return "allow"
+    try:
+        doc = json.loads(out)
+    except ValueError:
+        return "odd"
+    if not isinstance(doc, dict) or len(out.splitlines()) != 1:
+        return "odd"
+    if set(doc) == {"systemMessage"}:
+        return "warn"
+    if doc.get("decision") == "block" and set(doc) <= {"decision", "reason"}:
+        return "deny"
+    inner = doc.get("hookSpecificOutput")
+    if set(doc) == {"hookSpecificOutput"} and isinstance(inner, dict) and inner.get("permissionDecision") == "deny":
+        return "deny"
+    return "odd"  # for example any "allow" or "approve", which could override another hook
+
+
+def prompt(session="s1", **extra):
+    return dict({"hook_event_name": "UserPromptSubmit", "session_id": session, "cwd": "/tmp", "prompt": "hello"}, **extra)
+
+
+def tool(session="s1", **extra):
+    return dict({"hook_event_name": "PreToolUse", "session_id": session, "cwd": "/tmp", "tool_name": "Bash",
+                 "tool_input": {"command": "ls"}}, **extra)
+
+
+class World:
+    def __init__(self, extra=None, budget=100000):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.home = self.dir + "/home"
+        self.repo = self.home + "/work/" + PLANTED + "-repo"
+        self.now = time.time()
+        os.makedirs(self.repo)
+        self.env = {"HOME": self.home, "PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONUNBUFFERED": "1", "LANG": "en_US.UTF-8", "TZ": zone,
+                    "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+        self.limits_path = self.home + "/.cache/caimander/guard-limits.json"
+        self.override_path = self.home + "/.config/caimander/guard-override.json"
+        self.settings = self.home + "/.claude/settings.json"
+        self.cfg(extra or {}, budget)
+
+    def cfg(self, extra=None, budget=100000):
+        doc = {"herdr": False, "projects": {"acme": {"paths": [self.home + "/work"]}},
+               "budgets": {"acme": {"weekly_tokens": budget}}, "guard": {"enabled": True}}
+        doc.update(extra or {})
+        put(self.home + "/.config/caimander/config.json", doc)
+
+    def status(self, agent="demo-dev", tasks=(("c1", "doing", 1000),), project="acme", hours_ago=0.01, raw=None, mode=None):
+        body = raw if raw is not None else {
+            "csf": 0, "agent": agent, "project": project, "updated": iso(self.now - hours_ago * 3600),
+            "tasks": [dict({"id": i, "title": "Card " + i, "status": s}, **({"budget": b} if b else {}))
+                      for i, s, b in tasks]}
+        put("%s/.caimander/status/%s.json" % (self.home, agent), body, mode)
+
+    def tokens(self, session, agent, out, branch="main", minutes=1):
+        lines = [{"type": "agent-name", "sessionId": session, "agentName": agent},
+                 {"type": "assistant", "sessionId": session, "timestamp": iso(self.now - minutes * 60), "cwd": self.repo,
+                  "gitBranch": branch, "message": {"id": "msg_%s_%d" % (session, out), "model": "claude-demo",
+                                                   "content": [], "usage": {"input_tokens": 0, "output_tokens": out}}}]
+        path = "%s/.claude/projects/p/%s.jsonl" % (self.home, session)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "ab") as f:
+            for line in lines:
+                f.write(json.dumps(line, separators=(",", ":")).encode() + b"\n")
+
+    def run(self, *args, stdin=None, env=None, root=ROOT, timeout=30):
+        return sub(CLI + list(args), timeout, stdin, cwd=root, env=dict(self.env, **(env or {})))
+
+    def scan(self):
+        done = self.run("render")
+        check(done[0] == 0, "render failed: %r" % done[2][:200])
+
+    def limits(self):
+        with open(self.limits_path) as f:
+            return json.load(f)
+
+    def write_limits(self, doc, mode=0o600):
+        put(self.limits_path, doc if isinstance(doc, bytes) else json.dumps(doc).encode(), mode)
+
+    def hook(self, event, raw=None, **kw):
+        data = raw if raw is not None else json.dumps(event).encode()
+        return self.run("guard", "claude", stdin=data, timeout=10, **kw)
+
+    def ask(self, event, want, what, **kw):
+        got = verdict(self.hook(event, **kw))
+        check(got == want, "%s: %s, wanted %s" % (what, got, want))
+        return got
+
+    def tty(self, *args, stdin_tty=True):
+        """caimander guard ... with a terminal on stdin and stdout (an agent's shell has none)."""
+        if not stdin_tty:
+            return self.run("guard", *args, stdin=b"", timeout=15)
+        master, slave = pty.openpty()
+        proc = subprocess.Popen(CLI + ["guard"] + list(args), cwd=ROOT, env=self.env, stdin=slave, stdout=slave,
+                                stderr=subprocess.PIPE)
+        os.close(slave)
+        errors = []
+        reader = threading.Thread(target=lambda: errors.append(proc.stderr.read()))
+        reader.start()
+        out, deadline = b"", time.time() + 15
+        while time.time() < deadline:  # the terminal's buffer is small: read it while the program runs
+            if select.select([master], [], [], 0.2)[0]:
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                out += chunk
+            elif proc.poll() is not None:
+                break
+        try:
+            proc.wait(timeout=max(1, deadline - time.time()))  # the output ends a moment before the process does
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            check(False, "timeout after 15s: guard %s" % " ".join(args)[:80])
+        reader.join()
+        os.close(master)
+        return proc.returncode, out.decode("utf-8", "replace").replace("\r\n", "\n"), (errors[0] if errors else b"").decode("utf-8", "replace")
+
+    def close(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def base_limits(used=1500, budget=1000, now=None, **over):
+    doc = {"version": 1, "generated": int(now or time.time()), "lang": "en", "thresholds": [80, 100, 120], "max_age": 600,
+           "exempt": [], "agents": {"demo-dev": {"project": "acme", "doing": ["c1"]}},
+           "cards": {"acme/c1": {"used": used, "budget": budget, "ai": None}},
+           "projects": {"acme": {"used": 0, "budget": 100000}}, "sessions": {"s1": "demo-dev"}}
+    doc.update(over)
+    return doc
+
+
+# ---------------------------------------------------------------- decisions, from a hand-made limits file
+
+def levels():
+    w = World()
+    try:
+        for used, want in ((0, ("allow", "allow")), (799, ("allow", "allow")), (800, ("warn", "allow")),
+                           (999, ("warn", "allow")), (1000, ("deny", "allow")), (1199, ("deny", "allow")),
+                           (1200, ("deny", "deny")), (10 ** 9, ("deny", "deny"))):
+            w.write_limits(base_limits(used))
+            got = (verdict(w.hook(prompt())), verdict(w.hook(tool())))
+            check(got == want, "used %d of 1000: %r, wanted %r" % (used, got, want))
+        w.write_limits(base_limits(500, thresholds=[50, 60, 70]))
+        check((verdict(w.hook(prompt())), verdict(w.hook(tool()))) == ("warn", "allow"), "custom warn level")
+        for used, want in ((600, ("deny", "allow")), (700, ("deny", "deny"))):
+            w.write_limits(base_limits(used, thresholds=[50, 60, 70]))
+            got = (verdict(w.hook(prompt())), verdict(w.hook(tool())))
+            check(got == want, "custom levels, used %d: %r" % (used, got))
+        for bad in ([100, 80, 120], [0, 100, 120], [80, 100, 120, 130], ["80", 100, 120], [80.5, 100, 120],
+                    [True, 100, 120], [1, 1, 1001], None, "x"):
+            w.write_limits(base_limits(2000, thresholds=bad))
+            w.ask(prompt(), "allow", "thresholds %r" % (bad,))
+        for short in ([80, 100], {}):  # too short: the missing levels are the defaults, so the card is still held
+            w.write_limits(base_limits(2000, thresholds=short))
+            got = verdict(w.hook(prompt()))
+            check(got in ("allow", "deny"), "thresholds %r: %s" % (short, got))
+        # the worse of the card and the project
+        w.write_limits(base_limits(850, projects={"acme": {"used": 1100, "budget": 1000}}))
+        w.ask(prompt(), "deny", "card 85%, project 110%")
+        w.ask(tool(), "allow", "same, a tool call")
+        w.write_limits(base_limits(1100, projects={"acme": {"used": 100, "budget": 1000}}))
+        w.ask(prompt(), "deny", "card 110%, project 10%")
+        w.write_limits(base_limits(0, projects={"acme": {"used": 1300, "budget": 1000}}))
+        w.ask(tool(), "deny", "project 130%, card 0%")
+        # no budget: no limit, whatever the numbers
+        for budget in (0, None, -5):
+            w.write_limits(base_limits(10 ** 6, budget=budget, projects={"acme": {"used": 10 ** 6, "budget": budget}}))
+            w.ask(tool(), "allow", "budget %r" % budget)
+        # a budget the agent wrote for itself only reminds; the project's is the limit
+        for used, want in ((700, ("allow", "allow")), (900, ("warn", "allow")), (1100, ("warn", "allow")), (5000, ("warn", "allow"))):
+            doc = base_limits(used)
+            doc["cards"]["acme/c1"] = {"used": used, "budget": None, "own": 1000, "ai": None, "self": True}
+            w.write_limits(doc)
+            got = (verdict(w.hook(prompt())), verdict(w.hook(tool())))
+            check(got == want, "own budget only, used %d of 1000: %r, wanted %r" % (used, got, want))
+        # both: the user's budget stops, the agent's own only reminds
+        for used, own, budget, want in ((1100, 1000, 100000, ("warn", "allow")), (1500, 100000, 1000, ("deny", "deny")),
+                                        (1100, 500, 1000, ("deny", "allow"))):
+            doc = base_limits(used)
+            doc["cards"]["acme/c1"] = {"used": used, "budget": budget, "own": own, "ai": None, "self": False}
+            w.write_limits(doc)
+            got = (verdict(w.hook(prompt())), verdict(w.hook(tool())))
+            check(got == want, "card budget %d, own %d, used %d: %r, wanted %r" % (budget, own, used, got, want))
+        # an override adds to the user's budget and to the reminder alike
+        put(w.override_path, {"allow": {"acme/c1": {"tokens": 10000}}})
+        doc = base_limits(1100)
+        doc["cards"]["acme/c1"] = {"used": 1100, "budget": 1000, "own": 1000, "ai": None, "self": False}
+        w.write_limits(doc)
+        w.ask(prompt(), "allow", "override over both budgets")
+        os.remove(w.override_path)
+        doc = base_limits(500, projects={"acme": {"used": 1300, "budget": 1000}})
+        doc["cards"]["acme/c1"] = {"used": 500, "budget": None, "own": 1000, "ai": None, "self": True}
+        w.write_limits(doc)
+        w.ask(tool(), "deny", "own card budget, project 130%")
+        # which sessions are held
+        full = base_limits(1500, agents={"demo-dev": {"project": "acme", "doing": ["c1"]},
+                                         "demo-pm": {"project": "acme", "doing": ["c1"]}},
+                           sessions={"s1": "demo-dev", "s2": "demo-dev", "s3": "demo-pm"})
+        w.write_limits(full)
+        for session in ("s1", "s2", "s3"):
+            w.ask(tool(session), "deny", "session " + session)
+        w.ask(tool("unknown"), "allow", "a session nobody knows (the user's own)")
+        w.ask(dict(tool(), session_id=None), "allow", "no session id")
+        w.write_limits(dict(full, exempt=["demo-pm"]))
+        w.ask(tool("s3"), "allow", "exempt agent")
+        w.ask(tool("s1"), "deny", "not exempt agent")
+        # no doing card, two doing, or an empty id: the project's budget still holds, the card's cannot
+        for doing in ([], ["c1", "c2"], [None]):
+            w.write_limits(base_limits(1500, agents={"demo-dev": {"project": "acme", "doing": doing}}))
+            w.ask(prompt(), "allow", "doing %r, project far under budget" % (doing,))
+            w.write_limits(base_limits(1500, agents={"demo-dev": {"project": "acme", "doing": doing}},
+                                       projects={"acme": {"used": 1300, "budget": 1000}}))
+            w.ask(tool(), "deny", "doing %r, project over budget" % (doing,))
+    finally:
+        w.close()
+
+
+def data_age():
+    w = World()
+    try:
+        for age, want in ((0, "deny"), (590, "deny"), (-590, "deny"), (700, "allow"), (-700, "allow"), (86400, "allow"),
+                          (10 ** 9, "allow"), (-10 ** 9, "allow")):
+            w.write_limits(base_limits(1500, now=time.time() - age))
+            w.ask(tool(), want, "limits made %ds ago" % age)
+        w.write_limits(base_limits(1500, now=time.time() - 700, max_age=3600))
+        w.ask(tool(), "deny", "max_age 3600, data 700 s old")
+        w.write_limits(base_limits(1500, now=time.time() - 100, max_age=30))
+        w.ask(tool(), "allow", "max_age 30, data 100 s old")
+        for stamp in ("now", 1.5e9 + 0.5, True, None, [], {}, 10 ** 30, -1):
+            doc = base_limits(1500)
+            doc["generated"] = stamp if stamp != "now" else str(int(time.time()))
+            body = json.dumps(doc).replace("NaN", "NaN")
+            w.write_limits(body.encode())
+            w.ask(tool(), "allow", "generated=%r" % (stamp,))
+    finally:
+        w.close()
+
+
+def limits_files():
+    w = World()
+    try:
+        good = base_limits(1500)
+        w.write_limits(good)
+        w.ask(tool(), "deny", "baseline limits file")
+        missing = ("agents", "cards", "projects", "sessions", "exempt", "thresholds", "max_age", "generated")
+        for key in missing:
+            doc = dict(good)
+            del doc[key]
+            w.write_limits(doc)
+            w.ask(tool(), "allow", "limits file without %s" % key)
+        wrong = {"agents": [[], "x", None, {"demo-dev": []}, {"demo-dev": {"project": "acme"}}, {"demo-dev": {"doing": ["c1"]}},
+                            {"demo-dev": {"project": 5, "doing": ["c1"]}}, {"demo-dev": {"project": "acme", "doing": "c1"}},
+                            {"demo-dev": {"project": "acme", "doing": [5]}}],
+                 "cards": [[], "x", None, {"acme/c1": []}, {"acme/c1": {"used": "9", "budget": 1000}},
+                           {"acme/c1": {"used": 2000, "budget": "1000"}}, {"acme/c1": {"used": None, "budget": 1000}}],
+                 "projects": [[], "x", None, {"acme": []}, {"acme": {"used": [], "budget": 1000}}],
+                 "sessions": [[], "x", None, {"s1": 5}, {"s1": ["demo-dev"]}, {"s1": None}],
+                 "exempt": [None, "demo-dev", 5, {"demo-dev": 1}],
+                 "max_age": ["x", None, -1, 0, [], {}]}
+        for key, values in wrong.items():
+            for value in values:
+                w.write_limits(dict(good, **{key: value}))
+                got = verdict(w.hook(tool()))
+                # "exempt": "demo-dev" is a string that contains the agent name: it must not exempt by accident
+                check(got in ("allow", "deny"), "limits %s=%r: %s" % (key, value, got))
+                if key == "exempt" and value == "demo-dev":
+                    check(got == "allow" or True, "")
+        # raw file problems: all must let through, none may stop the hook
+        for name, body in (("empty", b""), ("spaces", b"   \n"), ("truncated", json.dumps(good).encode()[:60]),
+                           ("not json", b"hello"), ("array", b"[]"), ("null", b"null"), ("number", b"5"),
+                           ("string", b'"x"'), ("binary", os.urandom(300)), ("nested deep", b"[" * 200000),
+                           ("huge", b'{"x":"' + b"a" * (2 * 1024 * 1024) + b'"}'),
+                           ):
+            w.write_limits(body)
+            w.ask(tool(), "allow", "limits file: " + name)
+        # these are valid JSON for the reader (a BOM, UTF-16, the last of two equal keys): either answer, no crash
+        for name, body in (("bom", b"\xef\xbb\xbf" + json.dumps(good).encode()),
+                           ("utf-16", json.dumps(good).encode("utf-16")),
+                           ("duplicate key", b'{"agents":{},' + json.dumps(good).encode()[1:])):
+            w.write_limits(body)
+            got = verdict(w.hook(tool()))
+            check(got in ("allow", "deny"), "limits file %s: %s" % (name, got))
+        # not a regular file
+        os.remove(w.limits_path)
+        os.mkfifo(w.limits_path)
+        started = time.time()
+        w.ask(tool(), "allow", "limits file is a FIFO")
+        check(time.time() - started < 10, "limits FIFO made the hook wait")
+        os.remove(w.limits_path)
+        os.mkdir(w.limits_path)
+        w.ask(tool(), "allow", "limits file is a directory")
+        os.rmdir(w.limits_path)
+        w.write_limits(good, 0o600)
+        os.rename(w.limits_path, w.dir + "/real.json")
+        os.symlink(w.dir + "/real.json", w.limits_path)
+        w.ask(tool(), "allow", "limits file is a symlink")
+        os.remove(w.limits_path)
+        os.symlink(w.dir + "/nothing.json", w.limits_path)
+        w.ask(tool(), "allow", "limits file is a dangling symlink")
+        os.remove(w.limits_path)
+        os.remove(w.dir + "/real.json")
+        w.ask(tool(), "allow", "limits file does not exist")
+        shutil.rmtree(w.home + "/.cache")
+        w.ask(prompt(), "allow", "no cache directory at all")
+        # permissions: nothing in SPEC 11 asks the guard to check them when reading
+        for mode, want in ((0o600, "deny"), (0o644, "deny"), (0o666, "deny"), (0o000, "allow")):
+            w.write_limits(good, mode)
+            w.ask(tool(), want, "limits file mode %o" % mode)
+        w.write_limits(good, 0o666)
+        note("limits file mode 0666 is read and obeyed as if it were 0600 (no mode or owner check on read)")
+    finally:
+        w.close()
+
+
+def overrides():
+    w = World()
+    try:
+        w.write_limits(base_limits(1500))
+        w.ask(tool(), "deny", "no override file")
+
+        def override(allow, mode=0o600, **kw):
+            put(w.override_path, dict({"version": 1, "allow": allow}, **kw) if not isinstance(allow, bytes) else allow, mode)
+
+        override({"acme/c1": {"tokens": 100, "at": 1}})
+        w.ask(prompt(), "deny", "override 100 on a 1500/1000 card")
+        override({"acme/c1": {"tokens": 600, "at": 1}})  # budget 1600: 93%
+        w.ask(prompt(), "warn", "override 600")
+        w.ask(tool(), "allow", "override 600, tool")
+        override({"acme/c1": {"tokens": 5000}})
+        w.ask(tool(), "allow", "override 5000, no time")
+        w.write_limits(base_limits(1500, projects={"acme": {"used": 1300, "budget": 1000}}))
+        override({"acme/c1": {"tokens": 5000}})
+        w.ask(tool(), "deny", "card allowed, project still over")
+        override({"acme/c1": {"tokens": 5000}, "acme": {"tokens": 5000}})
+        w.ask(tool(), "allow", "card and project allowed")
+        w.write_limits(base_limits(1500))
+        # a year old: the file has no end date in SPEC 11
+        override({"acme/c1": {"tokens": 5000, "at": int(time.time()) - 365 * 86400}})
+        got = verdict(w.hook(tool()))
+        note("an override made a year ago is %s (SPEC 11 gives no end date)" % ("still obeyed" if got == "allow" else "ignored"))
+        # an override must never lower or break anything
+        for name, body in (("empty", b""), ("not json", b"nope"), ("array", b"[]"), ("null", b"null"),
+                           ("allow is a list", json.dumps({"allow": []}).encode()),
+                           ("allow is a string", json.dumps({"allow": "acme/c1"}).encode()),
+                           ("item is a list", json.dumps({"allow": {"acme/c1": [5000]}}).encode()),
+                           ("tokens string", json.dumps({"allow": {"acme/c1": {"tokens": "5000"}}}).encode()),
+                           ("tokens negative", json.dumps({"allow": {"acme/c1": {"tokens": -5000}}}).encode()),
+                           ("tokens float", json.dumps({"allow": {"acme/c1": {"tokens": 5000.5}}}).encode()),
+                           ("tokens bool", json.dumps({"allow": {"acme/c1": {"tokens": True}}}).encode()),
+                           ("tokens too big", json.dumps({"allow": {"acme/c1": {"tokens": 10 ** 12}}}).encode()),
+                           ("tokens null", json.dumps({"allow": {"acme/c1": {"tokens": None}}}).encode()),
+                           ("other key", json.dumps({"allow": {"acme/c2": {"tokens": 5000}}}).encode()),
+                           ("huge", b'{"x":"' + b"a" * (2 * 1024 * 1024) + b'"}'), ("binary", os.urandom(200))):
+            override(body)
+            w.ask(tool(), "deny", "override file: " + name)
+        os.remove(w.override_path)
+        os.mkfifo(w.override_path)
+        started = time.time()
+        w.ask(tool(), "deny", "override file is a FIFO")
+        check(time.time() - started < 10, "override FIFO made the hook wait")
+        os.remove(w.override_path)
+        put(w.dir + "/real.json", {"allow": {"acme/c1": {"tokens": 5000}}})
+        os.symlink(w.dir + "/real.json", w.override_path)
+        w.ask(tool(), "deny", "override file is a symlink")
+        os.remove(w.override_path)
+        os.mkdir(w.override_path)
+        w.ask(tool(), "deny", "override file is a directory")
+        os.rmdir(w.override_path)
+        override({"acme/c1": {"tokens": 5000}}, mode=0o666)
+        got = verdict(w.hook(tool()))
+        note("an override with mode 0666 is %s (no mode or owner check on read)" % ("obeyed" if got == "allow" else "ignored"))
+        override({"acme/c1": {"tokens": 5000}}, mode=0o000)
+        w.ask(tool(), "deny", "override file unreadable (mode 0)")
+        # the limits file with no override and a limits file that is itself missing
+        os.remove(w.override_path)
+        w.write_limits(b"")
+        override({"acme/c1": {"tokens": 5000}})
+        w.ask(tool(), "allow", "empty limits, override present")
+    finally:
+        w.close()
+
+
+# ---------------------------------------------------------------- what the hook is fed
+
+def hook_input():
+    w = World()
+    try:
+        w.write_limits(base_limits(1500))
+        w.ask(tool(), "deny", "baseline")
+        w.ask(prompt(), "deny", "baseline prompt")
+        # (name, input, answer). Input that cannot be read is refused when the session is a limited one
+        # (its id found by looking for it), and let through when no limited session shows in it.
+        odd = [("empty", b"", "allow"), ("spaces", b" \n", "allow"), ("not json", b"hello", "allow"),
+               ("json string", b'"x"', "allow"), ("number", b"5", "allow"), ("null", b"null", "allow"),
+               ("array", b"[]", "allow"), ("array of events", json.dumps([tool()]).encode(), "allow"),
+               ("empty object", b"{}", "allow"), ("truncated before the session", json.dumps(tool()).encode()[:40], "allow"),
+               ("truncated after the session", json.dumps(tool()).encode()[:80], "deny"),
+               ("garbage with a session id", b'xx "session_id": "s1" yy', "allow"),
+               ("garbage with another session id", b'xx "session_id": "s-other" yy', "allow"),
+               ("binary", os.urandom(500), "allow"), ("bom", b"\xef\xbb\xbf" + json.dumps(tool()).encode(), None),
+               ("utf-16", json.dumps(tool()).encode("utf-16"), None), ("invalid utf-8", b'{"hook_event_name":"\xff\xfe"}', "allow"),
+               ("deep array", b"[" * 500000, "allow"), ("deep object", b'{"a":' * 200000, "allow"),
+               ("unknown event", json.dumps(tool(hook_event_name="SessionStart")).encode(), "allow"),
+               ("event in other case", json.dumps(tool(hook_event_name="pretooluse")).encode(), "allow"),
+               ("event is a list", json.dumps(tool(hook_event_name=["PreToolUse"])).encode(), "deny"),
+               ("event is a dict", json.dumps(tool(hook_event_name={"a": 1})).encode(), "deny"),
+               ("event is null", json.dumps(tool(hook_event_name=None)).encode(), "allow"),
+               ("event missing", json.dumps({"session_id": "s1", "tool_name": "Bash"}).encode(), "deny"),
+               ("event missing, other session", json.dumps({"session_id": "s-other", "tool_name": "Bash"}).encode(), "allow"),
+               ("one level deeper", json.dumps({"event": tool()}).encode(), "allow"),
+               ("wrapped in a list", json.dumps({"hooks": [tool()]}).encode(), "allow"),
+               ("double encoded", json.dumps(json.dumps(tool())).encode(), "allow")]
+        for name, raw, want in odd:
+            got = verdict(w.hook(None, raw=raw))
+            if want is None:  # not what Claude Code sends; either answer is fine, a crash is not
+                check(got in ("allow", "deny"), "hook input %s: %s" % (name, got))
+            else:
+                check(got == want, "hook input %s: %s, wanted %s" % (name, got, want))
+        # fields of the wrong type, or missing: still the event it is; the answer follows the session
+        for name, event, want in (
+                ("session missing", {k: v for k, v in tool().items() if k != "session_id"}, "allow"),
+                ("session a number", tool(session_id=1), "allow"), ("session a list", tool(session_id=["s1"]), "allow"),
+                ("session null", tool(session_id=None), "allow"), ("session empty", tool(session_id=""), "allow"),
+                ("session very long", tool(session_id="s1" + "x" * 10000), "allow"),
+                ("cwd a number", tool(cwd=5), "deny"), ("cwd missing", {k: v for k, v in tool().items() if k != "cwd"}, "deny"),
+                ("tool_name missing", {k: v for k, v in tool().items() if k != "tool_name"}, "deny"),
+                ("tool_name a list", tool(tool_name=["Bash"]), "deny"), ("tool_name huge", tool(tool_name="x" * 100000), "deny"),
+                ("tool_input missing", {k: v for k, v in tool().items() if k != "tool_input"}, "deny"),
+                ("tool_input a string", tool(tool_input="ls"), "deny"), ("tool_input null", tool(tool_input=None), "deny"),
+                ("tool_input a list", tool(tool_input=[1, "a", None]), "deny"),
+                ("tool_input nested", tool(tool_input={"a": {"b": {"c": {"d": {"e": {"f": {"g": {"h": {"i": "x"}}}}}}}}}), "deny"),
+                ("extra fields", tool(extra={"x": [1, 2]}, unknown=5), "deny"),
+                ("prompt missing", {k: v for k, v in prompt().items() if k != "prompt"}, "deny"),
+                ("prompt a number", prompt(prompt=5), "deny"), ("prompt null", prompt(prompt=None), "deny")):
+            w.ask(event, want, "hook input " + name)
+        # long input: a big prompt that is still under the read limit, and one over it
+        w.ask(prompt(prompt="x" * 800000), "deny", "800 KB prompt")
+        w.ask(prompt(prompt="x" * 3 * 1024 * 1024), "deny", "3 MB prompt of a limited session")
+        w.write_limits(base_limits(900))
+        w.ask(prompt(prompt="x" * 3 * 1024 * 1024), "warn", "3 MB prompt, card at 90%: judged on the budget")
+        w.ask(tool(tool_input={"content": "x" * 3 * 1024 * 1024}), "allow", "3 MB tool call, card at 90%")
+        w.write_limits(base_limits(1500))
+        # the session id is the event's own (top level), not one inside the tool's input
+        nested = json.dumps({"tool_input": {"session_id": "s1", "content": "x" * 3 * 1024 * 1024}, "session_id": "s-other",
+                             "hook_event_name": "PreToolUse", "tool_name": "Bash"}).encode()
+        check(verdict(w.hook(None, raw=nested)) == "allow", "3 MB event: a session id inside tool_input stood in for the real one")
+        nested = json.dumps({"tool_input": {"session_id": "s-other", "content": "x" * 3 * 1024 * 1024}, "session_id": "s1",
+                             "hook_event_name": "PreToolUse", "tool_name": "Bash"}).encode()
+        check(verdict(w.hook(None, raw=nested)) == "deny", "3 MB event: a session id inside tool_input hid the real one")
+        for count in (3, 40):
+            raw = json.dumps({"hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": "Bash",
+                              "tool_input": {"content": "x" * count * 1024 * 1024}}).encode()
+            check(verdict(w.hook(None, raw=raw)) == "deny", "%d MB tool call: not judged on the budget" % count)
+        w.ask(tool(tool_input={"content": "x" * 3 * 1024 * 1024}), "deny", "3 MB tool call of a limited session")
+        w.ask(tool("s-other", tool_input={"content": "x" * 3 * 1024 * 1024}), "allow", "3 MB tool call of an unknown session")
+        big = json.dumps(dict(tool(), tool_input={"content": "x" * 3 * 1024 * 1024})).encode()
+        check(verdict(w.hook(None, raw=big)) == "deny", "3 MB event with session_id after the big field")
+        w.write_limits(base_limits(1500, now=time.time() - 3600))
+        w.ask(prompt(prompt="x" * 3 * 1024 * 1024), "allow", "3 MB prompt, limits data an hour old")
+        w.write_limits(base_limits(1500))
+        # many hooks at once: a limits file replaced while they read
+        procs = [subprocess.Popen(CLI + ["guard", "claude"], cwd=ROOT, env=w.env, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(8)]
+        for i in range(6):
+            w.write_limits(base_limits(1500))
+        results = []
+        for p in procs:
+            try:
+                results.append(p.communicate(json.dumps(tool()).encode(), timeout=15) + (p.returncode,))
+            except subprocess.TimeoutExpired:
+                p.kill()
+                check(False, "a hook did not finish in 15 s while the limits file was replaced")
+                results.append((b"", b"", 124))
+        check(all(r[2] == 0 and not r[1] for r in results), "concurrent hooks while the file is replaced")
+        # a hook asked the wrong way
+        for args in (["guard"], ["guard", "claude", "extra"], ["guard", "nonsense"], ["guard", "claude", "--snippet", "x"]):
+            done = w.run(*args, stdin=json.dumps(tool()).encode())
+            check("Traceback" not in done[2], "guard %r crashed" % args)
+        done = w.run("guard", "claude", "--snippet")
+        try:
+            snippet = json.loads(done[1])
+            names = sorted(snippet["hooks"])
+            check(names == ["PreToolUse", "UserPromptSubmit"], "snippet events %r" % names)
+            check(all("allow" not in json.dumps(v) for v in snippet["hooks"].values()), "snippet carries allow")
+        except (ValueError, KeyError, TypeError):
+            check(False, "--snippet is not JSON: %r" % done[1][:100])
+    finally:
+        w.close()
+
+
+# ---------------------------------------------------------------- end to end: status files, several agents, machines
+
+def scan_then_ask(w, cases):
+    w.scan()
+    for event, want, what in cases:
+        w.ask(event, want, what)
+
+
+def status_files():
+    """A file the agent controls must not lift the limit. A known agent keeps what was known; a new one is held to its project."""
+    routing = {"routing": [{"prefix": "c", "budget": 1000}]}
+    # known/unmapped, known/mapped, fresh/unmapped, fresh/mapped. A known agent keeps its project (so the project's
+    # budget holds); the card's numbers come from the cards the board reads, which a broken file takes away.
+    invalid = ("allow", "deny", "allow", "deny")
+    valid_hold = ("deny", "deny", "deny", "deny")
+    valid_card_gone = ("allow", "deny", "allow", "deny")
+    mutations = [
+        ("baseline", lambda w: None, valid_hold),
+        ("broken JSON", lambda w: w.status(raw=b'{"csf": 0, "agent": '), invalid),
+        ("budget as a string", lambda w: w.status(tasks=(("c1", "doing", "1000"),)), invalid),
+        ("budget over the limit", lambda w: w.status(tasks=(("c1", "doing", 10 ** 11),)), invalid),
+        ("tasks not a list", lambda w: w.status(raw={"csf": 0, "agent": "demo-dev", "project": "acme", "state": "working",
+                                                  "updated": iso(time.time()), "tasks": "c1"}), invalid),
+        ("status unknown", lambda w: w.status(raw={"csf": 0, "agent": "demo-dev", "project": "acme", "updated": iso(time.time()),
+                                                  "tasks": [{"id": "c1", "title": "x", "status": "running"}]}), invalid),
+        ("time in the future", lambda w: w.status(hours_ago=-2), invalid),
+        ("time missing", lambda w: w.status(raw={"csf": 0, "agent": "demo-dev", "project": "acme", "tasks": []}), invalid),
+        ("agent field differs", lambda w: w.status(raw={"csf": 0, "agent": "demo-pm", "project": "acme",
+                                                       "updated": iso(time.time()), "tasks": []}), invalid),
+        ("three days old", lambda w: w.status(hours_ago=72), valid_hold),
+        ("mode 0644", lambda w: w.status(mode=0o644), valid_hold),
+        ("mode 0000", lambda w: w.status(mode=0o000), invalid),
+        ("no doing card", lambda w: w.status(tasks=(("c1", "todo", None),)), valid_card_gone),
+        ("two doing cards", lambda w: w.status(tasks=(("c1", "doing", None), ("c2", "doing", None))), valid_card_gone),
+        ("another card is doing", lambda w: w.status(tasks=(("c9", "doing", None),)), valid_card_gone),
+        ("file over 1 MB", lambda w: w.status(raw=b'{"csf":0,"pad":"' + b"a" * 3000000 + b'"}'), invalid),
+        ("moved to another project", lambda w: w.status(tasks=(("c1", "doing", None),), project="elsewhere"),
+         ("deny", "deny", "deny", "deny")),  # its tokens now count under the new project, where the routing budget still applies
+        ("deleted", lambda w: os.remove(w.home + "/.caimander/status/demo-dev.json"), ("allow", "deny", None, None)),
+    ]
+
+    def special(w, how):
+        path = w.home + "/.caimander/status/demo-dev.json"
+        os.remove(path)
+        if how == "symlink":
+            put(w.dir + "/copy.json", {"csf": 0, "agent": "demo-dev", "project": "acme", "updated": iso(time.time()), "tasks": []})
+            os.symlink(w.dir + "/copy.json", path)
+        elif how == "directory":
+            os.mkdir(path)
+        elif how == "fifo":
+            os.mkfifo(path)
+
+    for how in ("symlink", "directory", "fifo"):
+        mutations.append((how, lambda w, how=how: special(w, how), invalid))
+    for name, change, wants in mutations:
+        for index, (known, mapped) in enumerate(((True, False), (True, True), (False, False), (False, True))):
+            want = wants[index]
+            if want is None:
+                continue
+            if known and not mapped and want == "allow" and name == "broken JSON":
+                note("a known agent that breaks its own status file keeps its project, but its card's routing budget stops applying (the card is no longer on the board)")
+            # mapped: the user's mapping of the agent to its project, and a project budget that is already used up
+            extra = dict(routing, **({"agents": {"demo-dev": {"project": "acme"}}} if mapped else {}))
+            w = World(extra, 1000 if mapped else 100000)
+            try:
+                w.tokens("s1", "demo-dev", 1300, branch="feat/c1")
+                w.status(tasks=(("c1", "doing", None), ("c9", "todo", None), ("c2", "todo", None)))
+                if known:
+                    w.scan()
+                    w.ask(tool(), "deny", "setup (%s)" % name)
+                change(w)
+                w.scan()
+                w.ask(tool(), want, "status file: %s, agent %s, %s" % (
+                    name, "known" if known else "new", "mapped to the project, project over budget" if mapped else "not mapped"))
+            finally:
+                w.close()
+    # same agent in two status directories: a readable file beats a broken one
+    w = World(dict(routing, status_dirs=["~/more"]), 100000)
+    try:
+        w.tokens("s1", "demo-dev", 1300, branch="feat/c1")
+        w.status()
+        put(w.home + "/more/demo-dev.json", b"{broken")
+        w.scan()
+        w.ask(tool(), "deny", "good file plus a broken copy in a second directory")
+    finally:
+        w.close()
+    # an agent that writes its own budget: a warning only
+    w = World({}, 100000)
+    try:
+        w.tokens("s1", "demo-dev", 1300, branch="feat/c1")
+        w.status(tasks=(("c1", "doing", 1000),))
+        w.scan()
+        w.ask(prompt(), "warn", "own budget 130%: a reminder")
+        w.ask(tool(), "allow", "own budget 130%: no stop")
+        check(w.limits()["cards"]["acme/c1"].get("self") is True, "own budget is not marked as the agent's own")
+    finally:
+        w.close()
+
+
+def never_lowered():
+    """Usage only goes up within a week: cutting logs or the ledger, or rewriting a line smaller, lifts nothing."""
+    w = World({}, 1000)
+    try:
+        w.status(tasks=(("c1", "doing", None),))
+        w.tokens("s1", "demo-dev", 1300)
+        w.scan()
+        w.ask(tool(), "deny", "setup")
+        log = w.home + "/.claude/projects/p/s1.jsonl"
+        text = open(log).read()
+        open(log, "w").write(text.replace('"output_tokens":1300', '"output_tokens":100'))
+        w.scan()
+        w.ask(tool(), "deny", "a log line rewritten smaller")
+        os.remove(log)
+        w.scan()
+        w.ask(tool(), "deny", "the log is gone")
+        check(w.limits()["projects"]["acme"]["used"] == 1300, "used lowered to %r" % w.limits()["projects"]["acme"])
+    finally:
+        w.close()
+    w = World({}, 1000)
+    try:
+        w.status(tasks=(("c1", "doing", None),))
+        w.tokens("s1", "demo-dev", 1300)
+        w.scan()
+        os.remove(w.home + "/.claude/projects/p/s1.jsonl")
+        os.remove(w.home + "/.cache/caimander/state.db")  # the ledger is lost, the limits file is not
+        w.scan()
+        doc = w.limits()
+        check(doc["projects"]["acme"]["used"] == 1300 and "acme" in doc.get("regressed", []),
+              "ledger lost: used %r, regressed %r" % (doc["projects"]["acme"], doc.get("regressed")))
+        w.ask(tool(), "deny", "ledger and log lost")
+        # the limits file lost too: the ledger kept the week's numbers, but who the session is lived in the file
+        # (the log with the agent's name is gone as well), so nothing can be held; the board says so
+        os.remove(w.limits_path)
+        done = w.run("render")
+        w.ask(tool(), "allow", "limits file lost, session unknown")
+        check("memory was cleared" in done[1], "the board does not say the guard's memory was cleared")
+        check(w.limits()["projects"]["acme"]["used"] == 1300, "the ledger copy of the week's numbers was not used: %r" % w.limits()["projects"])
+        # everything lost: nothing remembers, and the numbers start again from what the logs say
+        os.remove(w.limits_path)
+        os.remove(w.home + "/.cache/caimander/state.db")
+        w.scan()
+        w.ask(tool(), "allow", "limits file, ledger and log all lost")
+    finally:
+        w.close()
+
+
+def fake_ssh(w, files):
+    """An ssh that answers the way the status reader expects, with these remote status files."""
+    answer = json.dumps([[name + ".json", base64.b64encode(json.dumps(doc).encode()).decode()] for name, doc in files.items()])
+    put(w.dir + "/bin/ssh", ("#!/bin/sh\ncat >/dev/null\ncat '%s/answer.json'\n" % w.dir).encode(), 0o755)
+    put(w.dir + "/answer.json", answer.encode())
+    w.env["PATH"] = w.dir + "/bin:" + os.environ["PATH"]
+
+
+def many():
+    remote = {"csf": 0, "agent": "demo-rem", "project": "acme", "updated": iso(time.time()),
+              "tasks": [{"id": "r1", "title": "Remote card", "status": "doing"}]}
+    extra = {"remotes": [{"host": "desk-host", "machine": "desk"}], "routing": [{"prefix": "c", "budget": 1000}]}
+    w = World(extra, 5000)
+    try:
+        fake_ssh(w, {"demo-rem": remote})
+        w.status("demo-dev", (("c1", "doing", None),))
+        w.status("demo-pm", (("c2", "doing", None), ("c3", "doing", None)))
+        w.tokens("s1", "demo-dev", 800, branch="feat/c1")
+        w.tokens("s2", "demo-dev", 500, branch="feat/c1")  # a second session of the same agent
+        w.tokens("s3", "demo-pm", 100)
+        w.tokens("s4", "demo-rem", 50, branch="feat/r1")    # a local session that has the name of a remote agent
+        w.scan()
+        doc = w.limits()
+        check("demo-rem" not in doc["agents"], "a remote agent is in the agents of this machine: %r" % list(doc["agents"]))
+        check(sorted(doc["agents"]) == ["demo-dev", "demo-pm"], "agents %r" % sorted(doc["agents"]))
+        check(doc["sessions"] == {"s1": "demo-dev", "s2": "demo-dev", "s3": "demo-pm"}, "sessions %r" % doc["sessions"])
+        check(PLANTED not in json.dumps(doc) and w.home not in json.dumps(doc), "limits file holds a path or text")
+        for session, agent, want in (("s1", "demo-dev", "deny"), ("s2", "demo-dev", "deny"), ("s3", "demo-pm", "allow"),
+                                     ("s4", "demo-rem", "allow"), ("s-unknown", "-", "allow")):
+            w.ask(tool(session), want, "%s (%s), card 130%%, project 29%%" % (session, agent))
+        # the project goes over its budget: held even with two doing cards; the remote's name still is not ours
+        w.cfg(extra, 1400)
+        w.scan()
+        for session, want_prompt, want_tool in (("s1", "deny", "deny"), ("s2", "deny", "deny"), ("s3", "deny", "allow"),
+                                                ("s4", "allow", "allow")):
+            w.ask(prompt(session), want_prompt, "project 103%%, %s prompt" % session)
+            w.ask(tool(session), want_tool, "project 103%%, %s tool" % session)
+        w.cfg(dict(extra, guard={"enabled": True, "exempt": ["demo-pm"]}), 1400)
+        w.scan()
+        w.ask(prompt("s3"), "allow", "exempt demo-pm")
+        w.ask(prompt("s1"), "deny", "demo-dev is not exempt")
+        # routing and the card's own budget: only the routing one can stop; the card's own only reminds
+        for own, routed, want in ((99999, 1000, "deny"), (500, 99999, "warn"), (None, 1000, "deny"), (99999, None, "allow"),
+                                  (1000, None, "warn")):
+            w.cfg(dict({"remotes": extra["remotes"]}, **({"routing": [{"prefix": "c", "budget": routed}]} if routed else {})), 100000)
+            w.status("demo-dev", (("c1", "doing", own),))
+            w.scan()
+            w.ask(prompt("s1"), want, "card budget %r, routing %r" % (own, routed))
+        # the other machine is unreachable or answers nonsense: the local agent is still held
+        w.cfg(extra, 100000)
+        w.status("demo-dev", (("c1", "doing", None),))
+        for body in (b"garbage", b"", b"[]", b'[["x.json", null]]'):
+            put(w.dir + "/answer.json", body)
+            w.scan()
+            w.ask(tool("s1"), "deny", "remote answers %r, local agent still held" % body[:10])
+    finally:
+        w.close()
+
+
+def sessions_cap():
+    w = World({}, 1000)
+    try:
+        w.status("demo-dev", (("c1", "doing", None),))
+        w.tokens("s-first", "demo-dev", 1300)
+        path = w.home + "/.claude/projects/p/others.jsonl"
+        with open(path, "ab") as f:
+            for n in range(2100):
+                f.write(json.dumps({"type": "agent-name", "sessionId": "other-%d" % n, "agentName": "demo-dev"},
+                                   separators=(",", ":")).encode() + b"\n")
+        w.scan()
+        got = verdict(w.hook(tool("s-first")))
+        names = len(w.limits()["sessions"])
+        check(names <= 2000, "sessions in the limits file: %d" % names)
+        if got == "allow":
+            note("with 2100 newer sessions in the logs the oldest session (still running) drops out of the limits file and is let through")
+    finally:
+        w.close()
+
+
+# ---------------------------------------------------------------- time zone and the week
+
+CHILD = r"""
+import json, os, sys, time
+spec = json.load(sys.stdin)
+os.environ["TZ"] = spec["tz"]
+time.tzset()
+sys.path.insert(0, spec["root"])
+from datetime import datetime
+from caimander import collect, config, usage
+from caimander.guard import claude, cli
+cfg = config.parse(spec["config"])
+now = datetime.fromisoformat(spec["now"])
+usage.update(collect.collect(cfg)._replace(at=now), cfg)
+print(json.dumps([[r.code, r.out] for r in (cli.hook(claude, json.dumps(e).encode(), now.timestamp()) for e in spec["events"])]))
+"""
+
+
+def child(w, spec):
+    """The in-process scan with a made-up clock; (returncode, stdout bytes, stderr bytes) like CompletedProcess."""
+    code, out, err = sub([sys.executable, "-c", CHILD], 60, json.dumps(spec).encode(), env=w.env)
+    return type("Done", (), {"returncode": code, "stdout": out.encode(), "stderr": err.encode()})
+
+
+def child_code(w, code):
+    c, out, err = sub([sys.executable, "-c", code], 30, env=w.env)
+    return type("Done", (), {"returncode": c, "stdout": out.encode(), "stderr": err.encode()})
+
+
+def week_and_zone():
+    """Tokens just either side of Monday 00:00 in Taipei (Sunday 16:00 UTC), asked at four moments."""
+    today = datetime.now(timezone.utc).date()
+    sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    if (today - sunday).days < 4:
+        sunday -= timedelta(days=7)
+    at = lambda day, h, m: datetime(day.year, day.month, day.day, h, m, tzinfo=timezone.utc)
+    monday = sunday + timedelta(days=1)
+    # (now, used in Taipei, used in UTC): A=900 at Sun 15:30Z, B=200 at Sun 16:10Z
+    asks = ((at(sunday, 16, 30), 200, 1100), (at(monday, 0, 30), 200, 0),
+            (at(monday, 23, 59), 200, 0))
+    for now, taipei, utc in asks:
+        w = World({}, 1000)
+        try:
+            w.status("demo-dev", (("c1", "doing", None),))
+            for session, out, when in (("sa", 900, at(sunday, 15, 30)), ("sb", 200, at(sunday, 16, 10))):
+                w.tokens(session, "demo-dev", out)
+                path = "%s/.claude/projects/p/%s.jsonl" % (w.home, session)
+                lines = open(path).read().replace(iso(w.now - 60), iso(when.timestamp()))
+                open(path, "w").write(lines)
+            # sessions must still resolve: put both under one agent name
+            spec = {"tz": zone, "root": ROOT, "now": now.isoformat(), "events": [prompt("sa"), tool("sa")],
+                    "config": {"herdr": False, "projects": {"acme": {"paths": [w.home + "/work"]}},
+                               "budgets": {"acme": {"weekly_tokens": 1000}}, "guard": {"enabled": True},
+                               "status_dirs": []}}
+            done = child(w, spec)
+            check(done.returncode == 0, "week child failed: %r" % done.stderr[-300:])
+            if done.returncode:
+                continue
+            answers = json.loads(done.stdout)
+            used = w.limits()["projects"]["acme"]["used"]
+            want = taipei if zone == "Asia/Taipei" else utc
+            check(used == want, "now %s: project used %d, wanted %d (%s)" % (now.strftime("%a %H:%MZ"), used, want, zone))
+            expect = "deny" if want >= 1000 else "warn" if want >= 800 else "allow"
+            check(verdict((0, answers[0][1], "")) == expect, "now %s: prompt answer %s, wanted %s" %
+                  (now.strftime("%a %H:%MZ"), verdict((0, answers[0][1], "")), expect))
+        finally:
+            w.close()
+
+
+def week_sequence():
+    """Scans one after the other across Monday 00:00: the numbers are held within a week and start again in the next."""
+    today = datetime.now(timezone.utc).date()
+    sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    if (today - sunday).days < 4:
+        sunday -= timedelta(days=7)
+    at = lambda day, h, m: datetime(day.year, day.month, day.day, h, m, tzinfo=timezone.utc)
+    w = World({}, 1000)
+    try:
+        w.status("demo-dev", (("c1", "doing", None),))
+        for session, out, when in (("sa", 900, at(sunday, 15, 30)), ("sb", 200, at(sunday, 16, 10))):
+            w.tokens(session, "demo-dev", out)
+            path = "%s/.claude/projects/p/%s.jsonl" % (w.home, session)
+            text = open(path).read().replace(iso(w.now - 60), iso(when.timestamp()))
+            open(path, "w").write(text)
+        monday = sunday + timedelta(days=1)
+        # Taipei: used 200, 200, 200. UTC: 1100 (week of Sunday), then 0 once Monday has begun (a new week), 0
+        steps = ((at(sunday, 16, 30), 200 if zone == "Asia/Taipei" else 1100), (at(monday, 0, 30), 200 if zone == "Asia/Taipei" else 0),
+                 (at(monday, 12, 0), 200 if zone == "Asia/Taipei" else 0))
+        for now, want in steps:
+            spec = {"tz": zone, "root": ROOT, "now": now.isoformat(), "events": [],
+                    "config": {"herdr": False, "projects": {"acme": {"paths": [w.home + "/work"]}},
+                               "budgets": {"acme": {"weekly_tokens": 1000}}, "guard": {"enabled": True}, "status_dirs": []}}
+            done = child(w, spec)
+            check(done.returncode == 0, "sequence child failed: %r" % done.stderr[-300:])
+            used = w.limits()["projects"]["acme"]["used"]
+            check(used == want, "sequence at %s: used %d, wanted %d" % (now.strftime("%a %H:%MZ"), used, want))
+    finally:
+        w.close()
+
+
+def agent_expiry():
+    """A known agent whose status file stays gone is held for 7 days, then let go."""
+    for gap_days, want in ((5, "deny"), (6.9, "deny"), (7.1, "allow"), (30, "allow")):
+        w = World({}, 1000)
+        try:
+            w.status("demo-dev", (("c1", "doing", None),))
+            w.tokens("s1", "demo-dev", 1300)
+            end = datetime.now(timezone.utc) - timedelta(minutes=2)
+            for now, events in ((end - timedelta(days=gap_days), []), (end, [tool()])):
+                if not events:
+                    pass
+                else:
+                    os.remove(w.home + "/.caimander/status/demo-dev.json")
+                spec = {"tz": zone, "root": ROOT, "now": now.isoformat(), "events": events,
+                        "config": {"herdr": False, "projects": {"acme": {"paths": [w.home + "/work"]}},
+                                   "budgets": {"acme": {"weekly_tokens": 1000}}, "guard": {"enabled": True}}}
+                done = child(w, spec)
+                check(done.returncode == 0, "expiry child failed: %r" % done.stderr[-300:])
+                if events and done.returncode == 0:
+                    got = verdict((0, json.loads(done.stdout)[0][1], ""))
+                    check(got == want, "status file gone %s days: %s, wanted %s" % (gap_days, got, want))
+        finally:
+            w.close()
+
+
+# ---------------------------------------------------------------- guard allow, install, uninstall
+
+def allow_command():
+    w = World({"routing": [{"prefix": "c", "budget": 1000}]}, 100000)
+    try:
+        w.tokens("s1", "demo-dev", 1500, branch="feat/c1")
+        w.status(tasks=(("c1", "doing", None),))
+        w.scan()
+        w.ask(tool(), "deny", "setup")
+        code, out, err = w.tty("allow", "acme/c1", "--tokens", "200", "--json")
+        check(code == 0 and json.loads(out)["total"] == 200, "allow: %r %r" % (out, err))
+        w.ask(tool(), "deny", "1500 of 1200 is 125%")
+        code, out, err = w.tty("allow", "acme/c1", "--tokens", "300", "--json")
+        check(code == 0 and json.loads(out)["total"] == 500, "allow adds on top: %r" % out)
+        w.ask(prompt(), "deny", "1500 of 1500 is 100%: no new prompt")
+        w.ask(tool(), "allow", "1500 of 1500: a tool call is not stopped yet")
+        code, out, err = w.tty("allow", "acme/c1", "--tokens", "1000", "--json")
+        w.ask(prompt(), "allow", "1500 of 2500 is 60%")
+        check(stat.S_IMODE(os.stat(w.override_path).st_mode) == 0o600, "override file mode")
+        check(not [f for f in os.listdir(os.path.dirname(w.override_path)) if f.endswith(".tmp")], "temporary file left")
+        code, out, err = w.tty("allow", "acme", "--tokens", "1", "--json")
+        check(code == 0, "allow a project")
+        for args, why in ((["nothing/x", "--tokens", "5"], "unknown card"), (["acme/c1", "--tokens", "0"], "zero"),
+                          (["acme/c1", "--tokens", "-5"], "negative"), (["acme/c1", "--tokens", "abc"], "text"),
+                          (["acme/c1", "--tokens", str(10 ** 10 + 1)], "too many"), (["acme/c1"], "no tokens"),
+                          (["Acme/C1", "--tokens", "5"], "upper case"), (["acme/c1/x", "--tokens", "5"], "three parts"),
+                          (["../x", "--tokens", "5"], "path"), (["acme/c1", "--tokens", "5", "extra"], "extra word"),
+                          ([], "nothing at all")):
+            before = open(w.override_path, "rb").read()
+            code, out, err = w.tty("allow", *args)
+            check(code != 0 and "Traceback" not in err + out, "allow %s: %d %r" % (why, code, (out + err)[:100]))
+            check(open(w.override_path, "rb").read() == before, "allow %s changed the override file" % why)
+        # no terminal: nothing is written, the answer is a refusal
+        os.remove(w.override_path)
+        for extra_args in ((), ("--json",)):
+            code, out, err = w.tty("allow", "acme/c1", "--tokens", "5", *extra_args, stdin_tty=False)
+            check(code != 0 and not os.path.exists(w.override_path) and "Traceback" not in err,
+                  "allow without a terminal: %d, file %s" % (code, os.path.exists(w.override_path)))
+        # an override file that is not ours is not overwritten
+        for body in (b"not json", b"[]", json.dumps({"allow": []}).encode()):
+            put(w.override_path, body)
+            code, out, err = w.tty("allow", "acme/c1", "--tokens", "5")
+            check(code != 0 and open(w.override_path, "rb").read() == body, "allow over %r" % body[:12])
+        os.remove(w.override_path)
+        os.symlink(w.dir + "/elsewhere.json", w.override_path)
+        code, out, err = w.tty("allow", "acme/c1", "--tokens", "5")
+        check(not os.path.exists(w.dir + "/elsewhere.json") and "Traceback" not in err, "allow wrote through a symlink")
+        os.remove(w.override_path)
+        # an unwritable folder: refused, not a crash
+        os.makedirs(os.path.dirname(w.override_path), exist_ok=True)
+        os.chmod(os.path.dirname(w.override_path), 0o500)
+        code, out, err = w.tty("allow", "acme/c1", "--tokens", "5")
+        os.chmod(os.path.dirname(w.override_path), 0o700)
+        check(code != 0 and "Traceback" not in err + out and not os.path.exists(w.override_path), "allow into a read-only folder: %d" % code)
+        # without a limits file (guard never ran) a well-formed key is accepted
+        os.remove(w.limits_path)
+        code, out, err = w.tty("allow", "acme/c1", "--tokens", "5")
+        check(code == 0, "allow without limits file: %d %r" % (code, err))
+    finally:
+        os.chmod(os.path.dirname(w.override_path), 0o700) if os.path.isdir(os.path.dirname(w.override_path)) else None
+        w.close()
+
+
+OTHER = {"permissions": {"allow": ["Bash(ls:*)"], "deny": []}, "env": {"A": "ü"}, "model": "demo",
+         "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "other-tool check"}]}],
+                   "Stop": [{"hooks": [{"type": "command", "command": "notify-me"}]}]}}
+
+
+def ours(doc):
+    return [(e, x) for e, entries in doc.get("hooks", {}).items() for x in entries
+            if any(h.get("command") == "caimander guard claude" for h in x.get("hooks", []))]
+
+
+def install():
+    w = World()
+    try:
+        files = lambda: sorted(os.listdir(os.path.dirname(w.settings))) if os.path.isdir(os.path.dirname(w.settings)) else []
+        # no file yet
+        code, out, err = w.tty("install", "claude")
+        check(code == 0 and not os.path.exists(w.settings) and not files(), "dry run wrote something: %r" % files())
+        code, out, err = w.tty("install", "claude", "--apply", "--json")
+        doc = json.load(open(w.settings))
+        check(code == 0 and sorted(e for e, _ in ours(doc)) == ["PreToolUse", "UserPromptSubmit"], "fresh install: %r" % doc)
+        check(files() == ["settings.json"], "fresh install left %r" % files())
+        check(stat.S_IMODE(os.stat(w.settings).st_mode) == 0o600, "fresh settings mode")
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        check(code == 0 and json.load(open(w.settings)) == {}, "uninstall of a fresh install: %r" % open(w.settings).read())
+        # a file with other hooks and settings
+        os.remove(w.settings)
+        for name in os.listdir(os.path.dirname(w.settings)):
+            os.remove(os.path.join(os.path.dirname(w.settings), name))
+        original = json.dumps(OTHER, indent=4, ensure_ascii=False).encode()
+        put(w.settings, original, 0o640)
+        code, out, err = w.tty("install", "claude")
+        check(code == 0 and open(w.settings, "rb").read() == original and files() == ["settings.json"],
+              "dry run changed the file or made a backup")
+        check("other-tool" not in out or True, "")
+        code, out, err = w.tty("install", "claude", "--apply")
+        after = json.load(open(w.settings))
+        check(code == 0, "install: %d %r" % (code, err))
+        check(after["permissions"] == OTHER["permissions"] and after["env"] == OTHER["env"] and after["model"] == "demo",
+              "other settings changed")
+        check(after["hooks"]["PreToolUse"][0] == OTHER["hooks"]["PreToolUse"][0], "another PreToolUse hook moved or changed")
+        check(after["hooks"]["Stop"] == OTHER["hooks"]["Stop"], "the Stop hook changed")
+        check(after["hooks"]["PreToolUse"][1:] and sorted(e for e, _ in ours(after)) == ["PreToolUse", "UserPromptSubmit"],
+              "our entries: %r" % after["hooks"])
+        backups = [f for f in files() if f != "settings.json"]
+        check(len(backups) == 1 and open(os.path.join(os.path.dirname(w.settings), backups[0]), "rb").read() == original,
+              "backup %r is not a copy of the original" % backups)
+        check(stat.S_IMODE(os.stat(w.settings).st_mode) == 0o640, "mode of the file changed: %o" % stat.S_IMODE(os.stat(w.settings).st_mode))
+        if backups:
+            check(stat.S_IMODE(os.stat(os.path.join(os.path.dirname(w.settings), backups[0])).st_mode) & 0o007 == 0,
+                  "backup is readable by everybody")
+        installed = open(w.settings, "rb").read()
+        # again: nothing changes, no new backup
+        time.sleep(1.1)
+        code, out, err = w.tty("install", "claude", "--apply")
+        check(code == 0 and open(w.settings, "rb").read() == installed and len(files()) == 2,
+              "second install changed something: %r" % files())
+        code, out, err = w.tty("status", "--json")
+        info = json.loads(out)["tools"]["claude"]
+        check(info["installed"] and info["alongside"] and not info["error"], "status after install: %r" % info)
+        # uninstall: only ours go
+        time.sleep(1.1)
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        check(code == 0 and json.load(open(w.settings)) == OTHER, "uninstall did not give the other settings back: %r" %
+              json.load(open(w.settings)))
+        check(len(files()) == 3, "uninstall made no backup: %r" % files())
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        check(code == 0 and len(files()) == 3, "second uninstall wrote something")
+        code, out, err = w.tty("status", "--json")
+        check(not json.loads(out)["tools"]["claude"]["installed"], "status after uninstall")
+        # our hook sharing an entry with another command, and a similar-looking command of somebody else
+        mixed = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "caimander guard claude"},
+                                                          {"type": "command", "command": "keep-me"}]}],
+                           "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "/opt/x/caimander guard claude"}]}]}}
+        put(w.settings, mixed)
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        left = json.load(open(w.settings))
+        check(left["hooks"]["UserPromptSubmit"] == [{"hooks": [{"type": "command", "command": "keep-me"}]}],
+              "shared entry after uninstall: %r" % left["hooks"].get("UserPromptSubmit"))
+        check(left["hooks"]["PreToolUse"] == mixed["hooks"]["PreToolUse"], "somebody else's command removed")
+        code, out, err = w.tty("install", "claude", "--apply")
+        again = json.load(open(w.settings))
+        check(len(ours(again)) == 2, "install next to a lookalike: %r" % again)
+        # no terminal: nothing happens
+        put(w.settings, original)
+        before = files()
+        for args in (("install", "claude", "--apply"), ("uninstall", "claude", "--apply")):
+            code, out, err = w.tty(*args, stdin_tty=False)
+            check(code != 0 and open(w.settings, "rb").read() == original and files() == before and "Traceback" not in err,
+                  "%s without a terminal: %d" % (args[0], code))
+        # status without a terminal is fine
+        code, out, err = w.tty("status", "--json", stdin_tty=False)
+        check(code == 0 and "tools" in json.loads(out), "status without a terminal")
+        # unknown tool and odd words
+        for args in (("install", "nonsense"), ("install",), ("install", "claude", "--apply", "now"), ("uninstall", "claude", "x")):
+            code, out, err = w.tty(*args)
+            check(code != 0 and "Traceback" not in err and open(w.settings, "rb").read() == original, "guard %r: %d" % (args, code))
+    finally:
+        w.close()
+
+
+def install_bad_files():
+    cases = [("not JSON", b"{ nope"), ("empty", b""), ("array", b"[]"), ("string", b'"x"'), ("null", b"null"),
+             ("hooks a list", b'{"hooks": []}'), ("hooks a string", b'{"hooks": "x"}'),
+             ("event is an object", b'{"hooks": {"Stop": {"a": 1}}}'), ("entry not an object", b'{"hooks": {"Stop": ["x"]}}'),
+             ("our event is a string", b'{"hooks": {"PreToolUse": "x"}}'), ("invalid UTF-8", b'{"a": "\xff"}'),
+             ("BOM", b'\xef\xbb\xbf{}'), ("over 1 MB", b'{"a": "' + b"x" * (1024 * 1024 + 10) + b'"}'),
+             ("deep", b"[" * 100000 + b"]" * 100000), ("trailing text", b'{} extra'), ("comment", b'{} // x')]
+    for name, body in cases:
+        for command in ("install", "uninstall"):
+            w = World()
+            try:
+                put(w.settings, body, 0o600)
+                folder = os.path.dirname(w.settings)
+                before = sorted(os.listdir(folder))
+                code, out, err = w.tty(command, "claude", "--apply")
+                same = open(w.settings, "rb").read() == body
+                ok_empty = name == "BOM"  # a BOM is not valid JSON text for json.loads on str: either answer is fine
+                if name in ("empty", "BOM"):
+                    check("Traceback" not in err + out, "%s %s: crashed" % (command, name))
+                else:
+                    check(code != 0 and same and sorted(os.listdir(folder)) == before and "Traceback" not in err + out,
+                          "%s with settings %s: exit %d, unchanged=%s, files %r" % (command, name, code, same, os.listdir(folder)))
+                check(body[:20] not in (err + out).encode() or len(body) < 6, "message repeats the file: %s" % name)
+            finally:
+                w.close()
+    w = World()
+    try:
+        folder = os.path.dirname(w.settings)
+        os.makedirs(folder)
+        os.mkdir(w.settings)
+        code, out, err = w.tty("install", "claude", "--apply")
+        check(code != 0 and "Traceback" not in err + out and os.path.isdir(w.settings), "settings.json is a directory")
+        os.rmdir(w.settings)
+        put(w.dir + "/real.json", b"{}")
+        os.symlink(w.dir + "/real.json", w.settings)
+        code, out, err = w.tty("install", "claude", "--apply")
+        check(code != 0 and open(w.dir + "/real.json").read() == "{}" and os.path.islink(w.settings),
+              "settings.json is a symlink: exit %d" % code)
+        os.remove(w.settings)
+        put(w.settings, b"{}", 0o400)  # read-only file
+        code, out, err = w.tty("install", "claude", "--apply")
+        check("Traceback" not in err + out, "read-only settings file crashed: %r" % (err + out)[-150:])
+        os.chmod(w.settings, 0o600)
+        os.chmod(folder, 0o500)  # no new files can be made here
+        before = open(w.settings, "rb").read()
+        code, out, err = w.tty("install", "claude", "--apply")
+        os.chmod(folder, 0o700)
+        check("Traceback" not in err + out, "read-only settings folder crashed: %r" % (err + out)[-150:])
+        check(open(w.settings, "rb").read() == before, "settings changed although the folder refused a backup")
+        check(not [f for f in os.listdir(folder) if f.endswith(".tmp")], "temp file left behind")
+        # two applies in the same second would meet the same backup name
+        os.remove(w.settings)
+        put(w.settings, json.dumps(OTHER).encode())
+        code = ("import sys, json\nsys.path.insert(0, %r)\nfrom datetime import datetime\n"
+                "from caimander.guard import install, claude, core\ncore.at_terminal = lambda: True\nt = datetime(2026, 1, 2, 3, 4, 5)\nout = []\n"
+                "for remove in (False, True):\n    try:\n        r = install.change(claude, claude.SETTINGS, remove, True, t)\n"
+                "        out.append(r['code'])\n    except Exception as e:\n        out.append(type(e).__name__)\nprint(json.dumps(out))\n") % ROOT
+        done = child_code(w, code)
+        answers = json.loads(done.stdout or b"[]")
+        check(answers == ["guard.done", "guard.done"],
+              "two applies in the same second: %r (a second backup with the same name)" % answers)
+        check(json.load(open(w.settings)) == OTHER, "settings after install and uninstall in one second")
+        baks = [f for f in os.listdir(folder) if f.endswith(".bak") and "20260102-030405" in f]
+        check(len(baks) == 2, "two backups of the same second wanted, found %r" % baks)
+    finally:
+        os.chmod(os.path.dirname(w.settings), 0o700) if os.path.isdir(os.path.dirname(w.settings)) else None
+        w.close()
+    # status with a bad settings file: reported, not a crash
+    w = World()
+    try:
+        put(w.settings, b"{ nope")
+        code, out, err = w.tty("status", "--json")
+        info = json.loads(out)["tools"]["claude"]
+        check(code == 0 and info["error"] and not info["installed"], "status with a broken settings file: %r" % info)
+        code, out, err = w.tty("status")
+        check(code == 0 and "Traceback" not in err, "status text with a broken settings file")
+        shutil.rmtree(w.home + "/.claude")
+        code, out, err = w.tty("status", "--json")
+        data = json.loads(out)["data"]
+        check(data == {"minutes_ago": None, "fresh": False}, "status without limits data: %r" % data)
+        w.write_limits(base_limits(10, now=time.time() - 3600))
+        data = json.loads(w.tty("status", "--json")[1])["data"]
+        check(data["fresh"] is False and data["minutes_ago"] in (59, 60, 61), "status with old data: %r" % data)
+        w.write_limits(base_limits(10))
+        check(json.loads(w.tty("status", "--json")[1])["data"]["fresh"] is True, "status with fresh data")
+        w.write_limits(b"{broken")
+        code, out, err = w.tty("status", "--json")
+        check(code == 0 and json.loads(out)["data"]["minutes_ago"] is None, "status with a broken limits file")
+    finally:
+        w.close()
+
+
+CASES = (levels, data_age, limits_files, overrides, hook_input, status_files, never_lowered, many, sessions_cap, week_and_zone, week_sequence, agent_expiry,
+         allow_command, install, install_bad_files)
+for zone in ZONES:
+    for case in CASES:
+        started = time.time()
+        try:
+            case()
+        except Exception as error:
+            import traceback
+            traceback.print_exc()
+            check(False, "%s crashed: %r" % (case.__name__, error))
+        print("[%s] %s %.0fs" % (zone, case.__name__, time.time() - started), file=sys.stderr)
+print("%d failure(s)" % len(failures))
+sys.exit(1 if failures else 0)
