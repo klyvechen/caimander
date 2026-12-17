@@ -163,6 +163,8 @@ hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了�
 
 移除：`caimander guard uninstall claude --apply` 只拿掉執行 `caimander guard claude` 的那幾筆。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
 
+Codex 也支援：上面的指令把 `claude` 換成 `codex` 即可（改的是 `~/.codex/hooks.json`，同樣寫完整路徑、`status` 同樣實際跑一次檢查）。Codex 要你在它的 `/hooks` 畫面審核並信任後，新的 hook 才會執行。Codex 的 session 沒有進度檔，所以目前 hook 只會擋「動到限額檔」的指令；在 session 能對到 agent 之前，額度不套用在 Codex 上。
+
 ### 被擋下時
 
 agent 的這一步會被拒絕，並顯示一則短訊息：哪張卡、用了幾 %，以及「請告訴使用者」。要讓它繼續，可以到設定檔調高 `budget` 或 `budgets`，或在你的終端機替它在額度之上再加 token（也可以用專案名稱）：

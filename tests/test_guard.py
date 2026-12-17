@@ -461,6 +461,10 @@ class InstallTest(Case):
         env.start()
         self.addCleanup(env.stop)
 
+    def line(self, out):
+        """This tool's line of the text status (it lists every tool)."""
+        return next(x for x in out.getvalue().split("\n") if x.startswith(self.tool.NAME + ":"))
+
     def status(self):
         out = io.StringIO()
         with terminal(False):
@@ -506,7 +510,7 @@ class InstallTest(Case):
         out = io.StringIO()
         with terminal(False):
             cli.main(["status"], out=out, err=io.StringIO(), now=1000)
-        self.assertIn("written in the file but not working", out.getvalue().split("\n")[0])
+        self.assertIn("written in the file but not working", self.line(out))
         i18n.set_lang("zh-Hant")
         self.assertIn("已寫入但未生效", cli.say_status(
             {"tools": {self.tool.NAME: {"installed": True, "alongside": True, "error": None, "effective": False}},
@@ -537,7 +541,7 @@ class InstallTest(Case):
         out = io.StringIO()
         with terminal(False), mock.patch.dict(os.environ, LANG="en_US.UTF-8"):
             cli.main(["status"], out=out, err=io.StringIO(), now=1000)
-        line = out.getvalue().split("\n")[0]
+        line = self.line(out)
         self.assertIn("not run", line)
         self.assertIn("/nonexistent/python", line)  # it says which command it is
         info = dict(self.status(), error=None)  # (status itself sets the language from the environment)
@@ -584,7 +588,7 @@ class InstallTest(Case):
             out = io.StringIO()
             with terminal(False), mock.patch.dict(os.environ, LANG="en_US.UTF-8"):
                 cli.main(["status"], out=out, err=io.StringIO(), now=1000)
-            self.assertIn("it works, but this time it took 2 seconds", out.getvalue().split("\n")[0])
+            self.assertIn("it works, but this time it took 2 seconds", self.line(out))
             i18n.set_lang("zh-Hant")
             self.assertIn("生效，但這次花了 2 秒", cli.say_status(
                 {"tools": {"claude": dict(info, error=None)}, "data": {"minutes_ago": 1, "fresh": True}}))

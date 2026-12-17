@@ -162,6 +162,8 @@ Do these in your own terminal, not through an agent: the guard commands refuse t
 
 To remove it: `caimander guard uninstall claude --apply` takes out exactly the entries that run `caimander guard claude`. Add `--json` to `status`, `install`, `uninstall` or `allow` for machine-readable output.
 
+Codex also works: use `codex` in place of `claude` in the commands above (it edits `~/.codex/hooks.json`, with the same full-path command and the same check by `status`). Codex runs a new hook only after you have reviewed and trusted it (its `/hooks` screen). A Codex session has no status file, so for now the hook only stops commands that touch the limits files; quotas are not applied to Codex until sessions can be tied to an agent.
+
 ### When it stops something
 
 The agent's step is refused with a short message: the card, the percentage and "Please tell the user." To let it go on, raise `budget` or `budgets` in the config, or add tokens on top of the budget from your terminal (a project name works too):
