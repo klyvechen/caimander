@@ -468,7 +468,8 @@ def repos_among_many_folders():
 
 def top_is_home_or_above():
     # a worktree whose top is HOME or a folder above a project directory would make every folder in it that project
-    for name, top_of in (("home", lambda w: w.home), ("above", lambda w: w.home + "/work"), ("root", lambda w: "/")):
+    for name, top_of, spell in (("home", lambda w: w.home, str), ("above", lambda w: w.home + "/work", str), ("root", lambda w: "/", str),
+                                ("home, other case", lambda w: w.home, str.swapcase), ("above, other case", lambda w: w.home + "/work", str.swapcase)):
         w = World()
         try:
             repo = w.repo(w.acme + "/repo")
@@ -476,7 +477,7 @@ def top_is_home_or_above():
             if top == "/":
                 continue                                              # not made: the scan reads no file at the root
             admin = repo + "/.git/worktrees/big"
-            put(admin + "/gitdir", (top + "/.git\n").encode())
+            put(admin + "/gitdir", (spell(top) + "/.git\n").encode())   # on a disk that ignores case this is the same folder
             put(admin + "/commondir", b"../..\n")
             put(top + "/.git", ("gitdir: " + admin + "\n").encode())
             os.makedirs(w.home + "/work/misc", exist_ok=True)
