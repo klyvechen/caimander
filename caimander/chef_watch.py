@@ -188,7 +188,7 @@ def _locked(path, dry_run):
         os.close(fd)
 
 
-def check(view, data, config, now, path=STATE, dry_run=False, run=subprocess.run):
+def check(view, data, config, now, path=STATE, dry_run=False, run=subprocess.run, listed=()):
     """One check. Returns {"events": [text], "woke": bool, "reason": str}; reason is "" when it woke or when there was nothing
     new. Nothing is written with dry_run."""
     watch = config.chef_watch
@@ -214,7 +214,7 @@ def check(view, data, config, now, path=STATE, dry_run=False, run=subprocess.run
         if not order:
             return done("")
         named = [a for a in data.agents if a.agent == watch.agent and a.machine == config.machine]
-        if len(named) > 1:
+        if len(named) > 1 or list(listed).count(watch.agent) > 1:  # collect merges same names into one: count in herdr's own list
             return done("ambiguous")   # two agents of this name: it is not clear who would be woken
         chef = named[0] if named else None
         mine = next((a for a in view["agents"] if a["name"] == watch.agent), None)
@@ -237,6 +237,19 @@ def check(view, data, config, now, path=STATE, dry_run=False, run=subprocess.run
         return done("")
 
 
+def herdr_names(config):
+    """The agent names in herdr's own list for this machine, every one as often as it is listed (the board merges them)."""
+    import shutil
+    from .sources.base import Unavailable
+    from .sources.herdr import HerdrSource
+    if not (config.herdr if config.herdr is not None else bool(shutil.which("herdr"))):
+        return ()
+    try:
+        return tuple(s.agent for s in HerdrSource(config.machine).collect())
+    except Unavailable:
+        return ()
+
+
 def run(config, dry_run=False, wait=True, now=None):
     """Scan as `board --json` does (the guard's file is not touched), then check once."""
     from . import overview, usage  # not at the top: the module is read by config tests and by the hook's neighbours
@@ -250,4 +263,4 @@ def run(config, dry_run=False, wait=True, now=None):
     now = time.time() if now is None else now
     if config.guard.enabled:  # the same test as the stall notice of serve; the scan above does not write the guard's file
         view["guard"]["stale_seconds"] = limits.stalled(limits.LIMITS, config.guard.max_age, now)
-    return check(view, data, config, now, dry_run=dry_run)
+    return check(view, data, config, now, dry_run=dry_run, listed=herdr_names(config))
