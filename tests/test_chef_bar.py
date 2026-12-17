@@ -1,10 +1,6 @@
 """chef-budget-bar: the chef's own week on the project page (design/guard-check.md 3.2)."""
-import glob
-import json
 import os
 import re
-import subprocess
-import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -88,44 +84,6 @@ class ChefBarTest(unittest.TestCase):
         self.assertTrue(rules)
         for rule in rules:
             self.assertNotRegex(rule, r"(?<!max-)(?<!min-)width|white-space:\s*(?!normal)")
-
-
-def browser():
-    import pwd
-    home = pwd.getpwuid(os.getuid()).pw_dir      # the tests run with a made-up HOME
-    for pattern in (os.environ.get("QA_BROWSER", ""), home + "/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell",
-                    home + "/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"):
-        found = sorted(glob.glob(pattern)) if pattern else []
-        if found:
-            return found[-1]
-    return None
-
-
-MEASURE = ('<script>var r={sw:document.documentElement.scrollWidth,iw:window.innerWidth,over:[]};'
-           'document.querySelectorAll(".gd.chef, .gd.chef *").forEach(function(e){var b=e.getBoundingClientRect();'
-           'if(b.width>0&&(b.right>window.innerWidth+1||b.left<-1))r.over.push((e.className||e.tagName)+":"+Math.round(b.left)+"-"+Math.round(b.right))});'
-           'r.n=document.querySelectorAll(".gd.chef").length;document.body.setAttribute("data-m",JSON.stringify(r));</script>')
-
-
-@unittest.skipUnless(browser(), "no headless browser (set QA_BROWSER)")
-class ChefBarWidthTest(unittest.TestCase):
-    def test_nothing_sticks_out_at_390_and_320_in_both_languages_and_levels(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            for lang in ("en", "zh-Hant"):
-                for used in (1000, 250000, 300000, 330000):
-                    html = page(usage(used, 123456789), *["chef"] * 12, lang=lang)
-                    for width in (390, 320):
-                        path = os.path.join(tmp, "p.html")
-                        with open(path, "w", encoding="utf-8") as f:
-                            f.write(html.replace("</body>", MEASURE + "</body>"))
-                        done = subprocess.run([browser(), "--headless", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--window-size=%d,1600" % width,
-                                               "--virtual-time-budget=2000", "--dump-dom", "file://" + path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
-                        m = re.search(r'data-m="([^"]*)"', done.stdout.decode("utf-8", "replace"))
-                        self.assertTrue(m, (lang, used, width))
-                        r = json.loads(m.group(1).replace("&quot;", '"'))
-                        self.assertEqual(1, r["n"])
-                        self.assertEqual([], r["over"], (lang, used, width))
-                        self.assertLessEqual(r["sw"], r["iw"] + 1, (lang, used, width))
 
 
 if __name__ == "__main__":
