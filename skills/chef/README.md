@@ -8,17 +8,17 @@ What chef does and must not do is in [SKILL.md](SKILL.md) ([繁體中文](SKILL.
 
 ## Set it up
 
-1. **Give chef a weekly allowance**, in `~/.config/caimander/config.json`:
+1. **Give chef a weekly allowance and a list of PMs**, in `~/.config/caimander/config.json`:
 
    ```json
-   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}, "read_only_agents": ["chef"]}
+   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}, "pm_agents": ["acme-pm", "orbit-pm"]}
    ```
 
-   Only you change this number. chef has no status file; the guard checks it by its agent name. The guard itself is set up as in the main [README](../../README.md#usage-guard).
-2. **Install the skill** the same way as caimander-status (see the main README, "Quick start"), so the session can load `chef`.
-3. **Name the session `chef` first, then start work.** The limits find the session by that name; give it before the first message (with herdr, name the pane `chef`), and only then tell it to act as chef. With herdr, name the pane `chef`, so the board can count its tokens and the PMs can see who is writing to them.
-4. **Make it read-only.** `"read_only_agents": ["chef"]` (step 1) does it: the guard's hook, once installed (`caimander guard install claude`), refuses every tool call of that session except `Bash` (only `caimander board`, `usage`, `report`, `guard status` and `herdr agent list`, `get`, `read`, `prompt`), `Skill`, `ToolSearch` and `TodoWrite`. A message with `herdr agent prompt` may go only to `<project>-pm` for the projects in your config, or to a name you list in `"pm_agents": [...]`, must start with 主廚開卡 or 主廚派工, and is at most 600 characters. A session the scan has not met yet is recognised by the hook itself, from the name on the first lines of its own log, so **name the session `chef` first, then start work**. What stays open: a session with no name is not recognised; one renamed to `chef` part-way is not limited before the rename; with the hook not installed or the guard off nothing is enforced. Only you set these keys; the agent cannot. Without the hook installed nothing is enforced: check `caimander guard status`.
-5. **Tell your PMs** what to expect: messages starting with 主廚開卡 (open a card, with `"from": "chef"`) and 主廚派工 (assign work or change the order). A PM may say no.
+   Only you change these, in this file: an agent cannot add itself, and `guard allow` does not raise an agent budget. chef has no status file. `pm_agents` is the complete list of agents chef may send a message to; nothing is guessed from project names, so list each PM you want it to reach (a dev, a qa or any name not listed is refused). The guard itself is set up as in the main [README](../../README.md#usage-guard).
+2. **Install the skill** the same way as caimander-status (see the main README, "Quick start"), so the session can load `chef`, and **install the guard's hook** (`caimander guard install claude`). The read-only limit is the hook; without it nothing is enforced (`caimander guard status` shows it).
+3. **Start chef with the role variable, and name it first:** `CAIMANDER_ROLE=chef claude`, then name the session `chef` (with herdr, name the pane `chef`) before the first task, and only then tell it to act as chef. The hook is started by Claude Code and inherits the variable; the agent cannot change it. It is what makes the session read-only, whatever the config, the scan or the session's name say. The name still matters for the board: it is how the board counts chef's tokens, and how the PMs see who is writing to them.
+4. **What read-only means.** With `CAIMANDER_ROLE=chef` the hook refuses every tool call except `Bash` (only `caimander board --json`, `usage --json`, `report --week --json`, `guard status`, and `herdr agent list`, `get`, `read` with herdr's own options, and `prompt`), `Skill` (only `chef`), `ToolSearch` and `TodoWrite`. A `herdr agent prompt` may go only to a name in `pm_agents`, must start with 主廚開卡 or 主廚派工, is one argument of at most 600 characters, and may not hold `$`, a backtick, a backslash, `^`, a double quote or a line break. Input the hook cannot read is refused. Without the variable the hook falls back to the session's name: from the limits file, or for a session the scan has not met yet from the first lines of its own log. That second line has three holes, and they exist only when the variable is missing: a session with no name is not recognised; one renamed to `chef` part-way is not limited before the rename; and with the hook not installed, or the guard off and no variable, nothing is enforced.
+5. **Tell your PMs** what to expect: messages starting with 主廚開卡 (open a card, with `"from": "chef"`) and 主廚派工 (assign work or change the order). **chef's assignments are suggestions, not authorisation:** a PM decides by its own rules and may say no. `from` is only a label for display and the weekly count; any agent that can write a status file can set it.
 
 ## Using it
 

@@ -11,18 +11,23 @@ from ..files import read_regular
 # Tools with no effect outside the session: the shell (further limited below), loading a skill, loading a tool's schema,
 # the session's own to-do list. Anything else, an MCP tool, Edit, Write, NotebookEdit, Read, a sub-agent, the web: refused.
 TOOLS = frozenset(("Bash", "Skill", "ToolSearch", "TodoWrite"))
+SKILLS = frozenset(("chef",))   # the only skill `Skill` may load
+# Who is a read-only agent: a session started with CAIMANDER_ROLE=chef. The hook is started by the tool and inherits the
+# variable, an agent cannot change it, and it needs no file and no scan. Only these values count.
+ROLE_ENV = "CAIMANDER_ROLE"
+ROLES = frozenset(("chef",))
 MAX_COMMAND = 4000
 MAX_PROMPT = 600
 MARKERS = ("主廚開卡", "主廚派工")  # what a hand-off to a PM starts with (skills/chef)
 # caimander subcommand -> (its only allowed arguments, the ones it must have)
 CAIMANDER = {("board",): ({"--json", "--no-text"}, {"--json"}), ("usage",): ({"--json"}, {"--json"}),
              ("report",): ({"--week", "--json"}, {"--week", "--json"}), ("guard", "status"): ({"--json"}, set())}
-HERDR_READ = ("list", "get", "read")
 _WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,63}")
-_FLAG = re.compile(r"--[a-z][a-z-]{0,30}(=[A-Za-z0-9._:@/-]{1,64})?")
+# herdr agent read <name> [options]: exactly the options herdr has, each once, with fixed values
+_READ_VALUES = {"--source": ("visible", "recent", "recent-unwrapped", "detection"), "--format": ("text", "ansi")}
 # outside quotes: the shell would act on these (chaining, redirection, substitution, globbing, home, comments, escapes)
-_BARE_BAD = set(";&|<>`$(){}\\*?[]~!#\n\r\t\v\f")
-_DOUBLE_BAD = set('$`\\!"\n\r')
+_BARE_BAD = set(";&|<>`$(){}\\*?[]~!#^\n\r\t\v\f")
+_DOUBLE_BAD = set('$`\\!^"\n\r')
 _SINGLE_BAD = set("'\n\r")
 
 
@@ -81,8 +86,12 @@ def allowed_command(command, pms):
                 return _args_ok(argv[1 + len(subcommand):], allowed, required)
         return False
     if argv[0] == "herdr" and argv[1:2] == ["agent"] and len(argv) >= 3:
-        if argv[2] in HERDR_READ:
-            return len(argv) <= 8 and all(_WORD.fullmatch(a) or _FLAG.fullmatch(a) for a in argv[3:])
+        if argv[2] == "list":
+            return len(argv) == 3
+        if argv[2] == "get":
+            return len(argv) == 4 and bool(_WORD.fullmatch(argv[3]))
+        if argv[2] == "read":
+            return len(argv) >= 4 and bool(_WORD.fullmatch(argv[3])) and _read_options(argv[4:])
         if argv[2] == "prompt":
             # exactly: herdr agent prompt <a PM> "<one short hand-off>"
             return (len(argv) == 5 and argv[3] in (pms or ()) and 0 < len(argv[4]) <= MAX_PROMPT
@@ -90,10 +99,38 @@ def allowed_command(command, pms):
     return False
 
 
+def _read_options(args):
+    seen, i = set(), 0
+    while i < len(args):
+        name, _, value = args[i].partition("=")
+        i += 1
+        if name in seen:
+            return False
+        seen.add(name)
+        if name == "--ansi":
+            if value or args[i - 1] != "--ansi":
+                return False
+        elif name == "--lines":
+            if not value:
+                value, i = (args[i], i + 1) if i < len(args) else ("", i)
+            if not (value.isascii() and value.isdigit() and 1 <= len(value) <= 6):
+                return False
+        elif name in _READ_VALUES:
+            if not value:
+                value, i = (args[i], i + 1) if i < len(args) else ("", i)
+            if value not in _READ_VALUES[name]:
+                return False
+        else:
+            return False
+    return True
+
+
 def check(tool, tool_input, pms):
     """True when the call may go on. tool_input is None when it was too big to read: then only a tool without input passes."""
     if tool not in TOOLS:
         return False
+    if tool == "Skill":
+        return isinstance(tool_input, dict) and isinstance(tool_input.get("skill"), str) and tool_input["skill"] in SKILLS
     if tool != "Bash":
         return True
     return isinstance(tool_input, dict) and allowed_command(tool_input.get("command"), pms)
