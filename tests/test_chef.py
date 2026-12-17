@@ -208,3 +208,43 @@ class AgentBudgetTest(unittest.TestCase):
                   ((MON - timedelta(days=1)).isoformat(), "laptop", "chef", None, None, "claude-x"): [900, 0, 0, 0]}
         s = usage._summary(totals, TODAY, [], {"chef"}, {"laptop"})
         self.assertEqual({"chef": 20}, s.agents)
+
+
+class TagTest(unittest.TestCase):
+    """The "from chef" label on a card (design/guard-check.md 3.1): display only."""
+
+    TASKS = [{"id": "fix-a", "title": "Login times out", "status": "todo", "from": "chef"},
+             {"id": "docs-b", "title": "Show yearly pricing?", "status": "waiting", "from": "chef"},
+             {"id": "seo-c", "title": "Plain card", "status": "doing"},
+             {"id": "old-d", "title": "Not from chef", "status": "todo", "from": "boss"}]
+
+    def pages(self, lang):
+        from caimander import collect, i18n
+        i18n.set_lang(lang)
+        self.addCleanup(i18n.set_lang, "en")
+        data = collect.Collected([snapshot(self.TASKS)], (), 1, NOW)
+        return board.render_board(data, {}, base="/b/t/"), board.render_project(data, "acme", {}, base="/b/t/")
+
+    def test_the_tag_follows_the_title_with_one_space_in_the_board_and_the_project_page(self):
+        for lang, tag in (("en", "From chef"), ("zh-Hant", "主廚開卡")):
+            front, project = self.pages(lang)
+            span = '<span class="fc">%s</span>' % tag
+            self.assertIn("Login times out " + span, front)
+            self.assertIn("<b>Show yearly pricing? " + span + "</b>", project)
+            self.assertIn('<th scope="row">Login times out ' + span, project)
+            self.assertEqual(2, front.count(span))                  # the waiting card and the todo card, each once on the board
+            self.assertNotIn("Plain card " + span, front + project)
+            self.assertNotIn("Not from chef " + span, front + project)
+
+    def test_the_open_card_lists_who_opened_it_and_only_for_the_chefs_cards(self):
+        front, _ = self.pages("en")
+        self.assertIn("<dt>Opened by</dt><dd>chef</dd>", front)
+        self.assertEqual(2, front.count("<dt>Opened by</dt>"))
+        front, _ = self.pages("zh-Hant")
+        self.assertIn("<dt>開卡</dt><dd>主廚</dd>", front)
+
+    def test_a_card_that_says_from_in_any_other_way_shows_nothing_extra(self):
+        from caimander import spec
+        for value in ("boss", "CHEF", 1, ["chef"], None):
+            task = spec.parse(csf([{"id": "x-1", "title": "t", "status": "todo", "from": value}]), "demo-pm", NOW).data["tasks"][0]
+            self.assertEqual("", board.from_chef(task))
