@@ -717,9 +717,30 @@ class FableReviewTest(HookTest):
 
     def test_a_new_agent_is_noted_unless_the_user_named_it(self):
         _, first = self.settle(snap("demo-dev", "acme", "oauth"))
-        self.assertTrue(any("demo-dev" in n for n in first.notes))
+        self.assertEqual((("demo-dev", "acme"),), first.new_agents)
         _, mapped = self.settle(snap("demo-dev", "acme", "oauth"), agent_projects={"demo-dev": "acme"})
-        self.assertFalse(any("Newly limited" in n for n in mapped.notes))
+        self.assertEqual((), mapped.new_agents)
+
+    def test_the_new_agent_line_is_on_the_board_but_only_on_its_own_project_page(self):
+        u = usage_with({}, new_agents=(("lab-pm", "lab"),))
+        self.assertEqual(["Newly limited by the guard (not in your agents mapping): lab-pm"], board.new_agent_notes(u))
+        self.assertEqual(1, len(board.new_agent_notes(u, "lab")))
+        self.assertEqual([], board.new_agent_notes(u, "kiwi-docs"))
+        self.assertEqual([], board.new_agent_notes(None, "lab"))
+        both = usage_with({}, new_agents=(("lab-pm", "lab"), ("kiwi-dev", "kiwi-docs")))
+        self.assertIn("lab-pm, kiwi-dev", board.new_agent_notes(both)[0])
+        self.assertNotIn("kiwi-dev", board.new_agent_notes(both, "lab")[0])
+
+    def test_a_card_over_its_own_budget_says_so_and_stays_amber(self):
+        u = usage_with({"acme/mine": card(124, None, None, own=100)})
+        line = board.card_guard(u, "acme", "mine")
+        self.assertIn('class="gc g-warn"', line)
+        self.assertIn("Over its own budget 124%, reminder only", line)
+        self.assertNotIn("Running low", line)
+        under = usage_with({"acme/mine": card(90, None, None, own=100)})
+        self.assertIn("Running low 90%", board.card_guard(under, "acme", "mine"))
+        i18n.set_lang("zh-Hant")
+        self.assertIn("超過自訂額度 124%，只提醒", board.card_guard(u, "acme", "mine"))
 
     def test_the_ledger_keeps_a_second_copy_of_the_high_water_and_says_when_the_file_was_wiped(self):
         self.append(".claude/projects/p/s1.jsonl", {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},

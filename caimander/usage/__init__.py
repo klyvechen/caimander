@@ -60,13 +60,14 @@ def update(data, config):
     notes = notes + extra
     if doc:  # the numbers the guard acts on are the ones shown, higher-water marks included
         cards = doc["cards"]
+        newly = tuple((n, doc["agents"][n]["project"]) for n in limits.newly_limited(doc, config, data.at.timestamp()))
         summary = summary._replace(projects=dict(summary.projects, **{p: v["used"] for p, v in doc["projects"].items()}))
     else:
-        cards = limits.card_table(config, summary, known)
+        cards, newly = limits.card_table(config, summary, known), ()
     return summary._replace(
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
-        notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale,
+        notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale, new_agents=newly,
         thresholds=tuple(config.guard.thresholds))
 
 
@@ -106,9 +107,6 @@ def _write_limits(data, config, summary, sessions):
     notes = [t("guard.regressed")] if doc["regressed"] else []
     if not before and floor:  # the ledger remembers a week the file knows nothing of
         notes.append(t("guard.wiped"))
-    new = limits.newly_limited(doc, config, now)
-    if new:
-        notes.append(t("guard.new_agent", names=t("sep.list").join(new)))
     try:
         save_json(path, doc)
         _high_water(os.path.join(cache, "state.db"), doc)
