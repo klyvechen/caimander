@@ -141,7 +141,7 @@ Agent: demo-dev
 
 守門會提醒、也會擋下已經用完專案（或卡片）token 額度的 agent。**它是防手滑的提醒，不是能擋住故意繞過的 agent 的鎖：**agent 和守門是同一個作業系統使用者，原則上改得到同樣的檔案。請用它管住守規矩的 agent，平常的權限規則照常保留。
 
-hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了）時才回 exit code 2；很大的輸入照該 session 的額度判斷，和其他輸入一樣。進度檔消失、壞掉或改名的 agent，7 天內仍受它最後已知的專案限制；新納管的 agent 看板會標一天（在設定檔的 `agents` 寫上它就算確認）。要手動解除，刪掉限額檔（`~/.cache/caimander/guard-limits.json`），下次掃描會依現有的進度檔重新寫出。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，120% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。有進度檔的 agent 一律受專案額度限制；卡片額度只在剛好一張 `doing` 卡片時才算。**真正的上限是專案額度。**能擋下 agent 的只有專案額度和卡片的 `routing` 額度。卡片自己寫的 `budget` 是被限制的 agent 自己寫的，所以標示「agent 自訂」，只提醒、不擋，而且換一張新卡就從零算。沒有進度檔的 session（你自己的對話）和列在 `guard.exempt` 的 agent 不會被擋。
+hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了）時才回 exit code 2；很大的輸入照該 session 的額度判斷，和其他輸入一樣。進度檔消失、壞掉或改名的 agent，7 天內仍受它最後已知的專案限制；新納管的 agent 看板會標一天（在設定檔的 `agents` 寫上它就算確認）。開發 caimander 本身時：Bash 裡完整寫出 `caimander guard allow`、`install`、`uninstall`，或讀寫上面那三個檔（`caimander` 目錄下的 `guard-limits.json`、`guard-override.json`、`config.json`），也會被擋；請改用 Read／Edit 工具，或請使用者執行。要手動解除，刪掉限額檔（`~/.cache/caimander/guard-limits.json`），下次掃描會依現有的進度檔重新寫出。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，120% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。有進度檔的 agent 一律受專案額度限制；卡片額度只在剛好一張 `doing` 卡片時才算。**真正的上限是專案額度。**能擋下 agent 的只有專案額度和卡片的 `routing` 額度。卡片自己寫的 `budget` 是被限制的 agent 自己寫的，所以標示「agent 自訂」，只提醒、不擋，而且換一張新卡就從零算。沒有進度檔的 session（你自己的對話）和列在 `guard.exempt` 的 agent 不會被擋。
 
 三行裝好（Claude Code；加 `--apply` 之前不會改任何東西）：
 

@@ -12,7 +12,7 @@ KINDS = {"UserPromptSubmit": "prompt", "PreToolUse": "tool"}
 
 
 MAX_INPUT = 1 << 20  # up to this, the whole input is parsed; beyond it only its top-level strings are read
-TOKEN = re.compile(rb'"(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s"{}\[\]:,]+')
+TOKEN = re.compile(rb'"(?:[^"\\]|\\.|\\\Z)*(?:"|\Z)|[{}\[\]:,]|[^\s"{}\[\]:,]+', re.S)
 
 
 def top_level(raw):

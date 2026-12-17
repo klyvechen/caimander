@@ -11,10 +11,12 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
+from .. import config as config_module
 from ..board import Usage, projects
 from ..guard import limits
 from . import claude, codex, commits, records, remote, skills
 from ..i18n import t
+from ..files import write_atomic
 from .common import save_json
 
 CACHE_DIR = "~/.cache/caimander"
@@ -105,11 +107,14 @@ def _write_limits(data, config, summary, sessions):
     floor = _high_water(os.path.join(cache, "state.db"), week=limits.week_of(data.at))
     doc = limits.build(data, config, summary, sessions, data.at, before, floor)
     notes = [t("guard.regressed")] if doc["regressed"] else []
-    if not before and floor:  # the ledger remembers a week the file knows nothing of
+    marker = os.path.join(os.path.expanduser(os.path.dirname(config_module.DEFAULT_PATH)), "guard-scanned")
+    if not before and (floor or os.path.exists(marker)):  # the ledger or the config directory remember what the cache lost
         notes.append(t("guard.wiped"))
     try:
         save_json(path, doc)
         _high_water(os.path.join(cache, "state.db"), doc)
+        os.makedirs(os.path.dirname(marker), mode=0o700, exist_ok=True)
+        write_atomic(marker, str(int(now)))  # outside the cache: it says a scan was here even when the cache is gone
     except OSError:
         return int(age or config.guard.max_age), tuple(notes), doc  # could not write: the file stays as old as it was
     if age is not None and age > config.guard.max_age:

@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -760,6 +761,16 @@ class FableReviewTest(HookTest):
         self.assertEqual(before, self.read()["cards"]["acme/oauth"]["used"])
         self.assertEqual(before, again.cards["acme/oauth"]["used"])
 
+    def test_the_whole_cache_directory_gone_is_noticed_through_the_config_directory(self):
+        _, first = self.settle(snap("demo-dev", "acme", "oauth"))
+        self.assertNotIn(i18n.t("guard.wiped"), first.notes)  # the very first scan has nothing to miss
+        self.assertTrue(os.path.exists(self.home + "/.config/caimander/guard-scanned"))
+        shutil.rmtree(self.home + "/.cache/caimander")
+        _, after = self.settle(snap("demo-dev", "acme", "oauth"))
+        self.assertIn(i18n.t("guard.wiped"), after.notes)
+        _, again = self.settle(snap("demo-dev", "acme", "oauth"))
+        self.assertNotIn(i18n.t("guard.wiped"), again.notes)
+
     def test_a_new_week_starts_from_what_is_really_used(self):
         self.settle(snap("demo-dev", "acme", "oauth"))
         d = self.read()
@@ -810,6 +821,16 @@ class FableReviewTest(HookTest):
         # the id after the big part, and a big input read to its end
         self.assertEqual("s1", claude.top_level(trick)["session_id"])
         self.assertEqual({"a": "1", "c": "3"}, claude.top_level(b'{"a":"1","b":{"c":"x","a":"no"},"c":"3"'))
+
+    def test_the_top_level_scan_is_fast_on_input_cut_inside_a_string_with_many_escapes(self):
+        started = time.perf_counter()
+        for raw in (b'{"tool_input": {"command": "' + b'\\"' * 40000,       # cut in the middle of a string
+                    b'{"a": "' + b'\\' * 80001, b'{"k": "' + b'x\\"' * 30000 + b'\\',
+                    b'"' * 50000, b'\\' * 90000, b'{"k":"' + b'a\n\\"' * 20000 + b'\\'):
+            claude.top_level(raw)
+        self.assertLess(time.perf_counter() - started, 0.5)
+        self.assertEqual("s1", claude.top_level(b'{"session_id": "s1", "tool_input": {"command": "' + b'\\"' * 40000)["session_id"])
+        self.assertEqual("first", claude.top_level(b'{"k": "first", "k": "second"}')["k"])  # a repeated key: the first one
 
     def test_a_nested_input_too_deep_is_judged_by_budget_like_any_other(self):
         deep = {"command": "ls"}
