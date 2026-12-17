@@ -211,8 +211,15 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
             "paths": directories(config.project_paths),
             "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
-            "agent_budgets": chefs, "read_only": list(guard.read_only_agents),
+            "agent_budgets": chefs, "read_only": list(guard.read_only_agents), "chef_pms": _pms(config),
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
+
+
+def _pms(config):
+    """The agents a read-only agent may send a message to: "<project>-pm" of the projects in the user's config, and the
+    names the user lists. Never from a status file: an agent could write itself in."""
+    names = set(config.budgets) | set(config.agent_projects.values()) | {p for _, p in config.project_paths}
+    return sorted({"%s-pm" % n for n in names} | set(config.guard.pm_agents))[:300]
 
 
 def newly_limited(doc, config, now):

@@ -9,7 +9,7 @@ from datetime import datetime
 from .. import i18n
 from ..files import write_atomic
 from ..i18n import t
-from . import agy, claude, codex, core, install, judge, limits
+from . import agy, chef, claude, codex, core, install, judge, limits
 
 TOOLS = {"claude": claude, "codex": codex, "agy": agy}  # the next tool is one more entry (and its own module)
 
@@ -42,6 +42,10 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
         return quiet
     if doc.get("lang") in i18n.LANGS:
         i18n.set_lang(doc["lang"])
+    if event["kind"] == "tool" and not event["by_cwd"] and doc.get("enabled") is not False:
+        agent = event.get("agent") or (doc.get("sessions") or {}).get(event.get("session"))
+        if agent in (doc.get("read_only") or ()) and not chef.check(event["tool"], event["input"], doc.get("chef_pms")):
+            return tool.respond("deny", "tool", t("guard.chef_denied"))  # the call itself is never repeated back
     overrides = limits.read(override_path)
     # a tool that can work in several folders at once (agy, no working directory): the strictest of them counts
     verdicts = [judge(dict(event, cwd=cwd), doc, overrides, now) for cwd in event.get("cwds") or [event["cwd"]]]

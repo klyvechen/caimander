@@ -52,6 +52,7 @@ class Guard(NamedTuple):
     exempt: Tuple[str, ...] = ()      # agents that are never stopped; "tool:codex" for a tool whose sessions have no agent
     agent_budgets: Tuple[Tuple[str, int], ...] = ()  # (agent, weekly tokens): an agent limited with no status file (the chef)
     read_only_agents: Tuple[str, ...] = ()           # agents whose tools are cut down to a read-only list (guard/chef.py)
+    pm_agents: Tuple[str, ...] = ()   # besides "<project>-pm", the agents a read-only agent may send a message to
 
 
 class Route(NamedTuple):
@@ -209,7 +210,7 @@ def _skills(value):
 
 
 def _guard(value):
-    known = {"enabled", "warn", "block_prompt", "block_tool", "max_age", "exempt", "agent_budgets", "read_only_agents"}
+    known = {"enabled", "warn", "block_prompt", "block_tool", "max_age", "exempt", "agent_budgets", "read_only_agents", "pm_agents"}
     if not isinstance(value, dict) or not set(value) <= known:
         raise ValueError(t("config.guard"))
     base = Thresholds()
@@ -220,14 +221,15 @@ def _guard(value):
             or not isinstance(exempt, list) or len(exempt) > 50
             or not all(isinstance(a, str) and NAME.fullmatch(a[5:] if a.startswith("tool:") else a) for a in exempt)):
         raise ValueError(t("config.guard"))
-    budgets, read_only = value.get("agent_budgets", {}), value.get("read_only_agents", [])
-    if (not isinstance(budgets, dict) or len(budgets) > 20 or not isinstance(read_only, list) or len(read_only) > 20
+    budgets, read_only, pms = value.get("agent_budgets", {}), value.get("read_only_agents", []), value.get("pm_agents", [])
+    if (not isinstance(pms, list) or len(pms) > 50 or not all(isinstance(a, str) and NAME.fullmatch(a) for a in pms)
+            or not isinstance(budgets, dict) or len(budgets) > 20 or not isinstance(read_only, list) or len(read_only) > 20
             or not all(isinstance(a, str) and NAME.fullmatch(a) for a in list(budgets) + read_only)
             or not all(type(b) is int and 1 <= b <= MAX_BUDGET for b in budgets.values())
             or set(budgets) & set(exempt) or set(read_only) & set(exempt)):  # an agent that is limited is never also exempt
         raise ValueError(t("config.guard"))
     return Guard(value.get("enabled", False), levels, max_age, tuple(exempt), tuple(sorted(budgets.items())),
-                 tuple(dict.fromkeys(read_only)))
+                 tuple(dict.fromkeys(read_only)), tuple(dict.fromkeys(pms)))
 
 
 def _routing(value):
