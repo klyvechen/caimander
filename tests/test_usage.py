@@ -387,6 +387,28 @@ class CodexProjectTest(Case):
         self.assertEqual("many", limits.project_at(dirs, os.path.realpath(self.home) + "/wt-z"))
         self.assertEqual(["zrepo"], [os.path.basename(r) for r in limits._repos(base)])
 
+    def test_W1_the_same_folder_written_in_another_case_or_normalization_is_still_refused(self):
+        import unicodedata
+        from caimander.guard import limits
+        home = os.path.realpath(self.home)
+        if not os.path.isdir(home.swapcase()):
+            self.skipTest("this file system tells upper and lower case apart")
+        a = home + "/prj/a"
+        os.makedirs(a + "/.git")
+        parent = home + "/prj"
+        paths = ((a, "A"),)
+        for name, top in (("home", home.swapcase()), ("above", parent.swapcase())):
+            self.admin("case-" + name.split()[0], top, repo=a)
+            dirs = limits.directories(paths)
+            self.assertEqual({limits.identity(os.stat(a))}, set(dirs), name)           # the project's own folder, and nothing else
+        # the same with a name that has an accent, written composed and decomposed
+        nfc = home + "/caf\u00e9"
+        os.makedirs(nfc + "/proj/.git")
+        if not os.path.isdir(unicodedata.normalize("NFD", nfc)):
+            return
+        self.admin("accent", unicodedata.normalize("NFD", nfc), repo=nfc + "/proj")
+        self.assertEqual({limits.identity(os.stat(nfc + "/proj"))}, set(limits.directories(((nfc + "/proj", "P"),))))
+
     def test_W1_a_repository_at_the_home_directory_brings_no_worktree_in(self):
         from caimander.guard import limits
         home = os.path.realpath(self.home)
