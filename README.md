@@ -98,7 +98,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | `agents` | `{"<agent>": {"project": "<project>"}}`: the project for an agent whose logs carry no project directory. |
 | `images` | `{"enabled": true, "max_kb": 500}`: show task screenshots (off by default). `max_kb` is the per-image limit, 500 by default, at most 10240 (10 MB). Screenshots cannot be masked like text, so turn this on only if your agents keep secrets out of them. |
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`: weekly token budget. Input, output and cache writes count; cache reads are shown but do not count. Weeks start Monday 00:00 local time. |
-| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []}`: the usage guard (see "Usage guard" below). Off by default. Percentages of a card's or project's budget; `max_age` in seconds; `exempt` lists agents that are never stopped. |
+| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []}`: the usage guard (see "Usage guard" below). Off by default. Percentages of a card's or project's budget; `max_age` in seconds; `exempt` lists agents that are never stopped (`"tool:codex"` exempts the Codex tool). |
 | `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`: a default suggested AI and token budget for every card whose id starts with `prefix`. The first match wins; a card's own `ai` and `budget` win over it. |
 
 Token usage is read from Claude Code and Codex logs on this machine (numbers only), plus usage records (SPEC.md section 9). Tokens used on other machines are counted for remotes with `"usage": true` (below).
@@ -162,7 +162,13 @@ Do these in your own terminal, not through an agent: the guard commands refuse t
 
 To remove it: `caimander guard uninstall claude --apply` takes out exactly the entries that run `caimander guard claude`. Add `--json` to `status`, `install`, `uninstall` or `allow` for machine-readable output.
 
-Codex also works: use `codex` in place of `claude` in the commands above (it edits `~/.codex/hooks.json`, with the same full-path command and the same check by `status`). Codex runs a new hook only after you have reviewed and trusted it (its `/hooks` screen). A Codex session has no status file, so it is held to the budget (`budgets`) of the project whose directory (`projects.<name>.paths` in the config) it works in, the longest matching directory winning; there is no card budget, a session in a directory that belongs to no project is not stopped, and `"exempt": ["codex"]` under `guard` lets Codex through. The limits file now lists those directories (it is your own private cache; the hook never prints a path). **Codex is stopped by a project's budget, but Codex's own token use is not yet counted in that project's usage**, because Codex's log does not say which project a session belongs to; until that is done, Codex is stopped only by what other tools have used.
+Codex also works: use `codex` in place of `claude` in the commands above (it edits `~/.codex/hooks.json`, with the same full-path command and the same check by `status`).
+
+- **Trust it in Codex.** Codex runs a new hook only after you have reviewed and trusted it on its `/hooks` screen, and again after a new `install` changes the command. `guard status` repeats this on the `codex` line.
+- **After `uninstall`,** open `/hooks` in Codex and check that your other hooks are still running.
+- **What it limits.** A Codex session has no status file, so it is held to the budget (`budgets`) of the project whose directory (`projects.<name>.paths` in the config) it works in, the deepest matching directory winning. Directories are matched as folders, not as text, so a symlink, `/tmp` against `/private/tmp`, upper or lower case or `//` do not matter. The limits file keeps only the folders' device and inode numbers, no path. There is no card budget; a session in a directory that belongs to no project is not stopped. To let Codex through, write `"tool:codex"` under `guard.exempt` (a plain `"codex"` names an agent, not the tool).
+- **A speed bump, not a wall.** Codex lets the model choose the working directory of a command (`workdir`), so a session that moves out of the project is no longer held to it.
+- **Its own use is not counted yet.** Codex is stopped by a project's budget, but Codex's own token use is not yet counted in that project's usage, because its log does not say which project a session belongs to; until that is done, Codex is stopped only by what other tools have used.
 
 ### When it stops something
 

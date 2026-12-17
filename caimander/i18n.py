@@ -156,6 +156,7 @@ EN = {
     "guard.backup": "Backed up to {name}", "guard.done": "Done.",
     "guard.mismatch": "written in the file, but not run: the command is not the one install writes now ({commands}). "
                       "Run install --apply again",
+    "guard.codex_trust": " \u00b7 Codex runs it only after you trust it in /hooks (again after a new install)",
     "guard.slow": ", and it works, but this time it took {n} seconds (the machine may be busy)",
     "guard.data_off": "guard data: the guard is turned off in the config, so nothing is limited",
     "guard.ineffective": "written in the file but not working: its command did not run (or took over 10 seconds). "
@@ -336,6 +337,7 @@ ZH = {
     "guard.will_change": "會修改 {path}：", "guard.dry_run": "只是預覽，沒有寫入。要寫入請加 --apply。",
     "guard.backup": "已備份為 {name}", "guard.done": "完成。",
     "guard.mismatch": "已寫入，但沒有執行：指令和目前的安裝不同（{commands}）。請再跑一次 install --apply",
+    "guard.codex_trust": "・Codex 要在 /hooks 信任後才會執行（重新 install 後要再信任一次）",
     "guard.slow": "，生效，但這次花了 {n} 秒（機器可能很忙）",
     "guard.data_off": "守門資料：config 裡守門是關閉的，所以不會限制任何工作",
     "guard.ineffective": "已寫入但未生效：hook 的指令跑不起來（或超過 10 秒）。請再執行一次 install --apply",

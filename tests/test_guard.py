@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 import unittest
 from types import SimpleNamespace as N
 from unittest import mock
@@ -98,6 +99,20 @@ class DecideTest(unittest.TestCase):
             self.assertFalse(core.touches_limits("Edit", {"file_path": path}), path)
         for tool in ("Read", "Grep", "Glob", "LS"):  # reading is never stopped
             self.assertFalse(core.touches_limits(tool, {"file_path": "/h/caimander/config.json", "command": "caimander guard allow x"}))
+
+    def test_the_files_an_apply_patch_names_are_protected_but_its_content_is_not_read(self):
+        patch = lambda *lines: {"command": "*** Begin Patch\n" + "\n".join(lines) + "\n*** End Patch"}
+        for header in ("*** Update File: /h/.config/caimander/config.json", "*** Add File: /h/.config/caimander/guard-limits.json",
+                       "*** Delete File: /h/.config/caimander/guard-override.json",
+                       "*** Update File: notes.md\n*** Move to: /h/.config/caimander/config.json",
+                       "*** Update File: caimander/config.json", "*** Add File:guard-override.json", "*** Update File:   ./a/../caimander/guard-limits.json  ",
+                       "*** Update File: /h/x/../.config/caimander/config.json"):
+            for name in ("apply_patch", "Bash", "Edit"):
+                self.assertTrue(core.touches_limits(name, patch(header, "@@", "+x")), header)
+        for fine in (patch("*** Update File: src/app.py", "@@", "+see caimander/config.json in the docs", "+ *** Update File: caimander/config.json"),
+                     patch("*** Add File: docs/config.json", "+x"), patch("*** Update File: caimander/config.py", "+x"),
+                     patch("*** Update File: my-notes.md", "+x"), patch("+ *** Update File: caimander/config.json")):
+            self.assertFalse(core.touches_limits("apply_patch", fine), fine)
 
     def test_other_argument_names_and_lists_are_read(self):
         for tool_input in ({"command": ["caimander", "guard", "allow", "p", "--tokens", "9"]},
@@ -670,13 +685,14 @@ class CodexInstallTest(InstallTest):
     def test_the_hook_speaks_codex_json_and_the_same_judgement(self):
         limits_path, override = os.path.join(self.home, "l.json"), os.path.join(self.home, "o.json")
         with open(limits_path, "w") as f:
-            json.dump(doc(used=0, projects={"acme": {"used": 130, "budget": 100}}, paths={"/w": "acme"}, sessions={}, agents={}), f)
+            json.dump(doc(used=0, projects={"acme": {"used": 130, "budget": 100}}, sessions={}, agents={},
+                          paths=limits.directories(((self.home, "acme"),))), f)
         out = io.StringIO()
-        raw = hook_json("UserPromptSubmit", prompt="x", session_id="s1", cwd="/w", turn_id="u")
+        raw = hook_json("UserPromptSubmit", prompt="x", session_id="s1", cwd=self.home, turn_id="u")
         self.assertEqual(0, cli.main(["codex"], stdin=io.BytesIO(raw), out=out, now=1000,
                                      limits_path=limits_path, override_path=override))
         self.assertEqual("block", json.loads(out.getvalue())["decision"])
-        raw = hook_json("PreToolUse", tool_name="apply_patch", session_id="s1", tool_use_id="c1", cwd="/w",
+        raw = hook_json("PreToolUse", tool_name="apply_patch", session_id="s1", tool_use_id="c1", cwd=self.home,
                         tool_input={"command": "*** Begin Patch\n*** Update File: x\n*** End Patch"})
         out.seek(0), out.truncate()
         cli.main(["codex"], stdin=io.BytesIO(raw), out=out, now=1000, limits_path=limits_path, override_path=override)
@@ -688,69 +704,183 @@ class CodexInstallTest(InstallTest):
 
 
 
-class CodexQuotaTest(HookTest):
+class CodexQuotaTest(Case):
     """Codex has no status file: its session is held to the budget of the project its directory belongs to."""
 
     def setUp(self):
         super().setUp()
-        self.paths = {"/work/acme": "acme", "/work/acme/vendor": "acme-lib", "/work/other": "other"}
+        self.addCleanup(i18n.set_lang, "en")
+        self.limits = os.path.join(self.home, "limits.json")
+        self.override = os.path.join(self.home, "override.json")
+        self.work = os.path.realpath(self.home) + "/work"
+        for sub in ("acme/src/deep", "acme/vendor/x/y", "other", "acmeX", "caf\u00e9"):  # the last: NFC, as typed
+            os.makedirs(os.path.join(self.work, sub))
+        self.dirs = ((self.work + "/acme/vendor", "acme-lib"), (self.work + "/acme", "acme"), (self.work + "/other", "other"),
+                     (self.work + "/caf\u00e9", "cafe"))
+        self.paths = limits.directories(self.dirs)
+
+    def put(self, d):
+        with open(self.limits, "w") as f:
+            json.dump(d, f)
 
     def put_projects(self, **used):
         projects = {name: {"used": u, "budget": 100} for name, u in used.items()}
         self.put(doc(used=0, projects=projects, paths=self.paths, sessions={}, agents={}, cards={}))
 
-    def ask(self, cwd, raw=None, name="codex", **more):
+    def ask(self, cwd, raw=None):
         raw = raw or hook_json("UserPromptSubmit", prompt="SECRET-CONVERSATION", session_id="t1", cwd=cwd)
         return cli.hook(codex, raw, 1000, self.limits, self.override)
 
-    def test_the_longest_directory_decides_and_only_the_project_budget_counts(self):
-        self.put_projects(acme=130, **{"acme-lib": 10, "other": 10})
-        self.assertIn("block", self.ask("/work/acme").out)                    # acme is over
-        self.assertIn("block", self.ask("/work/acme/src/deep").out)           # inside it
-        self.assertEqual(core.Response(0), self.ask("/work/acme/vendor"))     # the longer one, acme-lib, is fine
-        self.assertEqual(core.Response(0), self.ask("/work/acme/vendor/x/y"))
-        self.assertEqual(core.Response(0), self.ask("/work/other"))
-        self.assertIn("block", self.ask("/work/acme/vendor/../src").out)      # .. is resolved before it is compared
-        self.assertEqual(core.Response(0), self.ask("/work/acmeX"))           # a name that only starts the same is not inside
+    def stopped(self, cwd):
+        return "block" in self.ask(cwd).out
 
-    def test_a_directory_that_belongs_to_no_project_is_let_through(self):
-        self.put_projects(acme=500)
-        for cwd in ("/elsewhere", "/", "", "relative/dir", "/work"):
-            self.assertEqual(core.Response(0), self.ask(cwd), cwd)
+    def test_the_limits_file_has_no_path_in_it(self):
+        self.assertTrue(all(":" in k and k.replace(":", "").isdigit() for k in self.paths))
+        self.assertEqual(4, len(self.paths))
+        self.assertNotIn("work", json.dumps(self.paths))
+        self.assertEqual({}, limits.directories(((self.work + "/missing", "nope"),)))  # a directory that is gone: left out
+
+    def test_the_deepest_directory_decides_and_only_the_project_budget_counts(self):
+        self.put_projects(acme=130, **{"acme-lib": 10, "other": 10})
+        w = self.work
+        self.assertTrue(self.stopped(w + "/acme"))
+        self.assertTrue(self.stopped(w + "/acme/src/deep"))
+        self.assertFalse(self.stopped(w + "/acme/vendor"))        # the deeper one, acme-lib, is fine
+        self.assertFalse(self.stopped(w + "/acme/vendor/x/y"))
+        self.assertFalse(self.stopped(w + "/other"))
+        self.assertTrue(self.stopped(w + "/acme/vendor/../src"))
+        self.assertFalse(self.stopped(w + "/acmeX"))               # a name that only starts the same is not inside
+
+    def test_the_same_directory_by_another_name_is_the_same_directory(self):
+        self.put_projects(acme=130)
+        w = self.work
+        os.symlink(w + "/acme", w + "/link-to-acme")
+        os.symlink(w + "/acme/src", w + "/link-to-src")
+        os.symlink(w, self.home + "/link-to-work")
+        self.assertTrue(self.stopped(w + "/link-to-acme"))                  # a symlink to the project
+        self.assertTrue(self.stopped(w + "/link-to-src/deep"))              # an upper directory is a symlink
+        self.assertTrue(self.stopped(self.home + "/link-to-work/acme/src"))  # a symlink above the project
+        self.assertTrue(self.stopped("//" + w[1:] + "/acme"))               # a doubled slash
+        self.assertTrue(self.stopped(w + "/./acme//src/"))
+        if os.path.isdir("/private/tmp") and os.path.realpath("/tmp") == "/private/tmp":  # macOS
+            os.makedirs("/private/tmp/caimander-test-proj", exist_ok=True)
+            self.addCleanup(os.rmdir, "/private/tmp/caimander-test-proj")
+            self.put(doc(used=0, projects={"tp": {"used": 130, "budget": 100}}, sessions={}, agents={}, cards={},
+                         paths=limits.directories((("/tmp/caimander-test-proj", "tp"),))))
+            self.assertTrue(self.stopped("/private/tmp/caimander-test-proj"))
+            self.assertTrue(self.stopped("/tmp/caimander-test-proj"))
+
+    def test_case_and_unicode_forms_that_the_file_system_treats_alike(self):
+        self.put_projects(cafe=130)
+        nfd = unicodedata.normalize("NFD", "caf\u00e9")
+        if not os.path.isdir(self.work + "/" + nfd):
+            self.skipTest("this file system tells NFC from NFD")
+        self.assertTrue(self.stopped(self.work + "/" + nfd))
+        self.assertTrue(self.stopped(self.work + "/CAF\u00c9" if os.path.isdir(self.work + "/CAF\u00c9") else self.work + "/" + nfd))
+        self.put_projects(acme=130)
+        if os.path.isdir(self.work + "/ACME"):
+            self.assertTrue(self.stopped(self.work + "/ACME/src"))
+
+    def test_a_directory_that_belongs_to_no_project_or_cannot_be_read_is_let_through(self):
+        self.put_projects(acme=500, **{"acme-lib": 500, "other": 500})
+        for cwd in ("/elsewhere", "/", "", "relative/dir", self.work, self.work + "/missing/dir", "/work/acme", "x" * 5000,
+                    "/" + "a/" * 3000):
+            self.assertEqual(core.Response(0), self.ask(cwd), cwd[:30])
         self.assertEqual(core.Response(0), cli.hook(codex, hook_json("UserPromptSubmit", prompt="x"), 1000, self.limits, self.override))
 
     def test_the_levels_and_the_tool_calls_work_as_for_claude(self):
-        call = hook_json("PreToolUse", tool_name="Bash", session_id="t1", cwd="/work/acme", tool_input={"command": "ls"})
-        for used, prompt, tool in ((85, None, None), (105, "block", "additionalContext"), (112, "block", "deny")):
+        w = self.work + "/acme"
+        call = hook_json("PreToolUse", tool_name="Bash", session_id="t1", cwd=w, tool_input={"command": "ls"})
+        for used, prompt, tool in ((85, False, None), (105, True, "additionalContext"), (112, True, "deny")):
             self.put_projects(acme=used)
-            asked, called = self.ask("/work/acme").out, self.ask("/work/acme", call).out
-            self.assertEqual(prompt is not None, "block" in asked, used)
+            self.assertEqual(prompt, self.stopped(w), used)
+            called = self.ask(w, call).out
             self.assertEqual(tool is None, called == "", used)
             if tool:
                 self.assertIn(tool, called)
 
     def test_no_path_is_ever_printed(self):
         self.put_projects(acme=130)
-        for raw in (None, hook_json("PreToolUse", tool_name="Bash", session_id="t1", cwd="/work/acme", tool_input={"command": "ls"})):
-            out = self.ask("/work/acme", raw)
+        w = self.work + "/acme"
+        for raw in (None, hook_json("PreToolUse", tool_name="Bash", session_id="t1", cwd=w, tool_input={"command": "ls"})):
+            out = self.ask(w, raw)
             self.assertTrue(out.out)
-            self.assertNotIn("/work", out.out + out.err)
+            self.assertNotIn("work", out.out + out.err)
+            self.assertNotIn(self.home, out.out + out.err)
             self.assertIn("acme", out.out)  # the project's name, which is an id
-        self.put(doc(used=0, projects={"x y": {"used": 999, "budget": 1}}, paths={"/work/x": "x y"}, sessions={}, agents={}, cards={}))
-        out = self.ask("/work/x")
-        self.assertNotIn("x y", out.out)  # not a plain id: not repeated
+        self.put(doc(used=0, projects={"x y": {"used": 999, "budget": 1}}, sessions={}, agents={}, cards={},
+                     paths=limits.directories(((self.work + "/other", "x y"),))))
+        self.assertNotIn("x y", self.ask(self.work + "/other").out)  # not a plain id: not repeated
 
-    def test_exempting_codex_lets_it_through_and_claude_sessions_are_unchanged(self):
+    def test_exempt_names_the_tool_as_tool_codex_and_a_bare_codex_is_only_an_agent_name(self):
         self.put_projects(acme=130)
-        self.assertTrue(self.ask("/work/acme").out)
-        d = doc(used=0, projects={"acme": {"used": 130, "budget": 100}}, paths=self.paths, sessions={}, agents={}, cards={}, exempt=["codex"])
-        self.put(d)
-        self.assertEqual(core.Response(0), self.ask("/work/acme"))
+        w = self.work + "/acme"
+        for exempt, stops in ((["tool:codex"], False), (["codex"], True), ([], True), (["tool:claude"], True)):
+            self.put(dict(json.load(open(self.limits)), exempt=exempt))
+            self.assertEqual(stops, self.stopped(w), exempt)
         # a Claude session with no agent (the user's own) is still never stopped, whatever its directory
         self.put_projects(acme=130)
-        raw = hook_json("UserPromptSubmit", prompt="x", session_id="mine", cwd="/work/acme")
+        raw = hook_json("UserPromptSubmit", prompt="x", session_id="mine", cwd=w)
         self.assertEqual(core.Response(0), cli.hook(claude, raw, 1000, self.limits, self.override))
         self.assertTrue(cli.hook(codex, raw, 1000, self.limits, self.override).out)
+        self.assertEqual(("tool:codex",), config.parse({"guard": {"exempt": ["tool:codex"]}}).guard.exempt)
+        for bad in ("tool:", "tool:Bad Name", "a:b"):
+            with self.assertRaises(ValueError):
+                config.parse({"guard": {"exempt": [bad]}})
+
+    def test_input_that_is_cut_off_is_judged_by_its_directory_when_that_can_be_read(self):
+        self.put_projects(acme=130, other=10)
+        w = self.work
+        head = '{"session_id": "t1", "hook_event_name": "UserPromptSubmit", "cwd": "%s", "prompt": "SECRET-CONVERSATION' 
+        self.assertIn("block", self.ask("", (head % (w + "/acme")).encode()).out)               # cut inside the prompt
+        self.assertIn("deny", self.ask("", b'{"cwd": "%s", "tool_input": {"command": "ls' % (w + "/acme").encode()).out)  # no event name: a tool call
+        self.assertEqual(core.Response(0), self.ask("", (head % (w + "/other")).encode()))      # fine project
+        self.assertEqual(core.Response(0), self.ask("", b'{"session_id": "t1", "hook_event_name": "UserPromptSub'))  # no cwd
+        self.assertEqual(core.Response(0), self.ask("", (head % "/elsewhere").encode()))
+        self.assertEqual(core.Response(0), self.ask("", b"garbage"))
+        self.assertNotIn("SECRET-CONVERSATION", self.ask("", (head % (w + "/acme")).encode()).out)
+
+    def test_what_codex_would_throw_away_is_never_sent(self):
+        """Codex counts a refusal with an empty reason, or an unknown key, as invalid and lets the call through."""
+        allowed = {"continue", "decision", "hookSpecificOutput", "reason", "stopReason", "suppressOutput", "systemMessage"}
+        specific = {"hookEventName", "permissionDecision", "permissionDecisionReason", "additionalContext", "updatedInput"}
+        self.put_projects(acme=0)
+        seen = 0
+        for used in (85, 105, 112):
+            self.put_projects(acme=used)
+            for raw in (None, hook_json("PreToolUse", tool_name="Bash", session_id="t1", cwd=self.work + "/acme", tool_input={"command": "ls"})):
+                answer = self.ask(self.work + "/acme", raw)
+                if not answer.out:
+                    continue
+                seen += 1
+                out = json.loads(answer.out)
+                self.assertLessEqual(set(out), allowed)
+                if "decision" in out:
+                    self.assertEqual("block", out["decision"])
+                    self.assertTrue(out["reason"].strip())
+                for key in ("systemMessage", "reason"):
+                    if key in out:
+                        self.assertTrue(out[key].strip())
+                inner = out.get("hookSpecificOutput")
+                if inner:
+                    self.assertLessEqual(set(inner), specific)
+                    self.assertIn(inner["hookEventName"], ("PreToolUse", "UserPromptSubmit"))
+                    if "permissionDecision" in inner:
+                        self.assertEqual("deny", inner["permissionDecision"])  # never "allow"
+                        self.assertTrue(inner["permissionDecisionReason"].strip())
+                    if "additionalContext" in inner:
+                        self.assertTrue(inner["additionalContext"].strip())
+        self.assertEqual(5, seen)  # 85: one warning; 105: a block and a wrap-up note; 112: a block and a deny
+        for kind in ("prompt", "tool"):  # every wording, in both languages
+            for lang in ("en", "zh-Hant"):
+                i18n.set_lang(lang)
+                for action in ("warn", "wrapup", "deny"):
+                    for key in ("guard.say_warn", "guard.say_wrapup", "guard.say_deny", "guard.protected", "guard.unreadable"):
+                        message = i18n.t(key, subject="acme", percent=105)
+                        out = json.loads(codex.respond(action, kind, message).out or "{}")
+                        self.assertLessEqual(set(out), allowed)
+        i18n.set_lang("en")
+
 
 class AllowTest(Case):
     def setUp(self):
@@ -829,8 +959,8 @@ class FileTest(Case):
         self.assertEqual("demo-dev", d["sessions"]["s1"])
         self.assertEqual({"acme": {"used": 130, "budget": 1000}}, d["projects"])
         self.assertEqual(NOW.timestamp(), d["generated"])
-        self.assertNotIn("PLANTED", json.dumps({k: v for k, v in d.items() if k != "paths"}))  # no text; the directories are in "paths"
-        self.assertEqual(["acme"], list(d["paths"].values()))
+        self.assertNotIn("PLANTED", json.dumps(d))
+        self.assertNotIn(self.home, json.dumps(d))
         event = {"kind": "prompt", "session": "s1", "agent": None}
         self.assertEqual(("block_tool", "acme/oauth", 130), tuple(judge(event, d, None, d["generated"])))
         self.assertEqual(result.cards["acme/oauth"]["used"], 130)
@@ -840,11 +970,14 @@ class FileTest(Case):
         self.run_usage(self.doing())
         self.assertFalse(os.path.exists(self.path))
 
-    def test_the_limits_file_keeps_the_project_directories_privately_and_a_claude_stop_does_not_print_them(self):
+    def test_the_limits_file_keeps_the_project_directories_as_numbers_only_and_privately(self):
+        os.makedirs(self.home + "/" + SECRET)  # the project's directory, which the config names
         self.spend(130)
         self.run_usage(self.doing())
         doc_ = limits.read(self.path)
-        self.assertEqual({self.home + "/" + SECRET: "acme"}, doc_["paths"])
+        self.assertEqual({limits.identity(os.stat(self.home + "/" + SECRET)): "acme"}, doc_["paths"])
+        self.assertNotIn(SECRET, open(self.path).read())
+        self.assertNotIn(self.home, open(self.path).read())
         self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
         out = cli.hook(claude, hook_json("UserPromptSubmit", session_id="s1", prompt="x", cwd=self.home + "/" + SECRET),
                        NOW.timestamp() + 5, self.path, self.home + "/none.json")

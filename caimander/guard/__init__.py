@@ -1,5 +1,4 @@
 """Usage guard: a decision from numbers (core), a file the scan writes (limits), one class per tool (claude, ...)."""
-import os
 from typing import NamedTuple, Optional
 
 from . import core, limits
@@ -9,15 +8,6 @@ class Verdict(NamedTuple):
     decision: str
     subject: str = ""      # "project/card" or "project": what ran out
     percent: int = 0
-
-
-def _project_of(paths, cwd):
-    """The project of the longest directory in paths that contains cwd, or None."""
-    if not isinstance(paths, dict) or not isinstance(cwd, str) or not cwd.startswith("/"):
-        return None
-    cwd = os.path.normpath(cwd)
-    found = [p for p in paths if cwd == p or cwd.startswith(p.rstrip("/") + "/")]
-    return paths[max(found, key=len)] if found else None
 
 
 def judge(event, doc, overrides, now):
@@ -34,8 +24,8 @@ def judge(event, doc, overrides, now):
         if event.get("by_cwd"):
             # A tool with no status files (Codex): the project is the one whose directory the session works in, and only
             # the project's budget counts. A directory that belongs to none, or a tool the user exempted: no verdict.
-            project = _project_of(doc.get("paths"), event.get("cwd"))
-            if project is None or event.get("source") in doc["exempt"]:
+            project = limits.project_at(doc.get("paths"), event.get("cwd"))
+            if project is None or "tool:" + str(event.get("source")) in doc["exempt"]:
                 return Verdict(core.ALLOW)
             pairs = [(project, doc["projects"].get(project))]
         else:

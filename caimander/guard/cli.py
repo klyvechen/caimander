@@ -28,7 +28,11 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
         session = tool.session_of(raw)
         if session and session in ((doc or {}).get("sessions") or {}):
             return tool.respond("deny", "", t("guard.unreadable"))
-        return quiet
+        if not getattr(tool, "BY_CWD", False):
+            return quiet
+        event = tool.parse_partial(raw)  # a tool known by its directory: if that can still be read, judge by it
+        if not event["cwd"]:
+            return quiet
     if event is None:
         return quiet
     event.update(by_cwd=getattr(tool, "BY_CWD", False), source=tool.NAME)
@@ -128,6 +132,8 @@ def say_status(info):
                     line = t("guard.ineffective")
                 elif item.get("slow_seconds"):
                     line += t("guard.slow", n=item["slow_seconds"])
+                if getattr(TOOLS[name], "NOTE", None):
+                    line += t(TOOLS[name].NOTE)
         lines.append("%s: %s" % (name, line))
     data = info["data"]
     lines.append(t("guard.data_off") if data.get("enabled") is False else

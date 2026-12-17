@@ -99,7 +99,7 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 | `images` | `{"enabled": true, "max_kb": 500}`：顯示任務截圖，預設關閉。`max_kb` 是每張圖的上限，預設 500，最多 10240（10 MB）。截圖沒辦法像文字一樣遮罩，確定 agent 不會把機密截進去，再打開。 |
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`：每週 token 配額。input、output、寫入快取都算；讀取快取會顯示，但不算進配額。每週從本機時間週一 00:00 開始。 |
 
-| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []}`：用量守門（見下方「用量守門」）。預設關閉。百分比是相對於卡片或專案的額度；`max_age` 單位是秒；`exempt` 列出永遠不擋的 agent。 |
+| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []}`：用量守門（見下方「用量守門」）。預設關閉。百分比是相對於卡片或專案的額度；`max_age` 單位是秒；`exempt` 列出永遠不擋的 agent（`"tool:codex"` 是豁免 Codex 這個工具）。 |
 | `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`：id 以 `prefix` 開頭的卡片，預設建議用哪個 AI 和多少 token 額度。第一筆符合的生效；卡片自己寫的 `ai`、`budget` 優先。 |
 
 token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀數字），加上用量紀錄檔（SPEC.md 第 9 節）。其他機器的 token，只有在 remotes 設了 `"usage": true` 才會計算（見下方）。
@@ -163,7 +163,13 @@ hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了�
 
 移除：`caimander guard uninstall claude --apply` 只拿掉執行 `caimander guard claude` 的那幾筆。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
 
-Codex 也支援：上面的指令把 `claude` 換成 `codex` 即可（改的是 `~/.codex/hooks.json`，同樣寫完整路徑、`status` 同樣實際跑一次檢查）。Codex 要你在它的 `/hooks` 畫面審核並信任後，新的 hook 才會執行。Codex 的 session 沒有進度檔，所以它受「工作目錄所屬專案」的額度（`budgets`）限制：目錄取設定檔 `projects.<名稱>.paths` 裡最長的符合者；沒有卡片額度；工作目錄不屬於任何專案的 session 不會被擋；在 `guard` 設 `"exempt": ["codex"]` 可以讓 Codex 通過。限額檔現在會列出這些目錄（那是你自己的私人快取；hook 的輸出絕不帶路徑）。**Codex 會被專案額度擋，但它自己的用量目前還沒算進該專案的用量**，因為 Codex 的紀錄看不出 session 屬於哪個專案；在那之前，Codex 只會被其他工具已經用掉的量擋住。
+Codex 也支援：上面的指令把 `claude` 換成 `codex` 即可（改的是 `~/.codex/hooks.json`，同樣寫完整路徑、`status` 同樣實際跑一次檢查）。
+
+- **要在 Codex 裡信任。** Codex 要你在它的 `/hooks` 畫面審核並信任後，新的 hook 才會執行；重新 `install` 換了指令之後，要再信任一次。`guard status` 的 `codex` 那一行也會提醒。
+- **`uninstall` 之後**，請到 Codex 的 `/hooks` 確認你其他的 hook 仍在執行。
+- **限制什麼。** Codex 的 session 沒有進度檔，所以它受「工作目錄所屬專案」的額度（`budgets`）限制：目錄取設定檔 `projects.<名稱>.paths` 裡最深的符合者。比對的是「同一個資料夾」，不是文字，所以 symlink、`/tmp` 對 `/private/tmp`、大小寫、`//` 都沒有影響。限額檔只存資料夾的 device 和 inode 數字，不存路徑。沒有卡片額度；工作目錄不屬於任何專案的 session 不會被擋。要讓 Codex 通過，在 `guard.exempt` 寫 `"tool:codex"`（單寫 `"codex"` 指的是名叫 codex 的 agent，不是這個工具）。
+- **是減速丘，不是牆。** Codex 讓模型自己指定指令的工作目錄（`workdir`），所以離開專案目錄的 session 就不再受這個專案限制。
+- **它自己的用量還沒算進去。** Codex 會被專案額度擋，但它自己的用量目前還沒算進該專案的用量，因為 Codex 的紀錄看不出 session 屬於哪個專案；在那之前，Codex 只會被其他工具已經用掉的量擋住。
 
 ### 被擋下時
 
