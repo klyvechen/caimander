@@ -15,7 +15,7 @@ from unittest import mock
 from datetime import datetime, timedelta
 
 from caimander import board, config, i18n, notify, server, spec, usage
-from caimander.guard import Verdict, claude, cli, codex, core, install, judge, limits
+from caimander.guard import Verdict, agy, claude, cli, codex, core, install, judge, limits
 
 from .test_usage import NOW, SECRET, Case, snap
 
@@ -743,6 +743,232 @@ class CodexInstallTest(InstallTest):
         self.assertIn("caimander guard codex", out.getvalue())
 
 
+
+
+AGY_FILE = {"my-linter": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"command": "./lint.sh", "timeout": 10}]}]},
+            "safety-gate": {"PreToolUse": [{"matcher": "run_command", "hooks": [{"command": "./check.sh"}]}],
+                            "PreInvocation": [{"type": "command", "command": "./remind.sh"}]}}
+
+
+def agy_json(event, **fields):
+    return json.dumps(dict({"hookEventName": event, "conversationId": "c1", "cwd": "/x", "workspacePaths": ["/x"]},
+                           **fields)).encode()
+
+
+class AgySettingsTest(unittest.TestCase):
+    def test_add_puts_a_group_of_ours_next_to_the_others_and_is_idempotent(self):
+        once = agy.add(AGY_FILE)
+        self.assertEqual(AGY_FILE, {k: v for k, v in once.items() if k != agy.GROUP})
+        group = once[agy.GROUP]
+        self.assertEqual(["*"], [e["matcher"] for e in group["PreToolUse"]])
+        self.assertEqual({"type": "command", "command": agy.MARK, "timeout": 30}, group["PreInvocation"][0])  # flat, no matcher
+        self.assertEqual({"type": "command", "command": agy.MARK, "timeout": 30}, group["PreToolUse"][0]["hooks"][0])
+        self.assertIs(once, agy.add(once, agy.MARK))
+        self.assertEqual((True, True), agy.side_by_side(once))
+        self.assertEqual((False, True), agy.side_by_side(AGY_FILE))
+        self.assertEqual((False, False), agy.side_by_side({}))
+
+    def test_a_new_command_replaces_ours_in_place_and_remove_takes_only_ours(self):
+        old = agy.add(AGY_FILE)
+        new = agy.add(old, "/usr/bin/python3 -m caimander guard agy")
+        self.assertEqual(["/usr/bin/python3 -m caimander guard agy"], agy.commands(new))
+        self.assertEqual(list(old), list(new))  # same place in the file
+        self.assertEqual(AGY_FILE, agy.remove(new))
+        self.assertEqual(AGY_FILE, agy.remove(AGY_FILE))
+        self.assertEqual({}, agy.remove(agy.add({})))
+
+    def test_it_is_not_confused_with_the_other_tools_or_a_lookalike(self):
+        self.assertTrue(agy.is_ours("/usr/bin/python3 -m caimander guard agy"))
+        for command in ("caimander guard claude", "caimander guard codex", "x; caimander guard agy", "sh -c 'caimander guard agy'"):
+            self.assertFalse(agy.is_ours(command), command)
+        self.assertEqual([], agy.commands({"mine": {"PreInvocation": [{"command": "caimander guard codex"}]}}))
+
+    def test_a_group_of_that_name_that_holds_other_things_is_never_touched(self):
+        mixed = {agy.GROUP: {"PreInvocation": [{"command": "./mine.sh"}]}}
+        for call in (agy.add, agy.remove):
+            with self.assertRaises(ValueError):
+                call(mixed)
+        for bad in ([], {"a": []}, {"a": "x"}):
+            with self.assertRaises(ValueError):
+                agy.add(bad)
+
+    def test_a_group_switched_off_is_not_installed(self):
+        off = dict(agy.add({}), **{})
+        off[agy.GROUP] = dict(off[agy.GROUP], enabled=False)
+        self.assertEqual((False, False), agy.side_by_side(off))
+        self.assertEqual(agy.add({}), agy.add(off))  # install turns it on again
+
+    def test_the_snippet_is_what_install_adds(self):
+        self.assertEqual(json.loads(agy.install_snippet()), {agy.GROUP: agy.add({})[agy.GROUP]})
+
+
+class AgyHookTest(Case):
+    """The Antigravity hook: its JSON in, its own words out, by the working directory."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(i18n.set_lang, "en")
+        self.limits, self.override = os.path.join(self.home, "l.json"), os.path.join(self.home, "o.json")
+        self.work = os.path.realpath(self.home) + "/work/acme"
+        os.makedirs(self.work)
+        self.used = 0
+
+    def put(self, used, **more):
+        with open(self.limits, "w") as f:
+            json.dump(doc(used=0, projects={"acme": {"used": used, "budget": 100}}, sessions={}, agents={}, cards={},
+                          paths=limits.directories(((self.work, "acme"),)), **more), f)
+
+    def ask(self, raw):
+        return cli.hook(agy, raw, 1000, self.limits, self.override)
+
+    def prompt(self, **fields):
+        return agy_json("PreInvocation", invocationNum=0, initialNumSteps=1, lastUserInput="SECRET-CONVERSATION",
+                        **dict({"cwd": self.work}, **fields))
+
+    def tool(self, name="run_command", args=None, **fields):
+        return agy_json("PreToolUse", toolCall={"id": "t", "name": name, "args": args or {"CommandLine": "ls"}},
+                        **dict({"cwd": self.work}, **fields))
+
+    def test_under_the_budget_it_says_nothing_at_all(self):
+        self.put(50)
+        for raw in (self.prompt(), self.tool()):
+            self.assertEqual((0, "", ""), tuple(self.ask(raw)))
+
+    def test_at_100_the_model_is_told_to_wrap_up_and_a_tool_call_goes_through(self):
+        self.put(105)
+        self.assertEqual((0, "", ""), tuple(self.ask(self.tool())))  # no channel on a tool call: and it is not blocked
+        answer = self.ask(self.prompt())
+        self.assertEqual(0, answer.code)
+        out = json.loads(answer.out)
+        self.assertEqual(["injectSteps"], list(out))
+        message = out["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("acme", message)
+        self.assertNotIn("terminationBehavior", out)
+
+    def test_at_110_the_invocation_is_stopped_and_the_tool_call_denied_each_in_its_own_words(self):
+        self.put(130)
+        out = json.loads(self.ask(self.prompt()).out)
+        self.assertEqual({"injectSteps", "terminationBehavior"}, set(out))
+        self.assertEqual("terminate", out["terminationBehavior"])
+        step = out["injectSteps"][0]["errorMessage"]
+        self.assertTrue(step["userMessage"])
+        out = json.loads(self.ask(self.tool()).out)
+        self.assertEqual({"decision", "reason"}, set(out))
+        self.assertEqual("deny", out["decision"])
+        self.assertTrue(out["reason"])
+
+    def test_nothing_it_prints_carries_the_conversation_and_every_answer_exits_0(self):
+        for used in (85, 105, 130):
+            self.put(used)
+            for raw in (self.prompt(), self.tool(args={"CommandLine": "echo SECRET-CONVERSATION"})):
+                answer = self.ask(raw)
+                self.assertEqual(0, answer.code)  # any other code is let through by agy
+                self.assertNotIn("SECRET-CONVERSATION", answer.out + answer.err)
+        i18n.set_lang("zh-Hant")
+        self.assertIn("acme", self.ask(self.tool()).out)
+
+    def test_the_folder_decides_by_cwd_or_by_the_first_workspace(self):
+        self.put(130)
+        self.assertEqual("", self.ask(self.tool(cwd="/elsewhere", workspacePaths=["/elsewhere"])).out)
+        self.assertEqual("", self.ask(self.tool(cwd="", workspacePaths=[])).out)  # no workspace: no project
+        self.assertIn("deny", self.ask(self.tool(cwd="", workspacePaths=[self.work])).out)
+        self.assertIn("deny", self.ask(self.tool(cwd=self.work + "/not/yet/made")).out)
+
+    def test_the_tools_of_the_user_are_protected_by_agy_names_too(self):
+        self.put(0)
+        for name, args in (("run_command", {"CommandLine": "caimander guard allow acme --tokens 5"}),
+                           ("write_file", {"Path": os.path.join(self.home, ".config/caimander/guard-override.json"), "Content": "{}"}),
+                           ("edit_file", {"Path": "guard-limits.json", "Target": "a", "Replacement": "b"})):
+            self.assertIn("deny", self.ask(self.tool(name, args)).out, name)
+        for name, args in (("read_file", {"Path": "guard-limits.json"}),
+                           ("write_file", {"Path": "README.md", "Content": "caimander guard install"}),
+                           ("edit_file", {"Path": "a.py", "Target": "guard-limits.json", "Replacement": "x"})):
+            self.assertEqual("", self.ask(self.tool(name, args)).out, name)
+
+    def test_input_it_cannot_read_is_let_through_and_a_cut_off_one_is_judged_by_its_directory(self):
+        self.put(130)
+        self.assertEqual((0, "", ""), tuple(self.ask(b"not json")))
+        self.assertEqual((0, "", ""), tuple(self.ask(b"[]")))
+        self.assertEqual((0, "", ""), tuple(self.ask(json.dumps({"hookEventName": ["x"]}).encode())))
+        self.assertEqual((0, "", ""), tuple(self.ask(agy_json("SessionStart", cwd=self.work))))  # not an event of ours
+        cut = self.tool()[:-12]
+        self.assertIn("deny", self.ask(cut).out)
+        self.assertEqual("", self.ask(b'{"hookEventName": "PreToolUse", "cwd": "/nowhere"').out)
+
+    def test_exempting_the_tool_lets_it_through(self):
+        self.put(130, exempt=["tool:agy"])
+        self.assertEqual("", self.ask(self.tool()).out)
+        self.assertEqual("", self.ask(self.prompt()).out)
+
+    def test_main_runs_it_and_prints_only_the_answer(self):
+        self.put(130)
+        out, err = io.StringIO(), io.StringIO()
+        self.assertEqual(0, cli.main(["agy"], stdin=io.BytesIO(self.tool()), out=out, err=err, now=1000,
+                                     limits_path=self.limits, override_path=self.override))
+        self.assertEqual("deny", json.loads(out.getvalue())["decision"])
+        self.assertEqual("", err.getvalue())
+        out = io.StringIO()
+        self.assertEqual(0, cli.main(["agy", "--snippet"], out=out))
+        self.assertIn("caimander guard agy", out.getvalue())
+
+
+class AgyInstallTest(Case):
+    """install, uninstall and status for agy under the temporary HOME (never the real ~/.gemini)."""
+
+    def setUp(self):
+        super().setUp()
+        patch = terminal()
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.path = os.path.expanduser(agy.SETTINGS)
+        self.assertTrue(self.path.startswith(self.home))
+        os.makedirs(os.path.dirname(self.path))
+        self.when = datetime(2026, 12, 17, 9, 30, 5)
+
+    def write(self, value, mode=0o640):
+        with open(self.path, "w") as f:
+            f.write(value if isinstance(value, str) else json.dumps(value, indent=2))
+        os.chmod(self.path, mode)
+
+    def text(self):
+        with open(self.path) as f:
+            return f.read()
+
+    def test_install_writes_our_group_and_keeps_the_others_and_uninstall_takes_it_out(self):
+        self.write(AGY_FILE)
+        self.assertFalse(install.change(agy, agy.SETTINGS, False, False, self.when)["applied"])  # a dry run writes nothing
+        self.assertEqual(AGY_FILE, json.loads(self.text()))
+        result = install.change(agy, agy.SETTINGS, False, True, self.when)
+        self.assertTrue(result["applied"], result)
+        written = json.loads(self.text())
+        self.assertEqual(AGY_FILE, {k: v for k, v in written.items() if k != agy.GROUP})
+        self.assertEqual([install.command_for("agy")], agy.commands(written))
+        self.assertIn(".gemini/config/hooks.json", self.path)
+        self.assertEqual(0o640, stat.S_IMODE(os.stat(self.path).st_mode))
+        self.assertTrue(result["backup"])
+        self.assertEqual("guard.already", install.change(agy, agy.SETTINGS, False, True, self.when)["code"])
+        self.assertTrue(install.change(agy, agy.SETTINGS, True, True, self.when)["applied"])
+        self.assertEqual(AGY_FILE, json.loads(self.text()))
+
+    def test_a_file_that_is_not_a_map_of_groups_is_left_alone(self):
+        self.write({"hooks": {"PreToolUse": []}, "version": 1})
+        before = self.text()
+        result = install.change(agy, agy.SETTINGS, False, True, self.when)
+        self.assertFalse(result["ok"])
+        self.assertEqual(before, self.text())
+
+    def test_status_runs_what_is_written_and_sees_that_it_works(self):
+        self.write(agy.add({}, install.command_for("agy")))
+        info = cli.status(1000)["tools"]["agy"]
+        self.assertEqual((True, False, True, False), (info["installed"], info["alongside"], info["effective"], info["mismatch"]))
+        self.write(agy.add({}, "/nonexistent/python -m caimander guard agy"))
+        info = cli.status(1000)["tools"]["agy"]
+        self.assertEqual((True, True), (info["installed"], info["mismatch"]))  # not ours to run
+
+    def test_the_selftest_event_gets_no_answer_from_the_agy_hook(self):
+        done = subprocess.run([sys.executable, "-m", "caimander", "guard", "agy"], input=install.SELFTEST_EVENT.encode(),
+                              capture_output=True, timeout=30, env=dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        self.assertEqual((0, b"", b""), (done.returncode, done.stdout, done.stderr))
 
 
 class CodexQuotaTest(Case):

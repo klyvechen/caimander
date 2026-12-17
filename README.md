@@ -164,6 +164,13 @@ To remove it: `caimander guard uninstall claude --apply` takes out exactly the e
 
 Codex also works: use `codex` in place of `claude` in the commands above (it edits `~/.codex/hooks.json`, with the same full-path command and the same check by `status`).
 
+Antigravity CLI (`agy`) also works: use `agy` in place of `claude` (it edits `~/.gemini/config/hooks.json`, as its own group named `caimander-guard`, with the same full-path command, a 30-second `timeout` and the same check by `status`).
+
+- **Held by folder, like Codex.** A conversation is held to the budget of the project whose directory it works in (`cwd`, else its first workspace folder); exempt it with `"tool:agy"`. Its own token use is not counted yet.
+- **At 110% it stops the model, at 100% it asks for a wrap-up.** `PreInvocation` fires before every model call, so past 100% the model gets a wrap-up note, and past 110% the call to the model is stopped and tool calls are denied. agy cannot tell a new prompt from the rest of a turn, so a new prompt is not refused at 100%.
+- **agy lets a hook through when it fails.** For hooks you write yourself, agy ignores a crash, a timeout or output it cannot read, so the guard is a reminder, not a wall; its refusals are exit 0 with JSON. Open `/hooks` in agy to see that it is loaded, also after `uninstall`.
+
+
 - **Trust it in Codex.** Codex runs a new hook only after you have reviewed and trusted it on its `/hooks` screen, and again after a new `install` changes the entry (the entry also carries a 30-second `timeout`, so the next `install` after an upgrade changes it once). `guard status` repeats this on the `codex` line.
 - **After `uninstall`,** open `/hooks` in Codex and check that your other hooks are still running.
 - **What it limits.** A Codex session has no status file, so it is held to the budget (`budgets`) of the project whose directory (`projects.<name>.paths` in the config) it works in, the deepest matching directory winning. Directories are matched as folders, not as text, so a symlink, `/tmp` against `/private/tmp`, upper or lower case or `//` do not matter. The limits file keeps only the folders' device and inode numbers, no path. There is no card budget; a session in a directory that belongs to no project is not stopped. To let Codex through, write `"tool:codex"` under `guard.exempt` (a plain `"codex"` names an agent, not the tool).

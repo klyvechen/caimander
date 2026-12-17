@@ -9,9 +9,9 @@ from datetime import datetime
 from .. import i18n
 from ..files import write_atomic
 from ..i18n import t
-from . import claude, codex, core, install, judge, limits
+from . import agy, claude, codex, core, install, judge, limits
 
-TOOLS = {"claude": claude, "codex": codex}  # the next tool is one more entry (and its own module)
+TOOLS = {"claude": claude, "codex": codex, "agy": agy}  # the next tool is one more entry (and its own module)
 
 
 READ_LIMIT = 32 << 20  # a hook's input is read up to this much; bigger is read as far as this
