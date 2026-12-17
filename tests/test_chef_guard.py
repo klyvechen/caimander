@@ -255,9 +255,54 @@ class RoleTest(Case):
             self.assertFalse(self.denied(self.ask("Bash", env=chef_env, command="caimander board --json")), label)
             self.assertFalse(self.denied(self.ask("Skill", env=chef_env, skill="chef")), label)
 
-    def test_without_the_variable_or_with_another_value_nothing_changes(self):
-        for env in ({}, {"CAIMANDER_ROLE": ""}, {"CAIMANDER_ROLE": "Chef"}, {"CAIMANDER_ROLE": "chef "}, {"CAIMANDER_ROLE": "dev"}, {"CAIMANDER_ROLE": "pm"}):
-            self.assertFalse(self.denied(self.ask("Write", env=env, file_path="/x", content="y")), env)
+    def test_k1_without_the_variable_nothing_changes(self):
+        self.assertFalse(self.denied(self.ask("Write", env={}, file_path="/x", content="y")))
+
+    def test_k1_a_value_that_is_not_chef_refuses_every_tool_call_and_never_repeats_the_value(self):
+        for value in ("", "Chef", "CHEF", "chef ", " chef", "chef\n", "dev", "pm", "chef,pm", "chef=1", "ｃｈｅｆ", "chéf", "0", "SECRET-VALUE-9"):
+            env = {"CAIMANDER_ROLE": value}
+            for tool, args in (("Bash", {"command": "caimander board --json"}), ("Write", {"file_path": "/x", "content": "y"}),
+                               ("Skill", {"skill": "chef"}), ("Read", {"file_path": "/x"}), ("mcp__a__b", {})):
+                answer = self.ask(tool, env=env, **args)
+                self.assertTrue(self.denied(answer), (value, tool))
+                self.assertIn("CAIMANDER_ROLE", answer.out)
+            raw = hook_json("UserPromptSubmit", prompt="hello", session_id="s")
+            self.assertEqual((0, ""), tuple(cli.hook(claude, raw, 1000, self.limits, self.override, env=env))[:2], value)   # a prompt is not a tool call
+        answer = self.ask("Write", env={"CAIMANDER_ROLE": "SECRET-VALUE-9"}, file_path="/x")
+        self.assertNotIn("SECRET-VALUE-9", answer.out)
+        self.assertEqual((2, ""), (cli.hook(claude, b"{broken", 1000, self.limits, self.override, env={"CAIMANDER_ROLE": "dev"}).code, ""))   # unreadable: refused
+
+    def test_k1_the_message_is_in_the_language_of_the_file_or_english(self):
+        answer = self.ask("Write", env={"CAIMANDER_ROLE": "dev"}, file_path="/x")
+        self.assertIn("does not know", answer.out)
+
+    def test_k1_a_key_twice_anywhere_in_the_input_is_refused_for_the_chef(self):
+        env = {"CAIMANDER_ROLE": "chef"}
+        good = b'{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_input":{"command":"caimander board --json"}}'
+        self.assertEqual((0, ""), tuple(cli.hook(claude, good, 1000, self.limits, self.override, env=env))[:2])
+        for raw in (b'{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_name":"Write","tool_input":{"command":"caimander board --json"}}',
+                    b'{"hook_event_name":"PreToolUse","tool_name":"Write","tool_name":"Bash","tool_input":{"command":"caimander board --json"}}',
+                    b'{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"caimander board --json","command":"rm -rf x"}}',
+                    b'{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_name":"Bash","tool_input":{"command":"caimander board --json"}}',
+                    b'{"a":{"b":1,"b":2},"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"caimander board --json"}}',
+                    b'{"hook_event_name":"UserPromptSubmit","prompt":"x","prompt":"y"}'):
+            answer = cli.hook(claude, raw, 1000, self.limits, self.override, env=env)
+            self.assertNotEqual((0, ""), (answer.code, answer.out), raw)
+        # without the variable a repeated key is the tool's own business, as before
+        dup = b'{"hook_event_name":"UserPromptSubmit","prompt":"x","prompt":"y"}'
+        self.assertEqual((0, ""), tuple(cli.hook(claude, dup, 1000, self.limits, self.override, env={}))[:2])
+
+    def test_k1_input_too_big_to_check_is_refused_for_the_chef(self):
+        pad = "x" * (chef.BIG + 10)
+        raw = json.dumps({"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "ToolSearch", "tool_input": {"pad": pad}}).encode()
+        self.assertNotEqual((0, ""), tuple(cli.hook(claude, raw, 1000, self.limits, self.override, env={"CAIMANDER_ROLE": "chef"}))[:2])
+        self.assertEqual((0, ""), tuple(cli.hook(claude, raw, 1000, self.limits, self.override, env={}))[:2])
+
+    def test_k1_duplicate_keys_function(self):
+        self.assertTrue(chef.duplicate_keys(b'{"a":1,"a":2}'))
+        self.assertTrue(chef.duplicate_keys(b'{"a":[{"b":1,"b":1}]}'))
+        for fine in (b'{"a":1,"b":{"a":2}}', b'[1,1]', b'{}', b'', b'{broken', b'\xff', b'null'):
+            self.assertFalse(chef.duplicate_keys(fine), fine)
 
     def test_input_that_cannot_be_read_is_refused_for_the_chef_only(self):
         for raw in (b"{broken", b"", b"[1]", b"\xff\xfe"):

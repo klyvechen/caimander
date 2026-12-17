@@ -24,12 +24,15 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
     doc = limits.read(limits_path)
     # a session started as the chef (CAIMANDER_ROLE=chef, inherited from the tool): read-only, with or without a limits file
     role = (os.environ if env is None else env).get(chef.ROLE_ENV)
+    unknown = role is not None and role not in chef.ROLES   # set to something else (Chef, "chef ", dev, ""): never taken as unset
     role = role if role in chef.ROLES else None
+    if role and (len(raw) > chef.BIG or chef.duplicate_keys(raw)):
+        return tool.respond("deny", "", t("guard.chef_denied"))   # which of two values a key has is not for the guard to guess
     try:
         event = tool.parse(raw)
     except ValueError:  # not readable: refused only when it is from a session we know is limited, which we cannot check
-        if role:
-            return tool.respond("deny", "", t("guard.chef_denied"))
+        if role or unknown:
+            return tool.respond("deny", "", t("guard.role_unknown" if unknown else "guard.chef_denied"))
         session = tool.session_of(raw)
         if session and session in ((doc or {}).get("sessions") or {}):
             return tool.respond("deny", "", t("guard.unreadable"))
@@ -41,6 +44,8 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
     if event is None:
         return quiet
     event.update(by_cwd=getattr(tool, "BY_CWD", False), source=tool.NAME)
+    if unknown and event["kind"] == "tool":
+        return tool.respond("deny", "tool", t("guard.role_unknown"))  # the value itself is not repeated
     if event["kind"] == "tool" and core.touches_limits(event["tool"], event["input"]):
         return tool.respond("deny", "tool", t("guard.protected"))  # even when the data is old or missing
     if role:
