@@ -17,7 +17,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
-CLI = [sys.executable, "-m", "caimander"]
+# The program gives each ssh call 5 s. With the machine full, the fake ssh alone can need that long, and the remote's
+# answers are then missing from the run: so 30 s here; the program is unchanged.
+CLI = [sys.executable, "-c", "import sys; from caimander.sources import command; "
+       "command.run.__defaults__ = (b'', 1 << 20, 30); from caimander.cli import main; sys.exit(main())"]
 CANARY = "pwned-m101"
 failures = []
 

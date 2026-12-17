@@ -158,7 +158,7 @@ class World:
 
     def hook(self, event, raw=None, **kw):
         data = raw if raw is not None else json.dumps(event).encode()
-        return self.run("guard", "claude", stdin=data, timeout=10, **kw)
+        return self.run("guard", "claude", stdin=data, timeout=25, **kw)  # Claude Code gives a hook 60 s; this only has to catch a hang
 
     def ask(self, event, want, what, **kw):
         got = verdict(self.hook(event, **kw))
@@ -1795,9 +1795,17 @@ def install_bad_files():
 
 # These depend on the local week or day, so they run in both zones. The others (levels, files, hook input, install...)
 # look at nothing local: they run once, in the first zone.
+# These depend on the local week or day (the week boundary, an allowance of this week, ages), so they run in both zones.
+# The others (levels, wrap-up, stall, files, hook input, install...) look at percentages, minutes and bytes only:
+# they run once, in the first zone.
 ZONE_CASES = (install_writes, install_replaces_the_old_form, uninstall_takes_both_forms, merged_commands_are_not_touched,
-              selftest_runs_only_what_install_writes, guard_off_releases_at_once, wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh, stalled_exit_code, data_age, overrides, never_lowered, sessions_cap, week_and_zone, week_sequence, agent_expiry)
-CASES = ZONE_CASES + (subjects, levels, limits_files, hook_input, status_files, many, allow_command, install, install_bad_files)
+              selftest_runs_only_what_install_writes, guard_off_releases_at_once, data_age, overrides, never_lowered,
+              sessions_cap, week_and_zone, week_sequence, agent_expiry)
+CASES = ZONE_CASES + (wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
+                      stalled_exit_code, subjects, levels, limits_files, hook_input, status_files, many, allow_command,
+                      install, install_bad_files)
+
+
 def run_cases():
     """Every case makes its own worlds (temp HOME), so they run side by side; one zone per process (zone is a global)."""
     def one(case):
