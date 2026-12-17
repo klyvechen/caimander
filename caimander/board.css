@@ -389,3 +389,25 @@ html:lang(en) .dt thead th{white-space:normal}
 .stall{background:var(--call);color:#fff;border-bottom:3px solid var(--disp)}
 .stall .wrap{display:flex;align-items:flex-start;gap:10px;padding-top:10px;padding-bottom:10px;font-size:14px;font-weight:600;line-height:1.5}
 .stall .wrap::before{content:"?"/"";flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:1px;border:1.5px dashed currentColor;border-radius:4px;font-size:13px;font-weight:700}
+
+/* pools: one weekly bar per provider under the header; same three colours as the project budget bar (design/pool.md) */
+.pools{background:var(--panel);border-bottom:1px solid var(--line)}
+.pools .wrap{padding-top:12px;padding-bottom:14px}
+.pools .poh{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;margin-bottom:8px}
+.pools h2{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.pools .poh p{margin:0;font-size:13px;color:var(--ink3)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px 24px}
+.pool.bud{margin:0;padding:8px 10px;border:1px solid var(--line2);border-radius:6px}
+.pool .pn{margin-right:8px;font-size:15px;color:var(--ink)}
+.pool.over .pn{color:#fff}
+.pool .pf,.pool .pc{margin:0;line-height:1.45}
+.pool .est{padding:0 5px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:400;white-space:nowrap}
+.pool .pc{color:var(--budget-warn);font-weight:600}
+.pool .pc::before{content:"▲"/"";margin-right:.35em}
+.pool.over{border-color:var(--call)}
+.pool.over .pf,.pool.over .pc{color:var(--call-ink);font-weight:400}
+.pool.none{border-style:dashed;border-color:var(--ink3);color:var(--ink2)}
+.pool.none .pu{padding:0 6px;border:1.5px dashed currentColor;border-radius:3px;font-weight:700}
+@media (max-width:899px){
+  .pgrid{grid-template-columns:minmax(0,1fr);gap:8px}
+}
