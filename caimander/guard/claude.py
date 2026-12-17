@@ -62,7 +62,8 @@ def parse(raw):
         return None
     return {"kind": kind, "tool": str(doc.get("tool_name") or "")[:64] if kind == "tool" else "",
             "session": _short(doc.get("session_id")), "cwd": _short(doc.get("cwd"), 4096),
-            "agent": None, "input": doc.get("tool_input") if kind == "tool" else None}
+            "agent": None, "input": doc.get("tool_input") if kind == "tool" else None,
+            "transcript": _short(doc.get("transcript_path"), 4096)}
 
 
 def parse_partial(raw):
@@ -70,7 +71,8 @@ def parse_partial(raw):
     doc = top_level(raw)
     kind = KINDS.get(doc.get("hook_event_name"), "tool")
     return {"kind": kind, "tool": _short(doc.get("tool_name"), 64) if kind == "tool" else "",
-            "session": _short(doc.get("session_id")), "cwd": _short(doc.get("cwd"), 4096), "agent": None, "input": None}
+            "session": _short(doc.get("session_id")), "cwd": _short(doc.get("cwd"), 4096), "agent": None, "input": None,
+            "transcript": _short(doc.get("transcript_path"), 4096)}
 
 
 def session_of(raw):

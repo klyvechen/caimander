@@ -2,7 +2,11 @@
 
 Only what is listed passes; anything this file cannot read with certainty is refused. It starts fast: nothing but `re`.
 Whether a session is the chef comes from the limits file (its agent name in the tool's log); see SPEC section 11."""
+import json
+import os
 import re
+
+from ..files import read_regular
 
 # Tools with no effect outside the session: the shell (further limited below), loading a skill, loading a tool's schema,
 # the session's own to-do list. Anything else, an MCP tool, Edit, Write, NotebookEdit, Read, a sub-agent, the web: refused.
@@ -93,3 +97,43 @@ def check(tool, tool_input, pms):
     if tool != "Bash":
         return True
     return isinstance(tool_input, dict) and allowed_command(tool_input.get("command"), pms)
+
+
+HEAD = 64 << 10   # how much of a session's log is read to find its name
+LOGS = "~/.claude/projects"
+_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+
+
+def name_in_log(path, session, root=LOGS):
+    """The agent name a Claude Code session's log gives it, or None. For a session the limits file does not know yet (the scan
+    has not met it): the name is on one of the first lines of the log, so the hook reads that much itself.
+
+    Only a regular file below root (a link anywhere on the way is refused), only the first HEAD bytes, only a line of this
+    session, only a plain name. agent-name beats a custom title, as in the scan (usage/claude.py)."""
+    try:
+        if not (isinstance(path, str) and isinstance(session, str) and session and os.path.isabs(path)):
+            return None
+        top, path = os.path.normpath(os.path.expanduser(root)), os.path.normpath(path)
+        # below the logs, and no link on the way below them (a link above them, like /var on a Mac, is the user's own)
+        if not path.startswith(top + os.sep) or os.path.realpath(path) != os.path.join(os.path.realpath(top), os.path.relpath(path, top)):
+            return None
+        data = read_regular(path, HEAD)
+    except (OSError, ValueError):
+        return None
+    lines = data.split(b"\n")
+    if len(data) > HEAD:
+        lines = lines[:-1]  # the last line is cut
+    found = None
+    for line in lines:
+        if b'"sessionId"' not in line or not (b'"agent-name"' in line or b'"custom-title"' in line):
+            continue
+        try:
+            doc = json.loads(line)
+            kind, name = doc["type"], doc["agentName" if doc["type"] == "agent-name" else "customTitle"]
+            if doc["sessionId"] != session or kind not in ("agent-name", "custom-title"):
+                continue
+        except (ValueError, KeyError, TypeError, RecursionError):
+            continue
+        if isinstance(name, str) and _NAME.fullmatch(name) and (kind == "agent-name" or found is None):
+            found = name
+    return found

@@ -15,7 +15,7 @@ The chef manages all projects: it opens cards, sets priorities and assigns work 
 | 4: budget | `guard.agent_budgets` in `limits.build` and `guard.judge` | `tests/test_chef.py`, `tests/test_report.py` |
 | `board --json` | `caimander/overview.py` (same calculation as the board and `report`) | `tests/test_chef.py` |
 
-Limits, stated plainly: it works for Claude Code only (the agent name comes from its log); a session is recognised after the first scan that sees its name; with the hook not installed or the guard data missing nothing is enforced; the hand-off text itself can still carry words a PM might act on, which is why the PM treats it as data. Only the user's `config.json` sets `agent_budgets`, `read_only_agents` and `pm_agents`.
+Limits, stated plainly: it works for Claude Code only (the agent name comes from its log); a session is recognised by its name in its log, read by the hook from the first 64 KiB when the scan has not met it yet (`guard/chef.py` `name_in_log`; tests in `LogNameTest`), and a session with no name, or renamed part-way, is not recognised; with the hook not installed or the guard data missing nothing is enforced; the hand-off text itself can still carry words a PM might act on, which is why the PM treats it as data. Only the user's `config.json` sets `agent_budgets`, `read_only_agents` and `pm_agents`.
 
 ## 1. Read-only agent
 
