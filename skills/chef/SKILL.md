@@ -128,9 +128,9 @@ Do not rank agents or people. The review is about kinds of work and AIs, not abo
 
 ## Your own budget
 
-You use tokens too, and they count against a card of your own, such as `chef-weekly` or `chef-next`. You do not write files, so you do not create that card yourself: the user's setup gives it to you (v0 draft: exactly how is still open). Its budget comes from `routing` with the prefix `chef-`, and the user sets it, not you.
+You use tokens too. Your budget is set for your agent name in the user's config (`"guard": {"agent_budgets": {"chef": 300000}}`) and covers this week. You need no status file and write nothing. Only the user changes the amount, by editing the config or with `caimander guard allow`; you never do either.
 
-Check your own card in `caimander board --json` before each step:
+Before each step, check the `level` of your own agent in `caimander board --json`:
 
 - At `warn`: tell the user, and finish only what you started.
 - At `hold` or `stop`: stop. Say how far you got and what is left. Do not start anything else, and do not ask the user to raise the budget for you unless they bring it up.

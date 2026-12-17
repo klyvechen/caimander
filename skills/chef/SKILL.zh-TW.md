@@ -128,9 +128,9 @@ herdr agent prompt acme-pm "主廚轉交：使用者同意下一張由 demo-dev 
 
 ## 你自己的預算
 
-你也會用 token，這些用量算在你自己的一張卡上，例如 `chef-weekly` 或 `chef-next`。你不寫檔案，所以這張卡不是你建立的，而是使用者在設定時給你的（v0 草案：具體怎麼給還沒定）。這張卡的配額來自前綴 `chef-` 的 `routing`，由使用者設，不是你。
+你也會用 token。你的配額是在使用者的 config 裡依 agent 名稱設定的（`"guard": {"agent_budgets": {"chef": 300000}}`），期間是本週。你不需要進度檔，也不寫任何檔案。額度只有使用者能改：改 config，或用 `caimander guard allow`；這兩件事你都不做。
 
-每做一步之前，先在 `caimander board --json` 看你自己那張卡：
+每做一步之前，先在 `caimander board --json` 看你自己這個 agent 的 `level`：
 
 - `warn`：告訴使用者，只把已經開始的事做完。
 - `hold` 或 `stop`：停下來。說明做到哪裡、還剩什麼。不要再開始別的事，除非使用者主動提，否則也不要請他們替你提高配額。
