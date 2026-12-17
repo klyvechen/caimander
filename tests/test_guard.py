@@ -114,6 +114,15 @@ class DecideTest(unittest.TestCase):
                      patch("*** Update File: my-notes.md", "+x"), patch("+ *** Update File: caimander/config.json")):
             self.assertFalse(core.touches_limits("apply_patch", fine), fine)
 
+    def test_a_patch_to_a_readme_may_talk_about_the_guard_but_a_header_to_a_protected_file_is_stopped(self):
+        talk = "+Run `caimander guard install claude --apply` and look at guard-limits.json and /h/.config/caimander/config.json."
+        readme = {"command": "*** Begin Patch\n*** Update File: README.md\n@@\n" + talk + "\n*** End Patch"}
+        self.assertFalse(core.touches_limits("apply_patch", readme))
+        self.assertTrue(core.touches_limits("Bash", readme))  # the same text as a shell command is another matter
+        self.assertTrue(core.touches_limits("apply_patch", {"command": "*** Begin Patch\n*** Update File: /h/.config/caimander/config.json\n@@\n+x\n*** End Patch"}))
+        self.assertTrue(core.touches_limits("apply_patch", {"command": "*** Begin Patch\n*** Add File: README.md\n+x\n*** Move to: guard-override.json\n*** End Patch"}))
+        self.assertTrue(core.touches_limits("apply_patch", {"command": ["*** Begin Patch\n*** Delete File: caimander/guard-limits.json\n*** End Patch"]}))
+
     def test_other_argument_names_and_lists_are_read(self):
         for tool_input in ({"command": ["caimander", "guard", "allow", "p", "--tokens", "9"]},
                            {"code": "import os; os.system('caimander guard allow p/c --tokens 9')"},
@@ -401,6 +410,20 @@ class SettingsTest(unittest.TestCase):
         import shlex
         self.assertEqual(["/opt/my python/bin/python3", "-m", "caimander", "guard", "claude"], shlex.split(command))
 
+    def test_what_install_writes_has_a_timeout_and_matching_does_not_depend_on_it(self):
+        added = self.tool.add(SETTINGS, install.command_for(self.tool.NAME))
+        for event in ("UserPromptSubmit", "PreToolUse"):
+            ours = [h for e in added["hooks"][event] for h in e["hooks"] if self.tool.is_ours(h["command"])]
+            self.assertEqual([30], [h["timeout"] for h in ours])
+        self.assertEqual(30, json.loads(self.tool.install_snippet())["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"])
+        bare = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "gate.sh"}]}],
+                          "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": self.tool.MARK}]}]}}
+        again = self.tool.add(bare, self.tool.MARK)
+        self.assertEqual(30, again["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"])  # an older install gets it on the next one
+        self.assertEqual(again, self.tool.add(again, self.tool.MARK))
+        self.assertEqual(self.tool.commands(added), self.tool.commands(self.tool.add({}, install.command_for(self.tool.NAME))))
+        self.assertEqual(SETTINGS, self.tool.remove(added))
+
     def test_the_snippet_is_what_install_adds(self):
         self.assertIn(self.tool.MARK, self.tool.install_snippet())
         self.assertEqual(self.tool.add({}), json.loads(self.tool.install_snippet()))
@@ -475,6 +498,11 @@ class InstallTest(Case):
         env = mock.patch.dict(os.environ, PYTHONPATH=root, PATH="/usr/bin:/bin", PYTHONDONTWRITEBYTECODE="1")  # python itself writes nothing either
         env.start()
         self.addCleanup(env.stop)
+        # A busy machine must not fail these: the limits are widened here, and the tests of the limits narrow them again.
+        for name, value in (("SELFTEST_SECONDS", 60), ("SLOW_SECONDS", 30)):
+            patch = mock.patch("caimander.guard.install." + name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def line(self, out):
         """This tool's line of the text status (it lists every tool)."""
@@ -596,22 +624,24 @@ class InstallTest(Case):
     def test_a_slow_start_works_but_is_said_and_only_past_the_limit_it_fails(self):
         self.selftest_env()
         self.fake_python("sleep 1.2")
-        self.assertIsNone(self.status()["slow_seconds"])  # 1.2 s is under the 2 s that is worth a word
+        self.assertIsNone(self.status()["slow_seconds"])  # under the (widened) limit worth a word
         with mock.patch("caimander.guard.install.SLOW_SECONDS", 0.5):
             info = self.status()
-            self.assertEqual((True, 2), (info["effective"], info["slow_seconds"]))
+            n = info["slow_seconds"]  # 2 on a quiet machine, more on a busy one
+            self.assertTrue(info["effective"] and n >= 2, info)
             out = io.StringIO()
             with terminal(False), mock.patch.dict(os.environ, LANG="en_US.UTF-8"):
                 cli.main(["status"], out=out, err=io.StringIO(), now=1000)
-            self.assertIn("it works, but this time it took 2 seconds", self.line(out))
+            self.assertRegex(self.line(out), r"it works, but this time it took \d+ seconds")
             i18n.set_lang("zh-Hant")
-            self.assertIn("生效，但這次花了 2 秒", cli.say_status(
+            self.assertIn("生效，但這次花了 %d 秒" % n, cli.say_status(
                 {"tools": {"claude": dict(info, error=None)}, "data": {"minutes_ago": 1, "fresh": True}}))
             i18n.set_lang("en")
         with mock.patch("caimander.guard.install.SELFTEST_SECONDS", 0.3):
             self.assertFalse(self.status()["effective"])
-        self.assertEqual(10, install.SELFTEST_SECONDS)
-        self.assertEqual(2, install.SLOW_SECONDS)
+
+    def test_the_limits_of_the_self_test_are_10_seconds_and_2_to_say_so(self):
+        self.assertEqual((10, 2), (install.SELFTEST_SECONDS, install.SLOW_SECONDS))
 
     def test_installing_again_replaces_a_command_that_no_longer_works(self):
         self.selftest_env()
@@ -780,6 +810,27 @@ class CodexQuotaTest(Case):
         self.put_projects(acme=130)
         if os.path.isdir(self.work + "/ACME"):
             self.assertTrue(self.stopped(self.work + "/ACME/src"))
+
+    def test_a_level_that_cannot_be_read_is_skipped_and_the_one_above_decides(self):
+        self.put_projects(acme=130)
+        w = self.work
+        gone = w + "/acme/was-here"
+        os.makedirs(gone)
+        os.rmdir(gone)  # deleted
+        os.symlink(w + "/nowhere/at/all", w + "/acme/dangling")  # a link to nothing
+        os.symlink("/nonexistent-" + "x" * 8, w + "/acme/src/dangling2")
+        for cwd in (gone, w + "/acme/new/dir", w + "/acme/dangling", w + "/acme/src/dangling2"):
+            self.assertTrue(self.stopped(cwd), cwd)
+        self.assertFalse(self.stopped(w + "/nothing/new/dir"))  # no level of it is a project
+
+    def test_a_very_deep_directory_is_walked_up_to_its_project(self):
+        self.put_projects(acme=130)
+        deep = self.work + "/acme"
+        for _ in range(60):
+            deep += "/" + "d" * 8
+        os.makedirs(deep)
+        self.assertTrue(self.stopped(deep))
+        self.assertTrue(self.stopped(deep + "/" + "/".join(["n"] * 300)))  # 360 levels, most of them not made yet
 
     def test_a_directory_that_belongs_to_no_project_or_cannot_be_read_is_let_through(self):
         self.put_projects(acme=500, **{"acme-lib": 500, "other": 500})

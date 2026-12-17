@@ -165,7 +165,7 @@ hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了�
 
 Codex 也支援：上面的指令把 `claude` 換成 `codex` 即可（改的是 `~/.codex/hooks.json`，同樣寫完整路徑、`status` 同樣實際跑一次檢查）。
 
-- **要在 Codex 裡信任。** Codex 要你在它的 `/hooks` 畫面審核並信任後，新的 hook 才會執行；重新 `install` 換了指令之後，要再信任一次。`guard status` 的 `codex` 那一行也會提醒。
+- **要在 Codex 裡信任。** Codex 要你在它的 `/hooks` 畫面審核並信任後，新的 hook 才會執行；重新 `install` 改了項目之後，要再信任一次（項目也帶有 30 秒的 `timeout`，所以升級後的第一次 `install` 會改一次）。`guard status` 的 `codex` 那一行也會提醒。
 - **`uninstall` 之後**，請到 Codex 的 `/hooks` 確認你其他的 hook 仍在執行。
 - **限制什麼。** Codex 的 session 沒有進度檔，所以它受「工作目錄所屬專案」的額度（`budgets`）限制：目錄取設定檔 `projects.<名稱>.paths` 裡最深的符合者。比對的是「同一個資料夾」，不是文字，所以 symlink、`/tmp` 對 `/private/tmp`、大小寫、`//` 都沒有影響。限額檔只存資料夾的 device 和 inode 數字，不存路徑。沒有卡片額度；工作目錄不屬於任何專案的 session 不會被擋。要讓 Codex 通過，在 `guard.exempt` 寫 `"tool:codex"`（單寫 `"codex"` 指的是名叫 codex 的 agent，不是這個工具）。
 - **是減速丘，不是牆。** Codex 讓模型自己指定指令的工作目錄（`workdir`），所以離開專案目錄的 session 就不再受這個專案限制。

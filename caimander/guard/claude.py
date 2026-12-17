@@ -8,6 +8,7 @@ from .core import Response
 NAME = "claude"
 MARK = "caimander guard claude"  # what older versions wrote, and what is written when no command is given
 SETTINGS = "~/.claude/settings.json"
+TIMEOUT = 30  # seconds the tool waits for the hook; a slow start must not be a silent allow
 EVENTS = (("UserPromptSubmit", None), ("PreToolUse", "*"))
 KINDS = {"UserPromptSubmit": "prompt", "PreToolUse": "tool"}
 
@@ -101,7 +102,7 @@ def entries(command=MARK):
     """The hook entries to add, per event."""
     out = {}
     for event, matcher in EVENTS:
-        entry = {"hooks": [{"type": "command", "command": command}]}
+        entry = {"hooks": [{"type": "command", "command": command, "timeout": TIMEOUT}]}
         if matcher:
             entry["matcher"] = matcher
         out[event] = entry
@@ -150,7 +151,7 @@ def add(settings, command=MARK, name=NAME):
         if not isinstance(found, list):
             raise ValueError("hooks.%s" % event)
         if any(ours(x, name) for x in found):
-            new[event] = [dict(x, hooks=[dict(h, command=command) if isinstance(h, dict) and is_ours(h.get("command"), name) else h
+            new[event] = [dict(x, hooks=[dict(h, command=command, timeout=TIMEOUT) if isinstance(h, dict) and is_ours(h.get("command"), name) else h
                                          for h in x["hooks"]]) if ours(x, name) else x for x in found]
         else:
             new[event] = found + [entry]

@@ -1515,7 +1515,9 @@ def install_replaces_the_old_form():
         check(code == 0, "install over the old form: %d %r" % (code, err))
         check([h["hooks"][0]["command"] for h in new["hooks"]["UserPromptSubmit"]] == ["first", want, "last"],
               "the old entry was not replaced where it stood: %r" % new["hooks"]["UserPromptSubmit"])
-        check(new["hooks"]["PreToolUse"] == [keep, hook_entry(want, "*")], "PreToolUse: %r" % new["hooks"]["PreToolUse"])
+        written = hook_entry(want, "*")
+        written["hooks"][0]["timeout"] = 30  # what install writes now carries a timeout
+        check(new["hooks"]["PreToolUse"] == [keep, written], "PreToolUse: %r" % new["hooks"]["PreToolUse"])
         check(new["hooks"]["Stop"] == old["hooks"]["Stop"] and new["model"] == "demo", "something else changed")
         check(sum(1 for _, c in commands_of(new) if is_ours(c)) == 2, "ours are not exactly two: %r" % commands_of(new))
         check(not any(c == "caimander guard claude" for _, c in commands_of(new)), "an old-form command is left")

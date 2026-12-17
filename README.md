@@ -164,7 +164,7 @@ To remove it: `caimander guard uninstall claude --apply` takes out exactly the e
 
 Codex also works: use `codex` in place of `claude` in the commands above (it edits `~/.codex/hooks.json`, with the same full-path command and the same check by `status`).
 
-- **Trust it in Codex.** Codex runs a new hook only after you have reviewed and trusted it on its `/hooks` screen, and again after a new `install` changes the command. `guard status` repeats this on the `codex` line.
+- **Trust it in Codex.** Codex runs a new hook only after you have reviewed and trusted it on its `/hooks` screen, and again after a new `install` changes the entry (the entry also carries a 30-second `timeout`, so the next `install` after an upgrade changes it once). `guard status` repeats this on the `codex` line.
 - **After `uninstall`,** open `/hooks` in Codex and check that your other hooks are still running.
 - **What it limits.** A Codex session has no status file, so it is held to the budget (`budgets`) of the project whose directory (`projects.<name>.paths` in the config) it works in, the deepest matching directory winning. Directories are matched as folders, not as text, so a symlink, `/tmp` against `/private/tmp`, upper or lower case or `//` do not matter. The limits file keeps only the folders' device and inode numbers, no path. There is no card budget; a session in a directory that belongs to no project is not stopped. To let Codex through, write `"tool:codex"` under `guard.exempt` (a plain `"codex"` names an agent, not the tool).
 - **A speed bump, not a wall.** Codex lets the model choose the working directory of a command (`workdir`), so a session that moves out of the project is no longer held to it.

@@ -108,7 +108,11 @@ def touches_limits(tool, value, depth=0):
     if not isinstance(value, dict):
         return False
     for key, item in value.items():
-        if key in COMMAND_FIELDS:
+        if key in COMMAND_FIELDS and tool == "apply_patch":
+            # a patch is a file edit: only the files it names count, whatever its text says (a README may talk about guard install)
+            if any(_PATH.search(os.path.normpath(_plain(p))) for w in _words(item) for p in _PATCH_FILE.findall(w)):
+                return True
+        elif key in COMMAND_FIELDS:
             words = list(_words(item))
             if any(_RUN.search(_plain(w)) or _IN_TEXT.search(_plain(w)) for w in words + [" ".join(words)]):
                 return True
