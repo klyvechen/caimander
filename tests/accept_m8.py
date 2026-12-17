@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 args = sys.argv[1:]
@@ -115,57 +116,67 @@ PAGES = ("", "p/demo-shop", "p/acme-web", "p/lab-notes", "p/kiwi-docs", "p/old-b
 
 
 def boards():
-    for lang in ("en", "zh-Hant"):
-        home = tempfile.mkdtemp()
-        put(home + "/bin/ssh", b"#!/bin/sh\nexit 255\n")
-        os.chmod(home + "/bin/ssh", 0o700)
-        env = {"HOME": home, "PATH": home + "/bin:" + os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1",
-               "PYTHONUNBUFFERED": "1", "LANG": "zh_TW.UTF-8" if lang == "en" else "en_US.UTF-8"}  # config wins
-        cli = [sys.executable, "-m", "caimander"]
+    langs = ("en", "zh-Hant")
+    if PORT != "0":  # a fixed port cannot be shared by two servers
+        for lang in langs:
+            board(lang)
+        return
+    with ThreadPoolExecutor(2) as pool:
+        for job in [pool.submit(board, lang) for lang in langs]:
+            job.result()
+
+
+def board(lang):
+    home = tempfile.mkdtemp()
+    put(home + "/bin/ssh", b"#!/bin/sh\nexit 255\n")
+    os.chmod(home + "/bin/ssh", 0o700)
+    env = {"HOME": home, "PATH": home + "/bin:" + os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1",
+           "PYTHONUNBUFFERED": "1", "LANG": "zh_TW.UTF-8" if lang == "en" else "en_US.UTF-8"}  # config wins
+    cli = [sys.executable, "-m", "caimander"]
+    try:
+        seed(home, lang)
+        pages = {"static": subprocess.run(cli + ["render"], cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                                          timeout=120).stdout.decode()}
+        server = subprocess.Popen(cli + ["serve", "--port", PORT], cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, universal_newlines=True)
         try:
-            seed(home, lang)
-            pages = {"static": subprocess.run(cli + ["render"], cwd=ROOT, env=env, stdout=subprocess.PIPE,
-                                              timeout=120).stdout.decode()}
-            server = subprocess.Popen(cli + ["serve", "--port", PORT], cwd=ROOT, env=env, stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT, universal_newlines=True)
-            try:
-                first = server.stdout.readline()
-                port = re.search(r"127\.0\.0\.1:(\d+)", first).group(1)
-                with open(home + "/.config/caimander/token") as f:
-                    base = "http://127.0.0.1:%s/b/%s/" % (port, f.read().strip())
-                for path in PAGES:
-                    pages[path or "overview"] = urllib.request.urlopen(base + path, timeout=120).read().decode()
-                if SHOTS:
-                    os.makedirs(SHOTS, exist_ok=True)
-                    for label, path, height in (("overview", "", 2200), ("project", "p/demo-shop", 2400)):
-                        for width in (1440, 390) if label == "overview" else (1440,):
-                            out = "%s/%s-%s-%d.png" % (os.path.abspath(SHOTS), lang, label, width)
-                            try:
-                                subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-first-run",
-                                                "--user-data-dir=%s/chrome" % home, "--screenshot=" + out,
-                                                "--window-size=%d,%d" % (width, height), base + path],
-                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-                            except subprocess.TimeoutExpired:
-                                pass  # headless Chrome writes the file but may not exit
-                            check(os.path.exists(out), "no screenshot " + out)
-            finally:
-                server.terminate()
-                first += server.communicate(timeout=10)[0]
-            if lang == "en":
-                check(not CJK.search(first), "serve output has CJK: " + first.strip()[:80])
-            for name, page in pages.items():
-                check('<html lang="%s">' % lang in page, "%s %s: html lang" % (lang, name))
-                shown = re.sub(r"/\*.*?\*/", "", page, flags=re.S)  # CSS comments are not interface
-                if lang == "en":
-                    found = sorted(set(CJK.findall(shown)))
-                    check(not found, "en %s: CJK %s" % (name, "".join(found)[:40]))
-                text = re.sub(r"<style>.*?</style>|<[^<>]*>", " ", shown, flags=re.S)
-                raw = [k for k in i18n.EN if re.search(r"(?<![\w./-])%s(?![\w/-])" % re.escape(k), text)
-                       and "." in k]  # one-word keys are also ordinary words
-                check(not raw, "%s %s: key on screen %s" % (lang, name, raw))
-                check(not re.search(r"\{[a-z_]+\}", text), "%s %s: unfilled placeholder" % (lang, name))
+            first = server.stdout.readline()
+            port = re.search(r"127\.0\.0\.1:(\d+)", first).group(1)
+            with open(home + "/.config/caimander/token") as f:
+                base = "http://127.0.0.1:%s/b/%s/" % (port, f.read().strip())
+            for path in PAGES:
+                pages[path or "overview"] = urllib.request.urlopen(base + path, timeout=120).read().decode()
+            if SHOTS:
+                os.makedirs(SHOTS, exist_ok=True)
+                for label, path, height in (("overview", "", 2200), ("project", "p/demo-shop", 2400)):
+                    for width in (1440, 390) if label == "overview" else (1440,):
+                        out = "%s/%s-%s-%d.png" % (os.path.abspath(SHOTS), lang, label, width)
+                        try:
+                            subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-first-run",
+                                            "--user-data-dir=%s/chrome" % home, "--screenshot=" + out,
+                                            "--window-size=%d,%d" % (width, height), base + path],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+                        except subprocess.TimeoutExpired:
+                            pass  # headless Chrome writes the file but may not exit
+                        check(os.path.exists(out), "no screenshot " + out)
         finally:
-            shutil.rmtree(home)
+            server.terminate()
+            first += server.communicate(timeout=10)[0]
+        if lang == "en":
+            check(not CJK.search(first), "serve output has CJK: " + first.strip()[:80])
+        for name, page in pages.items():
+            check('<html lang="%s">' % lang in page, "%s %s: html lang" % (lang, name))
+            shown = re.sub(r"/\*.*?\*/", "", page, flags=re.S)  # CSS comments are not interface
+            if lang == "en":
+                found = sorted(set(CJK.findall(shown)))
+                check(not found, "en %s: CJK %s" % (name, "".join(found)[:40]))
+            text = re.sub(r"<style>.*?</style>|<[^<>]*>", " ", shown, flags=re.S)
+            raw = [k for k in i18n.EN if re.search(r"(?<![\w./-])%s(?![\w/-])" % re.escape(k), text)
+                   and "." in k]  # one-word keys are also ordinary words
+            check(not raw, "%s %s: key on screen %s" % (lang, name, raw))
+            check(not re.search(r"\{[a-z_]+\}", text), "%s %s: unfilled placeholder" % (lang, name))
+    finally:
+        shutil.rmtree(home)
 
 
 def messages():
@@ -175,17 +186,18 @@ def messages():
            "COLUMNS": "100"}
     cli = [sys.executable, "-m", "caimander"]
 
-    def run(*command):
+    def run(*command, env=env):
         done = subprocess.run(cli + list(command), cwd=ROOT, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, universal_newlines=True, timeout=60)
         check("Traceback" not in done.stdout, "%s: traceback" % command[0])
         check(not CJK.search(done.stdout), "%s %s: CJK in %s" % (command[0], command[-1][-30:], done.stdout[:80]))
         return done
     try:
-        for command in ("--help", "check", "serve", "render", "usage"):
-            run(*([command] if command == "--help" else [command, "--help"]))
-        for path in sorted(glob.glob(ROOT + "/tests/fixtures/bad/*.json")) + [home + "/none.json", home]:
-            run("check", path)
+      with ThreadPoolExecutor(8) as pool:  # the runs share nothing; each wrong config gets a home of its own
+        jobs = [pool.submit(run, *([command] if command == "--help" else [command, "--help"]))
+                for command in ("--help", "check", "serve", "render", "usage")]
+        jobs += [pool.submit(run, "check", path)
+                 for path in sorted(glob.glob(ROOT + "/tests/fixtures/bad/*.json")) + [home + "/none.json", home]]
         wrong = [[], {"lang": "fr"}, {"lang": 1}, {"herdr": 1}, {"images": []}, {"images": {"max_kb": 0}},
                  {"images": {"enabled": 1}}, {"projects": []}, {"projects": {"a": {"links": []}}},
                  {"projects": {"a": {"links": {"github": "http://x"}}}}, {"projects": {"a": {"description": 1}}},
@@ -193,9 +205,14 @@ def messages():
                  {"agents": {"a": {}}}, {"machine": "A B"}, {"status_dirs": 1}, {"remotes": 1},
                  {"remotes": [{"host": "-x"}]}, {"remotes": [{"host": "x", "usage": 1}]}, {"budgets": []},
                  {"budgets": {"A B": {}}}, {"budgets": {"a": {}}}, {"remotes": [{"host": "x", "machine": "local"}]}]
-        for doc in wrong:
-            put(home + "/.config/caimander/config.json", doc)
-            check(run("render").returncode == 1, "config accepted: %s" % json.dumps(doc))
+        def render_wrong(doc):
+            own = tempfile.mkdtemp(dir=home)
+            put(own + "/.config/caimander/config.json", doc)
+            check(run("render", env=dict(env, HOME=own)).returncode == 1, "config accepted: %s" % json.dumps(doc))
+
+        jobs += [pool.submit(render_wrong, doc) for doc in wrong]
+        for job in jobs:
+            job.result()
     finally:
         shutil.rmtree(home)
 

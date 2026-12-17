@@ -11,10 +11,14 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
-CLI = [sys.executable, "-m", "caimander"]
+# The same program, with git's time limits scaled down (10 s per call, 30 s per round in production): the
+# tests with a git that never answers then wait for a few seconds, not minutes. Real git answers in milliseconds.
+CLI = [sys.executable, "-c", "import sys; from caimander.usage import commits; commits.LOG_TIMEOUT = 5; "
+       "commits.TOTAL_SECONDS = 10; from caimander.cli import main; sys.exit(main())"]
 PLANTED = "PLANTED7Q"
 failures = []
 H = 3600
@@ -183,11 +187,10 @@ def attribution():
         w.close()
     w = World()
     try:
-        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        stamp = (datetime.now(timezone.utc) - timedelta(seconds=60)).strftime("%Y-%m-%dT%H:%M:%SZ")  # before the tokens
         put(w.home + "/.caimander/status/demo-dev.json", {"csf": 0, "agent": "demo-dev", "project": "acme",
             "updated": stamp, "tasks": [{"id": "card-doing", "title": "T", "status": "doing"}]})
         w.by_feature()                     # caimander sees the doing card from now on
-        time.sleep(1.5)
         w.start = time.time()
         w.tokens(("a", 0, 5))
         w.commit(-0.0005, "[commit-card] x")
@@ -363,7 +366,7 @@ def hostile_repos():
         check(PLANTED.encode() not in open(w.home + "/.cache/caimander/state.db", "rb").read(), "junk repo text kept")
         print("note: .git symlink / .git file / FIFO .git run took %.1fs; outside repo %s" % (
             took, "WAS read" if "outside-card" in got else "not used"))
-        check(took < 60, "hostile repositories made the update slow: %.0fs" % took)
+        check(took < 20, "hostile repositories made the update slow: %.0fs" % took)
         # more hanging repositories: time grows with how many there are
         for i in range(3):
             os.makedirs(w.work + "/hang%d" % i)
@@ -388,7 +391,7 @@ def fake_git(name, script, scenario):
         took = time.time() - started
         check(got == {None: 4}, "%s: tokens lost or misplaced: %r" % (name, got))
         check(not done.stderr.strip() and "Traceback" not in done.stderr, "%s: stderr %r" % (name, done.stderr[:100]))
-        check(took < 90, "%s took %.0fs" % (name, took))
+        check(took < 30, "%s took %.0fs" % (name, took))
         check(w.run("render").returncode == 0, name + ": render failed")
         print("note: %s: %.1fs" % (name, took))
     finally:
@@ -405,26 +408,24 @@ def many_hanging():
         os.chmod(w.dir + "/fake/git", 0o755)
         started = time.time()
         w.by_feature(env={"PATH": w.dir + "/fake:" + os.environ["PATH"]})
-        print("note: 5 repositories whose git hangs: update took %.0fs (10 s each, in turn)" % (time.time() - started))
+        took = time.time() - started
+        print("note: 5 repositories whose git hangs: update took %.0fs (5 s each, 10 s for the round)" % took)
+        check(took < 20, "5 hanging repositories: %.0fs, the round limit did not hold" % took)
     finally:
         w.close()
 
 
-def fakes():
-    fake_git("git hangs", "sleep 600\n", None)
-    fake_git("huge output", "yes 1234567890abcdef | head -c 5000000\n", None)
-    fake_git("git fails", "echo '%s secret path' >&2; exit 3\n" % PLANTED, None)
-    fake_git("binary garbage", "head -c 100000 /dev/urandom\n", None)
-    fake_git("rev-parse wrong", "echo ../../../../etc\n", None)
-    fake_git("many lines", "i=0; while [ $i -lt 20000 ]; do printf '1700000000\\037demo-dev\\037[x] y\\n'; i=$((i+1)); done\n", None)
+FAKES = (("git hangs", "sleep 600\n"), ("huge output", "yes 1234567890abcdef | head -c 5000000\n"),
+         ("git fails", "echo '%s secret path' >&2; exit 3\n" % PLANTED), ("binary garbage", "head -c 100000 /dev/urandom\n"),
+         ("rev-parse wrong", "echo ../../../../etc\n"),
+         ("many lines", "i=0; while [ $i -lt 20000 ]; do printf '1700000000\\037demo-dev\\037[x] y\\n'; i=$((i+1)); done\n"))
 
-
-attribution()
-key_like_ids()
-privacy()
-weird_trailers()
-hostile_repos()
-fakes()
-many_hanging()
+# Every scenario makes its own temporary HOME, so they run side by side: the slow ones (a git that never
+# answers) wait for their time limit at the same time instead of one after the other.
+with ThreadPoolExecutor(12) as pool:
+    jobs = [pool.submit(f) for f in (attribution, key_like_ids, privacy, weird_trailers, hostile_repos, many_hanging)]
+    jobs += [pool.submit(fake_git, name, script, None) for name, script in FAKES]
+    for job in jobs:
+        job.result()
 print("%d failure(s)" % len(failures))
 sys.exit(1 if failures else 0)

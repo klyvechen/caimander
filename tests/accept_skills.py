@@ -16,6 +16,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
@@ -420,14 +421,24 @@ def settings():
         check(TITLE["zh-Hant"] not in w.pages()[1], "none, zh-Hant: table shown")
         w.cfg({"lang": "zh-Hant"})
         check(table(w.pages()[1], "zh-Hant") is not None, "zh-Hant table missing")
-        for bad in ("some", "ALL", "", 1, True, None, {"a": 1}, [1], [None], [["a"]], ["a b"], [""], ["<x>"],
-                    ["x" * 65], ["a"] * 201, ["ok", "no no"]):
-            w.cfg({"skills": bad})
-            for lang, message in (("en_US.UTF-8", "config: skills must be"), ("zh_TW.UTF-8", "config: skills 必須是")):
-                for command in (("render",), ("usage", "--json"), ("serve", "--port", "0")):
-                    done = w.run(*command, env={"LANG": lang})
-                    check(done.returncode == 1 and message in done.stderr and "Traceback" not in done.stderr,
-                          "skills=%.30r %s %s: %d %r" % (bad, lang, command[0], done.returncode, done.stderr[-120:]))
+    finally:
+        w.close()
+    with ThreadPoolExecutor(8) as pool:  # a world for each bad value, so they run side by side
+        for job in [pool.submit(bad_skills, bad) for bad in (
+                "some", "ALL", "", 1, True, None, {"a": 1}, [1], [None], [["a"]], ["a b"], [""], ["<x>"],
+                ["x" * 65], ["a"] * 201, ["ok", "no no"])]:
+            job.result()
+
+
+def bad_skills(bad):
+    w = World()
+    try:
+        w.cfg({"skills": bad})
+        for lang, message in (("en_US.UTF-8", "config: skills must be"), ("zh_TW.UTF-8", "config: skills 必須是")):
+            for command in (("render",), ("usage", "--json"), ("serve", "--port", "0")):
+                done = w.run(*command, env={"LANG": lang})
+                check(done.returncode == 1 and message in done.stderr and "Traceback" not in done.stderr,
+                      "skills=%.30r %s %s: %d %r" % (bad, lang, command[0], done.returncode, done.stderr[-120:]))
     finally:
         w.close()
 
@@ -461,12 +472,35 @@ def branch_line(w):
     return w.call("m9", "on-a-branch", branch="feat/" + PLANTED)
 
 
-for zone in ZONES:
-    for case in (sources, other_builtins, quoted_tag, bad_names, shown_names, cards, window, once, upgrade,
-                 settings, privacy):
+CASES = (sources, other_builtins, quoted_tag, bad_names, shown_names, cards, window, once, upgrade, settings, privacy)
+
+ZONE_CASES = (shown_names, cards, window, once, upgrade)  # these depend on the local day or week
+
+
+def run_cases():
+    """Every case makes its own worlds, so they run side by side (one zone per process: zone is a global)."""
+    def one(case):
         try:
             case()
         except Exception as error:
             check(False, "%s crashed: %r" % (case.__name__, error))
-print("%d failure(s)" % len(failures))
-sys.exit(1 if failures else 0)
+    # The others read no local day or week (names, settings, privacy): once, in the first zone.
+    cases = CASES if zone == list(ZONES)[0] else [c for c in CASES if c in ZONE_CASES]
+    with ThreadPoolExecutor(len(cases)) as pool:
+        list(pool.map(one, cases))
+
+
+if os.environ.get("QA_ZONE"):
+    zone = os.environ["QA_ZONE"]
+    run_cases()
+    print("%d failure(s)" % len(failures))
+    sys.exit(1 if failures else 0)
+# the two zones are two processes at the same time
+children = [subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), ROOT], env=dict(os.environ, QA_ZONE=z),
+                             stdout=subprocess.PIPE, universal_newlines=True) for z in ZONES]
+bad = 0
+for child in children:
+    out = child.communicate()[0]
+    bad += child.returncode != 0
+    print(out, end="")
+sys.exit(1 if bad else 0)

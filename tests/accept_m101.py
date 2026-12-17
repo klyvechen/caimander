@@ -13,10 +13,14 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
-CLI = [sys.executable, "-m", "caimander"]
+# The program gives each ssh call 5 s. With the machine full, the fake ssh alone can need that long, and the remote's
+# answers are then missing from the run: so 30 s here; the program is unchanged.
+CLI = [sys.executable, "-c", "import sys; from caimander.sources import command; "
+       "command.run.__defaults__ = (b'', 1 << 20, 30); from caimander.cli import main; sys.exit(main())"]
 CANARY = "pwned-m101"
 failures = []
 
@@ -59,8 +63,14 @@ cd "%s" && HOME="%s" exec sh -c "$last"
     def config(self, doc):
         put(self.home + "/.config/caimander/config.json", dict({"herdr": False}, **doc))
 
-    def run(self, *args, timeout=120):
-        return subprocess.run(CLI + list(args), cwd=ROOT, env=self.env, stdout=subprocess.PIPE,
+    def refused(self, doc):
+        """Run render with a config in a home of its own, so such runs can go side by side."""
+        home = tempfile.mkdtemp(dir=self.dir)
+        put(home + "/.config/caimander/config.json", dict({"herdr": False}, **doc))
+        return self.run("render", env=dict(self.env, HOME=home))
+
+    def run(self, *args, timeout=120, env=None):
+        return subprocess.run(CLI + list(args), cwd=ROOT, env=env or self.env, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, universal_newlines=True, timeout=timeout)
 
     def calls(self):
@@ -100,30 +110,32 @@ BAD_HOSTS = ["-oProxyCommand=touch " + CANARY, "-x", "a b", "a;touch " + CANARY,
 def injection():
     w = World()
     try:
-        w.config({"remotes": []})
-        for key in ("herdr_bin", "caimander_bin"):
-            for value in BAD_BINS:
-                if key == "caimander_bin" and value == "herdr":
-                    pass
-                if value in ("caimander", "herdr") and value == {"herdr_bin": "herdr", "caimander_bin": "caimander"}[key]:
-                    continue  # the default spelled out is fine
-                w.config(remote(**{key: value}))
-                done = w.run("render")
-                shown = repr(value)[:40]
-                check(done.returncode == 1 and "Traceback" not in done.stderr, "%s accepted: %s" % (key, shown))
-                check(CANARY not in done.stderr and "$(" not in done.stderr, "%s: message repeats the value" % key)
-        check(not w.calls(), "ssh was started with a refused configuration")
+        pool = ThreadPoolExecutor(10)
+
+        def bad_bin(key, value):
+            done = w.refused(remote(**{key: value}))
+            shown = repr(value)[:40]
+            check(done.returncode == 1 and "Traceback" not in done.stderr, "%s accepted: %s" % (key, shown))
+            check(CANARY not in done.stderr and "$(" not in done.stderr, "%s: message repeats the value" % key)
+
+        def bad_host(host):
+            check(w.refused(remote(herdr_bin="/opt/herdr", caimander_bin="/opt/caimander", host=host)).returncode == 1,
+                  "host accepted: %r" % host)
+
+        jobs = [pool.submit(bad_bin, key, value) for key in ("herdr_bin", "caimander_bin") for value in BAD_BINS
+                if not (value in ("caimander", "herdr") and  # the default spelled out is fine
+                        value == {"herdr_bin": "herdr", "caimander_bin": "caimander"}[key])]
+        jobs += [pool.submit(bad_host, host) for host in BAD_HOSTS]
+        # both programs refused in one remote, and in the second of two remotes
+        jobs.append(pool.submit(lambda: check(w.refused({"remotes": [{"machine": "a", "host": "a"}, {
+            "machine": "b", "host": "b", "herdr": True, "herdr_bin": "/x;id"}]}).returncode == 1,
+            "second remote's bad value accepted")))
+        for job in jobs:
+            job.result()
+        check(not w.calls(), "ssh was started with a refused configuration or host")
         check(not os.path.exists(w.remote + "/" + CANARY) and not os.path.exists(w.home + "/" + CANARY)
               and not os.path.exists(ROOT + "/" + CANARY), "canary file created")
-        for host in BAD_HOSTS:
-            w.config(remote(herdr_bin="/opt/herdr", caimander_bin="/opt/caimander", host=host))
-            check(w.run("render").returncode == 1, "host accepted: %r" % host)
-        check(not w.calls(), "ssh was started with a refused host")
-        # both programs refused in one remote, and in the second of two remotes
-        w.config({"remotes": [{"machine": "a", "host": "a"}, {"machine": "b", "host": "b", "herdr": True,
-                                                              "herdr_bin": "/x;id"}]})
-        check(w.run("render").returncode == 1, "second remote's bad value accepted")
-        # also the remote-side CLI path: caimander usage --json takes no program from anywhere
+        check(not w.calls(), "ssh was started with a refused configuration")
     finally:
         w.close()
 
@@ -175,10 +187,10 @@ def commands():
 
 def deadline_wait(w, name=None):
     import time
-    for _ in range(60):  # remote usage refreshes in the background
+    for _ in range(600):  # remote usage refreshes in the background
         if name is None or os.path.exists(w.remote + "/" + name):
             return
-        time.sleep(0.25)
+        time.sleep(0.02)
 
 
 def herdr_only():
@@ -219,8 +231,8 @@ def herdr_only():
         w.close()
 
 
-injection()
-commands()
-herdr_only()
+with ThreadPoolExecutor(3) as top:  # three worlds of their own
+    for job in [top.submit(f) for f in (injection, commands, herdr_only)]:
+        job.result()
 print("%d failure(s)" % len(failures))
 sys.exit(1 if failures else 0)

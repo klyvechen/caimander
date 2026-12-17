@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
@@ -112,33 +113,38 @@ def combos():
 def counted():
     """Every forged combination: 404, and each one counts toward the 429 (20 allowed, the 21st slowed)."""
     items = list(combos().items())
-    for start in range(0, len(items), 20):
-        batch = items[start:start + 20]
-        s = Server({"tailnet_logins": [LOGIN]})
-        try:
-            for name, headers in batch:
-                headers = [(n, v % s.port if "%d" in v else v) for n, v in headers]
-                if not any(n.lower() == "host" for n, _ in headers):
-                    code, body, head = s.get("/", headers)
-                else:
-                    code, body, head = s.get("/", headers, host=False)
-                check(code == 404, "%s: got %d, not 404" % (name, code))
-                check("<html" not in body and LOGIN not in body + head and s.token not in body + head,
-                      name + ": body or headers leak")
-            if len(batch) == 20:
-                code, _, _ = s.get("/")
-                check(code == 429, "batch %d: the 21st wrong request got %d, so a combination was not counted (%s)"
-                      % (start // 20, code, ", ".join(n for n, _ in batch)))
+    # each batch of 20 needs a server that has not been slowed yet, and they do not share anything: side by side
+    with ThreadPoolExecutor(8) as pool:
+        for job in [pool.submit(counted_batch, start, items[start:start + 20]) for start in range(0, len(items), 20)]:
+            job.result()
+
+
+def counted_batch(start, batch):
+    s = Server({"tailnet_logins": [LOGIN]})
+    try:
+        for name, headers in batch:
+            headers = [(n, v % s.port if "%d" in v else v) for n, v in headers]
+            if not any(n.lower() == "host" for n, _ in headers):
+                code, body, head = s.get("/", headers)
             else:
-                # a short batch: fill up with plain wrong requests; 429 must come at the 21st overall
-                for _ in range(20 - len(batch)):
-                    s.get("/")
-                code, _, _ = s.get("/")
-                check(code == 429, "last batch: 21st wrong request got %d" % code)
-            code, _, _ = s.get("/b/%s/" % s.token)
-            check(code == 200, "the token link stopped working while slowed down")
-        finally:
-            s.close()
+                code, body, head = s.get("/", headers, host=False)
+            check(code == 404, "%s: got %d, not 404" % (name, code))
+            check("<html" not in body and LOGIN not in body + head and s.token not in body + head,
+                  name + ": body or headers leak")
+        if len(batch) == 20:
+            code, _, _ = s.get("/")
+            check(code == 429, "batch %d: the 21st wrong request got %d, so a combination was not counted (%s)"
+                  % (start // 20, code, ", ".join(n for n, _ in batch)))
+        else:
+            # a short batch: fill up with plain wrong requests; 429 must come at the 21st overall
+            for _ in range(20 - len(batch)):
+                s.get("/")
+            code, _, _ = s.get("/")
+            check(code == 429, "last batch: 21st wrong request got %d" % code)
+        code, _, _ = s.get("/b/%s/" % s.token)
+        check(code == 200, "the token link stopped working while slowed down")
+    finally:
+        s.close()
 
 
 def good_requests():
@@ -238,22 +244,27 @@ def config_checks():
     home = tempfile.mkdtemp()
     env = {"HOME": home, "PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
     try:
-        def render(value):
-            put(home + "/.config/caimander/config.json", {"herdr": False, "tailnet_logins": value})
-            return subprocess.run(CLI + ["render"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                  universal_newlines=True, timeout=60)
+        def render_in_own_home(value):
+            own = tempfile.mkdtemp(dir=home)
+            put(own + "/.config/caimander/config.json", {"herdr": False, "tailnet_logins": value})
+            return subprocess.run(CLI + ["render"], cwd=ROOT, env=dict(env, HOME=own), stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
         bad = {"string": LOGIN, "object": {"a": LOGIN}, "number": 1, "null": None, "nine": ["u%d@example.com" % i for i in range(9)],
                "empty string": [""], "space": [LOGIN + " x"], "tab": [LOGIN + "\t"], "newline": [LOGIN + "\n"],
                "non-ascii": ["d\u00e9mo@example.com"], "fullwidth": [LOGIN.replace("@", "\uff20")],
                "long": ["a" * 255], "not a string": [1], "nested": [[LOGIN]], "null item": [None], "control": ["a\x01b"],
                "del": ["a\x7fb"]}
-        for name, value in bad.items():
-            done = render(value)
-            check(done.returncode == 1 and "Traceback" not in done.stderr, "tailnet_logins accepted: " + name)
-            check("example.com" not in done.stderr and "demo" not in done.stderr, "%s: message repeats the value" % name)
-        for name, value in {"empty": [], "eight": ["u%d@example.com" % i for i in range(8)], "254": ["a" * 254],
-                            "plain name": ["demo"], "symbols": ["a+b.c_d-e@example.com"]}.items():
-            check(render(value).returncode == 0, "tailnet_logins refused: " + name)
+        good_values = {"empty": [], "eight": ["u%d@example.com" % i for i in range(8)], "254": ["a" * 254],
+                       "plain name": ["demo"], "symbols": ["a+b.c_d-e@example.com"]}
+        with ThreadPoolExecutor(8) as pool:  # one config file per run, so each gets its own home
+            bad_runs = {name: pool.submit(render_in_own_home, value) for name, value in bad.items()}
+            good_runs = {name: pool.submit(render_in_own_home, value) for name, value in good_values.items()}
+            for name, job in bad_runs.items():
+                done = job.result()
+                check(done.returncode == 1 and "Traceback" not in done.stderr, "tailnet_logins accepted: " + name)
+                check("example.com" not in done.stderr and "demo" not in done.stderr, "%s: message repeats the value" % name)
+            for name, job in good_runs.items():
+                check(job.result().returncode == 0, "tailnet_logins refused: " + name)
     finally:
         shutil.rmtree(home)
 
@@ -279,11 +290,10 @@ def readme():
     check(cfg.get("tailnet_logins") == [LOGIN], "config.example.json tailnet_logins: %r" % cfg.get("tailnet_logins"))
 
 
-counted()
-good_requests()
-token_paths_unchanged()
-logins_empty_or_off()
-config_checks()
-readme()
+# The groups do not share anything (each makes its own server or home), so they run side by side.
+with ThreadPoolExecutor(8) as pool:
+    for job in [pool.submit(f) for f in (counted, good_requests, token_paths_unchanged, logins_empty_or_off,
+                                         config_checks, readme)]:
+        job.result()
 print("%d failure(s)" % len(failures))
 sys.exit(1 if failures else 0)

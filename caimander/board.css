@@ -152,7 +152,7 @@ footer .ag{display:inline-flex}
 .dmain>.note{margin:0}
 .dmain>.chip{align-self:flex-start}
 .dw{padding:10px 12px}
-.dw b{display:block;font-size:16px}
+.dw>b{display:block;font-size:16px}
 .sbar{display:flex;height:16px;gap:2px}
 .sb{display:block;min-width:4px}
 .sw{background:var(--mk-w)}.sd{background:var(--mk-d)}.st{background:var(--mk-t)}.sf{background:var(--mk-f)}
@@ -306,3 +306,86 @@ html:lang(en) .dt thead th{white-space:normal}
 /* skills used per card */
 .sk{display:flex;flex-wrap:wrap;gap:2px 16px}
 .sk b{font-weight:700}
+/* usage guard (card guard-board). Paste after the budget rules in caimander/board.css.
+   Five things tell the levels apart, never colour alone: the word, a glyph, the bar's fill pattern,
+   the threshold ticks the bar has crossed, and the box (none, outline, fill, fill + heavy rule). */
+
+/* --- card line: suggested ai and budget, plus the guard level (inside <summary>, under <small>) --- */
+.gc{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:4px;font-size:12px;font-weight:400;color:var(--ink3)}
+.gc .gk{font-weight:700;white-space:nowrap}
+.gc .gk::before{margin-right:.35em;font-weight:700}
+.gc .gs{overflow-wrap:anywhere}
+.gc .gs b{font-weight:600;color:var(--ink2);white-space:nowrap}
+.gc.g-ok .gk{color:var(--ink2);font-weight:600}
+.gc.g-ok .gk::before{content:"●"/"";color:var(--teal)}
+.gc.g-warn .gk{color:var(--budget-warn)}
+.gc.g-warn .gk::before{content:"▲"/""}
+.gc.g-hold .gk,.gc.g-stop .gk{padding:0 6px;border-radius:3px;background:var(--call);color:#fff}
+.gc.g-hold .gk::before{content:"‖"/""}
+.gc.g-stop .gk{box-shadow:inset 0 -2px 0 var(--disp)}
+.gc.g-stop .gk::before{content:"✕"/""}
+.gc.g-stale .gk{color:var(--ink2);padding:0 5px;border:1px dashed var(--ink3);border-radius:3px}
+.gc.g-stale .gk::before{content:"?"/""}
+.gc.g-none .gk{color:var(--ink3);font-weight:600}
+.gc.g-none .gk::before{content:"–"/""}
+/* on a waiting card (already the calling fill) the line inverts instead of adding more orange */
+.c.w .gc{color:var(--call-ink)}
+.c.w .gc .gs b{color:#fff}
+.c.w .gc.g-ok .gk,.c.w .gc.g-none .gk,.c.w .gc.g-warn .gk{color:#fff}
+.c.w .gc.g-ok .gk::before{color:inherit}
+.c.w .gc.g-hold .gk,.c.w .gc.g-stop .gk{background:var(--panel);color:var(--call)}
+.c.w .gc.g-stop .gk{box-shadow:inset 0 -2px 0 var(--call)}
+.c.w .gc.g-stale .gk{color:#fff;border-color:var(--call-ink)}
+
+/* --- project block: column header (small) and project page (.big) --- */
+.gd{display:flex;flex-direction:column;gap:5px;margin:10px 0 2px;font-size:13px;color:var(--ink2)}
+.gd .gl{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
+.gd .gk{font-weight:700;white-space:nowrap}
+.gd .gk::before{margin-right:.4em}
+.gd .gv{white-space:nowrap}
+.gd .gh{font-size:13px;line-height:1.5}
+/* bar scale is 0-110%: ticks mark 80% and 100%, the right end is 110% */
+.gt{position:relative;display:block;height:8px;border-radius:4px;background:var(--line2)}
+.gt::before,.gt::after{content:"";position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink3)}
+.gt::before{left:72.73%}
+.gt::after{left:90.91%}
+.gt i{display:block;height:100%;max-width:100%;border-radius:4px}
+.gd.g-ok .gk::before{content:"●"/"";color:var(--teal)}
+.gd.g-ok .gt i{background:var(--teal)}
+.gd.g-warn .gk{color:var(--budget-warn)}
+.gd.g-warn .gk::before{content:"▲"/""}
+.gd.g-warn .gt i{background:var(--budget-warn)}
+.gd.g-hold,.gd.g-stop{padding:8px 10px;border-radius:6px;background:var(--call);color:#fff}
+.gd.g-hold .gv,.gd.g-stop .gv,.gd.g-hold .gh,.gd.g-stop .gh{color:var(--call-ink)}
+.gd.g-hold .gk::before{content:"‖"/""}
+.gd.g-stop .gk::before{content:"✕"/""}
+.gd.g-stop{box-shadow:inset 0 -4px 0 var(--disp)}
+.gd.g-hold .gt,.gd.g-stop .gt{background:var(--call-ink)}
+.gd.g-hold .gt::before,.gd.g-hold .gt::after,.gd.g-stop .gt::before,.gd.g-stop .gt::after{background:var(--call);z-index:1}
+.gd.g-hold .gt i{background:var(--disp)}
+.gd.g-stop .gt i{background:repeating-linear-gradient(135deg,var(--disp) 0 4px,var(--lit) 4px 6px)}
+.gd.g-stale{padding:7px 9px;border:1px dashed var(--ink3);border-radius:6px}
+.gd.g-stale .gk::before{content:"?"/""}
+.gd.g-stale .gt i{background:repeating-linear-gradient(135deg,var(--idle) 0 3px,transparent 3px 6px)}
+.gd.g-none{color:var(--ink3)}
+.gd.g-none .gk::before{content:"–"/""}
+.gd.big{margin-top:0;font-size:14px}
+.gd.big .gt{height:14px}
+.gd.big .gk{font-size:15px}
+.gs-ai{font-size:13px;color:var(--ink3)}
+.gs-ai b{color:var(--ink2);font-weight:600}
+
+/* chef: a card a PM opened because the chef asked ("from": "chef"), and the chef's own weekly allowance */
+.fc{display:inline-block;margin-left:6px;padding:0 5px;font-size:12px;font-weight:600;line-height:16px;white-space:nowrap;border:1px solid var(--teal);border-radius:3px;color:var(--teal);vertical-align:1px}
+.c.w .fc{border-color:var(--call-ink);color:#fff}
+.gd.chef{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line2)}
+.gd.chef.g-hold,.gd.chef.g-stop{padding-top:8px;border-top:0}
+.gd.chef .gx{font-size:13px;color:var(--ink3)}
+.gd.chef.g-hold .gx,.gd.chef.g-stop .gx{color:var(--call-ink)}
+
+/* guard data stopped (guard.stalled): a band of its own above "Needs attention", because nothing is limited
+   until the user starts caimander again. Same call colour as anything else that needs the user; the dashed
+   "?" box is the stale mark, so it reads without colour too. */
+.stall{background:var(--call);color:#fff;border-bottom:3px solid var(--disp)}
+.stall .wrap{display:flex;align-items:flex-start;gap:10px;padding-top:10px;padding-bottom:10px;font-size:14px;font-weight:600;line-height:1.5}
+.stall .wrap::before{content:"?"/"";flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:1px;border:1.5px dashed currentColor;border-radius:4px;font-size:13px;font-weight:700}

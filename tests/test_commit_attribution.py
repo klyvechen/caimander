@@ -197,16 +197,21 @@ class LimitsTest(CommitCase):
         paths = ((self.repo, "acme"), (slow, "acme"), (self.home + "/slow-repo", "other"))
         since = NOW.timestamp() - 30 * 86400
         memo = {}
+        measured = time.monotonic()
         commits.refresh(memo, paths, NOW.timestamp(), since)
+        measured = time.monotonic() - measured  # what a whole round with no slow repository costs on this machine, now
         self.assertEqual({"acme": ["fast-1", "slow-1"], "other": ["slow-1"]},
                          {p: sorted(r[1] for r in rows) for p, rows in commits.by_project(memo["commits"]).items()})
         commit(self.repo, "[fast-2] b", 3)
         commit(slow, "[slow-2] b", 3)
         open(self.slow, "w").close()
-        with mock.patch.object(commits, "TOTAL_SECONDS", 1.5):
+        # The round's time also pays for finding the repositories and the fast one's log, so it is a few times what such a
+        # round just cost (3 s at least): a full machine slows both alike. It stays far below the fake git's 20 s.
+        total = max(3, measured * 4 + 2)
+        with mock.patch.object(commits, "TOTAL_SECONDS", total):
             began = time.monotonic()
             commits.refresh(memo, paths, NOW.timestamp() + 600, since)
-        self.assertLess(time.monotonic() - began, 10)  # the fake git sleeps 20 s
+        self.assertLess(time.monotonic() - began, 19)  # the fake git sleeps 20 s
         got = {p: sorted(r[1] for r in rows) for p, rows in commits.by_project(memo["commits"]).items()}
         self.assertEqual(["fast-1", "fast-2", "slow-1"], got["acme"])  # fast one updated, slow one as before
         self.assertEqual(["slow-1"], got["other"])

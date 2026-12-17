@@ -28,7 +28,7 @@ class TailnetTest(unittest.TestCase):
         self.server = server.make_server(settings, TOKEN, 0)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.port = self.server.server_port
 
     def get(self, path="/", headers=None):
