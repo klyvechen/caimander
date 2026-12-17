@@ -808,6 +808,14 @@ def chef_names():
         w.scan()
         w.ask(tool_event("s1", name="Write", file_path="/x", content="y"), "deny", "chef with a status file, writes")
         check("chef" in w.limits()["read_only"], "read_only after a status file for the chef")
+        # Whether a sub-agent's or a skill's tool call carries the main session's session_id is a fact about Claude Code that this
+        # test cannot check: a real `claude` needs a login, and a temporary HOME has none (the real one is not to be read). What the
+        # guard does either way: a call under another id is judged as a session nobody knows (allowed), and the chef cannot start
+        # a sub-agent, because the Agent and Task tools are refused above; a skill runs in the main session.
+        w.ask(tool_event("subagent-id-of-the-chef", name="Write", file_path="/x", content="y"), "allow", "a call under an id the guard does not know")
+        for name in ("Agent", "Task"):
+            w.ask(tool_event("s1", name=name, prompt="x"), "deny", "the chef starts a sub-agent with %s" % name)
+        note("not checked with a real claude: it needs a login and a temporary HOME has none; a sub-agent's session_id stays unverified")
     finally:
         w.close()
 
