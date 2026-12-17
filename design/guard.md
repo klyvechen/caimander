@@ -18,9 +18,9 @@
 | `g-stale` | 守門資料過舊 | 用量暫時不明・42 分鐘前 | Usage unknown for now · 42m ago | ? | 虛線框 | 灰色斜紋，顯示最後一次的數字 |
 | `g-none` | 沒有配額 | 沒設上限 | No limit set | – | 無，灰字 | 不畫長條，只顯示用量 |
 
-級別的界線：80%、100%、120% 都算進比較高的那一級，例如剛好 100% 就是 `g-hold`。這要跟 guard-core 擋下的時間點一致，請 dev 確認。
+級別的界線：80%、100%、120% 都算進比較高的那一級，例如剛好 100% 就是 `g-hold`。百分比用整數比較，看板和 hook 呼叫同一支函式，所以看板顯示的級別一定和實際擋不擋一致（dev 已確認）。
 
-**過舊和沒有配額優先。** 守門資料過舊時一律顯示 `g-stale`，不管最後一次的數字是多少，因為那個數字已經不能代表現在擋不擋。沒有配額時顯示 `g-none`。
+**過舊和沒有配額優先。** 守門資料過舊時一律顯示 `g-stale`，不管最後一次的數字是多少。資料過舊時守門程式一律放行，什麼都不擋，所以這時候顯示任何擋下的級別都是錯的。過舊的門檻預設是超過 10 分鐘，可以在 config 改（dev 已確認）。沒有配額時顯示 `g-none`。
 
 ## 2. 不只靠顏色（色盲也分得出來）
 
@@ -52,10 +52,10 @@
 | warn | 配額快用完 / Running low | （不加；如果 App 要通知，用：本週配額已用 86%，用完後 AI 會暫停接新工作。/ 86% of this week's budget is used. When it runs out, the AI will pause new work.） |
 | hold | 配額用完，已暫停新工作 / Budget used up, new work paused | 本週的配額用完了，AI 會做完手上這一步，但不會再接新的工作。要繼續，請提高這個專案的本週配額。/ This week's budget is used up. The AI finishes the step it is on but takes no new work. To go on, raise this project's weekly budget. |
 | stop | 超出太多，已全部停下 / Far over budget, all work stopped | 用量超過配額兩成，AI 已經全部停下，連手上的工作也暫停了。要繼續，請提高這個專案的本週配額。/ Usage is more than 20% over budget, so the AI has stopped, including the work it was on. To go on, raise this project's weekly budget. |
-| stale | 用量暫時不明 / Usage unknown for now | 已經 {age} 沒收到用量，所以這裡的數字可能不是最新的。暫停或停下仍照實際用量判斷。/ No usage has come in for {age}, so these numbers may be out of date. Pausing and stopping still follow the real usage. |
+| stale | 用量暫時不明 / Usage unknown for now | 已經 {age} 沒收到用量，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。/ No usage has come in for {age}, so these numbers may be out of date, and nothing is paused automatically meanwhile. To fix it, keep caimander running. |
 | none | 沒設上限 / No limit set | 這個專案沒設每週上限，所以不會暫停。想控制用量，可以替它設一個本週配額。/ This project has no weekly limit, so it never pauses. To keep usage in check, set a weekly budget for it. |
 
-hold 的「會做完手上這一步」和 stale 的「仍照實際用量判斷」，是我依「100% 擋新指令、120% 擋工具呼叫」推出來的白話說法。請 dev 依 guard-core 的實際行為確認，如果不一致，改文案，不改行為。
+dev 已依 guard-core 確認：hold 的「會做完手上這一步」符合實際行為（100% 到 120% 只擋新的指令，正在跑的照做）；stale 時守門程式一律放行，說明句已改成上表的寫法，和 `caimander/i18n.py` 的 `guard.help.stale` 一字不差。
 
 ## 4. 卡片：建議的 ai 和配額
 
@@ -126,9 +126,9 @@ hold 的「會做完手上這一步」和 stale 的「仍照實際用量判斷�
   - 叫號色底配白字是 5.85:1。
 - **示範資料：**都是虛構的（acme-web、demo-dev、demo-pm、mac-mini），沒有真實的專案名、主機名或路徑。
 
-## 待決定
+## 已決定
 
-1. **白話文案和實際行為一致嗎：**第 3 節「做完手上這一步」「仍照實際用量判斷」兩句，請 dev 依 guard-core 確認。
-2. **界線算哪一級：**剛好 100% 和 120% 是不是已經擋下，請 dev 依 guard-core 的實際行為確認。看板必須跟守門程式一致。
-3. **「過舊」的門檻：**守門資料多久沒更新算過舊，由 dev 定。看板只負責顯示 `{age}`。
-4. **頁首要不要計數：**頁首要不要加一格「被擋 N」，計算被擋的專案數。目前沒做：頁首已經有「超出配額 N」，再加一格容易變成警報疲勞。如果要做，建議把超出配額那格改成「被擋 N」，而不是新增一格。
+1. **白話文案和實際行為：**dev 已確認並改好 stale 的說明句，見第 3 節。
+2. **界線：**剛好 80%、100%、120% 都算進較高一級，用整數比較，看板和 hook 用同一支函式。
+3. **過舊的門檻：**預設超過 10 分鐘，可以在 config 改。看板只負責顯示 `{age}`。
+4. **頁首：**不新增「被擋 N」，沿用「超出配額 N」那一格（PM 決定）。
