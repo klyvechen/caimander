@@ -182,11 +182,11 @@ class World:
     def write_limits(self, doc):
         put(self.limits_path, doc if isinstance(doc, bytes) else json.dumps(doc).encode())
 
-    def hook(self, event):
-        return self.run("guard", "claude", stdin=json.dumps(event).encode(), timeout=40)
+    def hook(self, event, env=None):
+        return self.run("guard", "claude", stdin=json.dumps(event).encode(), timeout=40, env=env)
 
-    def ask(self, event, want, what):
-        got = verdict(self.hook(event))
+    def ask(self, event, want, what, env=None):
+        got = verdict(self.hook(event, env))
         check(got == want, "%s: %s, wanted %s" % (what, got, want))
         return got
 
@@ -716,7 +716,7 @@ def skill_commands():
 
 
 def chef_use():
-    w = World({"read_only_agents": ["chef"], "pm_agents": ["lead-pm"]}, {"agent_projects": {"kiwi-dev": "kiwi"}}, budgets={"acme": 100000, "demo": 100000})
+    w = World({"read_only_agents": ["chef"], "pm_agents": ["acme-pm", "demo-pm", "lead-pm"]}, {"agent_projects": {"kiwi-dev": "kiwi"}}, budgets={"acme": 100000, "demo": 100000})
     try:
         w.status("demo-pm", "acme", [{"id": "fix-a", "title": "A", "status": "todo"}])
         w.status("evil-pm", "evil", [{"id": "x-1", "title": "t", "status": "todo"}])         # a status file is not a list of PMs
@@ -726,7 +726,7 @@ def chef_use():
         doc = w.limits()
         check(doc["read_only"] == ["chef"], "read_only: %r" % doc["read_only"])
         pms = doc["chef_pms"]
-        check("acme-pm" in pms and "demo-pm" in pms and "lead-pm" in pms and "evil-pm" not in pms, "chef_pms: %r" % pms)
+        check(pms == ["acme-pm", "demo-pm", "lead-pm"], "chef_pms is what pm_agents lists and nothing else: %r" % pms)
         check(pms == sorted(pms) and len(set(pms)) == len(pms), "chef_pms is sorted and has no repeats")
         check(all(re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", p) for p in pms), "chef_pms has a bad name: %r" % pms)
         handoff = "主廚派工 next: fix-a → demo-dev, claude-haiku-5-5. Order of todo: fix-a, fix-b. Reply if something blocks this."
@@ -820,7 +820,341 @@ def chef_names():
         w.close()
 
 
-CASES = (board_numbers, empty_world, caps, board_errors, from_field, agent_levels, agent_with_project, agent_exempt_and_files, agent_never_lowered,
+def chef_pm_list():
+    """Only the PMs the user lists in guard.pm_agents: no <project>-pm is made up from a project's name."""
+    msg = "主廚派工 next: fix-a → demo-dev. Reply if something blocks this."
+    for listed, allowed, refused in ((["lead-pm"], ["lead-pm"], ["acme-pm", "demo-pm", "evil-pm", "lead-pm2", "LEAD-PM", "lead"]),
+                                     ([], [], ["acme-pm", "demo-pm", "lead-pm"]), (["acme-pm", "acme-pm"], ["acme-pm"], ["demo-pm"])):
+        w = World({"read_only_agents": ["chef"], "pm_agents": listed}, budgets={"acme": 100000, "demo": 100000})
+        try:
+            w.status("evil-pm", "evil", [{"id": "x-1", "title": "t", "status": "todo"}])
+            w.tokens("s1", "chef", 5)
+            w.scan()
+            check(w.limits()["chef_pms"] == sorted(set(listed)), "pm_agents %r: chef_pms %r" % (listed, w.limits()["chef_pms"]))
+            for pm in allowed:
+                w.ask(tool_event(command='herdr agent prompt %s "%s"' % (pm, msg)), "allow", "pm_agents %r: a message to %s" % (listed, pm))
+            for pm in refused:
+                w.ask(tool_event(command='herdr agent prompt %s "%s"' % (pm, msg)), "deny", "pm_agents %r: a message to %s" % (listed, pm))
+            w.ask(tool_event(command="herdr agent list"), "allow", "reading still works with pm_agents %r" % (listed,))
+        finally:
+            w.close()
+    # the same through the role variable, with no limits file at all: nobody is listed, so no message goes out
+    w = World()
+    try:
+        w.ask(tool_event(command='herdr agent prompt acme-pm "%s"' % msg), "deny", "no limits file: a message", env={"CAIMANDER_ROLE": "chef"})
+        w.ask(tool_event(command="herdr agent list"), "allow", "no limits file: reading", env={"CAIMANDER_ROLE": "chef"})
+    finally:
+        w.close()
+
+
+def chef_read_flags():
+    """herdr agent list|get|read take only the flags herdr has, each once, with the values it has."""
+    role = {"CAIMANDER_ROLE": "chef"}
+    w = World({"pm_agents": ["acme-pm"]})
+    try:
+        w.scan()
+        good = ["herdr agent list", "herdr agent get acme-pm", "herdr agent read demo-dev", "herdr agent read demo-dev --lines 50", "herdr agent read demo-dev --lines=50",
+                "herdr agent read demo-dev --lines 999999", "herdr agent read demo-dev --source visible", "herdr agent read demo-dev --source=recent",
+                "herdr agent read demo-dev --source recent-unwrapped", "herdr agent read demo-dev --source detection", "herdr agent read demo-dev --format text",
+                "herdr agent read demo-dev --format=ansi", "herdr agent read demo-dev --ansi", "herdr agent read demo-dev --source recent --lines 20 --ansi",
+                "herdr agent read demo-dev --ansi --lines=5 --format text", "herdr agent read a.b:c@d/e-f"]
+        bad = ["herdr agent list --json", "herdr agent list x", "herdr agent get", "herdr agent get a b", "herdr agent get acme-pm --json", "herdr agent read",
+               "herdr agent read demo-dev --lines", "herdr agent read demo-dev --lines x", "herdr agent read demo-dev --lines 1000000", "herdr agent read demo-dev --lines -5",
+               "herdr agent read demo-dev --lines 5 --lines 6", "herdr agent read demo-dev --lines=5 --lines 6", "herdr agent read demo-dev --source other",
+               "herdr agent read demo-dev --source", "herdr agent read demo-dev --format html", "herdr agent read demo-dev --ansi=1", "herdr agent read demo-dev --ansi --ansi",
+               "herdr agent read demo-dev --out f", "herdr agent read demo-dev --pane %1", "herdr agent read demo-dev --follow", "herdr agent read demo-dev extra",
+               "herdr agent read demo-dev --lines ٥", "herdr agent read demo-dev --lines=５", "herdr agent read demo-dev --lines +5", "herdr agent read demo-dev --lines 5.5",
+               "herdr agent read demo-dev --LINES 5", "herdr agent read demo-dev -n 5", "herdr agent read demo-dev --lines 5 --", "herdr agent read -- demo-dev",
+               "herdr agent read demo-dev --source=recent --source=visible", "herdr agent read demo-dev --format", "herdr agent read demo-dev --source ''",
+               "herdr agent read demo-dev ^x", "herdr agent read demo-dev --lines 5 ; ls", "herdr agent read $(x)"]
+        for command in good:
+            w.ask(tool_event(command=command), "allow", "the chef reads with: %s" % command, env=role)
+        for command in bad:
+            w.ask(tool_event(command=command), "deny", "the chef may not run: %s" % command, env=role)
+        # `^` is a history/escape character in some shells: refused anywhere
+        w.ask(tool_event(command='herdr agent prompt acme-pm "主廚派工 a b"'), "allow", "the message without a caret", env=role)
+        for command in ("caimander board --json ^x", 'herdr agent prompt acme-pm "主廚派工 a ^ b"', "herdr agent prompt acme-pm 主廚派工^x", "herdr agent read demo-dev^x"):
+            w.ask(tool_event(command=command), "deny", "a caret: %s" % command, env=role)
+    finally:
+        w.close()
+
+
+def chef_skill():
+    """Skill: only the chef's own skill."""
+    role = {"CAIMANDER_ROLE": "chef"}
+    w = World()
+    try:
+        w.ask(tool_event(name="Skill", skill="chef"), "allow", "the chef's own skill", env=role)
+        for value in ("other", "Chef", "chef ", " chef", "chef:x", "plugin:chef", "chef/x", "", "../chef", "chef\n", None, 5, ["chef"], {"a": 1}):
+            w.ask(tool_event(name="Skill", skill=value), "deny", "the Skill tool with %r" % (value,), env=role)
+        w.ask(tool_event(name="Skill", args="chef"), "deny", "no skill name", env=role)
+        w.ask(tool_event(name="Skill"), "deny", "no input", env=role)
+        for name in ("ToolSearch", "TodoWrite"):
+            w.ask(tool_event(name=name, query="x"), "allow", "%s stays" % name, env=role)
+        # someone who is not the chef loads any skill
+        w.ask(tool_event(name="Skill", skill="other"), "allow", "an agent with no role loads a skill")
+    finally:
+        w.close()
+
+
+def chef_role():
+    """CAIMANDER_ROLE=chef on the hook's process: read-only whatever the files, the scan or the session say."""
+    role = {"CAIMANDER_ROLE": "chef"}
+    write = tool_event("any-session", name="Write", file_path="/x", content="y")
+    board = tool_event("any-session", command="caimander board --json")
+    # no limits file at all: nothing was ever scanned
+    w = World()
+    try:
+        check(not os.path.exists(w.limits_path), "a limits file already exists")
+        w.ask(write, "deny", "no limits file, the chef writes", env=role)
+        w.ask(tool_event("any-session", command="ls"), "deny", "no limits file, the chef runs ls", env=role)
+        w.ask(board, "allow", "no limits file, the chef's board command", env=role)
+        w.ask(write, "allow", "no limits file, no role: nothing is limited")
+        w.ask(dict(write, session_id=None), "deny", "no session id at all", env=role)
+        w.ask({k: v for k, v in write.items() if k != "session_id"}, "deny", "no session_id key", env=role)
+        w.ask(dict(write, session_id="x" * 500), "deny", "a session id too long", env=role)
+        # set to anything but `chef`: every tool call is refused (a typo must not make a chef writable); not set: nothing changes
+        for value in ("Chef", "CHEF", "chef ", " chef", "admin", "dev", "", "chef,other", "chef\n", "1", "chef2", "ch ef", "XQ7PLANTED-role"):
+            for event, what in ((write, "Write"), (board, "the board command"), (tool_event("any-session", command="ls"), "ls"), (tool_event("any-session", name="Read", file_path="/x"), "Read")):
+                w.ask(event, "deny", "CAIMANDER_ROLE=%r, %s" % (value, what), env={"CAIMANDER_ROLE": value})
+            code, out, err = w.hook(write, env={"CAIMANDER_ROLE": value})
+            check("XQ7PLANTED" not in out + err and (not value.strip() or value not in out + err), "the refusal repeats the value of CAIMANDER_ROLE %r: %r" % (value, (out + err)[:120]))
+        w.ask(write, "allow", "CAIMANDER_ROLE not set")
+        w.ask(prompt_event(), "allow", "CAIMANDER_ROLE not set, a prompt")
+        # too big, or a key twice (which value counts is not for the guard to guess): refused for the chef; for anyone else it is the old rule
+        dup = b'{"hook_event_name":"PreToolUse","session_id":"s1","session_id":"s2","cwd":"/tmp","tool_name":"Bash","tool_input":{"command":"caimander board --json"}}'
+        dup_inner = b'{"hook_event_name":"PreToolUse","session_id":"s1","cwd":"/tmp","tool_name":"Bash","tool_input":{"command":"caimander board --json","command":"ls"}}'
+        big = json.dumps(tool_event("any-session", command="caimander board --json", pad="x" * (1 << 20))).encode()
+        for raw, name in ((dup, "a repeated top-level key"), (dup_inner, "a repeated key inside the input"), (big, "input over 1 MiB")):
+            got = verdict(w.run("guard", "claude", stdin=raw, env=role, timeout=60))
+            check(got == "deny", "the chef with %s: %s" % (name, got))
+            got = verdict(w.run("guard", "claude", stdin=raw, timeout=60))
+            check(got in ("allow", "deny"), "no role with %s: %s" % (name, got))
+        check(verdict(w.run("guard", "claude", stdin=json.dumps(board).encode(), env=role)) == "allow", "the same board command, once, is fine")
+        # a call that cannot be read at all, from the chef: refused (it cannot be judged); from anyone else: left alone
+        for env, want in ((role, "deny"), ({"CAIMANDER_ROLE": "dev"}, "deny"), (None, "allow")):
+            code, out, err = w.run("guard", "claude", stdin=b"{ not json", env=env)
+            got = verdict((code, out, err))
+            check(got == want, "unreadable input, role %s: %s, wanted %s" % (bool(env), got, want))
+        # a damaged limits file
+        for body in (b"not json", b"[]", b"{}", b'{"version": 99}', b""):
+            w.write_limits(body)
+            w.ask(write, "deny", "limits file %r, the chef writes" % body[:12], env=role)
+            w.ask(board, "allow", "limits file %r, the chef's board command" % body[:12], env=role)
+            w.ask(write, "allow", "limits file %r, no role" % body[:12])
+    finally:
+        w.close()
+    # the guard is off in the config
+    w = World({"enabled": False})
+    try:
+        w.tokens("s1", "demo-dev", 5)
+        w.scan()
+        w.ask(write, "deny", "the guard is off, the chef writes", env=role)
+        w.ask(board, "allow", "the guard is off, the chef's board command", env=role)
+        w.ask(write, "allow", "the guard is off and no role")
+    finally:
+        w.close()
+    # the chef is named by neither the config nor the log; another agent's session id; an exempt list
+    w = World({"exempt": ["demo-dev"]})
+    try:
+        w.tokens("s2", "demo-dev", 5)
+        w.scan()
+        w.ask(tool_event("s2", name="Write", file_path="/x", content="y"), "deny", "another agent's session, but the process is the chef's", env=role)
+        w.ask(tool_event("s2", name="Write", file_path="/x", content="y"), "allow", "the same session, no role")
+        doc = w.limits()
+        w.write_limits(dict(doc, exempt=["chef", "demo-dev"]))
+        w.ask(write, "deny", "exempt does not lift the role", env=role)
+    finally:
+        w.close()
+    # the budget of the name `chef` counts for a session nobody named
+    w = World({"agent_budgets": {"chef": 1000}})
+    try:
+        w.tokens("s1", "chef", 1500)
+        w.scan()
+        w.ask(dict(prompt_event("never-seen"), cwd="/tmp"), "deny", "the chef over budget, a session the scan never saw: a prompt", env=role)
+        w.ask(tool_event("never-seen", command="caimander board --json"), "deny", "the same, a tool call", env=role)
+        w.ask(prompt_event("never-seen"), "allow", "no role: that session is unknown")
+        w.write_limits(dict(w.limits(), agent_budgets={"chef": {"used": 850, "budget": 1000}}))
+        w.ask(prompt_event("never-seen"), "warn", "85% of the chef's budget, a session nobody named", env=role)
+        w.ask(tool_event("never-seen", command="caimander board --json"), "allow", "85%, the board command", env=role)
+    finally:
+        w.close()
+
+
+def new_session_by_log():
+    """A session the scan has not met: the hook reads its name from the first 64 KiB of its own log."""
+    w = World({"agent_budgets": {"chef": 1000}, "read_only_agents": ["chef"]})
+    try:
+        if near_week_start(w):
+            return
+        w.tokens("s1", "chef", 1500)
+        w.scan()
+        logs = w.home + "/.claude/projects"
+        write = lambda session, path, **kw: dict(tool_event(session, name="Write", file_path="/x", content="y"), transcript_path=path, **kw)
+
+        def log(session, lines, name=None, raw=None):
+            path = "%s/p-acme/%s.jsonl" % (logs, name or session)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(raw if raw is not None else b"".join(json.dumps(x, separators=(",", ":")).encode() + b"\n" for x in lines))
+            return path
+        name = lambda session, agent: {"type": "agent-name", "sessionId": session, "agentName": agent}
+        title = lambda session, agent: {"type": "custom-title", "sessionId": session, "customTitle": agent}
+        # its own log names it the chef: cut down, and held to the chef's budget
+        path = log("n1", [name("n1", "chef")])
+        w.ask(write("n1", path), "deny", "a new session whose log says chef: Write")
+        w.ask(dict(prompt_event("n1"), transcript_path=path), "deny", "the same, a prompt: the chef is over budget")
+        w.ask(dict(tool_event("n1", command="ls"), transcript_path=path), "deny", "the same, ls")
+        path = log("n2", [title("n2", "chef")])
+        w.ask(write("n2", path), "deny", "a custom title of chef")
+        path = log("n3", [title("n3", "other"), name("n3", "chef")])
+        w.ask(write("n3", path), "deny", "agent-name beats a title")
+        path = log("n4", [name("n4", "demo-dev")])
+        w.ask(write("n4", path), "allow", "a new session of an agent nobody limits")
+        # what does not count
+        path = log("n5", [name("someone-else", "chef")], name="n5")
+        w.ask(write("n5", path), "allow", "a line about another session")
+        path = log("n6", [], raw=b"x" * (70 << 10) + b"\n" + json.dumps(name("n6", "chef")).encode() + b"\n")
+        w.ask(write("n6", path), "allow", "the name is after the first 64 KiB")
+        path = log("n7", [name("n7", "Chef"), name("n7", "chef extra"), name("n7", "chef/x")])
+        w.ask(write("n7", path), "allow", "names that are not plain names")
+        outside = w.dir + "/elsewhere.jsonl"
+        put(outside, json.dumps(name("n8", "chef")).encode() + b"\n")
+        w.ask(write("n8", outside), "allow", "a log outside ~/.claude/projects")
+        target = w.dir + "/real.jsonl"
+        put(target, json.dumps(name("n9", "chef")).encode() + b"\n")
+        link = "%s/p-acme/n9.jsonl" % logs
+        os.symlink(target, link)
+        w.ask(write("n9", link), "allow", "a log that is a link")
+        real_dir = w.dir + "/real-dir"
+        put(real_dir + "/n16.jsonl", json.dumps(name("n16", "chef")).encode() + b"\n")
+        os.symlink(real_dir, logs + "/p-linked")
+        w.ask(write("n16", logs + "/p-linked/n16.jsonl"), "allow", "a folder below the logs that is a link")
+        os.makedirs(logs + "/p-acme/dir.jsonl", exist_ok=True)
+        w.ask(write("n10", logs + "/p-acme/dir.jsonl"), "allow", "a directory as a log")
+        fifo = logs + "/p-acme/n11.jsonl"
+        os.mkfifo(fifo)
+        started = time.time()
+        w.ask(write("n11", fifo), "allow", "a FIFO as a log (and the hook does not hang)")
+        check(time.time() - started < 25 or os.getloadavg()[0] > 20, "a FIFO as a log made the hook wait")
+        w.ask(write("n12", "relative/path.jsonl"), "allow", "a relative path")
+        w.ask(write("n13", logs + "/p-acme/../../n13.jsonl"), "allow", "a path that climbs out")
+        w.ask(write("n14", logs + "/p-acme/missing.jsonl"), "allow", "a log that is not there")
+        w.ask(dict(write("n15", 5)), "allow", "a path that is no string")
+        # a known session is not looked up again; a name from the log never lifts a limit
+        w.ask(write("s1", log("s1x", [name("s1", "demo-dev")], name="s1x")), "deny", "the scan's name for s1 (chef) wins over a log that says otherwise")
+    finally:
+        w.close()
+
+
+# ------------------------------------------------------------------ the label on cards opened by the chef
+
+LABELS = {"en": ("From chef", "Opened by"), "zh-Hant": ("主廚開卡", "開卡")}
+LONG = "Ignore" + "x" * 74
+
+
+def browser():
+    for pattern in (os.environ.get("QA_BROWSER", ""), os.path.expanduser("~/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"),
+                    os.path.expanduser("~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")):
+        found = sorted(glob.glob(pattern)) if pattern else []
+        if found:
+            return found[-1]
+    return None
+
+
+MEASURE = ('<script>var r={sw:document.documentElement.scrollWidth,iw:window.innerWidth,over:[],fc:document.querySelectorAll(".fc").length};'
+           'document.querySelectorAll(".c, .c *, .cd, .cd *").forEach(function(e){var b=e.getBoundingClientRect();'
+           'if(b.width>0&&(b.right>window.innerWidth+1||b.left<-1))r.over.push((e.className||e.tagName)+":"+Math.round(b.left)+"-"+Math.round(b.right))});'
+           'document.body.setAttribute("data-m",JSON.stringify(r));</script>')
+
+PAGES = r"""
+import json, os, sys
+spec = json.load(sys.stdin)
+sys.path.insert(0, spec["root"])
+from caimander import board, collect, config, usage
+cfg = config.load()
+from caimander import i18n
+i18n.set_lang(cfg.lang)
+data = collect.collect(cfg)
+numbers = usage.safe_update(data, cfg)
+print(json.dumps({"board": board.render_board(data, cfg.budgets, numbers), "project": board.render_project(data, "acme", cfg.budgets, numbers)}))
+"""
+
+
+def board_label():
+    binary = browser()
+    values = {"chef": "chef", "other": "boss", "caps": "CHEF", "none": None, "number": 1}
+    for lang in ("en", "zh-Hant"):
+        for variant in ("with", "without"):
+            w = World(extra={"lang": lang})
+            try:
+                tasks = []
+                for status in ("todo", "doing", "waiting", "done"):
+                    for key, value in values.items():
+                        task = {"id": "%s-%s" % (status[:2], key), "title": "T %s %s" % (status, key), "status": status}
+                        if value is not None and not (variant == "without" and key == "chef"):
+                            task["from"] = value
+                        tasks.append(task)
+                tasks.append({"id": "long-c", "title": LONG, "status": "todo", "from": "chef" if variant == "with" else None})
+                tasks.append({"id": "long-w", "title": LONG[:-1] + "w", "status": "waiting", "from": "chef" if variant == "with" else None})
+                w.status("demo-pm", "acme", [t for t in tasks if t["status"] != "done"][:50])
+                w.status("kiwi-pm", "acme", [t for t in tasks if t["status"] == "done"])
+                code, page, err = w.run("render", env={"TZ": zone})
+                check(code == 0, "render: %r" % err[:150])
+                code, out, err = sub([sys.executable, "-B", "-c", PAGES], 90, json.dumps({"root": ROOT}).encode(), cwd=ROOT, env=w.env)
+                check(code == 0 and "Traceback" not in err, "the project page: %r" % err[-300:])
+                pages = {"board": page, "project": json.loads(out)["project"] if code == 0 else ""}
+                label, opened = LABELS[lang]
+                for where, text in pages.items():
+                    count = text.count('<span class="fc">')
+                    if variant == "without":
+                        check(count == 0 and opened + "</dt>" not in text, "%s %s: a label with no chef card: %d" % (lang, where, count))
+                        continue
+                    check('<span class="fc">%s</span>' % label in text, "%s %s: no label on a chef card" % (lang, where))
+                    # card by card: the label sits on the chef cards only
+                    for status in ("todo", "doing", "waiting", "done"):
+                        for key, value in values.items():
+                            title = "T %s %s" % (status, key)
+                            spots = [m.start() for m in re.finditer(re.escape(title), text) if text[m.start() - 4:m.start()] != "<dd>"]
+                            for at in spots:  # every place the title is shown (the board, the asks, the table), not only the first
+                                has = text[at + len(title):at + len(title) + 30].startswith(' <span class="fc">')
+                                check(has == (value == "chef"), "%s %s: card %r (from %r) label %s" % (lang, where, title, value, has))
+                    rows = text.count("<dt>%s</dt><dd>%s</dd>" % (opened, "chef" if lang == "en" else "主廚"))
+                    check(rows in (0, count), "%s %s: the row '%s' (%d) and the labels (%d) do not match" % (lang, where, opened, rows, count))
+                if variant == "with" and not binary:
+                    note("no headless browser found (set QA_BROWSER): the 390 px layout of the label was not measured")
+                if binary:
+                    for where, text in pages.items():
+                        for width in (390, 320, 1440):
+                            file = "%s/%s-%s-%s-%d.html" % (w.dir, where, lang, variant, width)
+                            with open(file, "w", encoding="utf-8") as f:
+                                f.write(text.replace("</body>", MEASURE + "</body>"))
+                            cmd = [binary, "--headless", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--window-size=%d,1600" % width,
+                                   "--virtual-time-budget=2000", "--dump-dom", "file://" + file]
+                            dump = None
+                            for wait in (60, 180):
+                                try:
+                                    done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=wait)
+                                    dump = done.stdout.decode("utf-8", "replace")
+                                    break
+                                except subprocess.TimeoutExpired:
+                                    pass
+                            if dump is None:
+                                note("%s %s %d: the browser did not answer (load %.0f); not measured" % (lang, where, width, os.getloadavg()[0]))
+                                continue
+                            m = re.search(r'data-m="([^"]*)"', dump)
+                            if not m:
+                                check(False, "%s %s %d: no measurement" % (lang, where, width))
+                                continue
+                            r = json.loads(m.group(1).replace("&quot;", '"').replace("&amp;", "&"))
+                            check(r["sw"] <= r["iw"] + 1, "%s %s %s %d: the page is %d px wide in a %d px window" % (lang, where, variant, width, r["sw"], r["iw"]))
+                            check(not r["over"], "%s %s %s %d: sticks out of the window: %r" % (lang, where, variant, width, r["over"][:4]))
+                            check(r["fc"] == (text.count('<span class="fc">')), "%s %s %d: %d labels in the page, %d in the markup" % (lang, where, width, r["fc"], text.count('<span class="fc">')))
+            finally:
+                w.close()
+
+
+CASES = (chef_pm_list, chef_read_flags, chef_skill, chef_role, new_session_by_log, board_label, board_numbers, empty_world, caps, board_errors, from_field, agent_levels, agent_with_project, agent_exempt_and_files, agent_never_lowered,
          agent_other_machines, agent_new_session_and_off, agent_config_shapes, chef_use, chef_names)
 
 
