@@ -123,6 +123,17 @@ class DecideTest(unittest.TestCase):
         self.assertTrue(core.touches_limits("apply_patch", {"command": "*** Begin Patch\n*** Add File: README.md\n+x\n*** Move to: guard-override.json\n*** End Patch"}))
         self.assertTrue(core.touches_limits("apply_patch", {"command": ["*** Begin Patch\n*** Delete File: caimander/guard-limits.json\n*** End Patch"]}))
 
+    def test_a_patch_whose_lines_end_in_crlf_or_cr_is_read_the_same(self):
+        for end in ("\r\n", "\r", "\n"):
+            for name in ("/h/.config/caimander/guard-override.json", "caimander/config.json", "guard-limits.json"):
+                for header in ("Update File", "Add File", "Delete File", "Move to"):
+                    text = end.join(["*** Begin Patch", "*** %s: %s" % (header, name), "@@", "+x", "*** End Patch"])
+                    for tool in ("apply_patch", "Bash"):
+                        self.assertTrue(core.touches_limits(tool, {"command": text}), (end, name, header))
+            text = end.join(["*** Begin Patch", "*** Update File: README.md  ", "+talk about guard-limits.json", "*** End Patch"])
+            self.assertFalse(core.touches_limits("apply_patch", {"command": text}), end)  # a space or tab at the end is not part of the name
+        self.assertTrue(core.touches_limits("apply_patch", {"command": "*** Update File:\t caimander/config.json \t\r\n"}))
+
     def test_other_argument_names_and_lists_are_read(self):
         for tool_input in ({"command": ["caimander", "guard", "allow", "p", "--tokens", "9"]},
                            {"code": "import os; os.system('caimander guard allow p/c --tokens 9')"},

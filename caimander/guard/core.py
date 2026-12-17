@@ -86,6 +86,11 @@ def _plain(text):
 _PATCH_FILE = re.compile(r"^\*\*\* (?:Update File|Add File|Delete File|Move to):[ \t]*(.+?)[ \t]*$", re.M)
 
 
+def _patch_files(text):
+    """The paths on the header lines of a patch text, whichever way its lines end (\\n, \\r\\n or \\r)."""
+    return [p.strip() for p in _PATCH_FILE.findall(text.replace("\r\n", "\n").replace("\r", "\n"))]
+
+
 def _words(value, depth=0):
     """Every string in a field's value, a list of words (or a list in a list) too."""
     if isinstance(value, str):
@@ -110,13 +115,13 @@ def touches_limits(tool, value, depth=0):
     for key, item in value.items():
         if key in COMMAND_FIELDS and tool == "apply_patch":
             # a patch is a file edit: only the files it names count, whatever its text says (a README may talk about guard install)
-            if any(_PATH.search(os.path.normpath(_plain(p))) for w in _words(item) for p in _PATCH_FILE.findall(w)):
+            if any(_PATH.search(os.path.normpath(_plain(p))) for w in _words(item) for p in _patch_files(w)):
                 return True
         elif key in COMMAND_FIELDS:
             words = list(_words(item))
             if any(_RUN.search(_plain(w)) or _IN_TEXT.search(_plain(w)) for w in words + [" ".join(words)]):
                 return True
-            if any(_PATH.search(os.path.normpath(_plain(p))) for w in words for p in _PATCH_FILE.findall(w)):
+            if any(_PATH.search(os.path.normpath(_plain(p))) for w in words for p in _patch_files(w)):
                 return True
         elif key in PATH_FIELDS:
             if any(_PATH.search(os.path.normpath(_plain(w))) for w in _words(item)):
