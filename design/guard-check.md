@@ -18,7 +18,7 @@ python3 design/render_guard.py [輸出目錄]
 
 我在 1440px 和 390px（手機直式）兩種寬度截圖檢查過，中英文都看了；rebase 到 guard-core 8fef8e2 之後重新渲染再看一次。
 
-主廚的部分 `board.py` 還沒有輸出，所以腳本裡的 `chef_mock()` 會先把第 3 節的 HTML 貼進實際頁面，方便直接在頁面上檢查。等 dev 照第 4 節做完，就把 `chef_mock()` 刪掉。
+主廚的部分現在由 `board.py` 直接輸出（chef-budget-bar，main 0f17c34），`chef_mock()` 已刪掉。假資料裡的卡帶 `"from": "chef"`，`Usage` 帶主廚的 `agents`、`agent_budgets`、`agent_projects`；另外輸出 `<lang>-p-acme-web-chef-warn|hold|stop.html` 三頁看主廚額度條的各級別（ok 在每個專案頁，stale 在 `p-acme-web-stale`）。
 
 ## 2. 檢查結果與這次的修正
 

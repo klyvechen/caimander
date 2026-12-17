@@ -5,9 +5,8 @@
 Writes <lang>-board.html, <lang>-board-stale.html and <lang>-p-<project>.html. Nothing is read from
 this machine: all data below is fictional. Open the files in a browser at 1440 and 390 px wide.
 
-The chef parts (a card's "from": "chef" tag and the chef's weekly allowance on the project page) are
-not rendered by board.py yet. Until they are, chef_mock() pastes the intended markup (design/guard-check.md,
-section 3) into the real pages, so the design can be checked in place. Remove it once board.py does this.
+Chef pages: <lang>-p-acme-web-chef-<level>.html show the chef's own week bar at warn, hold and stop
+(ok is on every page, stale on p-acme-web-stale). Cards the chef asked for carry "from": "chef".
 """
 import os
 import sys
@@ -18,11 +17,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from caimander import board, collect, i18n  # noqa: E402
 from caimander.sources.base import AgentSnapshot  # noqa: E402
 
+FROM_CHEF = {"fix-login-timeout", "eval-report", "pricing-annual"}  # cards a PM opened because the chef asked
 NOW = datetime(2026, 12, 17, 14, 32, tzinfo=timezone(timedelta(hours=8)))
 
 
 def task(task_id, title, status, desc=""):
-    return {"id": task_id, "title": title, "desc": desc, "status": status}
+    item = {"id": task_id, "title": title, "desc": desc, "status": status}
+    return dict(item, **{"from": "chef"}) if task_id in FROM_CHEF else item
 
 
 def agent(name, project, state, *tasks, machine="mac-mini"):
@@ -60,47 +61,19 @@ CARDS = {
 }
 
 
-FROM_CHEF = {"fix-login-timeout", "eval-report", "pricing-annual"}  # cards a PM opened because the chef asked
 CHEF = {"used": 41200, "budget": 300000, "here": {"acme-web": 8400, "orbit-ml": 3100}}
-MOCK = {
-    "zh-Hant": {"tag": "主廚開卡", "dt": "開卡", "dd": "主廚", "label": "主廚本週額度・用量正常 {p}%",
-                "used": "{used} / {limit}", "here": "其中用在這個專案 {used}・主廚開的卡 {n} 張",
-                "aria": "主廚本週額度已用 {p}%"},
-    "en": {"tag": "From chef", "dt": "Opened by", "dd": "chef", "label": "Chef this week · On track {p}%",
-           "used": "{used} / {limit}", "here": "{used} of it on this project · {n} opened by the chef",
-           "aria": "{p}% of the chef's weekly allowance used"},
-}
-
-
-def chef_mock(lang, html, project=None):
-    """Mock of what board.py should render for the chef (see the module docstring)."""
-    m = MOCK[lang]
-    for a in AGENTS:
-        for item in a.tasks:
-            if item["id"] in FROM_CHEF:
-                html = html.replace("<summary>%s" % item["title"], '<summary>%s <span class="fc">%s</span>' % (item["title"], m["tag"]), 1)
-                html = html.replace('<dd>%s</dd>' % item["id"], '<dd>%s</dd><dt>%s</dt><dd>%s</dd>' % (item["id"], m["dt"], m["dd"]), 1)
-                html = html.replace('<li class="c w dw"><b>%s</b>' % item["title"], '<li class="c w dw"><b>%s <span class="fc">%s</span></b>' % (item["title"], m["tag"]), 1)
-                html = html.replace('<th scope="row">%s' % item["title"], '<th scope="row">%s <span class="fc">%s</span>' % (item["title"], m["tag"]), 1)
-    if project in CHEF["here"]:
-        p = CHEF["used"] * 100 // CHEF["budget"]
-        n = sum(1 for a in AGENTS if a.project == project for item in a.tasks if item["id"] in FROM_CHEF)
-        block = ('<div class="gd chef g-ok"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>'
-                 '<span class="gt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span><p class="gx">%s</p></div>') % (
-            m["label"].format(p=p), m["used"].format(used=i18n.tokens(CHEF["used"]), limit=i18n.tokens(CHEF["budget"])),
-            m["aria"].format(p=p), p / 1.1, m["here"].format(used=i18n.tokens(CHEF["here"][project]), n=n))
-        html = html.replace('<p class="cr">', block + '<p class="cr">', 1)
-    return html
+CHEF_LEVELS = {"warn": 252000, "hold": 312000, "stop": 345000}  # 84%, 104%, 115% of the chef budget
 
 
 CARDS = {key: dict({"own": 0, "self": False}, **item) for key, item in CARDS.items()}
 
 
-def usage(stale=None):
+def usage(stale=None, chef=CHEF["used"]):
     """The two guard notes (memory cleared, an agent newly limited) are on every page, to check how they read."""
     notes = (i18n.t("guard.wiped"), i18n.t("guard.new_agent", names="lab-pm"))
     return board.Usage(1284500, 1146900, 990000, dict(PROJECT_USED), guard=True, guard_stale=stale, cards=CARDS,
-                       notes=notes)
+                       notes=notes, agents={"chef": chef}, agent_budgets={"chef": CHEF["budget"]},
+                       agent_projects={"chef": CHEF["here"]})
 
 
 def main(out):
@@ -118,8 +91,10 @@ def main(out):
             pages["p-" + name] = board.render_project(data, name, BUDGETS, usage(), base="%s-board.html" % lang)
         pages["p-acme-web-stale"] = board.render_project(data, "acme-web", BUDGETS, usage(stale=42 * 60),
                                                          base="%s-board.html" % lang)
+        for level, used in CHEF_LEVELS.items():
+            pages["p-acme-web-chef-" + level] = board.render_project(data, "acme-web", BUDGETS, usage(chef=used),
+                                                                     base="%s-board.html" % lang)
         for name, html in pages.items():
-            html = chef_mock(lang, html, name[2:].replace("-stale", "").replace("-future", "") if name.startswith("p-") else None)
             with open(os.path.join(out, "%s-%s.html" % (lang, name)), "w", encoding="utf-8") as f:
                 f.write(html)
     print("wrote %d files to %s" % (len(os.listdir(out)), out))
