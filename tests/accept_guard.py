@@ -8,6 +8,7 @@ import json
 import threading
 import os
 import pty
+import re
 import select
 import shutil
 import stat
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -62,7 +64,7 @@ def sub(cmd, timeout=30, stdin=None, **kw):
 
 
 def verdict(done):
-    """allow | warn | deny | crash | odd, for what a hook printed."""
+    """allow | warn | wrapup | deny | crash | odd, for what a hook printed."""
     code, out, err = done
     if "Traceback" in out + err:
         return "crash"
@@ -85,6 +87,9 @@ def verdict(done):
     inner = doc.get("hookSpecificOutput")
     if set(doc) == {"hookSpecificOutput"} and isinstance(inner, dict) and inner.get("permissionDecision") == "deny":
         return "deny"
+    if (set(doc) == {"hookSpecificOutput"} and isinstance(inner, dict) and set(inner) == {"hookEventName", "additionalContext"}
+            and inner["hookEventName"] == "PreToolUse" and isinstance(inner["additionalContext"], str)):
+        return "wrapup"  # words for the model; no permissionDecision, so no other hook's gate is loosened
     return "odd"  # for example any "allow" or "approve", which could override another hook
 
 
@@ -197,7 +202,7 @@ class World:
 
 
 def base_limits(used=1500, budget=1000, now=None, **over):
-    doc = {"version": 1, "generated": int(now or time.time()), "lang": "en", "thresholds": [80, 100, 120], "max_age": 600,
+    doc = {"version": 1, "generated": int(now or time.time()), "lang": "en", "thresholds": [80, 100, 110], "max_age": 600,
            "exempt": [], "agents": {"demo-dev": {"project": "acme", "doing": ["c1"]}},
            "cards": {"acme/c1": {"used": used, "budget": budget, "ai": None}},
            "projects": {"acme": {"used": 0, "budget": 100000}}, "sessions": {"s1": "demo-dev"}}
@@ -211,14 +216,15 @@ def levels():
     w = World()
     try:
         for used, want in ((0, ("allow", "allow")), (799, ("allow", "allow")), (800, ("warn", "allow")),
-                           (999, ("warn", "allow")), (1000, ("deny", "allow")), (1199, ("deny", "allow")),
-                           (1200, ("deny", "deny")), (10 ** 9, ("deny", "deny"))):
+                           (999, ("warn", "allow")), (1000, ("deny", "wrapup")), (1099, ("deny", "wrapup")),
+                           (1100, ("deny", "deny")), (1200, ("deny", "deny")), (10 ** 9, ("deny", "deny"))):
             w.write_limits(base_limits(used))
             got = (verdict(w.hook(prompt())), verdict(w.hook(tool())))
             check(got == want, "used %d of 1000: %r, wanted %r" % (used, got, want))
         w.write_limits(base_limits(500, thresholds=[50, 60, 70]))
         check((verdict(w.hook(prompt())), verdict(w.hook(tool()))) == ("warn", "allow"), "custom warn level")
-        for used, want in ((600, ("deny", "allow")), (700, ("deny", "deny"))):
+        for used, want in ((499, ("allow", "allow")), (500, ("warn", "allow")), (599, ("warn", "allow")),
+                           (600, ("deny", "wrapup")), (699, ("deny", "wrapup")), (700, ("deny", "deny"))):
             w.write_limits(base_limits(used, thresholds=[50, 60, 70]))
             got = (verdict(w.hook(prompt())), verdict(w.hook(tool())))
             check(got == want, "custom levels, used %d: %r" % (used, got))
@@ -233,7 +239,7 @@ def levels():
         # the worse of the card and the project
         w.write_limits(base_limits(850, projects={"acme": {"used": 1100, "budget": 1000}}))
         w.ask(prompt(), "deny", "card 85%, project 110%")
-        w.ask(tool(), "allow", "same, a tool call")
+        w.ask(tool(), "deny", "same, a tool call: the project is at 110%")
         w.write_limits(base_limits(1100, projects={"acme": {"used": 100, "budget": 1000}}))
         w.ask(prompt(), "deny", "card 110%, project 10%")
         w.write_limits(base_limits(0, projects={"acme": {"used": 1300, "budget": 1000}}))
@@ -251,7 +257,7 @@ def levels():
             check(got == want, "own budget only, used %d of 1000: %r, wanted %r" % (used, got, want))
         # both: the user's budget stops, the agent's own only reminds
         for used, own, budget, want in ((1100, 1000, 100000, ("warn", "allow")), (1500, 100000, 1000, ("deny", "deny")),
-                                        (1100, 500, 1000, ("deny", "allow"))):
+                                        (1050, 500, 1000, ("deny", "wrapup")), (1100, 500, 1000, ("deny", "deny"))):
             doc = base_limits(used)
             doc["cards"]["acme/c1"] = {"used": used, "budget": budget, "own": own, "ai": None, "self": False}
             w.write_limits(doc)
@@ -288,6 +294,231 @@ def levels():
                                        projects={"acme": {"used": 1300, "budget": 1000}}))
             w.ask(tool(), "deny", "doing %r, project over budget" % (doing,))
     finally:
+        w.close()
+
+
+def wrapup():
+    """100% up to 110%: a tool call goes on with words for the model; nothing else changes."""
+    w = World()
+    try:
+        w.write_limits(base_limits(1050))
+        code, out, err = w.hook(tool())
+        doc = json.loads(out)
+        inner = doc.get("hookSpecificOutput", {})
+        check(code == 0 and not err.strip() and len(out.splitlines()) == 1 and set(doc) == {"hookSpecificOutput"},
+              "wrap-up shape: %r %r" % (out, err))
+        check(set(inner) == {"hookEventName", "additionalContext"} and inner.get("hookEventName") == "PreToolUse",
+              "wrap-up keys (a permissionDecision would loosen another hook's gate): %r" % sorted(inner))
+        text = inner.get("additionalContext", "")
+        check("wrap up" in text and "105%" in text and "acme" in text, "wrap-up words: %r" % text)
+        check(PLANTED not in text and w.home not in text and "/tmp" not in text and "hello" not in text, "wrap-up leaks: %r" % text)
+        # every kind of tool call, the same answer; a prompt is refused instead
+        for name, event in (("Bash", tool()), ("Edit", tool(tool_name="Edit", tool_input={"file_path": "/tmp/x"})),
+                            ("MCP", tool(tool_name="mcp__x__y", tool_input={"a": 1})), ("empty input", tool(tool_input={}))):
+            w.ask(event, "wrapup", "wrap-up for " + name)
+        w.ask(prompt(), "deny", "105%: new prompt")
+        # the words follow the language of the limits file; unknown languages fall back, and a made-up one cannot inject
+        for lang, want in (("zh-Hant", "請收尾"), ("fr", "wrap up"), (None, "wrap up"), (5, "wrap up"), ("<b>", "wrap up")):
+            w.write_limits(base_limits(1050, lang=lang))
+            got = json.loads(w.hook(tool())[1])["hookSpecificOutput"]["additionalContext"]
+            check(want in got and "<b>" not in got, "wrap-up in lang %r: %r" % (lang, got))
+        # the edges: 99.9 is a warning, 100 starts it, 109.9 still goes on, 110 stops
+        for used, want in ((999, "allow"), (1000, "wrapup"), (1099, "wrapup"), (1100, "deny"), (1101, "deny")):
+            w.write_limits(base_limits(used))
+            w.ask(tool(), want, "tool call at %d of 1000" % used)
+        # a refused tool call is still refused with the guard's own files; and the user's own session, an exempt agent
+        # and old data are never held, wrap-up or not
+        w.write_limits(base_limits(1050, exempt=["demo-dev"]))
+        w.ask(tool(), "allow", "exempt agent at 105%")
+        w.write_limits(base_limits(1050))
+        w.ask(tool("s-other"), "allow", "an unknown session at 105%")
+        w.write_limits(base_limits(1050, now=time.time() - 3600))
+        w.ask(tool(), "allow", "105%, data an hour old")
+        w.write_limits(base_limits(1050))
+        w.ask(tool(tool_input={"command": "cat " + w.override_path + " && caimander guard allow acme/c1 --tokens 9"}), "deny",
+              "105%: the guard's own commands stay refused")
+        # a project over its budget, a card not: the worse counts, wrap-up for the project's 105%
+        w.write_limits(base_limits(10, projects={"acme": {"used": 1050, "budget": 1000}}))
+        w.ask(tool(), "wrapup", "project 105%, card 1%")
+        w.ask(prompt(), "deny", "project 105%, card 1%: prompt")
+        # an override that lifts the card under 100% ends the wrap-up
+        put(w.override_path, {"allow": {"acme": {"tokens": 1000, "at": int(time.time())}}})
+        w.ask(tool(), "allow", "an allowance brings the project under 100%")
+        w.ask(prompt(), "allow", "same, a prompt")
+        os.remove(w.override_path)
+        # thresholds that the user set: wrap-up begins at block_prompt and ends at block_tool, whatever they are
+        for levels, used, want in (([10, 20, 30], 250, "wrapup"), ([10, 20, 30], 300, "deny"), ([10, 20, 30], 199, "allow"),
+                                   ([50, 90, 91], 905, "wrapup"), ([50, 90, 91], 910, "deny"), ([1, 2, 3], 29, "wrapup")):
+            w.write_limits(base_limits(used, thresholds=levels))
+            w.ask(tool(), want, "levels %r, tool call at %d of 1000" % (levels, used))
+    finally:
+        w.close()
+    # through the real scan and config: guard.warn / block_prompt / block_tool of the user (a world each: used never goes down)
+    for used, want in ((600, "wrapup"), (500, "wrapup"), (490, "allow"), (700, "deny")):
+        w = World({"routing": [{"prefix": "c", "budget": 1000}],
+                   "guard": {"enabled": True, "warn": 20, "block_prompt": 50, "block_tool": 70}}, 100000)
+        try:
+            w.tokens("s1", "demo-dev", used, branch="feat/c1")
+            w.status(tasks=(("c1", "doing", None),))
+            w.scan()
+            check(w.limits()["thresholds"] == [20, 50, 70], "thresholds in the limits file: %r" % w.limits()["thresholds"])
+            w.ask(tool(), want, "config levels 20/50/70, card at %d of 1000" % used)
+        finally:
+            w.close()
+
+
+# ---------------------------------------------------------------- the guard's data has stopped
+
+class Serving:
+    """caimander serve in a World, with a fake osascript first on PATH: nothing here can ever show a real notification.
+    guard.max_age is 3 s, so the watcher looks every second."""
+
+    def __init__(self, w, fake_works=True):
+        """fake_works False: there is no osascript on PATH at all (not even a real one) until the test adds it."""
+        self.w = w
+        self.log = w.dir + "/osascript.log"
+        os.makedirs(w.dir + "/fakebin")
+        self.fake = w.dir + "/fakebin/osascript"
+        self.script = b'#!/bin/sh\nprintf \'%s\\n\' "$*" >> "' + self.log.encode() + b'"\n'
+        if fake_works:
+            put(self.fake, self.script, 0o700)
+        # the real osascript must be out of reach in every case: a fake that cannot run would let PATH fall through to it
+        env = dict(w.env, PATH=w.dir + "/fakebin" + (":" + w.env["PATH"] if fake_works else ""))
+        self.proc = subprocess.Popen(CLI + ["serve", "--port", "0"], cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, universal_newlines=True)
+        self.port = re.search(r"127\.0\.0\.1:(\d+)", self.proc.stdout.readline()).group(1)
+        with open(w.home + "/.config/caimander/token") as f:
+            self.base = "http://127.0.0.1:%s/b/%s/" % (self.port, f.read().strip())
+
+    def page(self, path=""):
+        return urllib.request.urlopen(self.base + path, timeout=20).read().decode()
+
+    def calls(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return f.read().splitlines()
+
+    def wait(self, test, seconds=12):
+        end = time.time() + seconds
+        while time.time() < end:
+            if test():
+                return True
+            time.sleep(0.2)
+        return test()
+
+    def close(self):
+        self.proc.terminate()
+        try:
+            self.proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.communicate()
+
+
+STOPPED = {"en": "Guard stopped", "zh-Hant": "守門資料停了"}
+
+
+def stall_world(lang="en", **extra):
+    w = World(dict({"routing": [{"prefix": "c", "budget": 1000}], "lang": lang,
+                    "guard": {"enabled": True, "max_age": 3}}, **extra), 100000)
+    w.tokens("s1", "demo-dev", 100, branch="feat/c1")
+    w.status(tasks=(("c1", "doing", None),))
+    return w
+
+
+def stalled_data():
+    # old data: the banner, one notification, and a second one only after it came back and stopped again
+    w = stall_world()
+    server = None
+    try:
+        server = Serving(w)
+        check(STOPPED["en"] not in server.page() and not server.calls(), "fresh data: a banner or a notification")
+        check(server.wait(lambda: STOPPED["en"] in server.page()), "no banner after the data went old")
+        if STOPPED["en"] not in server.page("p/acme"):
+            note("the stop banner is in the board's header only; a project page does not carry it")
+        check(server.wait(lambda: len(server.calls()) >= 1), "no notification after the data went old")
+        time.sleep(3.5)  # three more looks, and the page is read again meanwhile
+        server.page()
+        calls = server.calls()
+        check(len(calls) == 1, "the same stop was told %d times: %r" % (len(calls), calls))
+        text = " ".join(calls)
+        check(w.home not in text and PLANTED not in text and "demo-dev" not in text and "acme" not in text,
+              "the notification holds a name or a path: %r" % text)
+        check("min" in text and "display notification" in text, "notification words: %r" % text)
+        # it comes back (what a scan does), the banner goes, and a new stop is told again
+        w.write_limits(base_limits(100))
+        check(server.wait(lambda: STOPPED["en"] not in server.page(), 4), "the banner stays after the data came back")
+        time.sleep(1.6)  # the watcher looks and sees it fresh
+        w.write_limits(base_limits(100, now=time.time() - 60))
+        check(server.wait(lambda: len(server.calls()) >= 2), "a second stop was not told")
+        time.sleep(2.5)
+        check(len(server.calls()) == 2, "second stop told %d times in all" % len(server.calls()))
+        check(STOPPED["en"] in server.page(), "no banner at the second stop")
+        check(server.proc.poll() is None, "serve ended")
+    finally:
+        if server:
+            server.close()
+        w.close()
+
+
+def stalled_missing():
+    # no file at all (also in Traditional Chinese): the clock starts when serve does
+    w = stall_world("zh-Hant")
+    server = None
+    try:
+        server = Serving(w)
+        check(server.wait(lambda: os.path.exists(w.limits_path)), "the first scan wrote no limits file")
+        os.remove(w.limits_path)
+        check(server.wait(lambda: STOPPED["zh-Hant"] in server.page()), "no banner for a missing limits file")
+        check(server.wait(lambda: len(server.calls()) >= 1), "no notification for a missing limits file")
+        time.sleep(2.5)
+        calls = server.calls()
+        check(len(calls) == 1 and "守門資料停了" in calls[0] and w.home not in calls[0], "missing file: %r" % calls)
+        # the guard itself lets everything through meanwhile, as SPEC 11 says
+        check(verdict(w.hook(tool())) == "allow", "a tool call while the file is missing")
+        os.makedirs(os.path.dirname(w.limits_path), exist_ok=True)
+        put(w.limits_path, b"{broken")  # a broken file is the same as a missing one
+        check(STOPPED["zh-Hant"] in server.page(), "no banner for a broken limits file")
+    finally:
+        if server:
+            server.close()
+        w.close()
+
+
+def stalled_retry():
+    # a notification that cannot be shown (osascript not runnable) is tried again at the next look
+    w = stall_world()
+    server = None
+    try:
+        server = Serving(w, fake_works=False)
+        check(server.wait(lambda: STOPPED["en"] in server.page()), "no banner while the notification fails")
+        time.sleep(2.5)
+        check(not server.calls() and server.proc.poll() is None, "a failing notification: calls %r" % server.calls())
+        put(server.fake, server.script, 0o700)
+        check(server.wait(lambda: len(server.calls()) >= 1), "the failed notification was not tried again")
+        time.sleep(2.5)
+        check(len(server.calls()) == 1, "after it went through it was told %d times" % len(server.calls()))
+    finally:
+        if server:
+            server.close()
+        w.close()
+
+
+def stalled_off():
+    # guard off: old limits data is nobody's business: no banner, no notification
+    w = World({"routing": [{"prefix": "c", "budget": 1000}], "guard": {"enabled": False}}, 100000)
+    server = None
+    try:
+        w.write_limits(base_limits(100, now=time.time() - 3600))
+        server = Serving(w)
+        time.sleep(4)
+        page = server.page()
+        check(STOPPED["en"] not in page and "Guard stopped" not in page and not server.calls(),
+              "guard off: banner or notification (%r)" % server.calls())
+    finally:
+        if server:
+            server.close()
         w.close()
 
 
@@ -755,7 +986,7 @@ def many():
         # the project goes over its budget: held even with two doing cards; the remote's name still is not ours
         w.cfg(extra, 1400)
         w.scan()
-        for session, want_prompt, want_tool in (("s1", "deny", "deny"), ("s2", "deny", "deny"), ("s3", "deny", "allow"),
+        for session, want_prompt, want_tool in (("s1", "deny", "deny"), ("s2", "deny", "deny"), ("s3", "deny", "wrapup"),
                                                 ("s4", "allow", "allow")):
             w.ask(prompt(session), want_prompt, "project 103%%, %s prompt" % session)
             w.ask(tool(session), want_tool, "project 103%%, %s tool" % session)
@@ -941,7 +1172,7 @@ def allow_command():
         code, out, err = w.tty("allow", "acme/c1", "--tokens", "300", "--json")
         check(code == 0 and json.loads(out)["total"] == 500, "allow adds on top: %r" % out)
         w.ask(prompt(), "deny", "1500 of 1500 is 100%: no new prompt")
-        w.ask(tool(), "allow", "1500 of 1500: a tool call is not stopped yet")
+        w.ask(tool(), "wrapup", "1500 of 1500: the tool call goes on, with a note to wrap up")
         code, out, err = w.tty("allow", "acme/c1", "--tokens", "1000", "--json")
         w.ask(prompt(), "allow", "1500 of 2500 is 60%")
         check(stat.S_IMODE(os.stat(w.override_path).st_mode) == 0o600, "override file mode")
@@ -1183,7 +1414,7 @@ def install_bad_files():
 
 # These depend on the local week or day, so they run in both zones. The others (levels, files, hook input, install...)
 # look at nothing local: they run once, in the first zone.
-ZONE_CASES = (data_age, overrides, never_lowered, sessions_cap, week_and_zone, week_sequence, agent_expiry)
+ZONE_CASES = (wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, data_age, overrides, never_lowered, sessions_cap, week_and_zone, week_sequence, agent_expiry)
 CASES = ZONE_CASES + (levels, limits_files, hook_input, status_files, many, allow_command, install, install_bad_files)
 def run_cases():
     """Every case makes its own worlds (temp HOME), so they run side by side; one zone per process (zone is a global)."""
