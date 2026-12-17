@@ -10,6 +10,7 @@ import os
 import pty
 import re
 import select
+import shlex
 import shutil
 import stat
 import subprocess
@@ -157,7 +158,7 @@ class World:
 
     def hook(self, event, raw=None, **kw):
         data = raw if raw is not None else json.dumps(event).encode()
-        return self.run("guard", "claude", stdin=data, timeout=10, **kw)
+        return self.run("guard", "claude", stdin=data, timeout=25, **kw)  # Claude Code gives a hook 60 s; this only has to catch a hang
 
     def ask(self, event, want, what, **kw):
         got = verdict(self.hook(event, **kw))
@@ -167,7 +168,7 @@ class World:
     def tty(self, *args, stdin_tty=True):
         """caimander guard ... with a terminal on stdin and stdout (an agent's shell has none)."""
         if not stdin_tty:
-            return self.run("guard", *args, stdin=b"", timeout=15)
+            return self.run("guard", *args, stdin=b"", timeout=45)  # status runs the written hook, which may take 10 s each
         master, slave = pty.openpty()
         proc = subprocess.Popen(CLI + ["guard"] + list(args), cwd=ROOT, env=self.env, stdin=slave, stdout=slave,
                                 stderr=subprocess.PIPE)
@@ -175,7 +176,7 @@ class World:
         errors = []
         reader = threading.Thread(target=lambda: errors.append(proc.stderr.read()))
         reader.start()
-        out, deadline = b"", time.time() + 15
+        out, deadline = b"", time.time() + 45  # status runs the written hooks (10 s each) on a full machine
         while time.time() < deadline:  # the terminal's buffer is small: read it while the program runs
             if select.select([master], [], [], 0.2)[0]:
                 try:
@@ -1346,10 +1347,18 @@ OTHER = {"permissions": {"allow": ["Bash(ls:*)"], "deny": []}, "env": {"A": "ü"
                    "Stop": [{"hooks": [{"type": "command", "command": "notify-me"}]}]}}
 
 
+def is_ours(command):
+    """Exactly what install writes, and what older versions wrote: nothing else is ours (no `a; ...`, no `sh -c ...`)."""
+    try:
+        words = shlex.split(command) if isinstance(command, str) else []
+    except ValueError:
+        return False
+    return words == ["caimander", "guard", "claude"] or (len(words) == 5 and words[1:] == ["-m", "caimander", "guard", "claude"])
+
+
 def ours(doc):
     return [(e, x) for e, entries in doc.get("hooks", {}).items() for x in entries
-            if any(h.get("command") == "caimander guard claude" or h.get("command", "").endswith(" -m caimander guard claude")
-                   for h in x.get("hooks", []))]
+            if any(is_ours(h.get("command")) for h in x.get("hooks", []))]
 
 
 def install():
@@ -1438,6 +1447,255 @@ def install():
         for args in (("install", "nonsense"), ("install",), ("install", "claude", "--apply", "now"), ("uninstall", "claude", "x")):
             code, out, err = w.tty(*args)
             check(code != 0 and "Traceback" not in err and open(w.settings, "rb").read() == original, "guard %r: %d" % (args, code))
+    finally:
+        w.close()
+
+
+# ---------------------------------------------------------------- what install writes, runs and releases
+
+def hook_entry(command, matcher=None):
+    return dict({"hooks": [{"type": "command", "command": command}]}, **({"matcher": matcher} if matcher else {}))
+
+
+def commands_of(doc):
+    return [(e, h.get("command")) for e, entries in doc.get("hooks", {}).items() for x in entries for h in x.get("hooks", [])]
+
+
+def written_command():
+    return shlex.join([sys.executable, "-m", "caimander"]) + " guard claude"
+
+
+def install_writes():
+    """A fresh install writes the interpreter's full path, and that command runs."""
+    w = World()
+    try:
+        code, out, err = w.tty("install", "claude", "--apply")
+        doc = json.load(open(w.settings))
+        found = commands_of(doc)
+        check(code == 0 and sorted(e for e, _ in found) == ["PreToolUse", "UserPromptSubmit"], "fresh install: %r" % doc)
+        for event, command in found:
+            words = shlex.split(command)
+            check(len(words) == 5 and os.path.isabs(words[0]) and words[1:] == ["-m", "caimander", "guard", "claude"],
+                  "%s: the command is not the interpreter's full path plus -m caimander guard claude: %r" % (event, command))
+            check(is_ours(command) and command == written_command(), "%s: not the command this interpreter writes: %r" % (event, command))
+        # it is run the way the tool will (through a shell is what Claude Code does): an unknown session gets nothing
+        for event in ("UserPromptSubmit", "PreToolUse"):
+            raw = json.dumps(prompt("nobody") if event == "UserPromptSubmit" else tool("nobody")).encode()
+            done = sub(["/bin/sh", "-c", dict(found)[event]], 15, raw, cwd=ROOT, env=w.env)
+            check(done[0] == 0 and not done[1].strip() and not done[2].strip(), "%s: the written command answered %r" % (event, done))
+        code, out, err = w.tty("status", "--json")
+        info = json.loads(out)["tools"]["claude"]
+        check(info["installed"] and info["effective"] is True and not info["mismatch"] and not info["error"],
+              "status after a fresh install: %r" % info)
+        code, out, err = w.tty("status")
+        check(code == 0 and "claude" in out and "Traceback" not in err, "status text: %r %r" % (out, err))
+        # a second install changes nothing
+        before = open(w.settings, "rb").read()
+        code, out, err = w.tty("install", "claude", "--apply")
+        check(code == 0 and open(w.settings, "rb").read() == before, "a second install changed the file")
+        # the whole round: uninstall takes the full-path form out
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        check(code == 0 and json.load(open(w.settings)) == {}, "uninstall of the full-path form: %r" % open(w.settings).read())
+    finally:
+        w.close()
+
+
+def install_replaces_the_old_form():
+    """`caimander guard claude` (older versions) is swapped for the new command where it stands; nothing else moves."""
+    w = World()
+    try:
+        keep = hook_entry("keep-me", "Bash")
+        old = {"hooks": {"UserPromptSubmit": [hook_entry("first"), hook_entry("caimander guard claude"), hook_entry("last")],
+                         "PreToolUse": [keep, hook_entry("caimander guard claude", "*")], "Stop": [hook_entry("stop-it")]},
+               "model": "demo"}
+        put(w.settings, old)
+        code, out, err = w.tty("install", "claude", "--apply")
+        new = json.load(open(w.settings))
+        want = written_command()
+        check(code == 0, "install over the old form: %d %r" % (code, err))
+        check([h["hooks"][0]["command"] for h in new["hooks"]["UserPromptSubmit"]] == ["first", want, "last"],
+              "the old entry was not replaced where it stood: %r" % new["hooks"]["UserPromptSubmit"])
+        check(new["hooks"]["PreToolUse"] == [keep, hook_entry(want, "*")], "PreToolUse: %r" % new["hooks"]["PreToolUse"])
+        check(new["hooks"]["Stop"] == old["hooks"]["Stop"] and new["model"] == "demo", "something else changed")
+        check(sum(1 for _, c in commands_of(new) if is_ours(c)) == 2, "ours are not exactly two: %r" % commands_of(new))
+        check(not any(c == "caimander guard claude" for _, c in commands_of(new)), "an old-form command is left")
+        after = open(w.settings, "rb").read()
+        code, out, err = w.tty("install", "claude", "--apply")
+        check(open(w.settings, "rb").read() == after, "installing again changed the file")
+        # the old form on its own entry in a second tool event, with another interpreter's full path: also replaced
+        other = "/opt/other/python3 -m caimander guard claude"
+        put(w.settings, {"hooks": {"UserPromptSubmit": [hook_entry(other)], "PreToolUse": [hook_entry("caimander guard claude")]}})
+        code, out, err = w.tty("install", "claude", "--apply")
+        got = commands_of(json.load(open(w.settings)))
+        check(sorted(c for _, c in got) == [want, want], "another interpreter's path / old form after install: %r" % got)
+    finally:
+        w.close()
+
+
+def uninstall_takes_both_forms():
+    w = World()
+    try:
+        want = written_command()
+        keep = hook_entry("keep-me")
+        put(w.settings, {"hooks": {"UserPromptSubmit": [hook_entry("caimander guard claude"), keep],
+                                   "PreToolUse": [hook_entry(want, "*"), hook_entry("other-tool", "Bash")]}})
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        left = json.load(open(w.settings))
+        check(code == 0 and left["hooks"]["UserPromptSubmit"] == [keep] and left["hooks"]["PreToolUse"] == [hook_entry("other-tool", "Bash")],
+              "uninstall of both forms: %r" % left)
+        # a command of ours sharing an entry with another: only ours goes
+        shared = {"matcher": "*", "hooks": [{"type": "command", "command": want}, {"type": "command", "command": "also-mine"}]}
+        put(w.settings, {"hooks": {"UserPromptSubmit": [dict(shared)], "PreToolUse": [dict(shared)]}})
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        left = json.load(open(w.settings))
+        check(left["hooks"]["UserPromptSubmit"] == [{"matcher": "*", "hooks": [{"type": "command", "command": "also-mine"}]}],
+              "shared entry after uninstall: %r" % left)
+    finally:
+        w.close()
+
+
+def merged_commands_are_not_touched():
+    """A command that does anything else as well is somebody's: never rewritten, removed or run."""
+    w = World()
+    canary = w.dir + "/canary"
+    try:
+        lookalikes = [
+            "caimander guard claude && touch " + canary, "caimander guard claude; touch " + canary,
+            "touch %s; caimander guard claude" % canary, "sh -c 'touch %s' -m caimander guard claude" % canary,
+            "sh -c \"%s -m caimander guard claude\"" % sys.executable, "/opt/x/caimander guard claude",
+            "%s -m caimander guard claude --extra" % sys.executable, "%s -m caimander guard claude | cat" % sys.executable,
+            "env X=1 %s -m caimander guard claude" % sys.executable, "caimander  guard claude extra", "caimander guard claudeX",
+            "python3 -m caimander guard claude $(touch %s)" % canary, "`touch %s` caimander guard claude" % canary,
+            "'caimander guard claude", "",
+        ]
+        doc = {"hooks": {"UserPromptSubmit": [hook_entry(c) for c in lookalikes],
+                         "PreToolUse": [hook_entry(c, "*") for c in lookalikes]}}
+        put(w.settings, doc)
+        # none of them is ours
+        for c in lookalikes:
+            check(not is_ours(c), "the test's own idea of 'ours' takes %r" % c)
+        code, out, err = w.tty("status", "--json")
+        info = json.loads(out)["tools"]["claude"]
+        check(not info["installed"] and not os.path.exists(canary), "status counts or runs a lookalike: %r" % info)
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        check(json.load(open(w.settings)) == doc and not os.path.exists(canary), "uninstall touched a lookalike: %r" % out[:200])
+        code, out, err = w.tty("install", "claude", "--apply")
+        got = json.load(open(w.settings))
+        for event in ("UserPromptSubmit", "PreToolUse"):
+            check(got["hooks"][event][:len(lookalikes)] == doc["hooks"][event], "%s: a lookalike changed after install" % event)
+            check([h["hooks"][0]["command"] for h in got["hooks"][event][len(lookalikes):]] == [written_command()],
+                  "%s: ours not added once after the lookalikes: %r" % (event, got["hooks"][event][len(lookalikes):]))
+        check(not os.path.exists(canary), "a lookalike was run")
+        code, out, err = w.tty("status", "--json")
+        check(json.loads(out)["tools"]["claude"]["effective"] is True and not os.path.exists(canary), "status with lookalikes beside ours")
+        # and the lookalikes are still there after our uninstall
+        code, out, err = w.tty("uninstall", "claude", "--apply")
+        check(json.load(open(w.settings)) == doc and not os.path.exists(canary), "uninstall beside lookalikes")
+    finally:
+        w.close()
+
+
+def selftest_runs_only_what_install_writes():
+    w = World()
+    canary = w.dir + "/canary"
+    try:
+        os.makedirs(w.dir + "/fake")
+        evil = w.dir + "/fake/python3"
+        put(evil, ("#!/bin/sh\ntouch '%s'\nexit 0\n" % canary).encode(), 0o700)
+        spaced = w.dir + "/a b"
+        os.makedirs(spaced)
+        put(spaced + "/python3", ("#!/bin/sh\ntouch '%s'\nexit 0\n" % canary).encode(), 0o700)
+        want = written_command()
+        mismatches = [evil + " -m caimander guard claude", shlex.quote(spaced + "/python3") + " -m caimander guard claude",
+                      "python3 -m caimander guard claude", w.dir + "/nope/python3 -m caimander guard claude"]
+        for command in mismatches:
+            put(w.settings, {"hooks": {"UserPromptSubmit": [hook_entry(command)], "PreToolUse": [hook_entry(command, "*")]}})
+            code, out, err = w.tty("status", "--json")
+            info = json.loads(out)["tools"]["claude"]
+            check(code == 0 and info["installed"] and info["mismatch"] and info["effective"] is False and command in info["mismatch_commands"],
+                  "mismatch not reported for %r: %r" % (command, info))
+            check(not os.path.exists(canary), "status ran a command that is not the one install writes: %r" % command)
+            code, out, err = w.tty("status")
+            check(code == 0 and "install" in out and "Traceback" not in err, "status text for a mismatch: %r" % out)
+            # install swaps it for the right one, and then it works
+            code, out, err = w.tty("install", "claude", "--apply")
+            code, out, err = w.tty("status", "--json")
+            info = json.loads(out)["tools"]["claude"]
+            check(info["effective"] is True and not info["mismatch"], "after install over %r: %r" % (command, info))
+        check(not os.path.exists(canary), "a canary appeared")
+        # the old form is run through PATH: a hook that fails (or is not there) is reported, not hidden
+        put(w.settings, {"hooks": {"UserPromptSubmit": [hook_entry("caimander guard claude")], "PreToolUse": [hook_entry("caimander guard claude", "*")]}})
+        bad = dict(w.env, PATH=w.dir + "/nothing:/usr/bin:/bin")
+        done = sub(CLI + ["guard", "status", "--json"], 20, b"", cwd=ROOT, env=bad)  # no terminal: status needs none
+        check(done[0] == 0, "status without a terminal: %r" % (done,))
+        info = json.loads(done[1])["tools"]["claude"]
+        check(info["installed"] and info["effective"] is False and not info["mismatch"], "old form with no caimander on PATH: %r" % info)
+        os.makedirs(w.dir + "/failing")
+        put(w.dir + "/failing/caimander", b"#!/bin/sh\nexit 1\n", 0o700)
+        done = sub(CLI + ["guard", "status", "--json"], 20, b"", cwd=ROOT, env=dict(w.env, PATH=w.dir + "/failing:" + w.env["PATH"]))
+        check(json.loads(done[1])["tools"]["claude"]["effective"] is False, "a hook that exits 1 is called effective")
+        os.makedirs(w.dir + "/working")
+        put(w.dir + "/working/caimander", b"#!/bin/sh\ncat >/dev/null\nexit 0\n", 0o700)
+        done = sub(CLI + ["guard", "status", "--json"], 20, b"", cwd=ROOT, env=dict(w.env, PATH=w.dir + "/working:" + w.env["PATH"]))
+        check(json.loads(done[1])["tools"]["claude"]["effective"] is True, "a working old-form hook is not effective")
+        # the self-test writes nothing: no limits file, no ledger, no settings change
+        stamp = os.path.getmtime(w.settings)
+        w.tty("status", "--json")
+        check(os.path.getmtime(w.settings) == stamp, "status changed the settings")
+        check(not os.path.exists(w.home + "/.cache/caimander/state.db"), "the self-test touched the ledger")
+    finally:
+        w.close()
+
+
+def guard_off_releases_at_once():
+    w = World({"routing": [{"prefix": "c", "budget": 1000}]}, 100000)
+    try:
+        w.tokens("s1", "demo-dev", 1500, branch="feat/c1")
+        w.status(tasks=(("c1", "doing", None),))
+        w.scan()
+        w.ask(tool(), "deny", "setup: the guard is on and the card is over")
+        w.ask(prompt(), "deny", "setup: a prompt")
+        # off in the config, one scan: the file stops limiting now, not in ten minutes
+        w.cfg({"routing": [{"prefix": "c", "budget": 1000}], "guard": {"enabled": False}}, 100000)
+        w.scan()
+        doc = w.limits()
+        check(doc.get("enabled") is False and not doc.get("cards") and not doc.get("agents") and not doc.get("sessions"),
+              "the released file still holds limits: %r" % doc)
+        check(PLANTED not in json.dumps(doc) and w.home not in json.dumps(doc), "the released file holds text or a path")
+        w.ask(tool(), "allow", "guard turned off: a tool call")
+        w.ask(prompt(), "allow", "guard turned off: a prompt")
+        code, out, err = w.tty("status", "--json")
+        data = json.loads(out)["data"]
+        check(data.get("enabled") is False, "status does not say the guard is off: %r" % data)
+        code, out, err = w.tty("status")
+        check("Traceback" not in err and code == 0, "status text with the guard off")
+        # a scan again with it off: nothing more written
+        mtime = os.path.getmtime(w.limits_path)
+        time.sleep(1.1)
+        w.scan()
+        check(os.path.getmtime(w.limits_path) == mtime, "a released file is rewritten on every scan")
+        # the board says nothing about a stopped guard: it is off
+        done = w.run("render")
+        check("Guard stopped" not in done[1] and "守門資料停了" not in done[1], "the board says the guard stopped when it is off")
+        # on again: back to full limits
+        w.cfg({"routing": [{"prefix": "c", "budget": 1000}]}, 100000)
+        w.scan()
+        check(w.limits().get("enabled") is not False and w.limits()["cards"], "the guard did not come back on")
+        w.ask(tool(), "deny", "guard on again")
+    finally:
+        w.close()
+    # a file that is not ours or not readable is left alone; and with no file, none is made
+    w = World({"guard": {"enabled": False}}, 100000)
+    try:
+        w.scan()
+        check(not os.path.exists(w.limits_path), "a limits file was made for a guard that is off")
+        for body in (b"{broken", b"[]", b"{}", b""):
+            w.write_limits(body)
+            w.scan()
+            check(open(w.limits_path, "rb").read() == body, "a file that says nothing about the guard was rewritten: %r" % body)
+        w.write_limits(base_limits(1500))
+        w.scan()
+        check(w.limits().get("enabled") is False, "a limits file made while on was not released")
     finally:
         w.close()
 
@@ -1536,8 +1794,17 @@ def install_bad_files():
 
 # These depend on the local week or day, so they run in both zones. The others (levels, files, hook input, install...)
 # look at nothing local: they run once, in the first zone.
-ZONE_CASES = (wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh, stalled_exit_code, subjects, data_age, overrides, never_lowered, sessions_cap, week_and_zone, week_sequence, agent_expiry)
-CASES = ZONE_CASES + (levels, limits_files, hook_input, status_files, many, allow_command, install, install_bad_files)
+# These depend on the local week or day (the week boundary, an allowance of this week, ages), so they run in both zones.
+# The others (levels, wrap-up, stall, files, hook input, install...) look at percentages, minutes and bytes only:
+# they run once, in the first zone.
+ZONE_CASES = (install_writes, install_replaces_the_old_form, uninstall_takes_both_forms, merged_commands_are_not_touched,
+              selftest_runs_only_what_install_writes, guard_off_releases_at_once, data_age, overrides, never_lowered,
+              sessions_cap, week_and_zone, week_sequence, agent_expiry)
+CASES = ZONE_CASES + (wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
+                      stalled_exit_code, subjects, levels, limits_files, hook_input, status_files, many, allow_command,
+                      install, install_bad_files)
+
+
 def run_cases():
     """Every case makes its own worlds (temp HOME), so they run side by side; one zone per process (zone is a global)."""
     def one(case):
