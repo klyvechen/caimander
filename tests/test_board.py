@@ -137,7 +137,7 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(b"hi", command.run(py + ["print('hi', end='')"]))
         for code, limit in (("import time; time.sleep(9)", 100), ("print('x' * 999)", 10),
                             ("raise SystemExit(1)", 100)):
-            self.assertRaises(Unavailable, command.run, py + [code], limit=limit, timeout=2)
+            self.assertRaises(Unavailable, command.run, py + [code], limit=limit, timeout=0.5)
         self.assertRaises(Unavailable, command.run, ["/nonexistent"])
 
     def test_unreachable_remote_is_a_problem_not_a_crash(self):
@@ -170,7 +170,7 @@ class ServerTest(unittest.TestCase):
         with open(os.path.join(tmp.name, "a.json"), "w") as f:
             json.dump({"csf": 0, "agent": "a", "project": "p", "updated": NOW.isoformat(), "tasks": []}, f)
         self.server = server.make_server(config.Config("laptop", (tmp.name,), {}, False), self.token, 0)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 

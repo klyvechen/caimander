@@ -103,7 +103,7 @@ class ServerTest(unittest.TestCase):
     def start(self, on, **more):
         settings = config.Config("laptop", (self.dir,), {}, False, images=on, **more)
         web = server.make_server(settings, "T" * 43, 0)
-        threading.Thread(target=web.serve_forever, daemon=True).start()
+        threading.Thread(target=web.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.addCleanup(web.server_close)
         self.addCleanup(web.shutdown)
         self.base = "http://127.0.0.1:%d/b/%s/" % (web.server_port, "T" * 43)

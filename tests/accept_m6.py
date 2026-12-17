@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
@@ -301,12 +302,15 @@ def sizes_and_settings():
             check(b"s/size/s/over.png" not in s.get(s.base)[2], "oversize image linked")
     wrong = [{"enabled": True, "max_kb": v} for v in (0, -1, 10241, "500", 1.5, True, None)]
     wrong += [{"enabled": "yes"}, {"enabled": 1}]
-    for value in wrong + [True, [], "on", None]:
-        put(CONFIG, json.dumps({"lang": "zh-Hant", "herdr": False, "images": value}).encode())
-        done = subprocess.run(CLI + ["render"], cwd=ROOT, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=60)
+    def refused(value):
+        home = tempfile.mkdtemp(dir=T)  # a home of its own: these runs go side by side
+        put(home + "/.config/caimander/config.json", json.dumps({"lang": "zh-Hant", "herdr": False, "images": value}).encode())
+        done = subprocess.run(CLI + ["render"], cwd=ROOT, env=dict(ENV, HOME=home), stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=60)
         check(done.returncode == 1 and b"config: images" in done.stderr and b"Traceback" not in done.stderr,
               "images=%s: exit %d" % (json.dumps(value), done.returncode))
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(refused, wrong + [True, [], "on", None]))
 
 
 def broken():
