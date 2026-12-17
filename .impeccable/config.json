@@ -22,6 +22,16 @@
         ],
         "createdAt": "2026-12-11T15:39:05.329Z",
         "reason": "pm triage: L243 is the 2px divider before the sticky total column of the token table on phones (a table cell border, not a side bar on a rounded box); same pattern uiux already judged a false positive for design/board.html"
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "design/guard.html",
+          "caimander/board.css"
+        ],
+        "createdAt": "2026-12-17T00:00:00.000Z",
+        "reason": "uiux judgment: the hatch on the guard bar is a status pattern, not decoration; it marks 'tool calls blocked' and 'guard data stale' apart from solid fills so the levels read without colour (colour-blind requirement in card guard-board)"
       }
     ]
   }
