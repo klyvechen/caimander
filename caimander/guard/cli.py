@@ -63,7 +63,7 @@ def allow(key, tokens, now, override_path=limits.OVERRIDE, limits_path=limits.LI
     if current is None or not isinstance(current.get("allow", {}), dict):
         return fail("guard.override_unreadable")  # not overwritten: it is not ours to guess at
     allowed = dict(current.get("allow", {}))
-    total = min(limits.extra(current, key) + tokens, limits.MAX_EXTRA)
+    total = min(limits.extra(current, key, now) + tokens, limits.MAX_EXTRA)
     allowed[key] = {"tokens": total, "at": int(now)}
     try:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)

@@ -52,7 +52,10 @@ def parse(raw):
             doc["hook_event_name"]
         except (ValueError, KeyError, TypeError, RecursionError):
             raise ValueError("unreadable")
-    kind = KINDS.get(doc.get("hook_event_name"))
+    name = doc.get("hook_event_name")
+    if not isinstance(name, str):
+        raise ValueError("unreadable")  # a list or a dict is no event name (and cannot be hashed)
+    kind = KINDS.get(name)
     if kind is None:
         return None
     return {"kind": kind, "tool": str(doc.get("tool_name") or "")[:64] if kind == "tool" else "",

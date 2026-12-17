@@ -2,7 +2,7 @@
 import json
 import os
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from ..files import read_regular
 from ..spec import NAME
@@ -29,11 +29,19 @@ def _count(value):
     return value if type(value) is int and 0 <= value <= MAX_EXTRA else 0
 
 
-def extra(overrides, key):
-    """Tokens the user added to a card or project."""
+def extra(overrides, key, now):
+    """Tokens the user added to a card or project this week. Budgets are counted per week (Monday 00:00, local
+    time), so what was added in an earlier week is gone."""
     allow = (overrides or {}).get("allow")
     item = allow.get(key) if isinstance(allow, dict) else None
-    return _count(item.get("tokens")) if isinstance(item, dict) else 0
+    if not isinstance(item, dict) or type(item.get("at")) not in (int, float):
+        return 0
+    try:
+        if week_of(datetime.fromtimestamp(item["at"])) != week_of(datetime.fromtimestamp(now)):
+            return 0
+    except (ValueError, OverflowError, OSError):
+        return 0
+    return _count(item.get("tokens"))
 
 
 def _used(items, key):

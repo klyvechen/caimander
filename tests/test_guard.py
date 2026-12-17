@@ -163,6 +163,24 @@ class JudgeTest(unittest.TestCase):
         d = doc(used=999, sessions={})
         self.assertEqual("block_tool", judge(dict(self.event, agent="demo-dev"), d, None, 1000).decision)
 
+    def test_added_tokens_last_only_for_the_week_they_were_added_in(self):
+        from datetime import datetime
+        monday = datetime(2026, 12, 14, 0, 0).timestamp()   # local time
+        friday = datetime(2026, 12, 18, 12, 0).timestamp()
+        sunday_night = datetime(2026, 12, 13, 23, 59).timestamp()
+        over = {"allow": {"acme/oauth": {"tokens": 100, "at": friday - 86400}}}
+        self.assertEqual(100, limits.extra(over, "acme/oauth", friday))
+        self.assertEqual(100, limits.extra(over, "acme/oauth", datetime(2026, 12, 20, 23, 59).timestamp()))  # still Sunday
+        self.assertEqual(0, limits.extra(over, "acme/oauth", datetime(2026, 12, 21, 0, 0).timestamp()))      # next Monday 00:00
+        self.assertEqual(0, limits.extra({"allow": {"acme/oauth": {"tokens": 100, "at": sunday_night}}}, "acme/oauth", monday))
+        self.assertEqual(0, limits.extra({"allow": {"acme/oauth": {"tokens": 100}}}, "acme/oauth", friday))  # no time: not counted
+        d = doc(used=130)
+        d["generated"] = friday
+        self.assertEqual("allow", judge(self.event, d, over, friday).decision)
+        d["generated"] = datetime(2026, 12, 21, 0, 1).timestamp()
+        self.assertEqual("block_tool", judge(self.event, d, over, d["generated"]).decision)
+        self.assertEqual(100, limits.extra(over, "acme/oauth", friday))
+
     def test_user_added_tokens_raise_the_budget(self):
         over = {"allow": {"acme/oauth": {"tokens": 100, "at": 1}}}
         self.assertEqual("block_tool", judge(self.event, doc(used=130), None, 1000).decision)
@@ -237,7 +255,7 @@ class HookTest(Case):
         self.put(doc(used=130))
         self.assertTrue(self.run_hook(self.prompt()).out)
         with open(self.override, "w") as f:
-            json.dump({"allow": {"acme/oauth": {"tokens": 100}}}, f)
+            json.dump({"allow": {"acme/oauth": {"tokens": 100, "at": 1}}}, f)
         self.assertEqual("", self.run_hook(self.prompt()).out)
 
     def test_an_agent_cannot_run_or_write_the_user_only_things_even_with_no_data(self):
@@ -418,6 +436,14 @@ class AllowTest(Case):
         with open(self.limits, "w") as f:
             json.dump(doc(), f)
 
+    def test_allow_in_a_new_week_starts_from_zero(self):
+        from datetime import datetime
+        last_week = datetime(2026, 12, 11, 12, 0).timestamp()
+        this_week = datetime(2026, 12, 16, 12, 0).timestamp()
+        self.assertEqual(500, cli.allow("acme/oauth", 500, last_week, self.override, self.limits)["total"])
+        self.assertEqual(300, cli.allow("acme/oauth", 300, this_week, self.override, self.limits)["total"])
+        self.assertEqual(600, cli.allow("acme/oauth", 300, this_week, self.override, self.limits)["total"])
+
     def allow(self, key, tokens):
         return cli.allow(key, tokens, 1234, self.override, self.limits)
 
@@ -425,7 +451,7 @@ class AllowTest(Case):
         self.assertTrue(self.allow("acme/oauth", 500)["ok"])
         self.assertEqual(1000, self.allow("acme/oauth", 500)["total"])
         self.assertEqual(0o600, stat.S_IMODE(os.stat(self.override).st_mode))
-        self.assertEqual(1000, limits.extra(limits.read(self.override), "acme/oauth"))
+        self.assertEqual(1000, limits.extra(limits.read(self.override), "acme/oauth", 1234))
 
     def test_refuses_bad_input_and_a_file_it_cannot_read(self):
         for key, tokens in (("acme/oauth/x", 5), ("../x", 5), ("acme/oauth", 0), ("acme/oauth", -3),
@@ -448,7 +474,7 @@ class AllowTest(Case):
         self.assertFalse(os.path.exists(self.override))
         self.assertEqual(0, cli.main(argv + ["--json"], out=io.StringIO(), now=5,
                                      limits_path=self.limits, override_path=self.override))
-        self.assertEqual(5, limits.extra(limits.read(self.override), "acme/oauth"))
+        self.assertEqual(5, limits.extra(limits.read(self.override), "acme/oauth", 1234))
 
 
 class FileTest(Case):
@@ -799,6 +825,10 @@ class FableReviewTest(HookTest):
         self.assertEqual(2, answer.code)
         self.assertIn("could not be checked", answer.err)
         self.assertEqual("", answer.out)
+        for name in ('["PreToolUse"]', '{"a": 1}', "5", "null"):  # not an event name: unreadable, not let through
+            raw = ('{"session_id": "s1", "hook_event_name": %s}' % name).encode()
+            self.assertEqual(2, self.run_hook(raw).code, name)
+            self.assertEqual(0, self.run_hook(raw.replace(b"s1", b"nobody")).code, name)
         for raw in (b'{"session_id": "nobody", "hook_event_name": ', b"garbage", b""):  # no known session: nothing to check
             self.assertEqual(core.Response(0), self.run_hook(raw))
         self.assertEqual(core.Response(0), self.run_hook(hook_json("Notification")))  # not ours: never blocked
