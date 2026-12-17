@@ -146,15 +146,20 @@ def guard_level(usage, used, budget):
     return css, t("guard." + css[2:], p=percent), percent
 
 
+def guard_item(usage, project, card_id):
+    """{used, budget, ai, self} of a card while the guard is on, else None."""
+    return usage.cards.get("%s/%s" % (project, card_id)) if usage and usage.guard and card_id else None
+
+
 def card_guard(usage, project, card_id):
     """The line under a card's title: level, suggested AI and budget. "" when the guard is off or the card has neither."""
-    item = usage.cards.get("%s/%s" % (project, card_id)) if usage and usage.guard and card_id else None
+    item = guard_item(usage, project, card_id)
     if not item:
         return ""
     css, label, _ = guard_level(usage, item["used"], item["budget"])
     parts = ([t("guard.suggest", ai=e(item["ai"]))] if item["ai"] else []) + [
         t("guard.budget", used=tokens(item["used"]), limit=tokens(item["budget"])) if item["budget"]
-        else t("guard.no_budget", used=tokens(item["used"]))] + ([t("guard.self_set")] if item.get("self") else [])
+        else t("guard.card_used", used=tokens(item["used"]))] + ([t("guard.self_set")] if item.get("self") else [])
     return '<span class="gc %s"><span class="gk">%s</span><span class="gs">%s</span></span>' % (
         css, label, t("guard.sep").join(parts))
 
@@ -176,14 +181,16 @@ def guard_bar(name, budget, usage, big=False):
         age = ago(usage.guard_stale) if usage.guard_stale is not None else ""
         help_ = '<p class="gh">%s%s</p>' % (
             t("guard.help." + ("stale" if css == "g-stale" else css[2:]), age=age),
-            "" if css == "g-stale" else " " + t("guard.how") if budget else "")
+            "" if css == "g-stale" or not budget else t("guard.gap") + t("guard.how"))
     return '<div class="gd %s%s"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>%s%s</div>' % (
         css, " big" if big else "", label, figures, meter, help_)
 
 
 def feature_tokens(usage, project, feature):
+    """The card's tokens, last 7 days: the very number the guard line shows when the card has one."""
+    item = guard_item(usage, project, feature)
     row = usage.tables.get(project, {}).get(feature) if usage and feature else None
-    return tokens(sum(row.values())) if row else "—"
+    return tokens(item["used"]) if item else tokens(sum(row.values())) if row else "—"
 
 
 def token_table(project, usage, width=None):
@@ -461,7 +468,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         return '<li class="c w dw"><b>%s</b>%s<small>%s</small>%s%s</li>' % (
             e(task["title"]), '<p class="ds">%s</p>' % e(task["desc"]) if task["desc"] else "",
             t("ask.small_linked" if link else "ask.small", who=e(who(task)), sep=t("sep.dot"),
-              id=e(task["id"] or "—")),
+              id=e(task["id"] or "—")) + card_guard(usage, p.name, task["id"]),
             shot_images(task, urls, big=True), talk(link, "talk.reply"))
 
     asks = "".join(map(ask, waiting)) or '<li class="none">%s</li>' % t("empty.waiting")

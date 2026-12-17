@@ -158,15 +158,15 @@ EN = {
     "guard.ok": "On track {p}%", "guard.warn": "Running low {p}%",
     "guard.hold": "Budget used up, new work paused {p}%", "guard.stop": "Far over budget, all work stopped {p}%",
     "guard.stale": "Usage unknown for now \u00b7 {age}", "guard.none": "No limit set",
-    "guard.suggest": "Suggested <b>{ai}</b>", "guard.budget": "budget <b>{used} / {limit}</b>",
-    "guard.no_budget": "used <b>{used}</b>", "guard.sep": " \u00b7 ", "guard.used": "{used} / {limit} this week",
+    "guard.suggest": "Suggested <b>{ai}</b>", "guard.budget": "7-day budget <b>{used} / {limit}</b>",
+    "guard.no_budget": "used <b>{used}</b>", "guard.card_used": "7-day use <b>{used}</b>", "guard.gap": " ", "guard.sep": " \u00b7 ", "guard.used": "{used} / {limit} this week",
     "guard.aria": "{p}% of this week's budget used; reminder at 80%, new work paused at 100%, everything stops at 120%",
     "guard.help.hold": "This week's budget is used up. The AI finishes the step it is on but takes no new work. "
                        "To go on, raise this project's weekly budget.",
     "guard.help.stop": "Usage is more than 20% over budget, so the AI has stopped, including the work it was on. "
                        "To go on, raise this project's weekly budget.",
     # not the design's wording: with old data nothing is paused, it does not "follow the real usage"
-    "guard.help.stale": "No usage has come in for {age}, so these numbers may be out of date, and nothing is "
+    "guard.help.stale": "The last usage came in {age}, so these numbers may be out of date, and nothing is "
                         "paused automatically meanwhile. To fix it, keep caimander running.",
     "guard.help.none": "This project has no weekly limit, so it never pauses. To keep usage in check, "
                        "set a weekly budget for it.",
@@ -323,13 +323,13 @@ ZH = {
     "guard.ok": "用量正常 {p}%", "guard.warn": "配額快用完 {p}%",
     "guard.hold": "配額用完，已暫停新工作 {p}%", "guard.stop": "超出太多，已全部停下 {p}%",
     "guard.stale": "用量暫時不明・{age}", "guard.none": "沒設上限",
-    "guard.suggest": "建議 <b>{ai}</b>", "guard.budget": "配額 <b>{used} / {limit}</b>",
-    "guard.no_budget": "已用 <b>{used}</b>", "guard.sep": "\u3000", "guard.used": "本週 {used} / {limit}",
+    "guard.suggest": "建議 <b>{ai}</b>", "guard.budget": "7 天配額 <b>{used} / {limit}</b>",
+    "guard.no_budget": "已用 <b>{used}</b>", "guard.card_used": "7 天已用 <b>{used}</b>", "guard.gap": "", "guard.sep": "\u3000", "guard.used": "本週 {used} / {limit}",
     "guard.aria": "本週配額已用 {p}%；用到 80% 提醒，100% 暫停新工作，120% 全部停下",
     "guard.help.hold": "本週的配額用完了，AI 會做完手上這一步，但不會再接新的工作。要繼續，請提高這個專案的本週配額。",
     "guard.help.stop": "用量超過配額兩成，AI 已經全部停下，連手上的工作也暫停了。要繼續，請提高這個專案的本週配額。",
     # 和設計稿不同：資料過舊時什麼都不會被暫停，並不是「仍照實際用量判斷」
-    "guard.help.stale": "已經 {age} 沒收到用量，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。",
+    "guard.help.stale": "最後一次收到用量是 {age}，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。",
     "guard.help.none": "這個專案沒設每週上限，所以不會暫停。想控制用量，可以替它設一個本週配額。",
     "guard.notify.warn": "本週配額已用 {p}%，用完後 AI 會暫停接新工作。",
     "guard.how": "設定方法：在 config.json 的 budgets 改這個專案的 weekly_tokens。",
@@ -392,6 +392,8 @@ def tokens(n):
 
 def total(n):
     """A weekly total."""
+    if n == 0:
+        return "0"
     return tokens(n) if _lang == "en" else "%.2fM" % (n / 10 ** 6)
 
 

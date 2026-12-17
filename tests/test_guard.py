@@ -473,13 +473,43 @@ class FileTest(Case):
         line = board.card_guard(u, "acme", "oauth")
         self.assertIn('class="gc g-warn"', line)
         self.assertIn("Running low 86%", line)
-        self.assertIn("Suggested <b>claude-x</b> \u00b7 budget <b>0.1k / 0.1k</b>", line)
+        self.assertIn("Suggested <b>claude-x</b> \u00b7 7-day budget <b>0.1k / 0.1k</b>", line)
         free = board.card_guard(u, "acme", "free")
         self.assertIn("g-none", free)
-        self.assertIn("used <b>0.0k</b>", free)
+        self.assertIn("7-day use <b>0.0k</b>", free)
         self.assertEqual("", board.card_guard(u, "acme", "other"))
         self.assertEqual("", board.card_guard(usage_with(item, guard=False), "acme", "oauth"))
         self.assertEqual("", board.card_guard(None, "acme", "oauth"))
+
+    def test_the_stale_sentence_reads_in_both_languages(self):
+        stale = usage_with({}, projects={"acme": 5}, guard_stale=42 * 60)
+        self.assertIn("The last usage came in 42m ago, so", board.guard_bar("acme", 100, stale, big=True))
+        i18n.set_lang("zh-Hant")
+        self.assertIn("最後一次收到用量是 42 分鐘前，所以", board.guard_bar("acme", 100, stale, big=True))
+
+    def test_no_stray_space_in_chinese_between_help_and_how(self):
+        i18n.set_lang("zh-Hant")
+        html = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 110}), big=True)
+        self.assertIn("本週配額。設定方法：", html)
+        i18n.set_lang("en")
+        self.assertIn("weekly budget. To change it", board.guard_bar("acme", 100, usage_with({}, projects={"acme": 110}), big=True))
+
+    def test_zero_totals_say_zero_and_the_card_shows_one_number_twice(self):
+        for lang in ("en", "zh-Hant"):
+            i18n.set_lang(lang)
+            self.assertEqual("0", i18n.total(0))
+        i18n.set_lang("en")
+        u = usage_with({"acme/oauth": {"used": 61000, "budget": 200000, "ai": None, "self": False}})
+        self.assertEqual("61.0k", board.feature_tokens(u, "acme", "oauth"))
+        self.assertIn("61.0k / 200.0k", board.card_guard(u, "acme", "oauth"))
+        self.assertEqual("0.0k", board.feature_tokens(usage_with({"acme/oauth": {"used": 0, "budget": 5, "ai": None}}), "acme", "oauth"))
+
+    def test_the_waiting_cards_of_the_project_page_have_the_line(self):
+        self.spend(30)
+        data, result = self.run_usage(snap("demo-dev", "acme", "oauth"))
+        data.agents[0].tasks[0]["status"] = "waiting"
+        page = board.render_project(data, "acme", {"acme": 1000}, result)
+        self.assertEqual(1, page.split("Needs you")[1].split("</ul>")[0].count('class="gc'))
 
     def test_a_failed_write_shows_stale_and_a_gap_is_a_note(self):
         self.run_usage(self.doing())
