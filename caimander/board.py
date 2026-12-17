@@ -129,6 +129,8 @@ GUARD_CLASS = {core.ALLOW: "g-ok", core.WARN: "g-warn", core.BLOCK_PROMPT: "g-ho
 
 
 def ago(seconds):
+    if seconds < 0:  # data dated in the future: the clock is wrong, not "minus 5 minutes"
+        return t("age.off")
     minutes = seconds // 60
     return t("age.minutes", n=minutes) if minutes < 60 else t("age.hours", n=minutes // 60) if minutes < 2880 \
         else t("age.days", n=minutes // 1440)
@@ -387,10 +389,16 @@ def new_agent_notes(usage, project=None):
     return [t("guard.new_agent", names=t("sep.list").join(names))] if names else []
 
 
+def stall_band(usage):
+    """The band above everything when the guard's data has stopped: nothing is being limited meanwhile."""
+    if not (usage and usage.guard and usage.guard_stale is not None):
+        return ""
+    words = t("guard.stalled", age=ago(usage.guard_stale)) if usage.guard_stale >= 0 else t("guard.stalled_off")
+    return '<div class="stall" role="status"><div class="wrap">%s</div></div>\n' % e(words)
+
+
 def problem_strip(data, usage=None):
     items = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage)
-    if usage and usage.guard and usage.guard_stale is not None:
-        items.insert(0, t("guard.stalled", age=ago(usage.guard_stale)))
     if usage and usage.invalid_lines:
         items.append(t("strip.invalid_lines", n=usage.invalid_lines))
     if usage and usage.truncated_files:
@@ -447,7 +455,7 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
             ("na", "state.unknown"))
     footer = '<footer><span>%s</span>%s</footer>' % (t("footer"), "".join(
         '<span class="ag"><i class="%s"></i>%s</span>' % (css, t(key)) for css, key in dots))
-    return page("caimander", header, problem_strip(data, usage),
+    return page("caimander", header, stall_band(usage) + problem_strip(data, usage),
                 '<main class="wrap">%s%s</main>' % ("".join(out), footer))
 
 
@@ -532,4 +540,4 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
               tasks))
     # Without these a machine's missing tokens would look like a real, smaller number.
     notes = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage, p.name)
-    return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, strip(notes), main)
+    return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, stall_band(usage) + strip(notes), main)

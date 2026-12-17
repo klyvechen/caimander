@@ -26,14 +26,15 @@ def read(path):
 
 
 def stalled(path, max_age, now, since=None):
-    """Seconds the guard's data has been standing still when that is longer than max_age, else None.
+    """Seconds the guard's data has been standing still when that is longer than max_age, else None. Negative when
+    its time is in the future (a clock that is wrong); the hook does not trust such data either.
 
     A missing or unreadable file stands still since `since` (when the watcher started), so a first scan gets its time."""
     doc = read(path)
     made = doc.get("generated") if doc else None
     if type(made) is not int:
         made = since
-    return int(now - made) if made is not None and now - made > max_age else None
+    return int(now - made) if made is not None and abs(now - made) > max_age else None
 
 
 def _count(value):
