@@ -4,6 +4,7 @@ state.db is the ledger: one row per counted response, so rereading a file never 
 and one transaction per update, so stopping half way loses nothing. usage.json is the summed
 result, rebuilt from it.
 """
+import hashlib
 import json
 import os
 import sys
@@ -23,6 +24,7 @@ CACHE_DIR = "~/.cache/caimander"
 KEEP_DAYS = 21  # the board never looks further back than the week before last
 ENTRIES = """CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, source TEXT, day TEXT, agent TEXT,
     project TEXT, feature TEXT, model TEXT, input INT, output INT, cache_write INT, cache_read INT, at REAL)"""
+VERSION_PLACES = 1  # raise it when the way a folder finds its project changes: Codex logs are read again once
 TABLES = "CREATE TABLE IF NOT EXISTS memo (value TEXT);"
 
 
@@ -188,6 +190,10 @@ def _update(data, config, cache, path):
             db.execute("DELETE FROM skill_uses WHERE id LIKE 'u:%'")  # typed ones an older rule let in
             claude.forget(memo["files"])
             memo["skills_read"] = skills.VERSION
+        places = hashlib.sha256(repr((VERSION_PLACES, config.project_paths)).encode()).hexdigest()[:16]
+        if memo.get("codex_places") != places:  # once per change of folders: sessions that had no project get one
+            codex.forget(memo["files"])
+            memo["codex_places"] = places
         _remember_tasks(memo, data.agents, known, config.machine, oldest)
         commits.refresh(memo, config.project_paths, data.at.timestamp(), data.at.timestamp() - KEEP_DAYS * 86400)
         _read(db, memo, config, agent_project, data.at, oldest)
@@ -213,6 +219,16 @@ def _read(db, memo, config, agent_project, now, oldest):
     since = now.timestamp() - KEEP_DAYS * 86400
     # shortcut: the first run reads three weeks of logs before the page appears (tens of seconds).
     uses = []
+    dirs, places = limits.directories(config.project_paths), {}
+
+    def project_of(cwd):
+        """The project of a working directory, the way the guard finds it (same folder, worktrees); a directory that is
+        gone is matched as text."""
+        if cwd not in places:
+            places[cwd] = limits.project_at(dirs, cwd) or next(
+                (p for path, p in config.project_paths if cwd == path or cwd.startswith(path + "/")), None)
+        return places[cwd]
+
     for source in (claude.scan(memo["files"], memo["sessions"], since, uses),
                    codex.scan(memo["files"], since),
                    records.scan(config.status_dirs, memo["files"], now)):
@@ -220,12 +236,16 @@ def _read(db, memo, config, agent_project, now, oldest):
             day = event.when.astimezone().date()
             if day < oldest or not (event.input or event.output or event.cache_write or event.cache_read):
                 continue
-            by_path = next((p for path, p in config.project_paths
-                            if event.cwd == path or event.cwd.startswith(path + "/")), None)
-            old = db.execute("SELECT feature, input, output, cache_write, cache_read FROM entries WHERE id = ?",
+            by_path = project_of(event.cwd)
+            old = db.execute("SELECT feature, input, output, cache_write, cache_read, project FROM entries WHERE id = ?",
                              (event.id,)).fetchone()
             if old and event.source == "codex":
-                continue  # a repeat or a replay; the first sighting had the right model and place
+                # A repeat or a replay: the first sighting had the right model and counts. Only a place it lacked is filled in
+                # (the config may have gained the directory since), and the feature that follows from it.
+                if by_path and old[5] is None:
+                    feature = old[0] or _feature(memo, agent_project.get(event.agent, by_path), event)
+                    db.execute("UPDATE entries SET project = ?, feature = ? WHERE id = ?", (by_path, feature, event.id))
+                continue
             # A streamed response is logged again with larger numbers: keep where it was first put.
             feature = old[0] if old else event.task or _feature(
                 memo, agent_project.get(event.agent, by_path), event)

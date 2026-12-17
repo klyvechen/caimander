@@ -176,7 +176,8 @@ Antigravity CLI（`agy`）也支援：把 `claude` 換成 `agy`（改的是 `~/.
 - **`uninstall` 之後**，請到 Codex 的 `/hooks` 確認你其他的 hook 仍在執行。
 - **限制什麼。** Codex 的 session 沒有進度檔，所以它受「工作目錄所屬專案」的額度（`budgets`）限制：目錄取設定檔 `projects.<名稱>.paths` 裡最深的符合者。比對的是「同一個資料夾」，不是文字，所以 symlink、`/tmp` 對 `/private/tmp`、大小寫、`//` 都沒有影響。限額檔只存資料夾的 device 和 inode 數字，不存路徑。沒有卡片額度；工作目錄不屬於任何專案的 session 不會被擋。要讓 Codex 通過，在 `guard.exempt` 寫 `"tool:codex"`（單寫 `"codex"` 指的是名叫 codex 的 agent，不是這個工具）。
 - **是減速丘，不是牆。** Codex 讓模型自己指定指令的工作目錄（`workdir`），所以離開專案目錄的 session 就不再受這個專案限制。
-- **它自己的用量還沒算進去。** Codex 會被專案額度擋，但它自己的用量目前還沒算進該專案的用量，因為 Codex 的紀錄看不出 session 屬於哪個專案；在那之前，Codex 只會被其他工具已經用掉的量擋住。
+- **它自己的用量會算進專案。** Codex 的 token 用量依 session 的工作資料夾歸專案，找法跟守門一樣：同一個資料夾不論叫什麼名字都算，git worktree 算它的主 repo。從另一個 session 開出來的（subagent、審核）跟著鏈最上面的那個（讀的是每個 session 檔第一行的 `parent_thread_id`，不讀對話），最多往上 8 層。（守門只看 session 自己的資料夾，所以在專案外開的 review／subagent 子 session，用量會算進專案，但不會被該專案的額度擋下。）不在 `projects.<名稱>.paths` 任何資料夾底下的 session 沒有專案；所以 `~/Documents/Codex` 底下從 ChatGPT 轉來的對話維持不歸屬，想算進去就自己把那個路徑加進某個專案的 `paths`。設定檔還沒有該資料夾時記下的舊 session，下次讀紀錄時會補上專案，數字不變。
+- **先看數字再打開守門。** Codex 的用量算進專案後，專案可能立刻超過額度；請先用 `guard status` 和看板看過數字，再打開守門。
 
 ### 被擋下時
 
