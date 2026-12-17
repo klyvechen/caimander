@@ -83,6 +83,7 @@ def gather(data, config, write=True):
     else:
         cards, newly = limits.card_table(config, summary, known), ()
     return summary._replace(
+        worktrees_truncated=limits.directories_counted(config.project_paths)[1],
         pools=_pools(totals, today, config),
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
@@ -136,6 +137,8 @@ def _write_limits(data, config, summary, sessions):
     floor = _high_water(os.path.join(cache, "state.db"), week=limits.week_of(data.at))
     doc = limits.build(data, config, summary, sessions, data.at, before, floor)
     notes = [t("guard.regressed")] if doc["regressed"] else []
+    if doc["worktrees_truncated"]:
+        notes.append(t("guard.worktrees_truncated", n=doc["worktrees_truncated"]))
     marker = os.path.join(os.path.expanduser(os.path.dirname(config_module.DEFAULT_PATH)), "guard-scanned")
     if not before and (floor or os.path.exists(marker)):  # the ledger or the config directory remember what the cache lost
         notes.append(t("guard.wiped"))

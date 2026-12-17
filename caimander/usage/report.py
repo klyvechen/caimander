@@ -222,5 +222,6 @@ def build(usage, totals, today, config, generated, chef=None):
         "pools": list(usage.pools),
         "quality": {"stale": usage.guard_stale is not None, "unreadable_projects": sorted(usage.unreadable),
                     "invalid_lines": usage.invalid_lines, "truncated_files": usage.truncated_files,
+                    "worktrees_truncated": usage.worktrees_truncated,
                     "notes_count": len(usage.notes)},
     }

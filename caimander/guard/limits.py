@@ -72,14 +72,23 @@ def identity(st):
 
 
 def directories(project_paths):
-    """{device:inode: project} for the config's project directories that exist (no path is kept)."""
+    """{device:inode: project} for the config's project directories that exist, and for the git worktrees of their
+    repositories (see worktree_dirs). No path is kept."""
+    return directories_counted(project_paths)[0]
+
+
+def directories_counted(project_paths):
+    """(directories(), how many worktrees did not fit in the limits of worktree_dirs)."""
     found = {}
     for path, project in project_paths[:MAX_PATHS]:
         try:
             found.setdefault(identity(os.stat(path)), project)  # the longest directory is first in the config's list
         except OSError:
             pass
-    return found
+    trees, dropped = worktree_dirs(found, project_paths)
+    for key, project in trees.items():
+        found.setdefault(key, project)
+    return found, dropped
 
 
 MAX_GITFILE = 4096
@@ -94,26 +103,100 @@ def _small(path):
     return "" if len(raw) > MAX_GITFILE else raw.decode("utf-8", "replace").strip()
 
 
-def main_repo(path):
-    """The main repository of the worktree whose top directory is path ("" when it is not one). Files only, no git run.
+MAX_REPOS = 200        # repositories looked at under one project directory
+MAX_LISTED = 5000      # folders looked at under one project directory to find them
+MAX_WORKTREES = 100    # worktrees taken for one project
+MAX_ENTRIES = 1000     # entries of one repository's .git/worktrees looked at
 
-    Taken for a worktree only when it checks out both ways: path/.git says "gitdir: <main>/.git/worktrees/<name>", that
-    directory's commondir leads back to <main>/.git, and its own gitdir file names this very path/.git. A folder that
-    only claims to be one (two small files anyone can write) is not."""
+
+def _repos(path):
+    """path itself when it is a repository, else the repositories directly under it (a .git directory, never a link). The
+    folders that are not repositories are dropped first, so many plain folders do not push a repository out."""
+    def has_git(directory):
+        link = os.path.join(directory, ".git")
+        return os.path.isdir(link) and not os.path.islink(link) and not os.path.islink(directory)
+    if has_git(path):
+        return [path]
     try:
-        real = os.path.realpath(path)
-        text = _small(os.path.join(real, ".git"))
-        if not text.startswith("gitdir:"):
+        names = sorted(os.listdir(path))[:MAX_LISTED]
+    except OSError:
+        return []
+    return [d for d in (os.path.join(path, n) for n in names) if has_git(d)][:MAX_REPOS]
+
+
+def _worktree_top(git, name):
+    """The top directory of the worktree whose administrative folder is <git>/worktrees/<name>, or "" when it does not check out
+    both ways: the folder's gitdir file names <top>/.git, its commondir leads back to this .git, and <top>/.git says
+    "gitdir: " this very folder. A folder that only claims to be a worktree (two small files anyone can write) is not.
+    Files only, no git run."""
+    try:
+        admin = os.path.join(git, "worktrees", name)
+        if os.path.islink(admin) or not os.path.isdir(admin):
             return ""
-        gitdir = os.path.realpath(os.path.join(real, text[7:].strip()))
-        common = os.path.realpath(os.path.join(gitdir, _small(os.path.join(gitdir, "commondir")) or "\0"))
-        back = _small(os.path.join(gitdir, "gitdir"))
-        if (os.path.basename(common) != ".git" or os.path.dirname(gitdir) != os.path.join(common, "worktrees")
-                or not back or os.path.realpath(back) != os.path.join(real, ".git")):
+        back = _small(os.path.join(admin, "gitdir"))
+        common = _small(os.path.join(admin, "commondir"))
+        if not back.startswith("/") or os.path.basename(back) != ".git" or not common:
             return ""
-        return os.path.dirname(common)
+        top = os.path.realpath(os.path.dirname(back))
+        if os.path.realpath(back) != os.path.join(top, ".git") or os.path.realpath(os.path.join(admin, common)) != os.path.realpath(git):
+            return ""
+        text = _small(os.path.join(top, ".git"))
+        if not text.startswith("gitdir:") or os.path.realpath(os.path.join(top, text[7:].strip())) != os.path.realpath(admin):
+            return ""
+        return top
     except (OSError, ValueError, IndexError):
         return ""
+
+
+def worktree_dirs(found, project_paths):
+    """({device:inode: project}, how many did not fit) of the git worktrees of the repositories at or directly under each project
+    directory.
+
+    Made by the scan, so the guard never has to read a .git file: a worktree is the project of its main repository, except where
+    it lies inside a project's own directory (the folder it lies in decides, as for every other folder), and a top directory
+    that is above a project directory or is the home directory is no worktree (a real one never is), and the repository at the home directory itself is skipped. At most 100 for a
+    project, so one project cannot fill the list. found is the project directories as directories() has them."""
+    result, seen, taken, dropped = {}, set(), {}, 0
+    home = os.path.expanduser("~")
+    try:
+        home_id = identity(os.stat(home))
+    except OSError:
+        home_id = None
+    above = set()   # the home directory, each project directory and everything above them, by identity: case and NFC/NFD do not matter
+    for where in [home] + [path for path, _ in project_paths[:MAX_PATHS]]:
+        for level in _levels(where):
+            try:
+                above.add(identity(os.stat(level)))
+            except OSError:
+                pass
+    for path, _ in project_paths[:MAX_PATHS]:
+        for repo in _repos(path):
+            git = os.path.realpath(os.path.join(repo, ".git"))
+            try:
+                where, mine = identity(os.stat(git)), identity(os.stat(repo))
+                names = sorted(os.listdir(os.path.join(git, "worktrees")))
+            except OSError:
+                continue
+            project = project_at(found, repo)
+            if project is None or where in seen or mine == home_id:  # a repository at HOME is every folder's
+                continue
+            seen.add(where)
+            dropped += max(0, len(names) - MAX_ENTRIES)
+            for name in names[:MAX_ENTRIES]:
+                top = _worktree_top(git, name)
+                try:
+                    if not top or identity(os.stat(top)) in above or project_at(found, top) is not None:
+                        continue
+                    if taken.get(project, 0) >= MAX_WORKTREES or len(found) + len(result) >= MAX_PATHS:
+                        dropped += 1
+                        continue
+                    key = identity(os.stat(top))
+                    if key not in result:
+                        result[key] = project
+                        taken[project] = taken.get(project, 0) + 1
+                except OSError:
+                    pass
+    return result, dropped
 
 
 def _levels(cwd):
@@ -136,23 +219,17 @@ def _found(directories, path):
         return None
 
 
-def project_at(directories, cwd, worktrees=True):
+def project_at(directories, cwd):
     """The project of the deepest directory, from cwd upwards, that is one of the directories (by identity), or None.
 
     The path is resolved first, so a symlink in it leads to where the session really is. A level that cannot be read
-    (deleted, not made yet, a dangling symlink) is skipped: the level above it is looked at instead. Only when no level
-    is a project does a level that is a git worktree count as its main repository (checked, see main_repo): what a
-    folder claims about itself never overrides where it lies."""
+    (deleted, not made yet, a dangling symlink) is skipped: the level above it is looked at instead. A git worktree is one of
+    the directories too (the scan lists them, see worktree_dirs): this reads no .git file."""
     if not isinstance(directories, dict) or not isinstance(cwd, str) or not cwd.startswith("/"):
         return None
     try:
-        levels = list(_levels(cwd))
-        for path in levels:
+        for path in _levels(cwd):
             if (project := _found(directories, path)) is not None:
-                return project
-        for path in levels if worktrees else ():
-            main = main_repo(path)
-            if main and (project := project_at(directories, main, False)) is not None:
                 return project
     except (OSError, ValueError):
         pass
@@ -207,9 +284,10 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
         named.setdefault(session, agent)  # a later agent-name in the log does not move a session out of its limits
     special = set(chefs) | set(guard.read_only_agents)  # agents with no status file whose session must still be known
     named = {s: a for s, a in named.items() if a in agents or a in special}
-    return {"version": 1, "generated": int(when), "week": week, "lang": config.lang,
+    paths, dropped = directories_counted(config.project_paths)
+    return {"version": 1, "generated": int(when), "week": week, "lang": config.lang, "worktrees_truncated": dropped,
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
-            "paths": directories(config.project_paths),
+            "paths": paths,
             "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
             "agent_budgets": chefs, "read_only": list(guard.read_only_agents), "chef_pms": _pms(config),
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
