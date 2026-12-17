@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from caimander import chef_watch as cw, config, i18n
+from caimander import collect as collect_
 from caimander.collect import Collected
 from caimander.sources.base import AgentSnapshot
 
@@ -482,6 +483,22 @@ class RunTest(unittest.TestCase):
         with open(limits, "w") as f:
             json.dump({"generated": 1}, f)
         self.assertNotIn("stalled guard=1", json.loads(self.cli("chef-watch", "--once", "--dry-run")[1])["events"])
+
+    def test_L4_through_the_real_merge_two_chefs_in_herdr_are_ambiguous(self):
+        import time
+        listing = lambda *states: json.dumps({"result": {"agents": [{"name": "chef", "agent_status": x} for x in states]}}).encode()  # noqa: E731
+        self.write({"herdr": True, "guard": {"enabled": True}, "chef_watch": {"enabled": True}})
+        limits = self.home + "/.cache/caimander/guard-limits.json"
+        os.makedirs(os.path.dirname(limits), exist_ok=True)
+        with open(limits, "w") as f:
+            json.dump({"generated": int(time.time()) - 99999}, f)        # one event to tell: the guard's data is old
+        loaded = config.load(self.home + "/.config/caimander/config.json")
+        for states, want in ((("idle", "idle"), "ambiguous"), (("idle",), "dry_run")):
+            with mock.patch("caimander.sources.herdr.command.run", return_value=listing(*states)):
+                merged = collect_.collect(loaded)
+                self.assertEqual(1, [a.agent for a in merged.agents].count("chef"))   # the board still sees one: merge is unchanged
+                result = cw.run(loaded, dry_run=True, wait=False)
+            self.assertEqual((want, ["stalled guard=1"]), (result["reason"], result["events"]), states)
 
     def test_serve_starts_the_loop_only_when_the_config_turns_it_on(self):
         from caimander import server
