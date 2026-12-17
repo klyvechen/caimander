@@ -1,8 +1,21 @@
-# chef: implementation notes (v0 draft)
+# chef: implementation notes
 
 For chef-impl. SKILL.md tells the chef session what it may and must not do; these notes are how to make those rules hold even when the model forgets them. The skill alone is not a guard.
 
 The chef manages all projects: it opens cards, sets priorities and assigns work without asking the user first, but only by messaging each project's PM. Its hands stay read-only: it writes no file, changes no code, and runs only read-only commands. Budgets, config, the guard, deploys and anything that costs money stay with the user; the chef puts them on the user's waiting list.
+
+## Where each rule is enforced (chef-impl, built)
+
+| Rule | Code | Tests |
+|---|---|---|
+| 1 and 2: read-only tools and the Bash allowlist, by argv, fail closed | `caimander/guard/chef.py`, called from `guard/cli.py` for sessions in `guard.read_only_agents` | `tests/test_chef_guard.py` (one test per question of section 7) |
+| Allowed tools | `Bash`, `Skill`, `ToolSearch`, `TodoWrite`; everything else, MCP, Edit, Write, NotebookEdit, Read, sub-agents, the web, is refused | same |
+| `herdr agent prompt` | one argument, at most 600 characters, starts with 主廚開卡 or 主廚派工, goes only to `<project>-pm` for a project in the config or a name in `guard.pm_agents` | same |
+| 3: `from` | `caimander/spec.py`; `report.chef_cards`; the guard never reads it | `tests/test_chef.py` |
+| 4: budget | `guard.agent_budgets` in `limits.build` and `guard.judge` | `tests/test_chef.py`, `tests/test_report.py` |
+| `board --json` | `caimander/overview.py` (same calculation as the board and `report`) | `tests/test_chef.py` |
+
+Limits, stated plainly: it works for Claude Code only (the agent name comes from its log); a session is recognised after the first scan that sees its name; with the hook not installed or the guard data missing nothing is enforced; the hand-off text itself can still carry words a PM might act on, which is why the PM treats it as data. Only the user's `config.json` sets `agent_budgets`, `read_only_agents` and `pm_agents`.
 
 ## 1. Read-only agent
 
@@ -71,7 +84,7 @@ Decided by the PM: the chef's budget is set per agent name in the user's config,
 
 ## 5. Open questions
 
-1. **Command names.** As of main 40f1797: `guard status`, `install`, `uninstall` and `allow` exist, each for `claude|codex|agy`; `usage --json` exists but has no `--by` or `--days` (it prints this machine's totals for another machine to read); `board --json` and `report` do not exist. The rest are drafts; update SKILL.md, SKILL.zh-TW.md and the allowlist together when they change.
+1. **Command names.** `guard status`, `install`, `uninstall` and `allow` exist, each for `claude|codex|agy`; `board --json` and `report --week --json` exist; `usage --json` is for another machine to read and has no `--by` or `--days` (the skill no longer uses it). Update SKILL.md, SKILL.zh-TW.md and the allowlist in `guard/chef.py` together when they change.
 
 ## 6. chef-watch (after chef v1)
 

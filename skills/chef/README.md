@@ -1,6 +1,6 @@
 # chef (v0 draft)
 
-> Draft. The commands chef relies on (`caimander board --json`, `report --week --json`, and the `--by`/`--days` options of `usage --json`) do not exist yet, so chef cannot be used until chef-impl is done. Names may change.
+> The commands chef relies on are `caimander board --json`, `report --week --json` and `guard status --json`. It runs in Claude Code only: the budget and the read-only limit below find a session by the agent name in Claude Code's log, which Codex and agy sessions do not have.
 
 chef is a role you put on one of your own AI sessions (Claude Code or Codex). It manages all your caimander projects: it reads the board, opens cards, sets their order and assigns work, always by messaging each project's PM, and it collects what only you can decide. caimander itself still calls no model and needs no API key.
 
@@ -11,13 +11,13 @@ What chef does and must not do is in [SKILL.md](SKILL.md) ([繁體中文](SKILL.
 1. **Give chef a weekly allowance**, in `~/.config/caimander/config.json`:
 
    ```json
-   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}}
+   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}, "read_only_agents": ["chef"]}
    ```
 
    Only you change this number. chef has no status file; the guard checks it by its agent name. The guard itself is set up as in the main [README](../../README.md#usage-guard).
 2. **Install the skill** the same way as caimander-status (see the main README, "Quick start"), so the session can load `chef`.
 3. **Start a session named `chef`** and tell it to act as chef. With herdr, name the pane `chef`, so the board can count its tokens and the PMs can see who is writing to them.
-4. **Make it read-only.** chef must not edit files or run anything but the read-only caimander and herdr commands. The skill says so, but a skill is not a lock: block `Edit`, `Write` and `NotebookEdit` and allow only those commands in the session's permission settings ([IMPL-NOTES.md](IMPL-NOTES.md), sections 1 and 2).
+4. **Make it read-only.** `"read_only_agents": ["chef"]` (step 1) does it: the guard's hook, once installed (`caimander guard install claude`), refuses every tool call of that session except `Bash` (only `caimander board`, `usage`, `report`, `guard status` and `herdr agent list`, `get`, `read`, `prompt`), `Skill`, `ToolSearch` and `TodoWrite`. A message with `herdr agent prompt` may go only to `<project>-pm` for the projects in your config, or to a name you list in `"pm_agents": [...]`, must start with 主廚開卡 or 主廚派工, and is at most 600 characters. A session is recognised after the first scan that sees its name in the log, so a brand-new chef session is not limited until then. Only you set these keys; the agent cannot. Without the hook installed nothing is enforced: check `caimander guard status`.
 5. **Tell your PMs** what to expect: messages starting with 主廚開卡 (open a card, with `"from": "chef"`) and 主廚派工 (assign work or change the order). A PM may say no.
 
 ## Using it

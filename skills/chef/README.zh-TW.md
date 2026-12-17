@@ -1,6 +1,6 @@
-# chef（主廚，v0 草案）
+# chef（主廚）
 
-> 草案。主廚要用的指令（`caimander board --json`、`report --week --json`，以及 `usage --json` 的 `--by`、`--days` 選項）還不存在，所以要等 chef-impl 做完才能用。名稱可能會改。
+> 主廚用的指令是 `caimander board --json`、`report --week --json` 和 `guard status --json`。它只能在 Claude Code 跑：下面的額度和唯讀限制，是靠 Claude Code 記錄檔裡的 agent 名稱找到那個 session；Codex 和 agy 的 session 沒有這個名稱。
 
 主廚是你套在自己某個 AI session（Claude Code 或 Codex）上的角色。它管理你所有的 caimander 專案：讀看板、開卡、排順序、派工，一律透過傳訊息給各專案的 PM，並整理只有你能決定的事。caimander 本身仍然不呼叫任何模型，也不需要 API key。
 
@@ -11,13 +11,13 @@
 1. **給主廚每週額度**，寫在 `~/.config/caimander/config.json`：
 
    ```json
-   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}}
+   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}, "read_only_agents": ["chef"]}
    ```
 
    這個數字只有你能改。主廚沒有進度檔，守門用它的 agent 名稱檢查。守門本身的設定方式見主 [README](../../README.zh-TW.md#用量守門)。
 2. **安裝 skill**，方式跟 caimander-status 一樣（見主 README 的「快速開始」），讓 session 載得到 `chef`。
 3. **開一個名叫 `chef` 的 session**，請它擔任主廚。有 herdr 時，把 pane 命名為 `chef`，看板才算得到它的 token，PM 也看得出是誰傳的訊息。
-4. **設成唯讀。**主廚不可以改檔案，也只能執行唯讀的 caimander 和 herdr 指令。skill 裡有寫，但 skill 不是鎖：請在這個 session 的權限設定裡擋掉 `Edit`、`Write`、`NotebookEdit`，只放行那幾個指令（[IMPL-NOTES.md](IMPL-NOTES.md) 第 1、2 節）。
+4. **設成唯讀。**第 1 步的 `"read_only_agents": ["chef"]` 就是：守門的 hook 裝好之後（`caimander guard install claude`），那個 session 的每一個工具呼叫都會被拒絕，只有 `Bash`（只能是 `caimander board`、`usage`、`report`、`guard status`，以及 `herdr agent list`、`get`、`read`、`prompt`）、`Skill`、`ToolSearch` 和 `TodoWrite` 能過。用 `herdr agent prompt` 傳訊息，只能傳給你 config 裡各專案的 `<專案>-pm`，或你在 `"pm_agents": [...]` 列出的名稱；訊息要以「主廚開卡」或「主廚派工」開頭，最多 600 字。一個 session 要等到第一次掃描在記錄檔看到它的名稱才會被認出來，所以全新的主廚 session 在那之前不受限制。這些設定只有你能改，agent 不能。hook 沒裝就什麼都不會擋：請用 `caimander guard status` 確認。
 5. **先跟你的 PM 說好**會收到哪些訊息：開頭是「主廚開卡」的（開一張卡，寫上 `"from": "chef"`），和開頭是「主廚派工」的（派工或調整順序）。PM 可以拒絕。
 
 ## 使用
