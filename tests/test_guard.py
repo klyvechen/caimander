@@ -965,7 +965,8 @@ class AgyHookTest(Case):
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
         self.assertEqual((0, b""), (done.returncode, done.stdout))
         # the processor time of a real hook process (not the wall clock: a busy machine must not decide this)
-        self.assertLess((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime), 1.0)
+        # about 0.5 s alone, 9 s and more before the fix; a busy machine stretches processor time too, so 3 s still tells them apart
+        self.assertLess((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime), 3.0)
 
     def test_argument_names_of_any_case_and_manage_task_input_are_read(self):
         self.put(0)
