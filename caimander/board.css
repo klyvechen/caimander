@@ -152,7 +152,7 @@ footer .ag{display:inline-flex}
 .dmain>.note{margin:0}
 .dmain>.chip{align-self:flex-start}
 .dw{padding:10px 12px}
-.dw b{display:block;font-size:16px}
+.dw>b{display:block;font-size:16px}
 .sbar{display:flex;height:16px;gap:2px}
 .sb{display:block;min-width:4px}
 .sw{background:var(--mk-w)}.sd{background:var(--mk-d)}.st{background:var(--mk-t)}.sf{background:var(--mk-f)}
@@ -313,9 +313,9 @@ html:lang(en) .dt thead th{white-space:normal}
 /* --- card line: suggested ai and budget, plus the guard level (inside <summary>, under <small>) --- */
 .gc{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:4px;font-size:12px;font-weight:400;color:var(--ink3)}
 .gc .gk{font-weight:700;white-space:nowrap}
-.gc .gk::before{display:inline-block;width:1.1em;font-weight:700}
+.gc .gk::before{margin-right:.35em;font-weight:700}
 .gc .gs{overflow-wrap:anywhere}
-.gc .gs b{font-weight:600;color:var(--ink2)}
+.gc .gs b{font-weight:600;color:var(--ink2);white-space:nowrap}
 .gc.g-ok .gk{color:var(--ink2);font-weight:600}
 .gc.g-ok .gk::before{content:"●"/"";color:var(--teal)}
 .gc.g-warn .gk{color:var(--budget-warn)}
@@ -341,7 +341,7 @@ html:lang(en) .dt thead th{white-space:normal}
 .gd{display:flex;flex-direction:column;gap:5px;margin:10px 0 2px;font-size:13px;color:var(--ink2)}
 .gd .gl{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
 .gd .gk{font-weight:700;white-space:nowrap}
-.gd .gk::before{display:inline-block;width:1.2em}
+.gd .gk::before{margin-right:.4em}
 .gd .gv{white-space:nowrap}
 .gd .gh{font-size:13px;line-height:1.5}
 /* bar scale is 0-110%: ticks mark 80% and 100%, the right end is 110% */
@@ -374,3 +374,18 @@ html:lang(en) .dt thead th{white-space:normal}
 .gd.big .gk{font-size:15px}
 .gs-ai{font-size:13px;color:var(--ink3)}
 .gs-ai b{color:var(--ink2);font-weight:600}
+
+/* chef: a card a PM opened because the chef asked ("from": "chef"), and the chef's own weekly allowance */
+.fc{display:inline-block;margin-left:6px;padding:0 5px;font-size:12px;font-weight:600;line-height:16px;white-space:nowrap;border:1px solid var(--teal);border-radius:3px;color:var(--teal);vertical-align:1px}
+.c.w .fc{border-color:var(--call-ink);color:#fff}
+.gd.chef{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line2)}
+.gd.chef.g-hold,.gd.chef.g-stop{padding-top:8px;border-top:0}
+.gd.chef .gx{font-size:13px;color:var(--ink3)}
+.gd.chef.g-hold .gx,.gd.chef.g-stop .gx{color:var(--call-ink)}
+
+/* guard data stopped (guard.stalled): a band of its own above "Needs attention", because nothing is limited
+   until the user starts caimander again. Same call colour as anything else that needs the user; the dashed
+   "?" box is the stale mark, so it reads without colour too. */
+.stall{background:var(--call);color:#fff;border-bottom:3px solid var(--disp)}
+.stall .wrap{display:flex;align-items:flex-start;gap:10px;padding-top:10px;padding-bottom:10px;font-size:14px;font-weight:600;line-height:1.5}
+.stall .wrap::before{content:"?"/"";flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:1px;border:1.5px dashed currentColor;border-radius:4px;font-size:13px;font-weight:700}

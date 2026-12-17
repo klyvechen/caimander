@@ -13,12 +13,12 @@
 |---|---|---|---|---|---|---|
 | `g-ok` | 低於 80% | 用量正常 N% | On track N% | ● 青色 | 無 | 實心青色 |
 | `g-warn` | 80% 以上，未滿 100% | 配額快用完 N% | Running low N% | ▲ | 無，文字和長條改琥珀色 | 實心琥珀色 |
-| `g-hold` | 100% 以上，未滿 120% | 配額用完，已暫停新工作 N% | Budget used up, new work paused N% | ‖（暫停） | 叫號色色塊 | 實心深色 |
-| `g-stop` | 120% 以上 | 超出太多，已全部停下 N% | Far over budget, all work stopped N% | ✕ | 叫號色色塊，底部加 4px 深色粗線 | 深色和亮橘的斜紋 |
+| `g-hold` | 100% 以上，未滿 110% | 配額用完，已暫停新工作 N% | Budget used up, new work paused N% | ‖（暫停） | 叫號色色塊 | 實心深色 |
+| `g-stop` | 110% 以上 | 超出太多，已全部停下 N% | Far over budget, all work stopped N% | ✕ | 叫號色色塊，底部加 4px 深色粗線 | 深色和亮橘的斜紋 |
 | `g-stale` | 守門資料過舊 | 用量暫時不明・42 分鐘前 | Usage unknown for now · 42m ago | ? | 虛線框 | 灰色斜紋，顯示最後一次的數字 |
 | `g-none` | 沒有配額 | 沒設上限 | No limit set | – | 無，灰字 | 不畫長條，只顯示用量 |
 
-級別的界線：80%、100%、120% 都算進比較高的那一級，例如剛好 100% 就是 `g-hold`。百分比用整數比較，看板和 hook 呼叫同一支函式，所以看板顯示的級別一定和實際擋不擋一致（dev 已確認）。
+級別的界線：80%、100%、110% 都算進比較高的那一級，例如剛好 100% 就是 `g-hold`。百分比用整數比較，看板和 hook 呼叫同一支函式，所以看板顯示的級別一定和實際擋不擋一致（dev 已確認）。
 
 **過舊和沒有配額優先。** 守門資料過舊時一律顯示 `g-stale`，不管最後一次的數字是多少。資料過舊時守門程式一律放行，什麼都不擋，所以這時候顯示任何擋下的級別都是錯的。過舊的門檻預設是超過 10 分鐘，可以在 config 改（dev 已確認）。沒有配額時顯示 `g-none`。
 
@@ -29,7 +29,7 @@
 1. **文字：**每一級的字都不同，而且直接寫出後果（已暫停新工作、已全部停下），不只寫百分比。
 2. **符號：**● ▲ ‖ ✕ ? –，形狀都不同。符號用 CSS `::before` 加上，並設成 `content:"▲"/""`，讓螢幕閱讀器不唸符號，只唸文字。
 3. **長條的填法：**實心、深色實心、斜紋、灰色斜紋，四種都不同。
-4. **刻度：**長條的範圍是 0 到 120%，在 80% 和 100% 畫刻度線。看長條超過哪條刻度，就知道是哪一級，不用分辨顏色。
+4. **刻度：**長條的範圍是 0 到 110%，在 80% 和 100% 畫刻度線。看長條超過哪條刻度，就知道是哪一級，不用分辨顏色。
 5. **外框：**無框、色塊、色塊加粗底線、虛線框。
 
 擋下的兩級（hold 和 stop）都用叫號色，因為兩者都要你決定（提高配額或換工具）。這延續 DESIGN.md 的 One Caller 規則：只有需要你決定的事才用叫號色，警告只用琥珀色，避免警報疲勞。兩者的差別靠文字、符號、斜紋和粗底線來分。
@@ -50,12 +50,12 @@
 |---|---|---|
 | ok | 用量正常 / On track | （不加） |
 | warn | 配額快用完 / Running low | （不加；如果 App 要通知，用：本週配額已用 86%，用完後 AI 會暫停接新工作。/ 86% of this week's budget is used. When it runs out, the AI will pause new work.） |
-| hold | 配額用完，已暫停新工作 / Budget used up, new work paused | 本週的配額用完了，AI 會做完手上這一步，但不會再接新的工作。要繼續，請提高這個專案的本週配額。/ This week's budget is used up. The AI finishes the step it is on but takes no new work. To go on, raise this project's weekly budget. |
-| stop | 超出太多，已全部停下 / Far over budget, all work stopped | 用量超過配額兩成，AI 已經全部停下，連手上的工作也暫停了。要繼續，請提高這個專案的本週配額。/ Usage is more than 20% over budget, so the AI has stopped, including the work it was on. To go on, raise this project's weekly budget. |
-| stale | 用量暫時不明 / Usage unknown for now | 已經 {age} 沒收到用量，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。/ No usage has come in for {age}, so these numbers may be out of date, and nothing is paused automatically meanwhile. To fix it, keep caimander running. |
+| hold | 配額用完，已暫停新工作 / Budget used up, new work paused | 本週的配額用完了，AI 不再接新的指令，並被要求收尾：存檔、commit、更新進度。要繼續，請提高這個專案的本週配額。/ This week's budget is used up. The AI takes no new prompts and is told to wrap up: save, commit and update its progress. To go on, raise this project's weekly budget. |
+| stop | 超出太多，已全部停下 / Far over budget, all work stopped | 用量超過配額一成，AI 已經全部停下，連手上的工作也暫停了。要繼續，請提高這個專案的本週配額。/ Usage is more than 10% over budget, so the AI has stopped, including the work it was on. To go on, raise this project's weekly budget. |
+| stale | 用量暫時不明 / Usage unknown for now | 最後一次收到用量是 {age}，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。/ The last usage came in {age}, so these numbers may be out of date, and nothing is paused automatically meanwhile. To fix it, keep caimander running. |
 | none | 沒設上限 / No limit set | 這個專案沒設每週上限，所以不會暫停。想控制用量，可以替它設一個本週配額。/ This project has no weekly limit, so it never pauses. To keep usage in check, set a weekly budget for it. |
 
-dev 已依 guard-core 確認：hold 的「會做完手上這一步」符合實際行為（100% 到 120% 只擋新的指令，正在跑的照做）；stale 時守門程式一律放行，說明句已改成上表的寫法，和 `caimander/i18n.py` 的 `guard.help.stale` 一字不差。
+hold 的行為（guard-core 4074959）：100% 到 110% 之間，守門擋新的指令，並請 AI 收尾：存檔、commit、更新進度；到 110% 連工具呼叫也擋。stale 時守門程式一律放行。上表 hold、stop、stale 的說明句和 `caimander/i18n.py` 的 `guard.help.*` 一字不差。
 
 ## 4. 卡片：建議的 ai 和配額
 
@@ -82,15 +82,30 @@ dev 已依 guard-core 確認：hold 的「會做完手上這一步」符合實�
 ```html
 <div class="gd g-hold">
   <div class="gl"><span class="gk">配額用完，已暫停新工作 104%</span><span class="gv">本週 41.6k / 40k</span></div>
-  <span class="gt" role="img" aria-label="本週配額已用 104%；用到 80% 提醒，100% 暫停新工作，120% 全部停下"><i style="width:86.7%"></i></span>
+  <span class="gt" role="img" aria-label="本週配額已用 104%；用到 80% 提醒，100% 暫停新工作，110% 全部停下"><i style="width:94.5%"></i></span>
 </div>
 ```
 
-- **長條寬度：**`width = min(百分比 / 1.2, 100)%`，因為長條的右端代表 120%。
+- **長條寬度：**`width = min(百分比 / 1.1, 100)%`，因為長條的右端代表 110%。
 - **`g-none`：**不輸出 `.gt`，`.gv` 只放用量。
 - **專案頁：**加上 `big` 這個 class（`<div class="gd g-stop big">`），並在長條下面加一句 `<p class="gh">` 說明，內容是第 3 節的說明句。看板上，`guard.how` 接在說明句後面，寫成另一句。專案欄頂端不放說明句，避免三欄的標題區被撐高。
 
 `guard.how`（只在看板顯示）：「設定方法：在 config.json 的 budgets 改這個專案的 weekly_tokens。」/ "To change it, edit weekly_tokens for this project under budgets in config.json."
+
+## 5.1 頁首：守門資料停了（`guard.stalled`）
+
+守門資料超過 `max_age` 沒更新時，守門一律放行，等於整個關掉了。這要使用者去處理（讓 caimander 保持執行），所以不放在灰色的「需要留意」列裡，而是獨立成一條橫帶，放在頁首正下方、「需要留意」上面。
+
+```html
+<div class="stall" role="status"><div class="wrap">守門資料停了：最後一次更新是 42 分鐘前，目前不會擋任何工作。請讓 caimander 保持執行。</div></div>
+<div class="probs">…</div>
+```
+
+- **顏色：**用叫號色，因為這是要你處理的事；和「等你確認」同一個顏色，不新增警示色。底部 3px 深色粗線，跟 g-stop 同一種「停了」的記號。
+- **不只靠顏色：**前面有一個虛線框的「?」，跟 g-stale 的記號相同，色盲也看得出這是「資料不明」。
+- **手機：**文字會換行，「?」框固定在第一行左邊，不會被擠掉。
+- **只出現一次：**這條只放在看板；卡片和專案欄上仍是 g-stale 的虛線樣式，不重複用叫號色，避免整頁都變橘。
+- **`role="status"`：**不用 `alert`，因為頁面是重新整理才會更新，不會中途跳出來。
 
 ## 6. 文案 key（中英兩語）
 
@@ -109,7 +124,8 @@ dev 已依 guard-core 確認：hold 的「會做完手上這一步」符合實�
 | `guard.no_budget` | 已用 <b>{used}</b> | used <b>{used}</b> |
 | `guard.sep` | （全形空白） | ` · ` |
 | `guard.used` | 本週 {used} / {limit} | {used} / {limit} this week |
-| `guard.aria` | 本週配額已用 {p}%；用到 80% 提醒，100% 暫停新工作，120% 全部停下 | {p}% of this week's budget used; reminder at 80%, new work paused at 100%, everything stops at 120% |
+| `guard.stalled` | 守門資料停了：最後一次更新是 {age}，目前不會擋任何工作。請讓 caimander 保持執行。 | Guard stopped: its data was last made {age}, so nothing is being limited. Keep caimander running. |
+| `guard.aria` | 本週配額已用 {p}%；用到 80% 提醒，100% 暫停新工作，110% 全部停下 | {p}% of this week's budget used; reminder at 80%, new work paused at 100%, everything stops at 110% |
 | `guard.help.hold` / `.stop` / `.stale` / `.none` | 見第 3 節 | 見第 3 節 |
 | `guard.notify.warn` | 見第 3 節（給 App 通知用，看板不顯示） | 見第 3 節 |
 | `guard.how` | 見第 5 節（只在看板顯示） | 見第 5 節 |
@@ -129,6 +145,6 @@ dev 已依 guard-core 確認：hold 的「會做完手上這一步」符合實�
 ## 已決定
 
 1. **白話文案和實際行為：**dev 已確認並改好 stale 的說明句，見第 3 節。
-2. **界線：**剛好 80%、100%、120% 都算進較高一級，用整數比較，看板和 hook 用同一支函式。
+2. **界線：**剛好 80%、100%、110% 都算進較高一級，用整數比較，看板和 hook 用同一支函式。
 3. **過舊的門檻：**預設超過 10 分鐘，可以在 config 改。看板只負責顯示 `{age}`。
 4. **頁首：**不新增「被擋 N」，沿用「超出配額 N」那一格（PM 決定）。

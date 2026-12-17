@@ -142,25 +142,52 @@ The guard reminds and stops an agent that has used up its project's (or card's) 
 
 The hook answers with exit code 2 only when it cannot check a session it knows is limited (its input is unreadable); a big input is judged by its session's budget like any other. An agent whose status file goes missing, breaks or is renamed stays limited under the project it was last known in, for 7 days; the board marks an agent that is newly limited for a day (name it under `agents` in the config to settle it). While working on caimander itself: a Bash command that spells out `caimander guard allow`, `install` or `uninstall`, or reads or writes the three files above (`guard-limits.json`, `guard-override.json`, `config.json` under a `caimander` directory), is stopped too. Use the Read and Edit tools instead, or ask the user to run it. Budget added with `guard allow` counts only for the week it was added in (budgets are weekly): from Monday 00:00 local time it is gone, so run it again if you still need it. If the guard's data stops updating, the guard lets everything through; the strip at the top of the board then says "Guard stopped", and `caimander serve` sends one macOS notification for each stop (a fixed sentence and the minutes, nothing else; no notification on other systems yet). To release one by hand, delete the limits file (`~/.cache/caimander/guard-limits.json`): the next scan writes it again from the status files that exist. A card gets a budget from its `budget` field (SPEC section 3) or from `routing`; a project's comes from `budgets`. At 80% the user is warned, at 100% new prompts are refused and every tool call that still goes through carries a note to the model to wrap up (save, commit, update progress), at 110% tool calls are refused too. The guard only ever says "allow" (by saying nothing), "warn" or "deny": it can never override another hook's refusal. An agent with a status file is always held to its project's budget; its card's budget counts only while exactly one card is `doing`. **The project's budget is the real limit.** What can stop an agent is only the project's budget and the `routing` budget of a card. The `budget` a card writes for itself is written by the agent it limits, so it is marked "set by the agent" and only warns, and it counts from zero for each new card. A session with no status file (your own conversation) and agents listed in `guard.exempt` are never stopped.
 
-Install in three lines (Claude Code; nothing is changed until `--apply`):
+### Set it up (Claude Code)
 
-```
-caimander guard install claude            # shows which file would change, as a diff
-caimander guard install claude --apply    # backs the file up next to itself, then adds the hooks
-caimander guard status                    # installed? next to other hooks? how old is the data?
-```
+Do these in your own terminal, not through an agent: the guard commands refuse to run without a terminal.
 
-Then set `"guard": {"enabled": true}` in `config.json`, so each scan writes `~/.cache/caimander/guard-limits.json`; keep `caimander serve` running so it is refreshed every few seconds. Install only adds two entries next to your other hooks (nothing is removed or reordered), and running it again adds nothing. `caimander guard uninstall claude [--apply]` removes exactly the entries that run `caimander guard claude`. A settings file that is not plain JSON of the expected shape is left untouched. Add `--json` to `status`, `install`, `uninstall` and `allow` for machine-readable output.
+1. **Give something a budget.** In `~/.config/caimander/config.json`, add a weekly budget for a project (`budgets`) or a default budget per kind of card (`routing`), and turn the guard on:
 
-The hook reads only the limits file (a few milliseconds; about 30 ms in all with Python's start-up). If that file is missing, unreadable or older than `max_age` (10 minutes), everything is let through, and the board says "Guard data is out of date".
+   ```json
+   "budgets": {"acme-web": {"weekly_tokens": 2000000}},
+   "guard": {"enabled": true}
+   ```
 
-To give a card more room, the user runs this in a terminal (add tokens on top of the budget; also works for a project name):
+   The keys are in the table under "Configuration"; a card's own `budget` field is in [SPEC.md](SPEC.md) section 3.
+2. **Keep caimander running:** `caimander serve`. Every scan (every few seconds) writes the limits the hook reads, `~/.cache/caimander/guard-limits.json`.
+3. **See what would change:** `caimander guard install claude`. It prints a diff of `~/.claude/settings.json` and writes nothing.
+4. **Install:** `caimander guard install claude --apply`. It backs the file up next to itself, then adds two hook entries beside your others. Nothing is removed or reordered, and running it again adds nothing.
+5. **Check:** `caimander guard status`. You want `claude: installed` and `guard data: updated N min ago` with N under 10.
+6. **Look at the board.** Each card and project with a budget shows its level: on track, running low (80%), budget used up and new work paused (100%), far over budget and all work stopped (110%).
+
+To remove it: `caimander guard uninstall claude --apply` takes out exactly the entries that run `caimander guard claude`. Add `--json` to `status`, `install`, `uninstall` or `allow` for machine-readable output.
+
+### When it stops something
+
+The agent's step is refused with a short message: the card, the percentage and "Please tell the user." To let it go on, raise `budget` or `budgets` in the config, or add tokens on top of the budget from your terminal (a project name works too):
 
 ```
 caimander guard allow <project>/<card> --tokens 50000
 ```
 
-or raises `budget` or `budgets` in the config. `install`, `uninstall` and `allow` check for a terminal and refuse without one, and the guard refuses a tool call whose command or file path runs them or touches the limits, override or config file. Both are speed bumps, not locks: a command built at run time gets through, and a terminal can be faked by the same user. The files are mode 0600. Each scan keeps a second copy of this week's used numbers in the ledger (`state.db`) and takes the higher of the two, so deleting the limits file or some logs does not lower what the guard sees; the board says "The guard's memory was cleared" when the file is gone but the ledger remembers. This only raises the bar for the same user. When the guard stops something it says only the card, the percentage and "please tell the user".
+### Troubleshooting
+
+| What you see | Why | What to do |
+|---|---|---|
+| `guard status` says `claude: not installed` | The hooks are not in `~/.claude/settings.json`. | Run steps 3 and 4. |
+| `Not changed: the settings file is in a form caimander does not know` | `settings.json` is not plain JSON of the expected shape (for example it has comments), so caimander will not touch it. | Make it plain JSON, then run step 4 again. |
+| `guard data: none yet` | No scan has written the limits file yet. | Check `"guard": {"enabled": true}` in the config, then start `caimander serve` (step 2). |
+| `guard data: out of date`; the board has an orange band "Guard stopped: …" and says "Usage unknown for now" | The limits file is older than `max_age` (10 minutes), usually because `caimander serve` stopped. While it is old, **the guard lets everything through**. | Start `caimander serve` again and keep it running. |
+| `run this yourself in a terminal; it is not available to an agent` | `install`, `uninstall` and `allow` were run by an agent or without a terminal. | Run the command yourself in a terminal. |
+| `this step could not be checked, so it was stopped` | The hook got input it could not read for a session it knows is limited, so it stopped the step (exit code 2) rather than let it through unchecked. | If it keeps happening, run `caimander guard status`; reinstall with step 4 after updating Claude Code or caimander. |
+| The board shows "budget used up" but the agent keeps working | 100% stops only *new* prompts and tells the agent to wrap up (save, commit, update its progress), so the step in progress finishes. Tool calls stop at 110%. | Wait for it to wrap up, or see the next rows. |
+| An agent is never stopped | It has no status file (your own session is never stopped), it is listed in `guard.exempt`, the guard data is out of date, or it is not a Claude Code session (only Claude Code is supported for now). A card's budget counts only while the agent has exactly one `doing` card; the project budget always counts. | Check each in turn with `guard status` and the board. |
+| The board says "Newly limited by the guard (not in your agents mapping): …" | The guard has started holding this agent to a project, on the board's guess (or its status file went missing and it stays under the project it was last in, for 7 days). The mark stays for a day. | If the project is right, name the agent under `agents` in the config. To release it now, delete `~/.cache/caimander/guard-limits.json`; the next scan writes it again. |
+| The board says "The guard's memory was cleared; its numbers start again from the ledger" | The limits file was deleted, but the ledger (`state.db`) still has this week's numbers, so nothing the guard saw gets lower. | Nothing, if you deleted it to release an agent. If you did not, find out what removed it. |
+| A card shows "(set by the agent)" | The agent wrote the card's budget itself and no `routing` entry covers that card. That budget only warns; it never stops anything. | Add a `routing` entry for that kind of card if you want a card budget that can stop work. |
+| A card's budget was used up, yet work goes on under a new card | A card's budget is a reminder: a new card starts from zero. | Rely on the project's budget (`budgets`); it is the real limit. |
+
+`install`, `uninstall` and `allow` check for a terminal, and the guard refuses a tool call whose command or file path runs them or touches the limits, override or config file. Both are speed bumps, not locks: a command built at run time gets through, and a terminal can be faked by the same user. The files are mode 0600. Each scan keeps a second copy of this week's used numbers in the ledger (`state.db`) and takes the higher of the two, so deleting the limits file or some logs does not lower what the guard sees; this only raises the bar for the same user. The hook reads only the limits file, which takes a few milliseconds (about 30 ms with Python's start-up).
 
 ## Safety
 
