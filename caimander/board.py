@@ -47,6 +47,7 @@ class Usage(NamedTuple):
     agents: Dict[str, int] = {}   # per agent name, this week, counted tokens: for guard.agent_budgets
     agent_budgets: Dict[str, int] = {}  # guard.agent_budgets of the config: agent name -> weekly tokens
     agent_projects: Dict[str, Dict[str, int]] = {}  # agent name -> project -> this week's counted tokens
+    worktrees_truncated: int = 0   # git worktrees that did not fit in the guard's list (at most 100 for a project)
 
 
 class Project(NamedTuple):
