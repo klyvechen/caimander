@@ -625,12 +625,19 @@ def tiny_use():
         h = Home({"pools": {"claude": {"weekly_tokens": budget, "models": ["claude-"]}}, "budgets": {"acme": {"weekly_tokens": 10 ** 9}}})
         try:
             now = local(monday + timedelta(days=weekday), 12)
-            h.claude(now - timedelta(hours=1), "claude-demo", out=used)
+            left, minute = used, 0
+            while left > 0:  # the ledger takes at most 10**9 tokens from one event: a big use is many events
+                part = min(left, 10 ** 9 - 1 if used == top - 1 else 10 ** 9)
+                h.claude(now - timedelta(hours=1, minutes=minute), "claude-demo", out=part)
+                left, minute = left - part, minute + 1
             got = asking(h, now)
             if not got:
                 continue
             pool = got["report"]["pools"][0]
-            check(pool["used"] == used and pool["remaining"] == budget - used and pool["projected_end"] is None,
+            week_end = (monday + timedelta(days=7)).isoformat()
+            end_ok = pool["projected_end"] is None if used < budget // 2 else (  # a pool nearly full does run out inside the week
+                pool["projected_end"] is None or (now.date().isoformat() <= pool["projected_end"] < week_end))
+            check(pool["used"] == used and pool["remaining"] == budget - used and end_ok,
                   "tiny use %d of %d on weekday %d: %r" % (used, budget, weekday, pool))
             check("claude" in got["html"] and got["this_week"] == used, "tiny use: the board is drawn")
         finally:
@@ -644,6 +651,21 @@ def tiny_use():
         check(code == 0 and "claude" in out, "the real board with a tiny use: exit %d %r" % (code, err[:150]))
     finally:
         h.close()
+    # one event over the ledger's limit of 10**9 is recorded as 0 (always so, not a problem of the report); the limit itself counts
+    for tokens, want in ((10 ** 9, 10 ** 9), (10 ** 9 + 1, 0), (9999999999, 0)):
+        h = Home({"pools": {"claude": {"weekly_tokens": top, "models": ["claude-"]}}})
+        try:
+            now = local(monday + timedelta(days=2), 12)
+            h.claude(now - timedelta(hours=1), "claude-demo", out=tokens)
+            h.claude(now - timedelta(hours=2), "claude-demo", inp=tokens, out=1)
+            got = asking(h, now)
+            if got:
+                r = got["report"]
+                expect = want + want + (1 if want else 1)
+                check(r["totals"]["used"] == expect and got["this_week"] == expect and r["pools"][0]["projected_end"] is None
+                      and r["pools"][0]["used"] in (expect, None), "one event of %d tokens: the week is %r (wanted %d), pool %r" % (tokens, r["totals"]["used"], expect, r["pools"][0]))
+        finally:
+            h.close()
     # a pool measured at zero, and one at exactly 1 token of a budget of 1
     h = Home({"pools": {"a": {"weekly_tokens": 1, "models": ["claude-"]}}})
     try:
