@@ -13,7 +13,6 @@ shortcut: PreInvocation fires before every model call, not only after a new prom
 invocationNum restarts per turn; so past the budget it can only stop the model (at 110%) or leave a wrap-up note
 (100%), never tell "a new prompt" from "the rest of this turn". Check against a real run when one is at hand."""
 import json
-import re
 
 from . import claude
 from .core import Response
@@ -29,8 +28,6 @@ EVENTS = tuple(KINDS)
 TOOLS = {"run_command": "Bash", "write_file": "Write", "edit_file": "Edit", "read_file": "Read", "search_web": "WebSearch"}
 ARGS = {"commandline": "command", "path": "file_path"}  # the names core.touches_limits reads, for names of any case
 MAX_WORKSPACES = 32
-WORKSPACES = re.compile(rb'"workspacePaths"\s*:\s*\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?)*)')
-STRING = re.compile(rb'"(?:[^"\\]|\\.)*"')
 
 
 def _args(tool, args):
@@ -40,20 +37,45 @@ def _args(tool, args):
     for key, value in args.items():
         low = str(key).lower()
         name = "command" if tool == "manage_task" and low == "input" else ARGS.get(low, key)
-        out[name] = [out[name], value] if name in out and name != key else value
+        out[name] = [out[name], value] if name in out else value
     return out
 
 
 def _workspaces(raw):
-    """Every workspacePaths array that can be read in raw (also in input that is too big or cut off)."""
-    found = []
-    for match in WORKSPACES.finditer(raw):
-        for text in STRING.findall(match.group(1)):
-            try:
-                found.append(json.loads(text))
-            except ValueError:
-                pass
-    return found[:MAX_WORKSPACES]
+    """The strings of the top-level workspacePaths array of raw (also of input that is too big or cut off), read the way
+    claude.top_level reads: a workspacePaths deeper down (in a tool's arguments) is not it. The first one found counts."""
+    depth, previous, stage, nest, found = 0, b"", 0, 0, []
+    for match in claude.TOKEN.finditer(raw):
+        token = match.group()
+        if stage == 3:  # inside the array: its own strings count, what is nested in it does not
+            if token in (b"[", b"{"):
+                nest += 1
+            elif token in (b"]", b"}"):
+                if nest == 0:
+                    return found
+                nest -= 1
+            elif nest == 0 and token[:1] == b'"':
+                try:
+                    found.append(json.loads(token))
+                except ValueError:
+                    pass
+                if len(found) >= MAX_WORKSPACES:
+                    return found
+            continue
+        if stage == 0 and depth == 1 and previous in (b"{", b",") and token == b'"workspacePaths"':
+            stage = 1
+        elif stage == 1:
+            stage = 2 if token == b":" else 0
+        elif stage == 2:
+            stage = 3 if token == b"[" else 0
+            if stage == 3:
+                continue
+        if token in (b"{", b"["):
+            depth += 1
+        elif token in (b"}", b"]"):
+            depth -= 1
+        previous = token
+    return found
 
 
 def parse(raw):
