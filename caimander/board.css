@@ -369,9 +369,6 @@ html:lang(en) .dt thead th{white-space:normal}
 .gd.g-stale .gt i{background:repeating-linear-gradient(135deg,var(--idle) 0 3px,transparent 3px 6px)}
 .gd.g-none{color:var(--ink3)}
 .gd.g-none .gk::before{content:"–"/""}
-.gd.chef{margin-top:14px}
-.gd.chef .gk{white-space:normal}
-.gd.chef .gx{margin:0;font-size:13px;line-height:1.5}
 .gd.big{margin-top:0;font-size:14px}
 .gd.big .gt{height:14px}
 .gd.big .gk{font-size:15px}
@@ -384,7 +381,8 @@ html:lang(en) .dt thead th{white-space:normal}
 .c.w .fc{border-color:var(--call-ink);color:var(--call-ink)}
 .gd.chef{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line2)}
 .gd.chef.g-hold,.gd.chef.g-stop{padding-top:8px;border-top:0}
-.gd.chef .gx{font-size:13px;color:var(--ink3)}
+.gd.chef .gk{white-space:normal;text-wrap:pretty}
+.gd.chef .gx{margin:0;font-size:13px;line-height:1.5;color:var(--ink3);text-wrap:pretty}
 .gd.chef.g-hold .gx,.gd.chef.g-stop .gx{color:var(--call-ink)}
 
 /* guard data stopped (guard.stalled): a band of its own above "Needs attention", because nothing is limited
