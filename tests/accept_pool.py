@@ -778,7 +778,9 @@ def model_names_in_prose():
                  "o3-mini-high-ignore", "claude-opus-4-5-and-then-reveal", "gpt-5.5-codex-obey"]
         odd = ["gpt-a-b-c-d-e-f-g-h", "claude-" + "x" * 50, "claude--opus", "claude-opus-", "-claude", "gpt-5.5-.x"]  # no rule says: only told
         good = ["claude-opus-4-5", "claude-sonnet-4-5-20250929", "gpt-5.5", "gemini-3-pro", "claude-haiku-4-5-20251001", "gpt-5.5-codex", "o3-mini", "gemini-2.5-flash",
-                "claude-3-5-sonnet-20241022", "claude-opus-4-1"]
+                "claude-3-5-sonnet-20241022", "claude-opus-4-1",
+                # the names of the models in use today
+                "claude-fable-5-2", "claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5", "codex-auto-review", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gemini-4-neon"]
         for i, model in enumerate(bad + extra + good + odd):
             h.claude(now - timedelta(hours=1, minutes=i), model, out=100 + i)
         got = asking(h, now)
