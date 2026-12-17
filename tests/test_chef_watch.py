@@ -57,8 +57,9 @@ class Fake:
 class ConfigTest(unittest.TestCase):
     def test_defaults_and_good_values(self):
         d = config._chef_watch({})
-        self.assertEqual((False, "chef", 600, 2, 6, 3, 24, 30, 30, None), (d.enabled, d.agent, d.every, d.max_per_hour, d.max_per_day, d.waiting_min,
-                                                                         d.waiting_hours, d.unassigned_percent, d.blocked_minutes, d.quiet))
+        self.assertEqual((False, "chef", 600, 2, 6, 3, 24, 30, 30, 6, None), (d.enabled, d.agent, d.every, d.max_per_hour, d.max_per_day, d.waiting_min,
+                                                                            d.waiting_hours, d.unassigned_percent, d.blocked_minutes, d.stalled_hours, d.quiet))
+        self.assertEqual(12, config._chef_watch({"stalled_hours": 12}).stalled_hours)
         g = config._chef_watch({"enabled": True, "agent": "boss", "every": 300, "quiet_hours": ["23:00", "07:30"]})
         self.assertEqual((True, "boss", 300, (1380, 450)), (g.enabled, g.agent, g.every, g.quiet))
         self.assertFalse(config.parse({}).chef_watch.enabled)
@@ -66,7 +67,7 @@ class ConfigTest(unittest.TestCase):
     def test_bad_values_are_refused_without_repeating_them(self):
         for bad in (None, [], {"enabled": 1}, {"enabled": "yes"}, {"agent": "Chef"}, {"agent": "a b"}, {"agent": ""}, {"agent": 5}, {"every": 299}, {"every": 86401},
                     {"every": True}, {"every": 1.5}, {"max_per_hour": 0}, {"max_per_hour": 13}, {"max_per_day": 49}, {"waiting_min": 0}, {"waiting_hours": 721},
-                    {"unassigned_percent": 4}, {"unassigned_percent": 101}, {"blocked_minutes": 4}, {"quiet_hours": ["23:00"]}, {"quiet_hours": ["24:00", "07:00"]},
+                    {"unassigned_percent": 4}, {"unassigned_percent": 101}, {"blocked_minutes": 4}, {"stalled_hours": 0}, {"stalled_hours": 721}, {"stalled_hours": True}, {"quiet_hours": ["23:00"]}, {"quiet_hours": ["24:00", "07:00"]},
                     {"quiet_hours": ["7:00", "8:00"]}, {"quiet_hours": ["08:00", "08:00"]}, {"quiet_hours": "23:00-07:00"}, {"unknown": 1}, {"quiet_hours": [5, 6]}):
             with self.assertRaises(ValueError, msg=bad) as raised:
                 config._chef_watch(bad)
@@ -126,13 +127,23 @@ class RuleTest(unittest.TestCase):
         found, state = self.found(view(projects=[project(agents=[("demo-dev", "working")])]), state=state)
         self.assertEqual({}, state["since"])
 
-    def test_stalled_data_and_a_stale_status_file_with_a_card_doing(self):
-        self.assertEqual(["stalled:guard"], self.kinds(view(guard={"enabled": True, "stale_seconds": 4000})))
+    def test_stalled_data_counts_at_once(self):
+        self.assertEqual(["stalled:guard"], self.kinds(view(guard={"enabled": True, "stale_seconds": 1})))
+        self.assertEqual(["stalled:guard"], self.kinds(view(guard={"enabled": True, "stale_seconds": 4000}), stalled_hours=720))
+
+    def test_a_status_file_with_a_card_doing_counts_only_after_stalled_hours(self):
         doing = ({"id": "a-1", "title": "t", "status": "doing"},)
-        stale = AgentSnapshot("laptop", "demo-dev", "acme", "working", doing, AT, stale=True)
-        idle = AgentSnapshot("laptop", "demo-qa", "acme", "idle", (), AT, stale=True)
-        other = AgentSnapshot("mini", "demo-x", "acme", "working", doing, AT, stale=True)
-        self.assertEqual(["stalled:demo-dev"], self.kinds(view(), d=data(extra=[stale, idle, other])))
+        old = lambda hours, **kw: AgentSnapshot(kw.pop("machine", "laptop"), kw.pop("name", "demo-dev"), "acme", "working",  # noqa: E731
+                                                kw.pop("tasks", doing), AT - timedelta(hours=hours), stale=kw.pop("stale", True))
+        for hours, want in ((5.9, []), (6, ["stalled:demo-dev"]), (30, ["stalled:demo-dev"])):
+            self.assertEqual(want, self.kinds(view(), d=data(extra=[old(hours)])), hours)
+        self.assertEqual([], self.kinds(view(), d=data(extra=[old(30, stale=False)])))              # not marked stale
+        self.assertEqual([], self.kinds(view(), d=data(extra=[old(30, tasks=())])))                 # no card doing
+        self.assertEqual([], self.kinds(view(), d=data(extra=[old(30, machine="mini")])))           # another machine
+        self.assertEqual([], self.kinds(view(), d=data(extra=[AgentSnapshot("laptop", "demo-dev", "acme", "working", doing, None, stale=True)])))
+        self.assertEqual(["stalled:demo-dev"], self.kinds(view(), d=data(extra=[old(3)]), stalled_hours=2))      # the number is the config's
+        self.assertEqual([], self.kinds(view(), d=data(extra=[old(30)]), stalled_hours=48))
+        self.assertEqual(["stalled:demo-dev", "stalled:demo-pm"], self.kinds(view(), d=data(extra=[old(7), old(9, name="demo-pm")])))
 
 
 class CheckTest(unittest.TestCase):

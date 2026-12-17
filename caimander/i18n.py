@@ -138,7 +138,7 @@ EN = {
                       "letters, digits . _ -, and each needs an ai (a model name) or a budget (tokens)",
     "config.pools": "config: pools is an object (at most 8) of name -> {{weekly_tokens, models}}; weekly_tokens is a whole "
                     "number of tokens, models an array of 1 to 10 model-name prefixes",
-    "config.chef_watch": "config: chef_watch is an object with only enabled (true/false), agent (a name), every (300 to 86400 seconds), max_per_hour (1 to 12), max_per_day (1 to 48), waiting_min, waiting_hours, unassigned_percent, blocked_minutes (whole numbers) and quiet_hours (two times like [\"23:00\", \"07:00\"])",
+    "config.chef_watch": "config: chef_watch is an object with only enabled (true/false), agent (a name), every (300 to 86400 seconds), max_per_hour (1 to 12), max_per_day (1 to 48), waiting_min, waiting_hours, unassigned_percent, blocked_minutes, stalled_hours (whole numbers) and quiet_hours (two times like [\"23:00\", \"07:00\"])",
     "pool.title": "Pools · this week",
     "pool.note": "Each provider counts on its own; the weekly allowance is your estimate in config, and tokens of different pools don't add up.",
     "pool.ok": "Used",
@@ -348,7 +348,7 @@ ZH = {
                       "且至少要有 ai（模型名稱）或 budget（token）",
     "config.pools": "config: pools 是最多 8 個的物件，名稱對應 {{weekly_tokens, models}}；weekly_tokens 是 token 整數，"
                     "models 是 1 到 10 個模型名稱前綴的陣列",
-    "config.chef_watch": "config: chef_watch 是物件，只能有 enabled（true/false）、agent（名稱）、every（300 到 86400 秒）、max_per_hour（1 到 12）、max_per_day（1 到 48）、waiting_min、waiting_hours、unassigned_percent、blocked_minutes（整數），以及 quiet_hours（兩個時間，例如 [\"23:00\", \"07:00\"]）",
+    "config.chef_watch": "config: chef_watch 是物件，只能有 enabled（true/false）、agent（名稱）、every（300 到 86400 秒）、max_per_hour（1 到 12）、max_per_day（1 到 48）、waiting_min、waiting_hours、unassigned_percent、blocked_minutes、stalled_hours（整數），以及 quiet_hours（兩個時間，例如 [\"23:00\", \"07:00\"]）",
     "pool.title": "額度池・本週",
     "pool.note": "各供應商分開算；週額度是你在 config 填的估計，不同池的 token 不相加。",
     "pool.ok": "已用",

@@ -68,7 +68,8 @@ def events(view, data, config, state, now):
     if view["guard"]["stale_seconds"] is not None:
         add("stalled", "guard", "stalled guard=1")
     for a in data.agents:
-        if a.stale and a.machine == config.machine and _id(a.agent) and any(t["status"] == "doing" for t in a.tasks):
+        if (a.stale and a.updated is not None and now - a.updated.timestamp() >= watch.stalled_hours * 3600
+                and a.machine == config.machine and _id(a.agent) and any(t["status"] == "doing" for t in a.tasks)):
             add("stalled", a.agent, "stalled agent=%s" % a.agent)
     for key in [k for k in state["since"] if k not in seen]:
         del state["since"][key]  # it has cleared: the next time starts the clock again
