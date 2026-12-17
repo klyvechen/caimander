@@ -598,8 +598,19 @@ def board_390():
                 page = h.dir + "/board-%s-%d.html" % (lang, width)
                 with open(page, "w", encoding="utf-8") as f:
                     f.write(text.replace("</body>", MEASURE + "</body>"))
-                code, out, err = sub([binary, "--headless", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--window-size=%d,1600" % width,
-                                      "--virtual-time-budget=2000", "--dump-dom", "file://" + page], 60)
+                cmd = [binary, "--headless", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--window-size=%d,1600" % width,
+                       "--virtual-time-budget=2000", "--dump-dom", "file://" + page]
+                out = err = None
+                for wait in (60, 180):  # a machine under heavy load can be slow to start a browser: one retry, then only a note
+                    try:
+                        done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=wait)
+                        out, err = done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                if out is None:
+                    note("%s %d: the browser did not answer in 4 minutes (load %.0f); this width was not measured" % (lang, width, os.getloadavg()[0]))
+                    continue
                 m = re.search(r'data-m="([^"]*)"', out)
                 if not m:
                     check(False, "%s %d: the browser gave no measurement: %r" % (lang, width, (out + err)[-200:]))

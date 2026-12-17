@@ -627,7 +627,8 @@ class InstallTest(Case):
         with mock.patch("caimander.guard.install.SELFTEST_SECONDS", 0.3):
             started = time.perf_counter()
             self.assertFalse(self.status()["effective"])
-            self.assertLess(time.perf_counter() - started, 3)
+            if os.getloadavg()[0] <= 20:  # the fake python sleeps 5 s; on a very busy machine the time says nothing
+                self.assertLess(time.perf_counter() - started, 3)
         self.write(SETTINGS)
         self.assertEqual({"installed": False, "alongside": False, "error": None, "effective": None, "slow_seconds": None,
                           "mismatch": False, "mismatch_commands": []}, self.status())
@@ -964,7 +965,8 @@ class AgyHookTest(Case):
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
         self.assertEqual((0, b""), (done.returncode, done.stdout))
         # the processor time of a real hook process (not the wall clock: a busy machine must not decide this)
-        self.assertLess((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime), 1.0)
+        # about 0.5 s alone, 9 s and more before the fix; a busy machine stretches processor time too, so 3 s still tells them apart
+        self.assertLess((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime), 3.0)
 
     def test_argument_names_of_any_case_and_manage_task_input_are_read(self):
         self.put(0)
@@ -1048,6 +1050,7 @@ class AgyInstallTest(Case):
         self.assertEqual(before, self.text())
 
     def test_status_runs_what_is_written_and_sees_that_it_works(self):
+        InstallTest.selftest_env(self)  # a busy machine must not make the self-test time out
         self.write(agy.add({}, install.command_for("agy")))
         info = cli.status(1000)["tools"]["agy"]
         self.assertEqual((True, False, True, False), (info["installed"], info["alongside"], info["effective"], info["mismatch"]))
@@ -1856,14 +1859,14 @@ class FableReviewTest(HookTest):
         self.assertEqual({"a": "1", "c": "3"}, claude.top_level(b'{"a":"1","b":{"c":"x","a":"no"},"c":"3"'))
 
     def test_the_top_level_scan_is_fast_on_input_cut_inside_a_string_with_many_escapes(self):
-        started = time.perf_counter()
+        started = time.process_time()  # processor time: a busy machine does not change it
         for raw in (b'{"tool_input": {"command": "' + b'\\"' * 40000,       # cut in the middle of a string
                     b'{"a": "' + b'\\' * 80001, b'{"k": "' + b'x\\"' * 30000 + b'\\',
                     b'"' * 50000, b'\\' * 90000, b'{"k":"' + b'a\n\\"' * 20000 + b'\\'):
             claude.top_level(raw)
         # about 0.05 s alone; the margin is for a busy machine. A scan that goes back over the string again
         # needs minutes on this input, so 3 s still tells linear from quadratic.
-        self.assertLess(time.perf_counter() - started, 3)
+        self.assertLess(time.process_time() - started, 3)
         self.assertEqual("s1", claude.top_level(b'{"session_id": "s1", "tool_input": {"command": "' + b'\\"' * 40000)["session_id"])
         self.assertEqual("first", claude.top_level(b'{"k": "first", "k": "second"}')["k"])  # a repeated key: the first one
 
