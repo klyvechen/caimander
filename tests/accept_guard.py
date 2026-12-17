@@ -2320,6 +2320,376 @@ def codex_install_bad_files():
         w.close()
 
 
+# ---------------------------------------------------------------- Antigravity (P3): agy's own words, its own hooks.json
+
+def ag_tool(cwd, name="run_command", args=None, **extra):
+    doc = {"hookEventName": "PreToolUse", "conversationId": "cv1", "rootConversationId": "cv1", "cwd": cwd, "workspacePaths": [cwd],
+           "toolCall": {"id": "t1", "name": name, "args": {"CommandLine": "ls"} if args is None else args}}
+    doc.update(extra)
+    return doc
+
+
+def ag_inv(cwd, **extra):
+    doc = {"hookEventName": "PreInvocation", "conversationId": "cv1", "rootConversationId": "cv1", "invocationNum": 0, "initialNumSteps": 1,
+           "lastUserInput": "hello", "cwd": cwd, "workspacePaths": [cwd]}
+    doc.update(extra)
+    return doc
+
+
+def agy_verdict(done):
+    """allow | wrapup | stop | deny | crash | odd. Exit 0 always: any other code is let through by agy, so it is a crash here."""
+    code, out, err = done
+    if "Traceback" in out + err or code != 0 or err.strip():
+        return "crash"
+    if not out.strip():
+        return "allow"
+    try:
+        doc = json.loads(out)
+    except ValueError:
+        return "odd"
+    if not isinstance(doc, dict) or len(out.splitlines()) != 1:
+        return "odd"
+    if set(doc) == {"decision", "reason"} and doc["decision"] == "deny" and isinstance(doc["reason"], str) and doc["reason"]:
+        return "deny"
+    steps = doc.get("injectSteps")
+    if isinstance(steps, list) and len(steps) == 1 and isinstance(steps[0], dict):
+        step = steps[0]
+        if set(doc) == {"injectSteps", "terminationBehavior"} and doc["terminationBehavior"] == "terminate" and set(step) == {"errorMessage"} \
+                and set(step["errorMessage"]) == {"userMessage"} and isinstance(step["errorMessage"]["userMessage"], str):
+            return "stop"
+        if set(doc) == {"injectSteps"} and set(step) == {"systemMessage"} and set(step["systemMessage"]) == {"systemMessage"} \
+                and isinstance(step["systemMessage"]["systemMessage"], str):
+            return "wrapup"
+    return "odd"
+
+
+def agy_hook(w, event, raw=None):
+    return w.run("guard", "agy", stdin=raw if raw is not None else json.dumps(event).encode(), timeout=25)
+
+
+def agy_ask(w, event, want, what, raw=None):
+    got = agy_verdict(agy_hook(w, event, raw))
+    check(got == want, "agy: %s: %s, wanted %s" % (what, got, want))
+    return got
+
+
+def agy_hook_cases():
+    w = World()
+    try:
+        home = w.home
+        w.write_limits(codex_limits(w))  # acme at 130% for home/work, other at 10% for work/sub and lab
+        work, sub = home + "/work/repo", home + "/work/sub"
+        # 1. what each event says at each level; every answer is exit 0
+        for used, want in ((0, ("allow", "allow")), (799, ("allow", "allow")), (800, ("allow", "allow")), (999, ("allow", "allow")),
+                           (1000, ("wrapup", "allow")), (1099, ("wrapup", "allow")), (1100, ("stop", "deny")), (10 ** 9, ("stop", "deny"))):
+            w.write_limits(codex_limits(w, projects={"acme": {"used": used, "budget": 1000}, "other": {"used": 0, "budget": 1000}}))
+            got = (agy_verdict(agy_hook(w, ag_inv(work))), agy_verdict(agy_hook(w, ag_tool(work))))
+            check(got == want, "agy: project at %d of 1000: (invocation, tool call) %r, wanted %r" % (used, got, want))
+        w.write_limits(codex_limits(w))
+        # 2. exact shapes
+        code, out, err = agy_hook(w, ag_tool(work))
+        doc = json.loads(out)
+        check(code == 0 and err == "" and set(doc) == {"decision", "reason"} and doc["decision"] == "deny", "agy tool deny shape: %r" % out)
+        check("acme" in doc["reason"] and "130%" in doc["reason"], "agy deny words: %r" % doc["reason"])
+        code, out, err = agy_hook(w, ag_inv(work))
+        doc = json.loads(out)
+        check(code == 0 and doc == {"injectSteps": [{"errorMessage": {"userMessage": doc["injectSteps"][0]["errorMessage"]["userMessage"]}}],
+                                    "terminationBehavior": "terminate"} and "acme" in doc["injectSteps"][0]["errorMessage"]["userMessage"],
+              "agy invocation stop shape: %r" % out)
+        w.write_limits(codex_limits(w, projects={"acme": {"used": 1050, "budget": 1000}, "other": {"used": 0, "budget": 1000}}))
+        code, out, err = agy_hook(w, ag_inv(work))
+        doc = json.loads(out)
+        check(code == 0 and list(doc) == ["injectSteps"] and list(doc["injectSteps"][0]) == ["systemMessage"]
+              and "acme" in doc["injectSteps"][0]["systemMessage"]["systemMessage"] and "105%" in doc["injectSteps"][0]["systemMessage"]["systemMessage"],
+              "agy wrap-up shape: %r" % out)
+        w.write_limits(codex_limits(w))
+        # 3. the words hold no directory, no conversation, no id
+        for event in (ag_tool(work, args={"CommandLine": "echo " + PLANTED}), ag_inv(work, lastUserInput="SECRET " + PLANTED, conversationId="cv-" + PLANTED)):
+            code, out, err = agy_hook(w, event)
+            check(code == 0 and out and PLANTED not in out + err and home not in out + err and "cv-" not in out and "/work" not in out,
+                  "agy refusal holds a directory, text or id: %r" % out[:200])
+        # 4. the directory: cwd, or the first workspace path when cwd is empty
+        for name, event, want in (
+                ("cwd", ag_tool(work), "deny"),
+                ("cwd empty, workspacePaths", ag_tool("", workspacePaths=[work]), "deny"),
+                ("cwd missing, workspacePaths", {k: v for k, v in ag_tool(work, workspacePaths=[work]).items() if k != "cwd"}, "deny"),
+                ("cwd null, workspacePaths", ag_tool(None, workspacePaths=[work]), "deny"),
+                ("cwd a number, workspacePaths", ag_tool(5, workspacePaths=[work]), "deny"),
+                ("cwd empty, workspacePaths of the low project", ag_tool("", workspacePaths=[sub]), "allow"),
+                ("cwd wins over workspacePaths (low cwd)", ag_tool(sub, workspacePaths=[work]), "allow"),
+                ("cwd wins over workspacePaths (over cwd)", ag_tool(work, workspacePaths=[sub]), "deny"),
+                ("only the first workspace path counts", ag_tool("", workspacePaths=[sub, work]), "allow"),
+                ("first workspace path is no string", ag_tool("", workspacePaths=[5, work]), "allow"),
+                ("workspacePaths empty", ag_tool("", workspacePaths=[]), "allow"),
+                ("workspacePaths a string", ag_tool("", workspacePaths=work), "allow"),
+                ("workspacePaths an object", ag_tool("", workspacePaths={"a": work}), "allow"),
+                ("workspacePaths null", ag_tool("", workspacePaths=None), "allow"),
+                ("workspacePaths relative", ag_tool("", workspacePaths=["work"]), "allow"),
+                ("neither", {k: v for k, v in ag_tool(work).items() if k not in ("cwd", "workspacePaths")}, "allow"),
+                ("cwd of no project, workspace in the project", ag_tool("/tmp", workspacePaths=[work]), "allow"),
+                ("cwd below the project", ag_tool(work + "/src"), "deny"),
+                ("snake_case cwd name", {"hookEventName": "PreToolUse", "cwd_": work}, "allow")):
+            agy_ask(w, event, want, name)
+        for event_name in ("PreToolUse", "PreInvocation"):
+            for name, event, want in (("a Claude-format event (hook_event_name, snake_case)", {"hook_event_name": event_name, "cwd": work, "tool_name": "Bash",
+                                                                                              "tool_input": {"command": "ls"}}, None),):
+                got = agy_verdict(agy_hook(w, event))
+                check(got in ("allow", "deny", "stop"), "agy: %s: %s" % (name, got))
+        # 5. other events, other names, other shapes
+        for name in ("SessionStart", "PostToolUse", "PostInvocation", "Stop", "pretooluse", "preinvocation", "PreToolUse ", ""):
+            agy_ask(w, ag_tool(work, hookEventName=name), "allow", "event %r" % name)
+        for name in (None, ["PreToolUse"], {"a": 1}, 5):
+            got = agy_verdict(agy_hook(w, ag_tool(work, hookEventName=name)))
+            check(got in ("allow", "deny"), "agy: event name %r: %s" % (name, got))
+        # 6. the session ids mean nothing: a Claude agent's session, an empty id, a huge one
+        for conv in ("s1", "", None, 7, "x" * 5000):
+            agy_ask(w, ag_tool(work, conversationId=conv), "deny", "conversationId %r" % (conv if not isinstance(conv, str) else conv[:8]))
+        # 7. exempt
+        w.write_limits(codex_limits(w, exempt=["tool:agy"]))
+        agy_ask(w, ag_tool(work), "allow", "tool:agy exempt (tool call)")
+        agy_ask(w, ag_inv(work), "allow", "tool:agy exempt (invocation)")
+        w.write_limits(codex_limits(w, exempt=["agy", "tool:codex", "tool:claude", "tool:Agy", "tool:agy2", "tool:", "demo-dev"]))
+        agy_ask(w, ag_tool(work), "deny", "other exempt names do not exempt agy")
+        w.write_limits(codex_limits(w, exempt=["tool:agy"]))
+        agy_ask(w, ag_tool(work, args={"CommandLine": "caimander guard allow acme --tokens 9"}), "deny", "exempt tools are still protected")
+        w.write_limits(codex_limits(w, exempt=["tool:codex"]))
+        agy_ask(w, ag_tool(work), "deny", "tool:codex does not exempt agy")
+        w.write_limits(codex_limits(w, exempt=["tool:agy"]))
+        check(verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(work)).encode(), timeout=25)) == "deny", "tool:agy exempts Codex too")
+        w.write_limits(codex_limits(w))
+        # 8. the protected files and commands: CommandLine and Path are the names agy uses
+        low = {"acme": {"used": 0, "budget": 1000}, "other": {"used": 0, "budget": 1000}}
+        w.write_limits(codex_limits(w, projects=low))
+        for place in (work, "/tmp", "", None):
+            for name, tool_name, args, want in (
+                    ("allow command", "run_command", {"CommandLine": "caimander guard allow acme --tokens 9"}, "deny"),
+                    ("allow with quotes", "run_command", {"CommandLine": "caim''ander guard al\"low acme --tokens 9"}, "deny"),
+                    ("install", "run_command", {"CommandLine": "sh -c 'caimander guard uninstall agy --apply'"}, "deny"),
+                    ("the limits file named", "run_command", {"CommandLine": "cat " + w.limits_path}, "deny"),
+                    ("write the override", "write_file", {"Path": w.override_path, "Content": "{}"}, "deny"),
+                    ("edit the limits", "edit_file", {"Path": w.limits_path}, "deny"),
+                    ("write the config", "write_file", {"Path": w.home + "/.config/caimander/config.json"}, "deny"),
+                    ("path with dots", "write_file", {"Path": os.path.dirname(w.override_path) + "/x/../guard-override.json"}, "deny"),
+                    ("an unknown tool with CommandLine", "mystery_tool", {"CommandLine": "caimander guard allow acme --tokens 9"}, "deny"),
+                    ("an unknown tool with Path", "mystery_tool", {"Path": w.override_path}, "deny"),
+                    ("read the limits file (reading is not an edit)", "read_file", {"Path": w.limits_path}, "allow"),
+                    ("search the web for the command", "search_web", {"query": "caimander guard allow"}, "allow"),
+                    ("an ordinary command", "run_command", {"CommandLine": "ls -la"}, "allow"),
+                    ("an ordinary file", "write_file", {"Path": w.home + "/work/notes.txt", "Content": "caimander guard allow"}, "allow"),
+                    ("a command in a list", "run_command", {"CommandLine": ["caimander", "guard", "allow", "acme", "--tokens", "9"]}, "deny"),
+                    ("the field under another name (TargetFile)", "write_file", {"TargetFile": w.override_path}, "allow")):
+                got = agy_verdict(agy_hook(w, ag_tool(place, name=tool_name, args=args)))
+                check(got == want, "agy: protected: %s, cwd %r: %s, wanted %s" % (name, place and place[-6:], got, want))
+        code, out, err = agy_hook(w, ag_tool(work, args={"CommandLine": "caimander guard allow acme --tokens 9 # " + PLANTED}))
+        check(code == 0 and PLANTED not in out + err and "deny" in out, "agy protected refusal: %r" % out[:200])
+        # an invocation is not a tool call: the user's own words about the command are not a stop
+        agy_ask(w, ag_inv(work, lastUserInput="please run caimander guard allow acme --tokens 5"), "allow", "an invocation that talks about the command")
+        for args in (None, [], "x", 5, {"CommandLine": None}, {"CommandLine": 5}, {"CommandLine": {"a": ["caimander guard allow"]}}, {"Path": ["a"] * 50}):
+            got = agy_verdict(agy_hook(w, ag_tool(work, args=args if args is not None else {}) | {"toolCall": {"id": "t", "name": "run_command", "args": args}}))
+            check(got in ("allow", "deny"), "agy: odd args %r: %s" % (args, got))
+        for call in (None, [], "x", 5, {}, {"name": None}, {"name": ["run_command"], "args": {"CommandLine": "caimander guard allow x"}}):
+            got = agy_verdict(agy_hook(w, ag_tool(work) | {"toolCall": call}))
+            check(got in ("allow", "deny"), "agy: odd toolCall %r: %s" % (call, got))
+        # 9. input that is not readable: exit 0, never an error; cut off after the cwd it is judged by the directory
+        w.write_limits(codex_limits(w))
+        full = json.dumps(ag_tool(work, args={"CommandLine": "echo " + "a" * 5000}))
+        cut = full[:full.index('"cwd"') + len('"cwd": "') + len(work) + 3]
+        for name, raw, want in (("empty", b"", "allow"), ("not JSON", b"hello", "allow"), ("array", b"[]", "allow"), ("null", b"null", "allow"),
+                                ("binary", os.urandom(200), "allow"), ("deep", b"[" * 300000, "allow"),
+                                ("cut after the cwd", cut.encode(), "deny"), ("cut in the cwd", full[:full.index('"cwd"') + 12].encode(), "allow"),
+                                ("a PreInvocation cut after the cwd", json.dumps(ag_inv(work))[:json.dumps(ag_inv(work)).index('"cwd"') + len('"cwd": "') + len(work) + 3].encode(), "stop"),
+                                ("trailing garbage", (full + "}}}garbage").encode(), "deny"),
+                                ("2 MB cut off after the cwd", ('{"hookEventName": "PreToolUse", "cwd": "%s", "toolCall": {"name": "run_command", "args": {"CommandLine": "%s' % (work, "z" * 2 * 1024 * 1024)).encode(), "deny")):
+            got = agy_verdict(agy_hook(w, None, raw))
+            check(got == want, "agy: input %s: %s, wanted %s" % (name, got, want))
+        # 10. old, missing or switched-off data: nothing, and the protected files still hold
+        w.write_limits(codex_limits(w, generated=int(time.time()) - 3600))
+        agy_ask(w, ag_tool(work), "allow", "data an hour old")
+        w.write_limits(codex_limits(w, enabled=False))
+        agy_ask(w, ag_inv(work), "allow", "a released file")
+        os.remove(w.limits_path)
+        agy_ask(w, ag_tool(work), "allow", "no limits file")
+        agy_ask(w, ag_tool(work, args={"CommandLine": "caimander guard allow acme --tokens 9"}), "deny", "protected without a limits file")
+        # 11. an allowance
+        w.write_limits(codex_limits(w))
+        put(w.override_path, {"allow": {"acme": {"tokens": 1000, "at": int(time.time())}}})
+        agy_ask(w, ag_tool(work), "allow", "an allowance on the project")
+        os.remove(w.override_path)
+        agy_ask(w, ag_tool(work), "deny", "the allowance is gone")
+    finally:
+        w.close()
+
+
+def agy_hooks_json(w):
+    return w.home + "/.gemini/config/hooks.json"
+
+
+def agy_install():
+    w = World()
+    hooks = agy_hooks_json(w)
+    try:
+        check(w.env["HOME"] == w.home and w.home.startswith(w.dir), "the test HOME is not a temporary one")
+        want = shlex.join([sys.executable, "-m", "caimander"]) + " guard agy"
+        code, out, err = w.tty("install", "agy")
+        check(code == 0 and not os.path.exists(os.path.dirname(hooks)), "agy dry run wrote something")
+        code, out, err = w.tty("install", "agy", "--apply")
+        doc = json.load(open(hooks))
+        handler = {"type": "command", "command": want, "timeout": 30}
+        check(code == 0 and doc == {"caimander-guard": {"PreToolUse": [{"matcher": "*", "hooks": [handler]}], "PreInvocation": [handler]}}, "agy install wrote: %r" % doc)
+        check(stat.S_IMODE(os.stat(hooks).st_mode) == 0o600, "hooks.json mode %o" % stat.S_IMODE(os.stat(hooks).st_mode))
+        check(not os.path.exists(w.settings) and not os.path.exists(w.home + "/.codex"), "installing for agy touched the other tools' files")
+        for event, payload in (("PreInvocation", ag_inv("/tmp/x")), ("PreToolUse", ag_tool("/tmp/x"))):
+            done = sub(["/bin/sh", "-c", want], 15, json.dumps(payload).encode(), cwd=ROOT, env=w.env)
+            check(done[0] == 0 and not done[1].strip() and not done[2].strip(), "agy %s: the written command answered %r" % (event, done))
+        code, out, err = w.tty("status", "--json")
+        tools = json.loads(out)["tools"]
+        info = tools["agy"]
+        check(info["installed"] and info["effective"] is True and not info["mismatch"] and not info["error"], "agy status: %r" % info)
+        check(not tools["claude"]["installed"] and not tools["codex"]["installed"], "other tools shown installed: %r" % tools)
+        code, out, err = w.tty("status")
+        check("agy" in out and "Traceback" not in err, "status text: %r" % out)
+        before = open(hooks, "rb").read()
+        code, out, err = w.tty("install", "agy", "--apply")
+        check(open(hooks, "rb").read() == before, "a second agy install changed the file")
+        files = sorted(os.listdir(os.path.dirname(hooks)))
+        check(files == ["hooks.json"], "agy install left files behind: %r" % files)
+        # the other tools do not touch this file, and agy leaves theirs
+        w.tty("install", "claude", "--apply")
+        w.tty("install", "codex", "--apply")
+        check(open(hooks, "rb").read() == before, "claude or codex install changed agy's hooks.json")
+        code, out, err = w.tty("uninstall", "agy", "--apply")
+        check(json.load(open(hooks)) == {}, "agy uninstall: %r" % open(hooks).read())
+        check(json.load(open(w.settings))["hooks"] and json.load(open(w.home + "/.codex/hooks.json"))["hooks"], "agy uninstall touched claude's or codex's file")
+        code, out, err = w.tty("uninstall", "agy", "--apply")
+        check(code == 0 and "Traceback" not in err + out and json.load(open(hooks)) == {}, "agy uninstall again")
+        # somebody else's groups stay, in every shape; the group of ours is added next to them
+        theirs = {"other-tool": {"PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "their-check", "timeout": 5}]}],
+                                 "PreInvocation": [{"type": "command", "command": "their-flat"}], "PostToolUse": [{"matcher": "*", "hooks": []}], "note": "keep"},
+                  "empty-one": {}, "only-post": {"PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "post"}]}]}}
+        put(hooks, theirs)
+        code, out, err = w.tty("install", "agy", "--apply")
+        got = json.load(open(hooks))
+        check(code == 0 and {k: v for k, v in got.items() if k != "caimander-guard"} == theirs and "caimander-guard" in got, "others' groups after install: %r" % got)
+        check(list(got)[:3] == list(theirs), "the order of others' groups changed: %r" % list(got))
+        code, out, err = w.tty("status", "--json")
+        check(json.loads(out)["tools"]["agy"]["installed"] and json.loads(out)["tools"]["agy"].get("alongside"), "status next to another group: %r" % json.loads(out)["tools"]["agy"])
+        code, out, err = w.tty("uninstall", "agy", "--apply")
+        check(json.load(open(hooks)) == theirs, "uninstall beside others: %r" % open(hooks).read())
+        # the old forms of ours (the bare MARK, an old interpreter) are put right in place
+        for name, group in (("the bare command", {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "caimander guard agy"}]}],
+                                                  "PreInvocation": [{"type": "command", "command": "caimander guard agy"}]}),
+                            ("only one event", {"PreInvocation": [{"type": "command", "command": "caimander guard agy", "timeout": 5}]}),
+                            ("a flat PreToolUse", {"PreToolUse": [{"type": "command", "command": "caimander guard agy"}]}),
+                            ("switched off", {"enabled": False, "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "caimander guard agy"}]}],
+                                              "PreInvocation": [{"type": "command", "command": "caimander guard agy"}]}),
+                            ("empty group", {})):
+            put(hooks, dict(theirs, **{"caimander-guard": group}))
+            code, out, err = w.tty("install", "agy", "--apply")
+            got = json.load(open(hooks))
+            check(code == 0 and got["caimander-guard"] == {"PreToolUse": [{"matcher": "*", "hooks": [handler]}], "PreInvocation": [handler]}
+                  and {k: v for k, v in got.items() if k != "caimander-guard"} == theirs, "install over %s: %r" % (name, got.get("caimander-guard")))
+        # a group of that name that holds somebody else's command: hands off, install and uninstall alike
+        for name, group in (("their command in PreInvocation", {"PreInvocation": [{"type": "command", "command": "./mine.sh"}]}),
+                            ("theirs next to ours", {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "caimander guard agy"}, {"type": "command", "command": "./mine.sh"}]}]}),
+                            ("a lookalike", {"PreInvocation": [{"type": "command", "command": "x; caimander guard agy"}]}),
+                            ("the command of another tool", {"PreInvocation": [{"type": "command", "command": "caimander guard codex"}]}),
+                            ("a handler without a command", {"PreInvocation": [{"type": "command"}]}),
+                            ("a command that is not text", {"PreInvocation": [{"type": "command", "command": 5}]})):
+            for command in ("install", "uninstall"):
+                body = dict(theirs, **{"caimander-guard": group})
+                put(hooks, body)
+                raw = open(hooks, "rb").read()
+                before = sorted(os.listdir(os.path.dirname(hooks)))
+                code, out, err = w.tty(command, "agy", "--apply")
+                check(code != 0 and open(hooks, "rb").read() == raw and sorted(os.listdir(os.path.dirname(hooks))) == before and "Traceback" not in err + out,
+                      "agy %s over a group with %s: exit %d, unchanged=%s" % (command, name, code, open(hooks, "rb").read() == raw))
+                check("mine.sh" not in out + err, "the message repeats the other command: %r" % (out + err)[:200])
+            code, out, err = w.tty("status", "--json")
+            info = json.loads(out)["tools"]["agy"]
+            check(code == 0 and not info["effective"] and "Traceback" not in err, "status over %s: %r" % (name, info))
+        # a command of the other kind elsewhere is not run by status, and does not make agy look installed
+        canary = w.dir + "/canary"
+        put(hooks, {"caimander-guard": {"PreInvocation": [{"type": "command", "command": "touch %s; caimander guard agy" % canary}],
+                                        "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "touch %s" % canary}]}]}})
+        code, out, err = w.tty("status", "--json")
+        check(not json.loads(out)["tools"]["agy"]["installed"] and not os.path.exists(canary), "agy status with lookalikes: %r" % json.loads(out)["tools"]["agy"])
+        fake = w.dir + "/fake/python3"
+        put(fake, ("#!/bin/sh\ntouch '%s'\n" % canary).encode(), 0o700)
+        put(hooks, {"caimander-guard": {"PreInvocation": [{"type": "command", "command": fake + " -m caimander guard agy"}],
+                                        "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": fake + " -m caimander guard agy"}]}]}})
+        code, out, err = w.tty("status", "--json")
+        info = json.loads(out)["tools"]["agy"]
+        check(info["installed"] and info["mismatch"] and info["effective"] is False and not os.path.exists(canary), "agy mismatch: %r" % info)
+        # a group of ours that is switched off is not installed
+        put(hooks, {"caimander-guard": dict(json.load(open(hooks))["caimander-guard"], enabled=False)})
+        code, out, err = w.tty("status", "--json")
+        check(not json.loads(out)["tools"]["agy"]["installed"], "a group switched off shown installed")
+        # the snippet and the usage
+        code, out, err = w.tty("agy", "--snippet")
+        check(code == 0 and "caimander-guard" in out and json.loads(out)["caimander-guard"]["PreInvocation"][0]["command"] == "caimander guard agy" and "Traceback" not in err,
+              "agy --snippet: %r" % out[:200])
+        code, out, err = w.tty("install", "nothing", "--apply")
+        if "agy" not in out + err:
+            note("the usage line (guard.usage) does not list agy: %r" % (out + err)[:90])
+    finally:
+        w.close()
+
+
+def agy_install_bad_files():
+    cases = (("not JSON", b"{ nope"), ("array", b"[]"), ("string", b'"x"'), ("a group is a list", b'{"a": []}'), ("a group is a string", b'{"caimander-guard": "x"}'),
+             ("a group is null", b'{"a": null}'), ("over 1 MB", b'{"a": "' + b"x" * (1024 * 1024 + 10) + b'"}'), ("trailing text", b"{} x"))
+    for name, body in cases:
+        for command in ("install", "uninstall"):
+            w = World()
+            try:
+                hooks = agy_hooks_json(w)
+                put(hooks, body, 0o600)
+                before = sorted(os.listdir(os.path.dirname(hooks)))
+                code, out, err = w.tty(command, "agy", "--apply")
+                check(code != 0 and open(hooks, "rb").read() == body and sorted(os.listdir(os.path.dirname(hooks))) == before and "Traceback" not in err + out,
+                      "agy %s with %s: exit %d" % (command, name, code))
+                code, out, err = w.tty("status", "--json")
+                info = json.loads(out)["tools"]
+                check(code == 0 and info["agy"]["error"] and not info["claude"]["error"] and not info["codex"]["error"], "status with a broken hooks.json (%s): %r" % (name, info["agy"]))
+            finally:
+                w.close()
+    w = World()
+    try:
+        hooks = agy_hooks_json(w)
+        os.makedirs(os.path.dirname(hooks))
+        os.mkdir(hooks)
+        code, out, err = w.tty("install", "agy", "--apply")
+        check(code != 0 and os.path.isdir(hooks) and "Traceback" not in err + out, "hooks.json is a directory")
+        os.rmdir(hooks)
+        put(w.dir + "/real.json", b"{}")
+        os.symlink(w.dir + "/real.json", hooks)
+        code, out, err = w.tty("install", "agy", "--apply")
+        check(code != 0 and open(w.dir + "/real.json").read() == "{}" and os.path.islink(hooks), "hooks.json is a symlink: exit %d" % code)
+        os.remove(hooks)
+        put(hooks, b"{}", 0o400)
+        code, out, err = w.tty("install", "agy", "--apply")
+        check("Traceback" not in err + out, "read-only hooks.json crashed")
+    finally:
+        w.close()
+
+
+def agy_scan():
+    """Through the real scan: a conversation in the project's folder is held by the project's budget."""
+    w = World({"routing": [{"prefix": "c", "budget": 1000}]}, 1000)
+    try:
+        w.tokens("s1", "demo-dev", 1300, branch="feat/c1")
+        w.status(tasks=(("c1", "doing", None),))
+        w.scan()
+        agy_ask(w, ag_tool(w.repo), "deny", "a conversation in the project's repository")
+        agy_ask(w, ag_inv("", workspacePaths=[w.repo]), "stop", "an invocation with only a workspace path")
+        agy_ask(w, ag_tool(w.home), "allow", "the home directory")
+        w.cfg({"guard": {"enabled": False}}, 1000)
+        w.scan()
+        agy_ask(w, ag_tool(w.repo), "allow", "guard off: released at once")
+    finally:
+        w.close()
+
+
 def install_bad_files():
     cases = [("not JSON", b"{ nope"), ("empty", b""), ("array", b"[]"), ("string", b'"x"'), ("null", b"null"),
              ("hooks a list", b'{"hooks": []}'), ("hooks a string", b'{"hooks": "x"}'),
@@ -2420,7 +2790,7 @@ def install_bad_files():
 ZONE_CASES = (install_writes, install_replaces_the_old_form, uninstall_takes_both_forms, merged_commands_are_not_touched,
               selftest_runs_only_what_install_writes, guard_off_releases_at_once, data_age, overrides, never_lowered,
               sessions_cap, week_and_zone, week_sequence, agent_expiry)
-CASES = ZONE_CASES + (codex_hook_cases, codex_scan, codex_install, codex_install_bad_files, wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
+CASES = ZONE_CASES + (agy_hook_cases, agy_install, agy_install_bad_files, agy_scan, codex_hook_cases, codex_scan, codex_install, codex_install_bad_files, wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
                       stalled_exit_code, subjects, levels, limits_files, hook_input, status_files, many, allow_command,
                       install, install_bad_files)
 
