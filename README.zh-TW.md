@@ -101,7 +101,7 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 
 | `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []}`：用量守門（見下方「用量守門」）。預設關閉。百分比是相對於卡片或專案的額度；`max_age` 單位是秒；`exempt` 列出永遠不擋的 agent（`"tool:codex"` 是豁免 Codex 這個工具）。 |
 | `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`：id 以 `prefix` 開頭的卡片，預設建議用哪個 AI 和多少 token 額度。第一筆符合的生效；卡片自己寫的 `ai`、`budget` 優先。 |
-| `pools` | `{"claude": {"weekly_tokens": 40000000, "models": ["claude-"]}}`：你在某個供應商或帳號那邊真正的每週額度，是你自己估的數字，單位是計入的 token（input＋output＋cache write）。模型名稱以哪個池的 `models` 前綴開頭，就屬於第一個符合的池；各池互相獨立，因為不同供應商的 token 不能相加。caimander 還沒讀的工具對應的池會顯示「未計入」，不會顯示 0。最多 8 個。由 `caimander report` 呈現；只報告，不擋任何事。 |
+| `pools` | `{"claude": {"weekly_tokens": 40000000, "models": ["claude-"]}}`：你在某個供應商或帳號那邊真正的每週額度，是你自己估的數字，單位是計入的 token（input＋output＋cache write）。模型名稱以哪個池的 `models` 前綴開頭，就屬於第一個符合的池；各池互相獨立，因為不同供應商的 token 不能相加。caimander 還沒讀的工具對應的池會顯示「未計入」，不會顯示 0。最多 8 個。顯示在看板標頭下面的一排進度條，也由 `caimander report` 輸出；只報告，不擋任何事。 |
 
 token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀數字），加上用量紀錄檔（SPEC.md 第 9 節）。其他機器的 token，只有在 remotes 設了 `caimander report --week --json` 把本週輸出成 JSON 給別的程式讀（主廚角色會用）：按卡片類型（`routing` 的 prefix，沒有就取卡片 id 的第一段）、模型、類型加模型、專案（含 level 與超額那天）的 token，沒有對到卡片的用量比例，以及 `pools`。只有計入的 token，沒有 agent 名稱、標題或路徑；不讀也不寫你的任何檔案。
 

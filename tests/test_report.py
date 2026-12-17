@@ -208,6 +208,80 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(["orbit"], r["quality"]["unreadable_projects"])
 
 
+def pool(**kw):
+    base = {"name": "claude", "budget": 1000, "measured": True, "used": 500, "level": "ok", "remaining": 500, "per_day_avg": 125,
+            "over_day": None, "projected_end": None, "committed": 0, "over_committed": None,
+            "by_project": [{"project": "acme", "used": 300}, {"project": "orbit", "used": 200}]}
+    return dict(base, **kw)
+
+
+class BoardTest(unittest.TestCase):
+    """The pool row (design/pool.md): drawn from the same dicts the report prints."""
+
+    def row(self, *pools, lang="en"):
+        i18n.set_lang(lang)
+        self.addCleanup(i18n.set_lang, "en")
+        return board.pool_row(board.Usage(0, 0, 0, {}, pools=tuple(pools)))
+
+    def test_no_pool_no_row_and_no_usage_no_row(self):
+        self.assertEqual("", self.row())
+        i18n.set_lang("en")
+        self.assertEqual("", board.pool_row(None))
+
+    def test_the_three_levels_and_the_guard_names_past_100_all_read_as_over(self):
+        for level, shown in (("ok", "ok"), ("warn", "warn"), ("over", "over"), ("hold", "over"), ("stop", "over")):
+            html = self.row(pool(level=level, used=1200 if shown == "over" else 500))
+            self.assertIn('class="pool bud %s"' % shown, html, level)
+        self.assertIn("Used", self.row(pool()))
+        self.assertIn("Near allowance", self.row(pool(level="warn", used=850)))
+        self.assertIn("Over allowance", self.row(pool(level="hold", used=1100, remaining=0)))
+
+    def test_not_counted_is_never_a_zero_and_never_a_bar(self):
+        for lang, word in (("en", "Not counted"), ("zh-Hant", "未計入")):
+            html = self.row(pool(name="agy", measured=False, used=None, level=None, remaining=None, per_day_avg=None, by_project=[]), lang=lang)
+            self.assertIn(word, html)
+            self.assertIn("pool bud none", html)
+            self.assertNotIn('class="bt"', html)
+            self.assertNotIn("<i style", html)
+            self.assertNotIn("0%", html)
+        self.assertEqual(1, self.row(pool(), pool(name="agy", measured=False, used=None, level=None, remaining=None,
+                                                   per_day_avg=None, by_project=[])).count('class="bt"'))
+
+    def test_the_pace_is_an_estimate_in_three_forms_and_the_day_reads_in_each_language(self):
+        end = self.row(pool(level="warn", used=900, remaining=100, per_day_avg=300, projected_end="2026-12-18"))
+        self.assertIn("runs out around Fri Dec 18", end)
+        self.assertIn('class="est">estimate<', end)
+        self.assertIn("12/18（五）", self.row(pool(level="warn", used=900, remaining=100, per_day_avg=300, projected_end="2026-12-18"), lang="zh-Hant"))
+        self.assertIn("lasts the week", self.row(pool()))
+        self.assertIn("48.0k past the estimate", self.row(pool(level="over", used=1048000, budget=1000000, remaining=0, per_day_avg=258000)))
+
+    def test_the_most_used_project_and_what_the_budgets_add_up_to(self):
+        html = self.row(pool(over_committed=1260000, budget=1200000, used=600000, remaining=600000,
+                             by_project=[{"project": "acme", "used": 300000}]))
+        self.assertIn("Most used by acme (50%)", html)
+        self.assertIn("Project budgets add up to 1.26M, 60.0k more than this pool", html)
+        self.assertNotIn('class="pc"', self.row(pool()))
+        self.assertIn("1.25M of ~1.20M", self.row(pool(used=1250000, budget=1200000, level="over", remaining=0)))
+        self.assertNotIn("Most used by", self.row(pool(by_project=[])))  # a pool nobody used by project: no line
+
+    def test_the_row_sits_under_the_stall_band_and_above_the_problems(self):
+        from caimander import collect
+        from caimander.sources.base import AgentSnapshot
+        i18n.set_lang("en")
+        data = collect.Collected([AgentSnapshot("laptop", "demo-dev", "acme", updated=datetime(2026, 12, 17, tzinfo=timezone.utc))], (), 1,
+                                 datetime(2026, 12, 17, 12, tzinfo=timezone.utc))
+        usage = board.Usage(0, 0, 0, {}, pools=(pool(),), guard=True, guard_stale=3000)
+        html = board.render_board(data, {}, usage)
+        self.assertLess(html.index('class="stall"'), html.index('class="pools"'))
+        self.assertLess(html.index('class="pools"'), html.index("<main"))
+        self.assertNotIn('class="pools"', board.render_board(data, {}, board.Usage(0, 0, 0, {})))
+
+    def test_a_name_is_escaped_and_the_text_is_in_both_languages_with_the_same_keys(self):
+        self.assertNotIn("<script>", self.row(pool(name="<script>")))
+        for key in [k for k in i18n.EN if k.startswith("pool.")]:
+            self.assertIn(key, i18n.TEXT["zh-Hant"], key)
+
+
 class CommandTest(Case):
     """caimander report --week --json on a made-up home: the numbers are the board's, and nothing from a log gets out."""
 

@@ -132,6 +132,22 @@ EN = {
                       "letters, digits . _ -, and each needs an ai (a model name) or a budget (tokens)",
     "config.pools": "config: pools is an object (at most 8) of name -> {{weekly_tokens, models}}; weekly_tokens is a whole "
                     "number of tokens, models an array of 1 to 10 model-name prefixes",
+    "pool.title": "Pools · this week",
+    "pool.note": "Each provider counts on its own; the weekly allowance is your estimate in config, and tokens of different pools don't add up.",
+    "pool.ok": "Used",
+    "pool.warn": "Near allowance",
+    "pool.over": "Over allowance",
+    "pool.figures": "{used} of ~{budget}",
+    "pool.aria": "{name}: {p}% of this week's estimated allowance used",
+    "pool.pace": "About {avg} a day: runs out around {day}",
+    "pool.pace_ok": "About {avg} a day: lasts the week",
+    "pool.pace_over": "About {avg} a day: {gap} past the estimate",
+    "pool.est": "estimate",
+    "pool.top": "Most used by {project} ({share}%)",
+    "pool.uncounted": "Not counted",
+    "pool.uncounted_why": "{name} usage can't be read yet, so this is unknown, not zero.",
+    "pool.uncounted_budget": "Estimated weekly allowance {budget}",
+    "pool.committed": "Project budgets add up to {sum}, {gap} more than this pool",
     "card.ai": "Suggested AI", 
     "guard.stalled": "Guard stopped: its data was last made {age}, so nothing is being limited. Keep caimander running.",
     "guard.notify.stalled": "The guard's data has stopped updating ({minutes} min), so nothing is being limited. "
@@ -319,6 +335,22 @@ ZH = {
                       "且至少要有 ai（模型名稱）或 budget（token）",
     "config.pools": "config: pools 是最多 8 個的物件，名稱對應 {{weekly_tokens, models}}；weekly_tokens 是 token 整數，"
                     "models 是 1 到 10 個模型名稱前綴的陣列",
+    "pool.title": "額度池・本週",
+    "pool.note": "各供應商分開算；週額度是你在 config 填的估計，不同池的 token 不相加。",
+    "pool.ok": "已用",
+    "pool.warn": "接近額度",
+    "pool.over": "超出額度",
+    "pool.figures": "{used} / 估 {budget}",
+    "pool.aria": "{name} 本週已用估計額度的 {p}%",
+    "pool.pace": "每天約 {avg}，照這速度約 {day}用完",
+    "pool.pace_ok": "每天約 {avg}，照這速度本週用不完",
+    "pool.pace_over": "每天約 {avg}，已超過估計額度 {gap}",
+    "pool.est": "估計",
+    "pool.top": "用最多：{project}（{share}%）",
+    "pool.uncounted": "未計入",
+    "pool.uncounted_why": "還讀不到 {name} 的用量，所以不是 0，而是不知道。",
+    "pool.uncounted_budget": "估計週額度 {budget}",
+    "pool.committed": "各專案配額加起來 {sum}，比這個池多 {gap}",
     "card.ai": "建議用的 AI", 
     "guard.stalled": "守門資料停了：最後一次更新是 {age}，目前不會擋任何工作。請讓 caimander 保持執行。",
     "guard.notify.stalled": "守門資料停了（{minutes} 分鐘沒更新），目前不會擋任何工作。請讓 caimander 保持執行。",
@@ -443,6 +475,11 @@ def day(date):
 def weekday_day(date):
     name = date.strftime("%a") if _lang == "en" else "一二三四五六日"[date.weekday()]
     return "%s %s" % (name, day(date))
+
+
+def when(date):
+    """A weekday with its day: "Fri Dec 18", 12/18（五）."""
+    return weekday_day(date) if _lang == "en" else "%s（%s）" % (day(date), "一二三四五六日"[date.weekday()])
 
 
 def clock(when, now):

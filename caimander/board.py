@@ -5,7 +5,7 @@ import unicodedata
 from datetime import date, datetime
 from typing import Dict, FrozenSet, NamedTuple, Optional, Tuple
 
-from .i18n import clock, day, lang, t, tokens, total as week_total, weekday_day
+from .i18n import clock, day, lang, t, tokens, total as week_total, weekday_day, when as weekday_when
 from .guard import core
 from .mask import mask
 
@@ -390,6 +390,50 @@ def new_agent_notes(usage, project=None):
     return [t("guard.new_agent", names=t("sep.list").join(names))] if names else []
 
 
+POOL_LEVEL = {"ok": "ok", "warn": "warn", "over": "over", "hold": "over", "stop": "over"}  # a pool past 100% is "over" whatever the guard calls it
+
+
+def pool_row(usage):
+    """One bar per quota pool under the header (design/pool.md). "" when no pool is configured. A pool whose provider's
+    usage is not read yet (used is None) is drawn as "not counted": never a bar and never a 0."""
+    def tok(n):  # pools run to millions: two decimals, so "1.25M of ~1.20M" still tells them apart
+        return "%.2fM" % (n / 10 ** 6) if n >= 10 ** 6 else tokens(n)
+
+    cells = []
+    for p in (usage.pools if usage else ()):
+        name = e(p["name"])
+        if p["used"] is None:
+            cells.append('<div class="pool bud none"><div class="bl"><span><b class="pn">%s</b></span><span class="pu">%s</span></div>'
+                         '<p class="pf">%s</p><p class="pf">%s</p></div>' % (
+                             name, t("pool.uncounted"), t("pool.uncounted_why", name=name),
+                             t("pool.uncounted_budget", budget=tok(p["budget"]))))
+            continue
+        level = POOL_LEVEL.get(p["level"], "ok")
+        percent = round(p["used"] * 100 / p["budget"])
+        if p["used"] >= p["budget"]:
+            pace = t("pool.pace_over", avg=tok(p["per_day_avg"]), gap=tok(p["used"] - p["budget"]))
+        elif p["projected_end"] is None:
+            pace = t("pool.pace_ok", avg=tok(p["per_day_avg"]))
+        else:
+            pace = t("pool.pace", avg=tok(p["per_day_avg"]), day=weekday_when(date.fromisoformat(p["projected_end"])))
+        lines = ['<p class="pf">%s <span class="est">%s</span></p>' % (pace, t("pool.est"))]
+        if p["by_project"] and p["used"]:
+            top = p["by_project"][0]
+            lines.append('<p class="pf">%s</p>' % t("pool.top", project=e(top["project"]), share=round(top["used"] * 100 / p["used"])))
+        if p["over_committed"]:
+            lines.append('<p class="pc">%s</p>' % t("pool.committed", sum=tok(p["over_committed"]),
+                                                     gap=tok(p["over_committed"] - p["budget"])))
+        cells.append(
+            '<div class="pool bud %s"><div class="bl"><span><b class="pn">%s</b>%s <b>%d%%</b></span><span>%s</span></div>'
+            '<span class="bt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>%s</div>' % (
+                level, name, t("pool." + level), percent, t("pool.figures", used=tok(p["used"]), budget=tok(p["budget"])),
+                t("pool.aria", name=name, p=percent), min(percent, 100), "".join(lines)))
+    if not cells:
+        return ""
+    return ('<section class="pools" aria-labelledby="pools-h"><div class="wrap"><div class="poh"><h2 id="pools-h">%s</h2><p>%s</p></div>'
+            '<div class="pgrid">%s</div></div></section>') % (t("pool.title"), t("pool.note"), "".join(cells))
+
+
 def stall_band(usage):
     """The band above everything when the guard's data has stopped: nothing is being limited meanwhile."""
     if not (usage and usage.guard and usage.guard_stale is not None):
@@ -456,7 +500,7 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
             ("na", "state.unknown"))
     footer = '<footer><span>%s</span>%s</footer>' % (t("footer"), "".join(
         '<span class="ag"><i class="%s"></i>%s</span>' % (css, t(key)) for css, key in dots))
-    return page("caimander", header, stall_band(usage) + problem_strip(data, usage),
+    return page("caimander", header, stall_band(usage) + pool_row(usage) + problem_strip(data, usage),
                 '<main class="wrap">%s%s</main>' % ("".join(out), footer))
 
 
