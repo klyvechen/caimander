@@ -17,7 +17,7 @@ TOOLS = {"claude": claude, "codex": codex, "agy": agy}  # the next tool is one m
 READ_LIMIT = 32 << 20  # a hook's input is read up to this much; bigger is read as far as this
 
 
-def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRIDE):
+def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRIDE, logs=chef.LOGS):
     """The answer to one hook call. Anything unexpected is a plain allow: the guard never breaks the tool,
     except that input it cannot read, from a session it knows is limited, is refused."""
     quiet = tool.respond("allow", "", "")  # each tool says "nothing to say" in its own way
@@ -42,6 +42,12 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
         return quiet
     if doc.get("lang") in i18n.LANGS:
         i18n.set_lang(doc["lang"])
+    named = set(doc.get("read_only") or ()) | set(doc.get("agent_budgets") or ())
+    if (named and event.get("transcript") and not event["by_cwd"] and doc.get("enabled") is not False and not event.get("agent")
+            and event.get("session") not in (doc.get("sessions") or {})):
+        # a session the scan has not met yet: its log says who it is (only a name the user limits is taken from it)
+        found = chef.name_in_log(event["transcript"], event.get("session"), logs)
+        event["agent"] = found if found in named else None
     if event["kind"] == "tool" and not event["by_cwd"] and doc.get("enabled") is not False:
         agent = event.get("agent") or (doc.get("sessions") or {}).get(event.get("session"))
         if agent in (doc.get("read_only") or ()) and not chef.check(event["tool"], event["input"], doc.get("chef_pms")):
