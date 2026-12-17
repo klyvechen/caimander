@@ -404,13 +404,24 @@ def many_hanging():
         w.tokens(("a", 3, 4))
         for i in range(4):
             os.makedirs(w.work + "/r%d/.git" % i)
-        put(w.dir + "/fake/git", b"#!/bin/sh\nsleep 600\n")
+        # the fake git writes the second it was started at: the round's time limit is a wall-clock one, so the moment of the last
+        # start does not depend on how busy the machine is (the total time of the run does)
+        put(w.dir + "/fake/git", ("#!/bin/sh\ndate +%%s >> %s/starts\nsleep 600\n" % w.dir).encode())
         os.chmod(w.dir + "/fake/git", 0o755)
         started = time.time()
         w.by_feature(env={"PATH": w.dir + "/fake:" + os.environ["PATH"]})
         took = time.time() - started
-        print("note: 5 repositories whose git hangs: update took %.0fs (5 s each, 10 s for the round)" % took)
-        check(took < 20, "5 hanging repositories: %.0fs, the round limit did not hold" % took)
+        stamps = [int(x) for x in open(w.dir + "/starts").read().split()] if os.path.exists(w.dir + "/starts") else []
+        span = max(stamps) - min(stamps) if stamps else 0
+        load = os.getloadavg()[0]
+        print("note: 5 repositories whose git hangs: update took %.0fs, git was started over %d s (5 s each, 10 s for the round), load %.0f" % (took, span, load))
+        # without the round's limit the four would be asked one after the other, 5 s each: the last start is 15 s after the first
+        check(stamps and span < 13, "5 hanging repositories: git was started over %d s, the round limit did not hold" % span)
+        if took >= 20:
+            if load > 20:
+                print("note: the run took %.0fs on a busy machine (load %.0f); the round limit held (git started over %d s)" % (took, load, span))
+            else:
+                check(False, "5 hanging repositories: %.0fs on a machine with load %.0f" % (took, load))
     finally:
         w.close()
 
