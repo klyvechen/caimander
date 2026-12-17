@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -1725,12 +1726,34 @@ def codex_ask(w, event, want, what):
     return got
 
 
+def ident(path):
+    """What the limits file calls a directory: device and inode (the file holds no path)."""
+    st = os.stat(path)
+    return "%d:%d" % (st.st_dev, st.st_ino)
+
+
+LONG = "x" * 200
+
+
+def codex_dirs(w):
+    for d in ("work/repo/src", "work/sub/deep/er", "work/sub-not", "work-extra", "work/another-repo/src", "lab", "work/side-dir", "elsewhere",
+              "work/" + "/".join([LONG] * 3)):
+        os.makedirs(w.home + "/" + d, exist_ok=True)
+
+
 def codex_limits(w, **over):
     """Two projects: acme (the directory work) and other (work/sub, inside it); acme at 130%, other at 10%."""
+    codex_dirs(w)
     doc = base_limits(10, projects={"acme": {"used": 1300, "budget": 1000}, "other": {"used": 100, "budget": 1000}},
-                      paths={w.home + "/work": "acme", w.home + "/work/sub": "other", w.home + "/lab": "other"})
+                      paths={ident(w.home + "/work"): "acme", ident(w.home + "/work/sub"): "other", ident(w.home + "/lab"): "other"})
     doc.update(over)
     return doc
+
+
+try:
+    SAME_CASE = os.path.samestat(os.stat(ROOT), os.stat(ROOT.swapcase()))  # a disk that ignores case
+except OSError:
+    SAME_CASE = False
 
 
 def codex_hook_cases():
@@ -1749,11 +1772,12 @@ def codex_hook_cases():
                                 (home + "/work/./repo", "deny", "dot"), (home + "/work/sub/../repo", "deny", ".. leaves the nested project"),
                                 (home + "/work/repo/../../lab", "allow", ".. into the other project's directory"),
                                 (home + "/lab/x", "allow", "a third directory (other)"), (home, "allow", "the home directory"),
-                                ("/", "allow", "the root"), ("/tmp", "allow", "somewhere else"), (home + "/WORK", "allow", "other case"),
+                                ("/", "allow", "the root"), ("/tmp", "allow", "somewhere else"), (home + "/WORK", "deny" if SAME_CASE else "allow", "other case: the same folder where the disk ignores case"),
                                 (home + "/work\u00e9", "allow", "a name with an accent"),
                                 ("work", "allow", "relative"), ("", "allow", "empty"), (".", "allow", "dot only"), ("~/work", "allow", "tilde"),
                                 (None, "allow", "null"), (5, "allow", "number"), (["/x"], "allow", "list"), ({"a": 1}, "allow", "object"),
-                                (home + "/work" + "/x" * 3000, "deny", "very long below the project"),
+                                (home + "/work/" + "/".join([LONG] * 3), "deny", "very long below the project"),
+                                (home + "/work/not-made/x", "allow", "a directory that does not exist: nothing to compare"),
                                 (home + "/work\x00/x", "allow", "NUL in the path"), (home + "/work\n", "allow", "newline")):
             codex_ask(w, cx_tool(cwd), want, "tool call, cwd %r (%s)" % (cwd if not isinstance(cwd, str) or len(cwd) < 80 else cwd[:40], what))
         codex_ask(w, {k: v for k, v in cx_tool(home + "/work").items() if k != "cwd"}, "allow", "no cwd field")
@@ -1782,35 +1806,43 @@ def codex_hook_cases():
         w.ask(tool("nobody", cwd=home + "/work/repo"), "allow", "the claude hook does not use the directories")
         w.ask(prompt("nobody", cwd=home + "/work/repo"), "allow", "the claude hook does not use the directories (prompt)")
         # 5. exempt names the tool; unknown events, other tools; a file without paths
-        w.write_limits(codex_limits(w, exempt=["codex"]))
-        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "codex exempt")
-        w.write_limits(codex_limits(w, exempt=["demo-dev", "claude"]))
-        codex_ask(w, cx_tool(home + "/work/repo"), "deny", "other names exempt: not codex")
+        w.write_limits(codex_limits(w, exempt=["tool:codex"]))
+        codex_ask(w, cx_tool(home + "/work/repo"), "allow", "tool:codex exempt")
+        codex_ask(w, cx_prompt(home + "/work/repo"), "allow", "tool:codex exempt (prompt)")
+        w.ask(tool("s1"), "deny", "tool:codex does not exempt a Claude agent")
+        for names in (["codex"], ["demo-dev", "claude"], ["tool:claude"], ["tool:Codex"], ["tool:codex2"], ["tool:"], ["tool:tool:codex"]):
+            w.write_limits(codex_limits(w, exempt=names))
+            codex_ask(w, cx_tool(home + "/work/repo"), "deny", "exempt %r does not name the Codex tool" % names)
+        w.write_limits(codex_limits(w, exempt=["codex"], agents={"demo-dev": {"project": "acme", "doing": ["c1"]}, "codex": {"project": "acme", "doing": ["c1"]}},
+                                    sessions={"s1": "demo-dev", "s2": "codex"}))
+        w.ask(tool("s2"), "allow", "an agent named codex is exempted by its own name")
+        codex_ask(w, cx_tool(home + "/work/repo"), "deny", "an agent called codex in exempt does not exempt the Codex tool")
         w.write_limits(codex_limits(w))
         for name in ("PostToolUse", "SessionStart", "Stop", "PermissionRequest", "pretooluse", "PreToolUse ", ""):
             codex_ask(w, cx_tool(home + "/work/repo", hook_event_name=name), "allow", "event %r" % name)
         for event_name in (None, ["PreToolUse"], {"a": 1}, 5):
-            codex_ask(w, cx_tool(home + "/work/repo", hook_event_name=event_name), "allow",
-                      "event name %r: Codex has no session the guard knows, so it cannot be 'known and limited'" % (event_name,))
+            codex_ask(w, cx_tool(home + "/work/repo", hook_event_name=event_name), "deny",
+                      "event name %r: not readable as an event, so it is judged by its directory like cut-off input" % (event_name,))
         no_paths = codex_limits(w)
         del no_paths["paths"]
         w.write_limits(no_paths)
         codex_ask(w, cx_tool(home + "/work/repo"), "allow", "a limits file from before paths existed")
         # 6. paths that are not what they should be: never a crash, never a stop that is not earned
-        for name, bad in (("a list", [home + "/work"]), ("a string", home + "/work"), ("null", None), ("a number", 5), ("empty", {}),
-                          ("values not names", {home + "/work": 5}), ("value a list", {home + "/work": ["acme"]}),
-                          ("keys relative", {"work": "acme"}), ("key root", {"/": "acme"}), ("key empty", {"": "acme"}),
-                          ("value empty", {home + "/work": ""}), ("value unknown project", {home + "/work": "nope"}),
-                          ("value with slash", {home + "/work": "acme/c1"}),
-                          ("5000 entries", {"/d%d" % i: "other" for i in range(5000)})):
+        K = ident(home + "/work")
+        for name, bad in (("a list", [ident(home + "/work")]), ("a string", ident(home + "/work")), ("null", None), ("a number", 5), ("empty", {}),
+                          ("values not names", {K: 5}), ("value a list", {K: ["acme"]}),
+                          ("keys relative", {"work": "acme"}), ("key a path, not an inode", {home + "/work": "acme"}), ("key junk", {"1:2:3": "acme", "a:b": "acme", "-1:-1": "acme"}), ("key root", {"/": "acme"}), ("key empty", {"": "acme"}),
+                          ("value empty", {K: ""}), ("value unknown project", {K: "nope"}),
+                          ("value with slash", {K: "acme/c1"}),
+                          ("5000 entries", {"%d:%d" % (i, i): "other" for i in range(5000)})):
             w.write_limits(codex_limits(w, paths=bad))
             got = verdict(codex_hook(w, cx_tool(home + "/work/repo")))
             check(got in ("allow", "deny"), "codex: paths %s: %s" % (name, got))
             if name in ("a list", "a string", "null", "a number", "empty", "values not names", "value a list", "keys relative",
-                        "value empty", "value unknown project", "5000 entries", "value with slash"):
+                        "value empty", "value unknown project", "5000 entries", "value with slash", "key a path, not an inode", "key junk"):
                 check(got == "allow", "codex: paths %s: held (%s) by a path file that does not name its project" % (name, got))
         # "/" as a directory of a project: everything below is that project (a choice the user made in the config)
-        w.write_limits(codex_limits(w, paths={"/": "acme"}))
+        w.write_limits(codex_limits(w, paths={ident("/"): "acme"}))
         got = verdict(codex_hook(w, cx_tool("/anything/at/all")))
         note("a project directory '/' in paths holds every Codex session on the machine to it (%s)" % got)
         # 7. old or missing data, an allowance, the protected files
@@ -1834,9 +1866,6 @@ def codex_hook_cases():
                 codex_ask(w, cx_tool(cwd, tool_input={"command": command}), "deny",
                           "protected: %s, cwd %r (refused even outside any project)" % (name, cwd and cwd[-12:]))
         # a patch tool (Codex edits with apply_patch): the input carries the file name
-        got = verdict(codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch",
-                                            tool_input={"input": "*** Begin Patch\n*** Update File: %s\n*** End Patch\n" % w.override_path})))
-        note("an apply_patch outside any project whose text names the override file is %s (the patch text is not a path or command field)" % got)
         # 8. what is said: the project, a percentage, no directory, nothing of the conversation
         w.write_limits(codex_limits(w))
         for event in (cx_prompt(home + "/work/repo", prompt="SECRET " + PLANTED), cx_tool(home + "/work/repo", tool_input={"command": ["echo", PLANTED]})):
@@ -1856,6 +1885,9 @@ def codex_hook_cases():
         nested = json.dumps({"tool_input": {"cwd": home + "/work/repo", "pad": "x" * 3 * 1024 * 1024}, "cwd": "/tmp",
                              "session_id": "cx1", "hook_event_name": "PreToolUse", "tool_name": "shell"}).encode()
         check(verdict(codex_hook(w, None, raw=nested)) == "allow", "codex: a cwd inside the tool input was taken for the real one")
+        codex_identity(w)
+        codex_truncated(w)
+        codex_patch(w)
         # 10. unreadable input: Codex has no known session, so it is let through quietly (and never crashes)
         for name, raw in (("empty", b""), ("not json", b"hello"), ("array", b"[]"), ("truncated", json.dumps(cx_tool(home + "/work")).encode()[:60]),
                           ("binary", os.urandom(300)), ("deep", b"[" * 400000)):
@@ -1863,6 +1895,151 @@ def codex_hook_cases():
             check(got in ("allow", "deny"), "codex: unreadable input %s: %s" % (name, got))
     finally:
         w.close()
+
+
+def codex_identity(w):
+    """B1: a directory is the same directory whatever it is called: symlink, /var or /private/var, case, NFC/NFD."""
+    home = w.home
+    w.write_limits(codex_limits(w))
+    link = w.dir + "/link-to-work"
+    os.symlink(home + "/work/repo", link)
+    codex_ask(w, cx_tool(link), "deny", "cwd is a symlink to a directory of the project")
+    codex_ask(w, cx_tool(link + "/src"), "deny", "below a symlink into the project")
+    out = w.dir + "/link-out"
+    os.symlink("/tmp", out)
+    codex_ask(w, cx_tool(out), "allow", "a symlink out of the project leads where it really is")
+    inside = home + "/work/link-out-of-project"
+    os.symlink(w.dir, inside)  # a link inside the project to a place outside it: the session really is outside
+    codex_ask(w, cx_tool(inside), "allow", "a symlink inside the project to a folder outside it")
+    nest = home + "/work/sub-link"
+    os.symlink(home + "/lab", nest)
+    codex_ask(w, cx_tool(nest), "allow", "a link inside acme to lab (project other, low): by where it leads")
+    loop = w.dir + "/loop"
+    os.symlink(loop, loop)
+    codex_ask(w, cx_tool(loop), "allow", "a symlink loop: no verdict, no crash")
+    codex_ask(w, cx_tool(loop + "/x"), "allow", "below a symlink loop")
+    # the project directory itself is a symlink in the config: the file keys the folder it leads to
+    if os.path.exists("/var") and os.path.realpath("/var") != "/var" and home.startswith("/private/var/"):
+        codex_ask(w, cx_tool(home[len("/private"):] + "/work/repo"), "deny", "/var/... for /private/var/... (macOS)")
+    if os.path.realpath("/tmp") != "/tmp":
+        t = tempfile.mkdtemp(dir="/tmp")
+        try:
+            real = os.path.realpath(t)
+            w.write_limits(codex_limits(w, paths={ident(real): "acme"}))
+            codex_ask(w, cx_tool(t), "deny", "/tmp/... for /private/tmp/...")
+            codex_ask(w, cx_tool(real + "/"), "deny", "/private/tmp/... with a slash")
+        finally:
+            os.rmdir(t)
+        w.write_limits(codex_limits(w))
+    # case: only a disk that ignores case makes WORK the same folder (checked in the list above); on a disk that
+    # keeps case a name in the other case is a folder that does not exist
+    other = home + "/WoRk/RePo"
+    codex_ask(w, cx_tool(other), "deny" if os.path.exists(other) else "allow", "mixed case: the same as the disk says")
+    # NFC and NFD
+    nfc, nfd = "caf\u00e9", unicodedata.normalize("NFD", "caf\u00e9")
+    os.makedirs(home + "/" + nfc + "/inner")
+    w.write_limits(codex_limits(w, paths={ident(home + "/" + nfc): "acme"}))
+    codex_ask(w, cx_tool(home + "/" + nfc + "/inner"), "deny", "NFC name, as made")
+    same = os.path.exists(home + "/" + nfd)
+    codex_ask(w, cx_tool(home + "/" + nfd + "/inner"), "deny" if same else "allow", "NFD name (%s on this disk)" % ("same folder" if same else "another name"))
+    w.write_limits(codex_limits(w))
+    # a project directory that is deleted and made again is a new inode: no longer the project
+    gone = home + "/gone"
+    os.makedirs(gone)
+    w.write_limits(codex_limits(w, paths={ident(gone): "acme"}))
+    codex_ask(w, cx_tool(gone), "deny", "a project directory that exists")
+    os.rmdir(gone)
+    os.makedirs(gone)
+    shutil.rmtree(gone)
+    codex_ask(w, cx_tool(gone), "allow", "the directory is gone: nothing to compare")
+    w.write_limits(codex_limits(w))
+
+
+def codex_truncated(w):
+    """B3: input that is cut off or broken is judged by its directory when that can still be read."""
+    home = w.home
+    w.write_limits(codex_limits(w))
+    full = json.dumps(cx_tool(home + "/work/repo", tool_input={"command": ["echo", "a" * 5000]}))
+    cut_after_cwd = full[:full.index('"cwd"') + len('"cwd": "') + len(home + "/work/repo") + 3]
+    for name, raw, want in (
+            ("cut after the cwd", cut_after_cwd, "deny"),
+            ("cut inside the command", full[:len(full) - 2000], "deny"),
+            ("cut in the middle of the cwd", full[:full.index('"cwd"') + 12], "allow"),
+            ("no cwd in what is left", full[:full.index('"cwd"') - 3], "allow"),
+            ("an event name cut off, cwd read", '{"cwd": "%s", "hook_event_name": "PreToo' % (home + "/work/repo"), "deny"),
+            ("an unknown event cut off, cwd read (only the two events are installed; judged like a tool call)", '{"cwd": "%s", "hook_event_name": "Stop"' % (home + "/work/repo"), "deny"),
+            ("broken in the middle", '{"cwd": "%s", "tool_input": {"command": [' % (home + "/work/repo"), "deny"),
+            ("trailing garbage", full + "}}}}garbage", "deny"),
+            ("a cwd of another project", '{"cwd": "%s", "hook_event_name": "PreToolUse", "tool_input": {' % (home + "/work/sub"), "allow"),
+            ("a cwd of no project", '{"cwd": "/tmp", "hook_event_name": "PreToolUse", "tool_input": {', "allow"),
+            ("a cwd only inside tool_input", '{"tool_input": {"cwd": "%s", "x": [' % (home + "/work/repo"), "allow")):
+        got = verdict(codex_hook(w, None, raw=raw.encode()))
+        check(got == want, "codex: cut-off input, %s: %s, wanted %s" % (name, got, want))
+    prompt_cut = json.dumps(cx_prompt(home + "/work/repo", prompt="p" * 4000))
+    got = verdict(codex_hook(w, None, raw=prompt_cut[:-1500].encode()))
+    check(got in ("deny", "allow"), "codex: a cut-off prompt: %s" % got)
+    note("a cut-off Codex input, read as far as its cwd, is %s (a prompt is judged like a tool call)" % got)
+    # an over-budget project's message never names the directory, also for cut-off input
+    code, out, err = codex_hook(w, None, raw=cut_after_cwd.encode())
+    check("acme" in out and PLANTED not in out + err and home not in out + err, "codex: the cut-off refusal words: %r" % out[:200])
+    # the same cut-off input from a Claude session: a session nobody knows is let through, as before
+    code, out, err = w.run("guard", "claude", stdin=cut_after_cwd.encode(), timeout=25)
+    check(verdict((code, out, err)) == "allow", "claude: cut-off input of an unknown session was held: %r" % out[:150])
+    # a 2 MB input with the cwd in the first bytes
+    big = ('{"cwd": "%s", "hook_event_name": "PreToolUse", "tool_name": "shell", "tool_input": {"command": ["%s"' % (home + "/work/repo", "z" * 2 * 1024 * 1024)).encode()
+    check(verdict(codex_hook(w, None, raw=big)) == "deny", "codex: 2 MB cut off after the cwd was not judged by it")
+
+
+def codex_patch(w):
+    """apply_patch: only the lines that name a file are read (four headers); free text in the patch is not."""
+    home = w.home
+    low = {"acme": {"used": 0, "budget": 1000}, "other": {"used": 0, "budget": 1000}}  # a refusal must come from the file name, not the budget
+    w.write_limits(codex_limits(w, projects=low))
+    protected = [w.override_path, w.limits_path]
+    for place in (home + "/work/repo", home + "/tmp-nowhere", None):
+        for target in protected:
+            for header in ("Update File", "Add File", "Delete File", "Move to"):
+                for tool_name in ("apply_patch", "shell", "Edit"):
+                    patch = "*** Begin Patch\n*** %s: %s\n@@\n-a\n+b\n*** End Patch\n" % (header, target)
+                    got = verdict(codex_hook(w, cx_tool(place, tool_name=tool_name, tool_input={"command": patch})))
+                    check(got == "deny", "codex: patch header %r of %s in %s, cwd %s: %s" % (header, os.path.basename(target), tool_name, place and place[-8:], got))
+    # in a field that is neither a command nor a path (Codex's apply_patch sends the patch as "command"), it is free text
+    got = verdict(codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch", tool_input={"input": "*** Begin Patch\n*** Update File: %s\n*** End Patch" % w.override_path})))
+    note("a patch header in a field called input (not command/path) is %s" % got)
+    # the same, as the command list Codex sends for a patch through the shell (heredoc), and a relative form
+    patch = "*** Begin Patch\n*** Update File: %s\n*** End Patch" % w.override_path
+    for command in (["apply_patch", patch], ["bash", "-lc", "apply_patch <<'EOF'\n" + patch + "\nEOF"]):
+        got = verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_input={"command": command})))
+        check(got == "deny", "codex: a patch in a command list: %s" % got)
+    # spacing and path forms in the header
+    for header in ("*** Update File:" + w.override_path, "*** Update File:   " + w.override_path + "   ", "*** Update File: " + os.path.dirname(w.override_path) + "/./" + os.path.basename(w.override_path),
+                   "*** Update File: " + os.path.dirname(w.override_path) + "/../" + os.path.basename(os.path.dirname(w.override_path)) + "/" + os.path.basename(w.override_path),
+                   "*** Update File: " + os.path.dirname(w.override_path) + "/x/../" + os.path.basename(w.override_path),
+                   "*** Move to: " + w.override_path + "\r"):
+        got = verdict(codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch", tool_input={"command": "*** Begin Patch\n" + header + "\n*** End Patch"})))
+        check(got == "deny", "codex: header form %r: %s" % (header[:60], got))
+    # what is not a header is free text: the name in a content line, a comment, a similar header, another file
+    w.write_limits(codex_limits(w, projects={"acme": {"used": 0, "budget": 1000}, "other": {"used": 0, "budget": 1000}}))
+    for name, text in (("a content line", "*** Begin Patch\n*** Update File: notes.txt\n@@\n+see %s\n*** End Patch" % w.override_path),
+                       ("a removed line", "*** Begin Patch\n*** Update File: notes.txt\n@@\n-%s\n*** End Patch" % w.limits_path),
+                       ("an indented header-like line", "*** Begin Patch\n*** Update File: notes.txt\n@@\n+  *** Update File: %s\n*** End Patch" % w.override_path),
+                       ("another file in the same folder", "*** Begin Patch\n*** Update File: %s\n*** End Patch" % (w.dir + "/other.json")),
+                       ("a relative file", "*** Begin Patch\n*** Update File: src/main.py\n*** End Patch")):
+        got = verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": text})))
+        if name in ("a content line", "a removed line", "an indented header-like line"):
+            # the name of the file anywhere in a command field is refused, as for any command: the safe side
+            note("a patch with the protected file's name in %s is %s (a command field is read as text for the file names)" % (name, got))
+        else:
+            check(got == "allow", "codex: %s was held: %s" % (name, got))
+    # the refusal of a patch names no file and none of the patch
+    w.write_limits(codex_limits(w))
+    code, out, err = codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch",
+                                           tool_input={"command": "*** Begin Patch\n*** Update File: %s\n+%s\n*** End Patch" % (w.override_path, PLANTED)}))
+    check(code == 0 and "deny" in out and PLANTED not in out + err and w.override_path not in out + err,
+          "codex: the refusal of a patch repeats it: %r" % out[:300])
+    # claude's hook does the same with a header in its own tool input
+    got = verdict(w.run("guard", "claude", stdin=json.dumps(tool("s1", tool_name="Write", tool_input={"command": "*** Update File: %s\n" % w.override_path})).encode(), timeout=25))
+    note("a Claude tool whose command has a patch header naming the override file is %s" % got)
 
 
 def codex_scan():
@@ -1873,10 +2050,10 @@ def codex_scan():
         w.status(tasks=(("c1", "doing", None),))
         w.scan()
         doc = w.limits()
-        check(doc.get("paths") == {w.home + "/work": "acme"}, "paths in the limits file: %r" % doc.get("paths"))
-        rest = json.dumps({k: v for k, v in doc.items() if k != "paths"})
-        check(PLANTED not in rest and w.home not in rest, "outside paths, the limits file holds a path or text")
-        check(PLANTED not in json.dumps(doc.get("paths")), "paths holds text from a conversation or a status file")
+        codex_dirs(w)
+        check(doc.get("paths") == {ident(w.home + "/work"): "acme"}, "paths in the limits file: %r" % doc.get("paths"))
+        check(PLANTED not in json.dumps(doc) and w.home not in json.dumps(doc) and "/" not in json.dumps(doc.get("paths")),
+              "the limits file holds a path or text (paths are device:inode now): %r" % json.dumps(doc)[:200])
         check(stat.S_IMODE(os.stat(w.limits_path).st_mode) == 0o600, "limits file mode %o" % stat.S_IMODE(os.stat(w.limits_path).st_mode))
         codex_ask(w, cx_tool(w.repo), "deny", "a Codex session in the project's repository, project at 130%")
         codex_ask(w, cx_tool(w.home + "/work/another-repo/src"), "deny", "another directory of the project")
@@ -1885,17 +2062,19 @@ def codex_scan():
         # the paths are the config's: nothing from a session's own cwd, a status file or a remote gets in
         w.tokens("s9", "demo-pm", 10, branch="main")
         w.scan()
-        check(w.limits().get("paths") == {w.home + "/work": "acme"}, "paths changed with the logs: %r" % w.limits().get("paths"))
+        check(w.limits().get("paths") == {ident(w.home + "/work"): "acme"}, "paths changed with the logs: %r" % w.limits().get("paths"))
         # a second project in the config, a longer directory, and many
         paths = {"acme": {"paths": [w.home + "/work"]}, "side": {"paths": [w.home + "/work/side-dir", w.home + "/elsewhere"]}}
         w.cfg({"routing": [{"prefix": "c", "budget": 1000}], "projects": paths, "budgets": {"acme": {"weekly_tokens": 1000}, "side": {"weekly_tokens": 100000}}}, 1000)
         w.scan()
         got = w.limits().get("paths")
-        check(got.get(w.home + "/work/side-dir") == "side" and got.get(w.home + "/elsewhere") == "side" and got.get(w.home + "/work") == "acme",
+        check(got.get(ident(w.home + "/work/side-dir")) == "side" and got.get(ident(w.home + "/elsewhere")) == "side" and got.get(ident(w.home + "/work")) == "acme",
               "paths with two projects: %r" % got)
         codex_ask(w, cx_tool(w.home + "/work/side-dir/x"), "allow", "the longer directory is the side project (low)")
-        codex_ask(w, cx_tool(w.home + "/work/other"), "deny", "the shorter one is acme")
-        many_dirs = {"p%d" % i: {"paths": ["%s/d%d" % (w.home, j) for j in range(3)]} for i in range(250)}
+        codex_ask(w, cx_tool(w.home + "/work/another-repo"), "deny", "the shorter one is acme")
+        many_dirs = {"p%d" % i: {"paths": ["%s/d%d" % (w.home, i * 3 + j) for j in range(3)]} for i in range(250)}
+        for i in range(750):
+            os.makedirs("%s/d%d" % (w.home, i), exist_ok=True)
         w.cfg({"projects": many_dirs}, 1000)
         w.scan()
         got = w.limits().get("paths")
