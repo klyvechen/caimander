@@ -358,6 +358,32 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 claude.remove(bad)
 
+    def test_both_forms_are_ours_the_old_one_is_upgraded_in_place_and_removed(self):
+        old = claude.add(SETTINGS)  # "caimander guard claude": what older versions wrote
+        new_command = "/opt/my python/bin/python3 -m caimander guard claude"
+        self.assertTrue(claude.is_ours(claude.MARK))
+        self.assertTrue(claude.is_ours("'/opt/my python/bin/python3' -m caimander guard claude"))
+        for not_ours in ("/usr/local/bin/caimander guard claude", "caimander guard codex", "gate.sh", "echo caimander guard claude x", "other guard claude", "", None, "'unclosed"):
+            self.assertFalse(claude.is_ours(not_ours), not_ours)
+        upgraded = claude.add(old, new_command)
+        self.assertEqual([new_command], claude.commands(upgraded))
+        self.assertEqual(2, len(upgraded["hooks"]["PreToolUse"]))  # replaced, not added next to it
+        self.assertEqual(SETTINGS["hooks"]["PreToolUse"][0], upgraded["hooks"]["PreToolUse"][0])
+        self.assertEqual(upgraded, claude.add(upgraded, new_command))
+        self.assertEqual(SETTINGS, claude.remove(old))
+        self.assertEqual(SETTINGS, claude.remove(upgraded))
+        mixed = claude.add(SETTINGS, new_command)
+        mixed["hooks"]["Stop"] = mixed["hooks"]["Stop"] + [{"hooks": [{"type": "command", "command": claude.MARK}]}]
+        self.assertEqual(SETTINGS["hooks"]["Stop"], claude.remove(mixed)["hooks"]["Stop"])
+
+    def test_the_command_written_names_this_python_and_quotes_a_path_with_spaces(self):
+        with mock.patch("caimander.guard.install.sys.executable", "/opt/my python/bin/python3"):
+            command = install.command_for("claude")
+        self.assertEqual("'/opt/my python/bin/python3' -m caimander guard claude", command)
+        self.assertTrue(claude.is_ours(command))
+        import shlex
+        self.assertEqual(["/opt/my python/bin/python3", "-m", "caimander", "guard", "claude"], shlex.split(command))
+
     def test_the_snippet_is_what_install_adds(self):
         self.assertEqual(claude.add({}), json.loads(claude.install_snippet()))
 
@@ -367,6 +393,8 @@ def terminal(value=True):
 
 
 class InstallTest(Case):
+    tool = claude
+
     def setUp(self):
         super().setUp()
         patch = terminal()
@@ -408,7 +436,7 @@ class InstallTest(Case):
         with open(backup) as f:
             self.assertEqual(original, f.read())
         self.assertEqual(0o640, stat.S_IMODE(os.stat(self.path).st_mode))
-        self.assertEqual(claude.add(SETTINGS), json.loads(self.text()))
+        self.assertEqual(claude.add(SETTINGS, install.command_for("claude")), json.loads(self.text()))
         self.assertEqual(sorted(["settings.json", r["backup"]]), sorted(os.listdir(os.path.dirname(self.path))))
         again = install.change(claude, self.path, False, True, self.when + timedelta(seconds=1))
         self.assertEqual((False, False, "guard.already"), (again["changed"], again["applied"], again["code"]))
@@ -420,6 +448,70 @@ class InstallTest(Case):
         self.assertTrue(r["applied"])
         self.assertEqual(SETTINGS, json.loads(self.text()))
         self.assertEqual("guard.nothing_to_remove", install.change(claude, self.path, True, True, self.when)["code"])
+
+    def selftest_env(self):
+        """The hook runs in a child process: it finds this code through PYTHONPATH, never through caimander on PATH."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = mock.patch.dict(os.environ, PYTHONPATH=root, PATH="/usr/bin:/bin", PYTHONDONTWRITEBYTECODE="1")  # python itself writes nothing either
+        env.start()
+        self.addCleanup(env.stop)
+
+    def status(self):
+        out = io.StringIO()
+        with terminal(False):
+            cli.main(["status", "--json"], out=out, err=io.StringIO(), now=1000)
+        return json.loads(out.getvalue())["tools"][self.tool.NAME]
+
+    def snapshot(self):
+        return sorted((d, f, os.path.getsize(os.path.join(d, f))) for d, _, files in os.walk(self.home) for f in files)
+
+    def test_it_works_with_no_caimander_on_the_path_and_the_selftest_writes_nothing(self):
+        self.selftest_env()
+        self.assertIsNone(shutil.which("caimander"))
+        self.write(SETTINGS)
+        out, err = io.StringIO(), io.StringIO()
+        self.assertEqual(0, cli.main(["install", self.tool.NAME, "--apply"], out=out, err=err, now=1000))
+        self.assertIn(sys.executable, self.text())
+        before = self.snapshot()
+        info = self.status()
+        self.assertEqual({"installed": True, "alongside": True, "error": None, "effective": True}, info)
+        self.assertEqual(before, self.snapshot())  # no file written, no file created
+
+    def test_a_command_that_cannot_run_is_written_but_not_working(self):
+        self.selftest_env()
+        for command in ("/nonexistent/python -m caimander guard %s", "sh -c 'exit 3' -m caimander guard %s",
+                        "caimander guard %s"):  # the last: the old form, with no caimander on PATH
+            self.write(self.tool.add(SETTINGS, command % self.tool.NAME))
+            info = self.status()
+            self.assertEqual((True, False), (info["installed"], info["effective"]), command)
+        out = io.StringIO()
+        with terminal(False):
+            cli.main(["status"], out=out, err=io.StringIO(), now=1000)
+        self.assertIn("written in the file but not working", out.getvalue().split("\n")[0])
+        i18n.set_lang("zh-Hant")
+        self.assertIn("已寫入但未生效", cli.say_status(
+            {"tools": {self.tool.NAME: {"installed": True, "alongside": True, "error": None, "effective": False}},
+             "data": {"minutes_ago": 1, "fresh": True}}))
+        i18n.set_lang("en")
+
+    def test_a_command_that_takes_too_long_is_not_working_and_not_installed_has_no_verdict(self):
+        self.selftest_env()
+        self.write(self.tool.add(SETTINGS, "sh -c 'sleep 5' -m caimander guard %s" % self.tool.NAME))
+        with mock.patch("caimander.guard.install.SELFTEST_SECONDS", 0.3):
+            started = time.perf_counter()
+            self.assertFalse(self.status()["effective"])
+            self.assertLess(time.perf_counter() - started, 3)
+        self.write(SETTINGS)
+        self.assertEqual({"installed": False, "alongside": False, "error": None, "effective": None}, self.status())
+
+    def test_installing_again_replaces_a_command_that_no_longer_works(self):
+        self.selftest_env()
+        self.write(self.tool.add(SETTINGS, "/nonexistent/python -m caimander guard %s" % self.tool.NAME))
+        self.assertFalse(self.status()["effective"])
+        self.assertEqual(0, cli.main(["install", self.tool.NAME, "--apply"], out=io.StringIO(), err=io.StringIO(), now=1000))
+        self.assertTrue(self.status()["effective"])
+        self.assertEqual(2, self.text().count("-m caimander guard"))  # one per event, none left of the old
+        self.assertNotIn("/nonexistent", self.text())
 
     def test_a_file_it_does_not_know_is_left_alone(self):
         for content in ("{broken SECRET-TEXT", "[]", json.dumps({"hooks": {"PreToolUse": {}}}), ""):
@@ -443,6 +535,7 @@ class InstallTest(Case):
         self.assertFalse(install.change(claude, self.path, False, True, self.when)["ok"])
 
     def test_the_command_line_works_on_the_temporary_home_only(self):
+        self.selftest_env()
         self.write(SETTINGS)
         out, err = io.StringIO(), io.StringIO()
         run = lambda *a, **k: cli.main(list(a), out=out, err=err, now=1000)
@@ -455,12 +548,12 @@ class InstallTest(Case):
         self.assertIn("Dry run", out.getvalue())
         self.assertEqual(SETTINGS, json.loads(self.text()))
         self.assertEqual(0, run("install", "claude", "--apply"))
-        self.assertEqual(claude.add(SETTINGS), json.loads(self.text()))
+        self.assertEqual(claude.add(SETTINGS, install.command_for("claude")), json.loads(self.text()))
         out.seek(0), out.truncate()
         with terminal(False):
             self.assertEqual(0, run("status", "--json"))
         info = json.loads(out.getvalue())
-        self.assertEqual({"installed": True, "alongside": True, "error": None}, info["tools"]["claude"])
+        self.assertEqual({"installed": True, "alongside": True, "error": None, "effective": True}, info["tools"]["claude"])
         self.assertEqual(2, run("install", "nothing"))
         self.assertEqual(2, run("install", "claude", "--force"))
 
@@ -552,6 +645,44 @@ class FileTest(Case):
         self.config = self.config._replace(guard=config.Guard())
         self.run_usage(self.doing())
         self.assertFalse(os.path.exists(self.path))
+
+    def test_turning_the_guard_off_releases_a_file_that_was_limiting_at_once(self):
+        self.spend(130)
+        self.run_usage(self.doing())
+        now = NOW.timestamp()
+        ask = lambda: cli.hook(claude, hook_json("UserPromptSubmit", session_id="s1", prompt="x"), now + 5, self.path,
+                               self.home + "/none.json")
+        self.assertIn("block", ask().out)  # on, over its budget: stopped
+        self.config = self.config._replace(guard=config.Guard(enabled=False))
+        _, off = self.run_usage(self.doing())
+        self.assertEqual(Verdict("allow"), judge({"session": "s1", "kind": "prompt", "tool": "", "agent": None, "input": None},
+                                                 limits.read(self.path), None, now + 5))
+        self.assertEqual(core.Response(0), ask())  # the same minute: not stopped, nothing waits for the file to get old
+        self.assertEqual(0, ask().code)
+        self.assertEqual({"version", "enabled", "generated"}, set(limits.read(self.path)))  # nothing of the cards stays
+        self.assertFalse(off.guard)
+        out = io.StringIO()
+        cli.main(["status", "--json"], out=out, now=now + 5, limits_path=self.path)
+        self.assertFalse(json.loads(out.getvalue())["data"]["enabled"])
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, LANG="en_US.UTF-8"):
+            cli.main(["status"], out=out, now=now + 5, limits_path=self.path)
+        self.assertIn("turned off", out.getvalue())
+        self.run_usage(self.doing())  # a second scan leaves the file as it is
+        self.assertEqual({"version", "enabled", "generated"}, set(limits.read(self.path)))
+        self.config = self.config._replace(guard=config.Guard(enabled=True))  # and on again: limiting again, from the ledger
+        _, again = self.run_usage(self.doing())
+        self.assertIn("block", ask().out)
+        self.assertNotIn(i18n.t("guard.wiped"), again.notes)
+
+    def test_a_guard_that_was_never_on_leaves_an_unrelated_file_alone(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            f.write("not ours: {")
+        self.config = self.config._replace(guard=config.Guard())
+        self.run_usage(self.doing())
+        with open(self.path) as f:
+            self.assertEqual("not ours: {", f.read())
 
     def test_an_old_file_is_noted_on_the_board_and_a_fresh_one_is_not(self):
         _, first = self.run_usage(self.doing())  # no file before is not "old"

@@ -156,8 +156,8 @@ Do these in your own terminal, not through an agent: the guard commands refuse t
    The keys are in the table under "Configuration"; a card's own `budget` field is in [SPEC.md](SPEC.md) section 3.
 2. **Keep caimander running:** `caimander serve`. Every scan (every few seconds) writes the limits the hook reads, `~/.cache/caimander/guard-limits.json`.
 3. **See what would change:** `caimander guard install claude`. It prints a diff of `~/.claude/settings.json` and writes nothing.
-4. **Install:** `caimander guard install claude --apply`. It backs the file up next to itself, then adds two hook entries beside your others. Nothing is removed or reordered, and running it again adds nothing.
-5. **Check:** `caimander guard status`. You want `claude: installed` and `guard data: updated N min ago` with N under 10.
+4. **Install:** `caimander guard install claude --apply`. It backs the file up next to itself, then adds two hook entries beside your others. The hook command is written with the full path of the Python that runs caimander (`<python> -m caimander guard claude`), so it does not depend on `PATH`. Nothing is removed or reordered, and running it again adds nothing (an older entry that says plain `caimander guard claude` is rewritten to the full path).
+5. **Check:** `caimander guard status`. It actually runs the written hook command once on a made-up event (it writes nothing) and wants exit code 0 within 2 seconds. You want `claude: installed` and `guard data: updated N min ago` with N under 10.
 6. **Look at the board.** Each card and project with a budget shows its level: on track, running low (80%), budget used up and new work paused (100%), far over budget and all work stopped (110%).
 
 To remove it: `caimander guard uninstall claude --apply` takes out exactly the entries that run `caimander guard claude`. Add `--json` to `status`, `install`, `uninstall` or `allow` for machine-readable output.
@@ -174,6 +174,7 @@ caimander guard allow <project>/<card> --tokens 50000
 
 | What you see | Why | What to do |
 |---|---|---|
+| `guard status` says `claude: written in the file but not working` | The command in the hook cannot run (the Python it names was moved or removed) or takes over 2 seconds, so the tool lets everything through. | Run step 4 again; it writes the command that runs now. |
 | `guard status` says `claude: not installed` | The hooks are not in `~/.claude/settings.json`. | Run steps 3 and 4. |
 | `Not changed: the settings file is in a form caimander does not know` | `settings.json` is not plain JSON of the expected shape (for example it has comments), so caimander will not touch it. | Make it plain JSON, then run step 4 again. |
 | `guard data: none yet` | No scan has written the limits file yet. | Check `"guard": {"enabled": true}` in the config, then start `caimander serve` (step 2). |

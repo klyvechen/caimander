@@ -77,20 +77,24 @@ def allow(key, tokens, now, override_path=limits.OVERRIDE, limits_path=limits.LI
 
 
 def status(now, limits_path=limits.LIMITS):
-    """{tools: {name: {installed, alongside, error}}, data: {updated_minutes_ago, fresh}}; prints nothing."""
+    """{tools: {name: {installed, alongside, error, effective}}, data: {updated_minutes_ago, fresh}}; prints nothing."""
     tools = {}
     for name, tool in TOOLS.items():
         try:
-            installed, others = tool.side_by_side(install.read(os.path.expanduser(tool.SETTINGS))[1])
-            tools[name] = {"installed": installed, "alongside": installed and others, "error": None}
+            settings = install.read(os.path.expanduser(tool.SETTINGS))[1]
+            installed, others = tool.side_by_side(settings)
+            # Written is not the same as working: run what is written, the way the tool will.
+            effective = all(install.selftest(c) for c in tool.commands(settings)) if installed else None
+            tools[name] = {"installed": installed, "alongside": installed and others, "error": None, "effective": effective}
         except ValueError as error:
-            tools[name] = {"installed": False, "alongside": False, "error": str(error)}
+            tools[name] = {"installed": False, "alongside": False, "error": str(error), "effective": None}
     doc = limits.read(limits_path) or {}
     generated = doc.get("generated")
     if type(generated) is not int:
         return {"tools": tools, "data": {"minutes_ago": None, "fresh": False}}
     return {"tools": tools, "data": {"minutes_ago": max(0, int((now - generated) // 60)),
-                                     "fresh": now - generated <= doc.get("max_age", core.MAX_AGE)}}
+                                     "fresh": now - generated <= doc.get("max_age", core.MAX_AGE),
+                                     "enabled": doc.get("enabled") is not False}}
 
 
 def say(result):
@@ -107,9 +111,12 @@ def say_status(info):
             line = t("guard.on" if item["installed"] else "guard.off")
             if item["installed"]:
                 line += t("guard.alongside" if item["alongside"] else "guard.alone")
+                if item["effective"] is False:
+                    line = t("guard.ineffective")
         lines.append("%s: %s" % (name, line))
     data = info["data"]
-    lines.append(t("guard.data_none") if data["minutes_ago"] is None else
+    lines.append(t("guard.data_off") if data.get("enabled") is False else
+                 t("guard.data_none") if data["minutes_ago"] is None else
                  t("guard.data_fresh" if data["fresh"] else "guard.data_stale", minutes=data["minutes_ago"]))
     return "\n".join(lines)
 

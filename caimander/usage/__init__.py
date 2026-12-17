@@ -93,14 +93,26 @@ def _high_water(path, doc=None, week=None):
         db.close()
 
 
+def _release(path, now):
+    """The guard is off: a limits file from when it was on must stop limiting at once, not when it gets old.
+    Only our own file is touched, and only when there is one saying the guard is on."""
+    doc = limits.read(path)
+    if doc and doc.get("enabled") is not False:
+        try:
+            save_json(path, {"version": 1, "enabled": False, "generated": int(now)})
+        except OSError:
+            pass  # the file stays, and goes out of date by itself
+
+
 def _write_limits(data, config, summary, sessions):
     """Build and write the file the guard reads. Returns (seconds its data is old now, notes, the file's content).
 
     Old now only when the write failed; a gap before this scan is a note, since the guard let everything through."""
-    if not config.guard.enabled:
-        return None, (), None
     cache = os.path.expanduser(CACHE_DIR)
     path = os.path.join(cache, "guard-limits.json")
+    if not config.guard.enabled:
+        _release(path, data.at.timestamp())
+        return None, (), None
     before = limits.read(path) or {}
     now = data.at.timestamp()
     age = now - before["generated"] if type(before.get("generated")) is int else None

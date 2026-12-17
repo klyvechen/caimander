@@ -1,11 +1,13 @@
 """Claude Code: hook JSON in, hook answer out, and the settings.json entries. Everything specific to it is here."""
 import json
 import re
+import shlex
 
 from .core import Response
 
 NAME = "claude"
-MARK = "caimander guard claude"  # the command we add; this is how our entries are found again
+NAME = "claude"
+MARK = "caimander guard claude"  # what older versions wrote, and what is written when no command is given
 SETTINGS = "~/.claude/settings.json"
 EVENTS = (("UserPromptSubmit", None), ("PreToolUse", "*"))
 KINDS = {"UserPromptSubmit": "prompt", "PreToolUse": "tool"}
@@ -88,41 +90,66 @@ def respond(action, kind, message=""):
         "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message}}))
 
 
-def entries():
+def entries(command=MARK):
     """The hook entries to add, per event."""
     out = {}
     for event, matcher in EVENTS:
-        entry = {"hooks": [{"type": "command", "command": MARK}]}
+        entry = {"hooks": [{"type": "command", "command": command}]}
         if matcher:
             entry["matcher"] = matcher
         out[event] = entry
     return out
 
 
-def install_snippet():
-    return json.dumps({"hooks": {e: [v] for e, v in entries().items()}}, indent=2)
+def install_snippet(command=MARK):
+    return json.dumps({"hooks": {e: [v] for e, v in entries(command).items()}}, indent=2)
 
 
-def ours(entry):
+def is_ours(command, name=NAME):
+    """Whether a hook command is the one we write, in either form: `caimander guard NAME` (older versions, needs PATH)
+    or `<python> -m caimander guard NAME` (full path of the interpreter)."""
+    try:
+        words = shlex.split(command) if isinstance(command, str) else []
+    except ValueError:
+        return False
+    return words == ["caimander", "guard", name] or (len(words) >= 5 and words[-4:] == ["-m", "caimander", "guard", name])
+
+
+def ours(entry, name=NAME):
     return isinstance(entry, dict) and isinstance(entry.get("hooks"), list) and any(
-        isinstance(h, dict) and h.get("command") == MARK for h in entry["hooks"])
+        isinstance(h, dict) and is_ours(h.get("command"), name) for h in entry["hooks"])
 
 
-def add(settings):
-    """settings with our entries added next to the others; the same object when nothing is missing. ValueError if the shape is unknown."""
+def commands(settings, name=NAME):
+    """The commands of our hooks that are in the settings (what the tool will really run)."""
+    found = []
+    for event, _ in EVENTS:
+        for entry in _hooks(settings).get(event, []):
+            for h in entry["hooks"] if ours(entry, name) else []:
+                if isinstance(h, dict) and is_ours(h.get("command"), name) and h["command"] not in found:
+                    found.append(h["command"])
+    return found
+
+
+def add(settings, command=MARK, name=NAME):
+    """settings with our entries added next to the others; the same object when nothing changes. An entry of ours with
+    another command (an older form, or another path) gets this command in its place. ValueError if the shape is unknown."""
     hooks = _hooks(settings)
     result = dict(settings)
     result["hooks"] = new = dict(hooks)
-    for event, entry in entries().items():
+    for event, entry in entries(command).items():
         found = new.get(event, [])
         if not isinstance(found, list):
             raise ValueError("hooks.%s" % event)
-        if not any(ours(x) for x in found):
+        if any(ours(x, name) for x in found):
+            new[event] = [dict(x, hooks=[dict(h, command=command) if isinstance(h, dict) and is_ours(h.get("command"), name) else h
+                                         for h in x["hooks"]]) if ours(x, name) else x for x in found]
+        else:
             new[event] = found + [entry]
-    return result
+    return result if result != settings else settings
 
 
-def remove(settings):
+def remove(settings, name=NAME):
     """settings without the entries we added: our hook is taken out of an entry, an entry left empty is dropped."""
     hooks = _hooks(settings)
     result = dict(settings)
@@ -132,8 +159,8 @@ def remove(settings):
             raise ValueError("hooks.%s" % event)
         kept = []
         for entry in found:
-            if ours(entry):
-                rest = [h for h in entry["hooks"] if not (isinstance(h, dict) and h.get("command") == MARK)]
+            if ours(entry, name):
+                rest = [h for h in entry["hooks"] if not (isinstance(h, dict) and is_ours(h.get("command"), name))]
                 if rest:
                     kept.append(dict(entry, hooks=rest))
             else:
@@ -161,9 +188,9 @@ def _hooks(settings):
     return hooks
 
 
-def side_by_side(settings):
+def side_by_side(settings, name=NAME):
     """(installed, others): our entry is in every event, and other hooks are there too (so we do not replace them)."""
     hooks = _hooks(settings)
-    installed = all(any(ours(x) for x in hooks.get(e, [])) for e, _ in EVENTS)
-    others = any(not ours(x) for e, _ in EVENTS for x in hooks.get(e, []))
+    installed = all(any(ours(x, name) for x in hooks.get(e, [])) for e, _ in EVENTS)
+    others = any(not ours(x, name) for e, _ in EVENTS for x in hooks.get(e, []))
     return installed, others
