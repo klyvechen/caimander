@@ -54,7 +54,8 @@ CARDS = {
     "acme-web/docs-api-ref": {"used": 0, "budget": 0, "ai": "claude-haiku-5-5"},
     "orbit-ml/eval-drop-2023": {"used": 41600, "budget": 40000, "ai": "codex-gpt-5-5"},
     "orbit-ml/eval-report": {"used": 50400, "budget": 40000, "ai": "codex-gpt-5-5"},
-    "kiwi-docs/docs-tutorial": {"used": 12000, "budget": 50000, "ai": "claude-haiku-5-5", "self": True},
+    # a budget the agent wrote itself ("own"): 124% used, but it may only ever show as a warning
+    "kiwi-docs/docs-tutorial": {"used": 62000, "budget": 0, "own": 50000, "ai": "claude-haiku-5-5", "self": True},
     "pixel-app/ui-onboarding": {"used": 30000, "budget": 0, "ai": ""},
 }
 
@@ -91,8 +92,14 @@ def chef_mock(lang, html, project=None):
     return html
 
 
+CARDS = {key: dict({"own": 0, "self": False}, **item) for key, item in CARDS.items()}
+
+
 def usage(stale=None):
-    return board.Usage(1284500, 1146900, 990000, dict(PROJECT_USED), guard=True, guard_stale=stale, cards=CARDS)
+    """The two guard notes (memory cleared, an agent newly limited) are on every page, to check how they read."""
+    notes = (i18n.t("guard.wiped"), i18n.t("guard.new_agent", names="lab-pm"))
+    return board.Usage(1284500, 1146900, 990000, dict(PROJECT_USED), guard=True, guard_stale=stale, cards=CARDS,
+                       notes=notes)
 
 
 def main(out):
