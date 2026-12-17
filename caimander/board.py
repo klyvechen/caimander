@@ -188,7 +188,7 @@ def guard_bar(name, budget, usage, big=False):
     if big and css in ("g-hold", "g-stop", "g-stale", "g-none"):
         age = ago(usage.guard_stale) if usage.guard_stale is not None else ""
         help_ = '<p class="gh">%s%s</p>' % (
-            t("guard.help." + ("stale" if css == "g-stale" else css[2:]), age=age),
+            t("guard.help." + (("stale_off" if usage.guard_stale < 0 else "stale") if css == "g-stale" else css[2:]), age=age),
             "" if css == "g-stale" or not budget else t("guard.gap") + t("guard.how"))
     return '<div class="gd %s%s"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>%s%s</div>' % (
         css, " big" if big else "", label, figures, meter, help_)

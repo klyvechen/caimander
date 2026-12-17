@@ -738,8 +738,15 @@ class FileTest(Case):
             self.assertNotIn("-83", words)
             self.assertNotIn("m ago", words)
         self.assertIn("future", board.stall_band(u))
+        page = board.guard_bar("acme", 100, u, big=True)
+        self.assertIn("Usage unknown for now \u00b7 clock is off", page)
+        self.assertIn("dated in the future", page)
+        self.assertNotIn("came in", page)  # not "the last usage came in clock is off"
+        self.assertIn("came in", board.guard_bar("acme", 100, u._replace(guard_stale=700), big=True))
         i18n.set_lang("zh-Hant")
         self.assertIn("時間在未來", board.stall_band(u))
+        self.assertIn("時間有誤", board.guard_bar("acme", 100, u, big=True))
+        self.assertIn("用量資料的時間在未來", board.guard_bar("acme", 100, u, big=True))
 
     def test_the_notification_never_runs_a_real_command_here_and_keeps_to_macos(self):
         with mock.patch("caimander.notify.subprocess.run") as run, mock.patch("caimander.notify.sys.platform", "darwin"):
