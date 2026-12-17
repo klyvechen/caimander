@@ -175,7 +175,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual("input+output+cache_write", r["counted"])
         self.assertEqual({"version", "generated", "week", "counted", "totals", "by_kind", "by_model", "by_kind_model", "projects",
                           "unassigned", "chef_cards", "pools", "quality"}, set(r))
-        self.assertIsNone(r["chef_cards"])  # no `from` field yet
+        self.assertEqual({"cards": 0, "finished": 0, "used": 0}, r["chef_cards"])  # no card asked for by the chef
         self.assertEqual({"used": 705, "cache_read": 0, "last_week": 100, "prev_week": 50}, r["totals"])
         self.assertEqual(json.loads(json.dumps(r)), r)  # plain JSON
 

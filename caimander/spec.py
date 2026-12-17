@@ -275,8 +275,17 @@ def _current(doc, stem):
             "shots": _shots(task.get("shots"), task_id),
             "ai": _match(_MODEL, task["ai"]) if "ai" in task else None,
             "budget": _budget(task["budget"], where + "budget") if "budget" in task else None,
+            "from": _origin(task.get("from")),
         })
     return data
+
+
+ORIGINS = ("chef",)
+
+
+def _origin(value):
+    """Who asked for the card. Information only: an unknown or wrong value is ignored, it never breaks the file."""
+    return value if isinstance(value, str) and value in ORIGINS else None
 
 
 def _budget(value, field):
@@ -323,7 +332,7 @@ def _legacy(doc, stem):
     tasks = []
 
     def add(title, status):
-        tasks.append({"id": None, "title": title, "desc": "", "status": status, "shots": [], "ai": None, "budget": None})
+        tasks.append({"id": None, "title": title, "desc": "", "status": status, "shots": [], "ai": None, "budget": None, "from": None})
 
     if "tasks" in doc:
         for _, where, task in _task_list(doc["tasks"]):

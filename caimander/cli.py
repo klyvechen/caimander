@@ -48,7 +48,8 @@ def main(argv=None) -> int:
             data = collect(settings)
             try:
                 numbers, totals, today = usage.gather(data, settings, write=False)  # the guard's limits file is not touched
-                text = json.dumps(_report.build(numbers, totals, today, settings, data.at))
+                chef = _report.chef_cards_of(board.projects(data.agents))
+                text = json.dumps(_report.build(numbers, totals, today, settings, data.at, chef))
             except Exception as error:  # the message could carry a path or a line of a log: a fixed one is given instead
                 print(t("cli.report_failed", kind=type(error).__name__), file=sys.stderr)
                 return 1

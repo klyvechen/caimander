@@ -144,11 +144,19 @@ def pools_table(totals, today, config):
     return tuple(table)
 
 
-def build(usage, totals, today, config, generated):
+def chef_cards_of(project_list):
+    """{(project, card id): status} of the cards whose `from` is "chef" (SPEC section 3). For display and this review only."""
+    return {(p.name, task["id"]): task["status"] for p in project_list for task in p.tasks
+            if task.get("from") == "chef" and task["id"]}
+
+
+def build(usage, totals, today, config, generated, chef=None):
     """The weekly report (version 1) for `caimander report --week --json`. usage is the board's Usage, so the numbers
     shown on the board and in the report are the same ones."""
     monday = today - timedelta(days=today.weekday())
     kinds, models, crossing, cards, cache_read, unassigned = {}, {}, {}, {}, 0, 0
+    chef = chef or {}
+    chef_used = 0
     for (day, _, _, project, feature, model), (i, o, cache_write, read) in totals.items():
         when = date.fromisoformat(day)
         if _week(when, monday) != 0:
@@ -157,6 +165,8 @@ def build(usage, totals, today, config, generated):
         cache_read += read
         model = shown_model(model, config.pools)
         kind = kind_of(feature, config.routing)
+        if (project, feature) in chef:
+            chef_used += counted
         kinds[kind] = kinds.get(kind, 0) + counted
         models[model] = models.get(model, 0) + counted
         crossing[kind, model] = crossing.get((kind, model), 0) + counted
@@ -208,7 +218,7 @@ def build(usage, totals, today, config, generated):
                                 lambda: {"kind": "other", "model": "other", "used": 0, "cards": 0}),
         "projects": projects,
         "unassigned": {"used": unassigned, "share": round(unassigned / total, 4) if total else 0.0},
-        "chef_cards": None,  # shortcut: the card field `from` is not in the spec yet; filled in when chef-impl adds it
+        "chef_cards": {"cards": len(chef), "finished": sum(s == "done" for s in chef.values()), "used": chef_used},
         "pools": list(usage.pools),
         "quality": {"stale": usage.guard_stale is not None, "unreadable_projects": sorted(usage.unreadable),
                     "invalid_lines": usage.invalid_lines, "truncated_files": usage.truncated_files,
