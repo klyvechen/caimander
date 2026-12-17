@@ -140,6 +140,19 @@ dev 改動或新增的文案 key（照 8fef8e2 的 `caimander/i18n.py`）：
 | 10 | `guard.stalled` 現在是「需要留意」列裡的第一個 `<span>`，跟其他灰色提示混在一起 | 從 `items` 拿出來，在 `<div class="probs">` 前面另外輸出 `<div class="stall" role="status"><div class="wrap">{guard.stalled}</div></div>`。沒有其他提示時，就只有這條，不輸出空的「需要留意」。做好後刪掉 `stall_mock()` |
 | 11 | 專案頁沒有這條橫帶，只有配額區的 g-stale 虛線框 | 可選：專案頁也輸出同一條橫帶。不做也可以，因為專案頁的配額區已經有過舊的說明句 |
 
+## 4.3 第四輪（guard-core 83ec53a）
+
+dev 做好了 (10)(11)：`board.stall_band()` 在總看板和專案頁都輸出 `.stall` 橫帶，所以 `stall_mock()` 已經刪掉。渲染腳本另外加了守門資料時間在未來 5 分鐘的看板和專案頁（`board-future`、`p-acme-web-future`）。
+
+- **橫帶：**看起來正常。「守門資料停了：它的時間在未來（這台電腦的時間對嗎？）…」中英文都看過，桌機一行，390 寬三行，「?」框沒有被擠掉。
+
+要 dev 改的：
+
+| # | 項目 | 建議 |
+|---|---|---|
+| 12 | 時間在未來時，卡片和配額區的標籤讀起來不通：「用量暫時不明・時間不對時」「Usage unknown for now · at a wrong time」 | `age.off` 改成 zh「時間有誤」、en「clock is off」 |
+| 13 | 專案頁配額區的說明句把 `age.off` 套進 `guard.help.stale`，變成「最後一次收到用量是 時間不對時，…」「The last usage came in at a wrong time, …」 | 時間在未來時改用新的 `guard.help.stale_off`：zh「用量資料的時間在未來，可能是這台電腦的時間不對，所以這裡的數字可能不準，這段時間也不會自動暫停任何工作。請確認電腦時間，並讓 caimander 保持執行。」en「The usage data is dated in the future, so this computer's clock may be wrong and these numbers may be off; nothing is paused automatically meanwhile. Check the clock and keep caimander running.」 |
+
 ## 5. 文件
 
 README 中英兩版的「用量守門」：開頭沿用 dev 的版本（防手滑、提醒，不防故意繞過；卡片額度只是提醒；新納管；手動解除；高水位只是加高門檻；exit code 2），接著是六個步驟的安裝、被擋下時怎麼辦、排錯表，最後一段說明哪些只是減速、不是鎖。
