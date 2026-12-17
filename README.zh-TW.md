@@ -99,7 +99,7 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 | `images` | `{"enabled": true, "max_kb": 500}`：顯示任務截圖，預設關閉。`max_kb` 是每張圖的上限，預設 500，最多 10240（10 MB）。截圖沒辦法像文字一樣遮罩，確定 agent 不會把機密截進去，再打開。 |
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`：每週 token 配額。input、output、寫入快取都算；讀取快取會顯示，但不算進配額。每週從本機時間週一 00:00 開始。 |
 
-| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 120, "max_age": 600, "exempt": []}`：用量守門（見下方「用量守門」）。預設關閉。百分比是相對於卡片或專案的額度；`max_age` 單位是秒；`exempt` 列出永遠不擋的 agent。 |
+| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 110, "max_age": 600, "exempt": []}`：用量守門（見下方「用量守門」）。預設關閉。百分比是相對於卡片或專案的額度；`max_age` 單位是秒；`exempt` 列出永遠不擋的 agent。 |
 | `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`：id 以 `prefix` 開頭的卡片，預設建議用哪個 AI 和多少 token 額度。第一筆符合的生效；卡片自己寫的 `ai`、`budget` 優先。 |
 
 token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀數字），加上用量紀錄檔（SPEC.md 第 9 節）。其他機器的 token，只有在 remotes 設了 `"usage": true` 才會計算（見下方）。
@@ -141,7 +141,7 @@ Agent: demo-dev
 
 守門會提醒、也會擋下已經用完專案（或卡片）token 額度的 agent。**它是防手滑的提醒，不是能擋住故意繞過的 agent 的鎖：**agent 和守門是同一個作業系統使用者，原則上改得到同樣的檔案。請用它管住守規矩的 agent，平常的權限規則照常保留。
 
-hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了）時才回 exit code 2；很大的輸入照該 session 的額度判斷，和其他輸入一樣。進度檔消失、壞掉或改名的 agent，7 天內仍受它最後已知的專案限制；新納管的 agent 看板會標一天（在設定檔的 `agents` 寫上它就算確認）。開發 caimander 本身時：Bash 裡完整寫出 `caimander guard allow`、`install`、`uninstall`，或讀寫上面那三個檔（`caimander` 目錄下的 `guard-limits.json`、`guard-override.json`、`config.json`），也會被擋；請改用 Read／Edit 工具，或請使用者執行。用 `guard allow` 加的額度只在加入的那一週有效（額度本來就是每週算）：週一 00:00（本地時間）起失效，還需要就再執行一次。要手動解除，刪掉限額檔（`~/.cache/caimander/guard-limits.json`），下次掃描會依現有的進度檔重新寫出。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，120% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。有進度檔的 agent 一律受專案額度限制；卡片額度只在剛好一張 `doing` 卡片時才算。**真正的上限是專案額度。**能擋下 agent 的只有專案額度和卡片的 `routing` 額度。卡片自己寫的 `budget` 是被限制的 agent 自己寫的，所以標示「agent 自訂」，只提醒、不擋，而且換一張新卡就從零算。沒有進度檔的 session（你自己的對話）和列在 `guard.exempt` 的 agent 不會被擋。
+hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了）時才回 exit code 2；很大的輸入照該 session 的額度判斷，和其他輸入一樣。進度檔消失、壞掉或改名的 agent，7 天內仍受它最後已知的專案限制；新納管的 agent 看板會標一天（在設定檔的 `agents` 寫上它就算確認）。開發 caimander 本身時：Bash 裡完整寫出 `caimander guard allow`、`install`、`uninstall`，或讀寫上面那三個檔（`caimander` 目錄下的 `guard-limits.json`、`guard-override.json`、`config.json`），也會被擋；請改用 Read／Edit 工具，或請使用者執行。用 `guard allow` 加的額度只在加入的那一週有效（額度本來就是每週算）：週一 00:00（本地時間）起失效，還需要就再執行一次。守門資料停止更新時，守門一律放行；看板最上方的提示條會寫「守門資料停了」，`caimander serve` 也會為每一段停擺送一則 macOS 通知（只有固定的一句話和分鐘數；其他系統目前沒有通知）。要手動解除，刪掉限額檔（`~/.cache/caimander/guard-limits.json`），下次掃描會依現有的進度檔重新寫出。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，之後每次工具呼叫照樣放行、但附上「請收尾：存檔、commit、更新進度」給模型看，110% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。有進度檔的 agent 一律受專案額度限制；卡片額度只在剛好一張 `doing` 卡片時才算。**真正的上限是專案額度。**能擋下 agent 的只有專案額度和卡片的 `routing` 額度。卡片自己寫的 `budget` 是被限制的 agent 自己寫的，所以標示「agent 自訂」，只提醒、不擋，而且換一張新卡就從零算。沒有進度檔的 session（你自己的對話）和列在 `guard.exempt` 的 agent 不會被擋。
 
 三行裝好（Claude Code；加 `--apply` 之前不會改任何東西）：
 

@@ -130,8 +130,13 @@ EN = {
     "config.routing": "config: routing is an array (at most 100) of {{prefix, ai, budget}}; prefix is lower-case "
                       "letters, digits . _ -, and each needs an ai (a model name) or a budget (tokens)",
     "card.ai": "Suggested AI", 
+    "guard.stalled": "Guard stopped: its data was last made {age}, so nothing is being limited. Keep caimander running.",
+    "guard.notify.stalled": "The guard's data has stopped updating ({minutes} min), so nothing is being limited. "
+                            "Keep caimander running.",
     "guard.old_note": "The guard's data had gone out of date, so it let everything through until this scan",
     "guard.say_warn": "caimander: {subject} has used {percent}% of its token budget. It is getting close to the limit.",
+    "guard.say_wrapup": "caimander: {subject} has used {percent}% of its token budget, so the budget is used up. "
+                        "Please wrap up now: save your files, commit, and update your progress.",
     "guard.say_deny": "caimander: {subject} has used {percent}% of its token budget, so this step was stopped. "
                   "Please tell the user.",
     "guard.protected": "caimander: changing the guard's limits is for the user to do, in a terminal. Please tell the user.",
@@ -162,10 +167,10 @@ EN = {
     "guard.stale": "Usage unknown for now \u00b7 {age}", "guard.none": "No limit set",
     "guard.suggest": "Suggested <b>{ai}</b>", "guard.budget": "7-day budget <b>{used} / {limit}</b>",
     "guard.no_budget": "used <b>{used}</b>", "guard.card_used": "7-day use <b>{used}</b>", "guard.gap": " ", "guard.sep": " \u00b7 ", "guard.used": "{used} / {limit} this week",
-    "guard.aria": "{p}% of this week's budget used; reminder at 80%, new work paused at 100%, everything stops at 120%",
-    "guard.help.hold": "This week's budget is used up. The AI finishes the step it is on but takes no new work. "
+    "guard.aria": "{p}% of this week's budget used; reminder at 80%, new work paused at 100%, everything stops at 110%",
+    "guard.help.hold": "This week's budget is used up. The AI takes no new prompts and is told to wrap up: save, commit and update its progress. "
                        "To go on, raise this project's weekly budget.",
-    "guard.help.stop": "Usage is more than 20% over budget, so the AI has stopped, including the work it was on. "
+    "guard.help.stop": "Usage is more than 10% over budget, so the AI has stopped, including the work it was on. "
                        "To go on, raise this project's weekly budget.",
     # not the design's wording: with old data nothing is paused, it does not "follow the real usage"
     "guard.help.stale": "The last usage came in {age}, so these numbers may be out of date, and nothing is "
@@ -298,8 +303,11 @@ ZH = {
     "config.routing": "config: routing 是最多 100 筆的陣列，每筆 {{prefix, ai, budget}}；prefix 是小寫字母、數字和 . _ -，"
                       "且至少要有 ai（模型名稱）或 budget（token）",
     "card.ai": "建議用的 AI", 
+    "guard.stalled": "守門資料停了：最後一次更新是 {age}，目前不會擋任何工作。請讓 caimander 保持執行。",
+    "guard.notify.stalled": "守門資料停了（{minutes} 分鐘沒更新），目前不會擋任何工作。請讓 caimander 保持執行。",
     "guard.old_note": "守門資料曾經過舊，到這次掃描之前一律放行",
     "guard.say_warn": "caimander：{subject} 已用掉 token 額度的 {percent}%，快到上限了。",
+    "guard.say_wrapup": "caimander：{subject} 已用掉 token 額度的 {percent}%，預算用完了。請收尾：存檔、commit、更新進度。",
     "guard.say_deny": "caimander：{subject} 已用掉 token 額度的 {percent}%，所以這一步先擋下。"
                   "請告訴使用者。",
     "guard.protected": "caimander：改守門的額度要由使用者在終端機自己做。請告訴使用者。",
@@ -330,9 +338,9 @@ ZH = {
     "guard.stale": "用量暫時不明・{age}", "guard.none": "沒設上限",
     "guard.suggest": "建議 <b>{ai}</b>", "guard.budget": "7 天配額 <b>{used} / {limit}</b>",
     "guard.no_budget": "已用 <b>{used}</b>", "guard.card_used": "7 天已用 <b>{used}</b>", "guard.gap": "", "guard.sep": "\u3000", "guard.used": "本週 {used} / {limit}",
-    "guard.aria": "本週配額已用 {p}%；用到 80% 提醒，100% 暫停新工作，120% 全部停下",
-    "guard.help.hold": "本週的配額用完了，AI 會做完手上這一步，但不會再接新的工作。要繼續，請提高這個專案的本週配額。",
-    "guard.help.stop": "用量超過配額兩成，AI 已經全部停下，連手上的工作也暫停了。要繼續，請提高這個專案的本週配額。",
+    "guard.aria": "本週配額已用 {p}%；用到 80% 提醒，100% 暫停新工作，110% 全部停下",
+    "guard.help.hold": "本週的配額用完了，AI 不再接新的指令，並被要求收尾：存檔、commit、更新進度。要繼續，請提高這個專案的本週配額。",
+    "guard.help.stop": "用量超過配額一成，AI 已經全部停下，連手上的工作也暫停了。要繼續，請提高這個專案的本週配額。",
     # 和設計稿不同：資料過舊時什麼都不會被暫停，並不是「仍照實際用量判斷」
     "guard.help.stale": "最後一次收到用量是 {age}，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。",
     "guard.help.none": "這個專案沒設每週上限，所以不會暫停。想控制用量，可以替它設一個本週配額。",

@@ -25,6 +25,17 @@ def read(path):
     return doc if isinstance(doc, dict) else None
 
 
+def stalled(path, max_age, now, since=None):
+    """Seconds the guard's data has been standing still when that is longer than max_age, else None.
+
+    A missing or unreadable file stands still since `since` (when the watcher started), so a first scan gets its time."""
+    doc = read(path)
+    made = doc.get("generated") if doc else None
+    if type(made) is not int:
+        made = since
+    return int(now - made) if made is not None and now - made > max_age else None
+
+
 def _count(value):
     return value if type(value) is int and 0 <= value <= MAX_EXTRA else 0
 

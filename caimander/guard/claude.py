@@ -80,6 +80,8 @@ def respond(action, kind, message=""):
         return Response(2, "", message)
     if action == "warn":
         return Response(0, json.dumps({"systemMessage": message}))
+    if action == "wrapup":  # text for the model next to the tool result; no permissionDecision, so no gate is loosened
+        return Response(0, json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": message}}))
     if kind == "prompt":
         return Response(0, json.dumps({"decision": "block", "reason": message}))
     return Response(0, json.dumps({"hookSpecificOutput": {

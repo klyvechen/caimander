@@ -13,7 +13,7 @@ from types import SimpleNamespace as N
 from unittest import mock
 from datetime import datetime, timedelta
 
-from caimander import board, config, i18n, spec, usage
+from caimander import board, config, i18n, notify, server, spec, usage
 from caimander.guard import claude, cli, core, install, judge, limits
 
 from .test_usage import NOW, Case, snap
@@ -36,13 +36,14 @@ def decide(used, budget, age=0, **kw):
 class DecideTest(unittest.TestCase):
     def test_the_edges_of_each_threshold(self):
         for used, want in ((0, "allow"), (79, "allow"), (80, "warn"), (99, "warn"), (100, "block_prompt"),
-                           (119, "block_prompt"), (120, "block_tool"), (5000, "block_tool")):
+                           (109, "block_prompt"), (110, "block_tool"), (5000, "block_tool")):
             self.assertEqual(want, decide(used, 100), used)
 
     def test_exact_arithmetic_on_odd_budgets(self):
         self.assertEqual("allow", decide(7, 9))      # 77.7%
         self.assertEqual("warn", decide(8, 9))       # 88.9%
-        self.assertEqual("block_prompt", decide(10, 9))
+        self.assertEqual("block_prompt", decide(19, 18))  # 105.6%
+        self.assertEqual("block_tool", decide(10, 9))     # 111.1%
         self.assertEqual("allow", decide(10 ** 9 * 8 // 10 - 1, 10 ** 9))
 
     def test_no_budget_or_zero_budget_is_no_limit(self):
@@ -69,7 +70,7 @@ class DecideTest(unittest.TestCase):
         self.assertEqual("warn", core.action("warn", "prompt"))
         self.assertEqual("allow", core.action("warn", "tool"))
         self.assertEqual("deny", core.action("block_prompt", "prompt"))
-        self.assertEqual("allow", core.action("block_prompt", "tool"))  # a call under way is not cut off at 100
+        self.assertEqual("wrapup", core.action("block_prompt", "tool"))  # a call goes on, with a note to wrap up
         self.assertEqual({"deny"}, {core.action("block_tool", k) for k in ("prompt", "tool")})
         self.assertEqual("allow", core.action("allow", "prompt"))
 
@@ -127,7 +128,7 @@ def hook_json(event, **fields):
 
 
 def doc(used=0, budget=100, now=1000, doing=("oauth",), **more):
-    return dict({"version": 1, "generated": now, "lang": "en", "thresholds": [80, 100, 120], "max_age": 600,
+    return dict({"version": 1, "generated": now, "lang": "en", "thresholds": [80, 100, 110], "max_age": 600,
                  "exempt": [], "agents": {"demo-dev": {"project": "acme", "doing": list(doing)}},
                  "cards": {"acme/oauth": {"used": used, "budget": budget, "ai": None}}, "projects": {},
                  "sessions": {"s1": "demo-dev"}}, **more)
@@ -220,6 +221,30 @@ class HookTest(Case):
             self.assertEqual(0, p.code)
             self.assertEqual(prompt, "" if not p.out else "warn" if "systemMessage" in p.out else "block", used)
             self.assertEqual(tool, "deny" if "deny" in t_.out else "", used)
+
+    def test_past_the_budget_a_tool_call_goes_on_with_a_note_to_wrap_up_and_a_prompt_does_not(self):
+        self.put(doc(used=105))  # of 100
+        answer = self.run_hook(self.tool(command="ls"))
+        self.assertEqual(0, answer.code)
+        out = json.loads(answer.out)["hookSpecificOutput"]
+        self.assertEqual({"hookEventName", "additionalContext"}, set(out))  # no permissionDecision: no gate is loosened
+        self.assertIn("wrap up", out["additionalContext"])
+        self.assertIn("105%", out["additionalContext"])
+        self.assertNotIn("SECRET-CONVERSATION", answer.out)
+        self.assertEqual("block", json.loads(self.run_hook(self.prompt()).out)["decision"])
+        self.put(doc(used=109))
+        self.assertIn("additionalContext", self.run_hook(self.tool(command="ls")).out)
+        self.put(doc(used=110))
+        self.assertEqual("deny", json.loads(self.run_hook(self.tool(command="ls")).out)["hookSpecificOutput"]["permissionDecision"])
+        self.put(doc(used=85))
+        self.assertEqual("", self.run_hook(self.tool(command="ls")).out)  # a warning is for the user at the prompt only
+
+    def test_the_wrap_up_words_follow_the_language(self):
+        d = doc(used=105)
+        d["lang"] = "zh-Hant"
+        self.put(d)
+        text = json.loads(self.run_hook(self.tool(command="ls")).out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("請收尾：存檔、commit、更新進度", text)
 
     def test_message_names_card_percent_and_how_to_add_but_nothing_else(self):
         self.put(doc(used=125))
@@ -526,8 +551,8 @@ class FileTest(Case):
         self.assertIn(i18n.t("guard.old_note"), late.notes)
 
     def test_levels_on_the_board_use_the_same_edges_as_the_hook(self):
-        for used, css in ((79, "g-ok"), (80, "g-warn"), (99, "g-warn"), (100, "g-hold"), (119, "g-hold"),
-                          (120, "g-stop"), (500, "g-stop")):
+        for used, css in ((79, "g-ok"), (80, "g-warn"), (99, "g-warn"), (100, "g-hold"), (109, "g-hold"),
+                          (110, "g-stop"), (500, "g-stop")):
             u = usage_with({}, projects={"acme": used})
             html = board.guard_bar("acme", 100, u)
             self.assertIn('class="gd %s"' % css, html, used)
@@ -550,12 +575,12 @@ class FileTest(Case):
 
     def test_bar_width_and_the_help_sentences(self):
         html = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 60}), big=True)
-        self.assertIn("width:50.0%", html)  # the bar runs to 120%
+        self.assertIn("width:54.5%", html)  # the bar runs to 110%
         self.assertNotIn("gh", html.replace('class="gd', ""))
-        hold = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 110}), big=True)
-        self.assertIn("finishes the step it is on", hold)
+        hold = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 105}), big=True)
+        self.assertIn("told to wrap up", hold)
         self.assertIn("weekly_tokens", hold)
-        self.assertIn("width:91.7%", hold)
+        self.assertIn("width:95.5%", hold)
         small = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 110}))
         self.assertNotIn('class="gh"', small)
         off = board.guard_bar("acme", 100, board.Usage(0, 0, 0, {"acme": 110}))
@@ -608,6 +633,69 @@ class FileTest(Case):
         data.agents[0].tasks[0]["status"] = "waiting"
         page = board.render_project(data, "acme", {"acme": 1000}, result)
         self.assertEqual(1, page.split("Needs you")[1].split("</ul>")[0].count('class="gc'))
+
+    def test_a_guard_that_stopped_is_told_once_and_again_only_after_it_came_back(self):
+        self.spend(130)
+        self.run_usage(self.doing())
+        shown = mock.Mock(return_value=True)
+        web = server.Board(self.config, "T" * 43)
+        web.started = NOW.timestamp() - 5000
+        at = NOW.timestamp()
+        self.assertFalse(web.watch(at + 100, shown))
+        self.assertTrue(web.watch(at + 700, shown))  # 700 s without an update, limit 600
+        self.assertEqual(1, shown.call_count)
+        self.assertIn("11 min", shown.call_args[0][0])
+        web.watch(at + 800, shown)
+        web.watch(at + 3000, shown)
+        self.assertEqual(1, shown.call_count)  # the same stop is said once
+        with open(self.path) as f:
+            made = json.load(f)
+        made["generated"] = int(at) + 3500
+        with open(self.path, "w") as f:
+            json.dump(made, f)
+        self.assertFalse(web.watch(at + 3600, shown))  # it is back
+        web.watch(at + 5000, shown)
+        self.assertEqual(2, shown.call_count)
+        self.assertNotIn(self.home, shown.call_args[0][0])
+
+    def test_a_missing_file_gets_its_first_scan_time_and_a_guard_that_is_off_says_nothing(self):
+        web = server.Board(self.config, "T" * 43)
+        shown = mock.Mock(return_value=True)
+        web.started = 1000
+        web.watch(1500, shown)
+        self.assertEqual(0, shown.call_count)
+        web.watch(1700, shown)
+        self.assertEqual(1, shown.call_count)
+        off = server.Board(self.config._replace(guard=config.Guard(enabled=False)), "T" * 43)
+        off.started = 1000
+        off.watch(99999, shown)
+        self.assertEqual(1, shown.call_count)
+
+    def test_a_notification_that_cannot_be_shown_is_tried_again(self):
+        web = server.Board(self.config, "T" * 43)
+        web.started = 1000
+        self.assertFalse(web.watch(9000, mock.Mock(return_value=False)))
+        sent = mock.Mock(return_value=True)
+        self.assertTrue(web.watch(9060, sent))
+
+    def test_the_header_says_the_guard_stopped_where_it_is_hard_to_miss(self):
+        u = usage_with({}, projects={"acme": 10})._replace(guard=True, guard_stale=700)
+        html = board.problem_strip(N(problems=[], agents=[]), u)
+        self.assertIn("Guard stopped", html)
+        self.assertIn("11m ago", html)
+        i18n.set_lang("zh-Hant")
+        self.assertIn("守門資料停了", board.problem_strip(N(problems=[], agents=[]), u))
+        i18n.set_lang("en")
+        self.assertNotIn("Guard stopped", board.problem_strip(N(problems=[], agents=[]), u._replace(guard_stale=None)))
+
+    def test_the_notification_never_runs_a_real_command_here_and_keeps_to_macos(self):
+        with mock.patch("caimander.notify.subprocess.run") as run, mock.patch("caimander.notify.sys.platform", "darwin"):
+            self.assertTrue(notify.send("Stopped (12 min)"))
+            self.assertEqual("osascript", run.call_args[0][0][0])
+            self.assertFalse(notify.send('has "quotes"'))
+        with mock.patch("caimander.notify.subprocess.run") as run, mock.patch("caimander.notify.sys.platform", "linux"):
+            self.assertFalse(notify.send("Stopped"))
+            run.assert_not_called()
 
     def test_a_failed_write_shows_stale_and_a_gap_is_a_note(self):
         self.run_usage(self.doing())
@@ -946,7 +1034,7 @@ class SpecConfigTest(unittest.TestCase):
     def test_config_guard_and_routing(self):
         c = config.parse({"guard": {"enabled": True, "warn": 70, "max_age": 300, "exempt": ["demo-pm"]},
                           "routing": [{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 5000}, {"prefix": "x", "budget": 9}]})
-        self.assertEqual((True, (70, 100, 120), 300, ("demo-pm",)), (c.guard.enabled, tuple(c.guard.thresholds), c.guard.max_age, c.guard.exempt))
+        self.assertEqual((True, (70, 100, 110), 300, ("demo-pm",)), (c.guard.enabled, tuple(c.guard.thresholds), c.guard.max_age, c.guard.exempt))
         self.assertEqual(("fix-", "claude-haiku-5-5", 5000), tuple(c.routing[0]))
         self.assertEqual(config.Guard(), config.parse({}).guard)
         for bad in ({"guard": {"warn": 110}}, {"guard": {"nope": 1}}, {"guard": {"enabled": 1}}, {"guard": {"max_age": 0}},

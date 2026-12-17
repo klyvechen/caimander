@@ -10,9 +10,10 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import board, i18n, images, usage
+from . import board, i18n, images, notify, usage
 from .collect import collect
 from .config import reply_link
+from .guard import limits
 from .i18n import t
 from .spec import NAME, SHOT_NAME
 
@@ -60,6 +61,7 @@ class Board:
         self.lock = threading.Lock()
         self.data, self.usage, self.read_at = None, None, 0.0
         self.failures = {}
+        self.started, self.notified = time.time(), False
 
     def collected(self):
         with self.lock:
@@ -68,7 +70,36 @@ class Board:
                 usage.refresh_remotes(self.config)  # in the background; shows on a later load
                 self.usage = usage.safe_update(self.data, self.config)
                 self.read_at = time.monotonic()
-            return self.data, self.usage
+            return self.data, self.with_stall(self.usage)
+
+    def stall(self, now=None):
+        """Seconds the guard's data has stood still (None: it is fine, or the guard is off). Read from the file itself,
+        so it holds when a scan fails or hangs."""
+        if not self.config.guard.enabled:
+            return None
+        return limits.stalled(limits.LIMITS, self.config.guard.max_age, time.time() if now is None else now, self.started)
+
+    def with_stall(self, summary):
+        stall = self.stall()
+        return summary._replace(guard_stale=stall) if stall is not None and summary is not None else summary
+
+    def watch(self, now=None, send=notify.send):
+        """One check: tell the user once when the guard's data has stopped, and again only after it has come back."""
+        stall = self.stall(now)
+        if stall is None:
+            self.notified = False
+        elif not self.notified:
+            i18n.set_lang(self.config.lang)
+            self.notified = bool(send(t("guard.notify.stalled", minutes=stall // 60)))
+        return self.notified
+
+    def keep_watching(self):
+        while True:
+            try:
+                self.watch()
+            except Exception:  # a failed check must not end the loop
+                pass
+            time.sleep(min(60, self.config.guard.max_age / 3))
 
     def keep_fresh(self):
         while True:
@@ -233,6 +264,7 @@ def serve(config, port):
     threading.Thread(target=server.board.collected, daemon=True).start()
     if config.guard.enabled:  # the guard reads a file each scan writes, so scan without waiting for a visitor
         threading.Thread(target=server.board.keep_fresh, daemon=True).start()
+        threading.Thread(target=server.board.keep_watching, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
