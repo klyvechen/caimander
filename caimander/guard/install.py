@@ -5,6 +5,7 @@ import os
 import stat
 from datetime import datetime
 
+from ..files import read_regular, write_atomic
 from ..i18n import t
 
 MAX_BYTES = 1024 * 1024
@@ -13,17 +14,11 @@ MAX_BYTES = 1024 * 1024
 def read(path):
     """(text, parsed) of the settings file; ("", {}) when there is none. ValueError (no file text in it) when it is not JSON."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        raw = read_regular(path, MAX_BYTES)
     except FileNotFoundError:
         return "", {}
     except OSError:
         raise ValueError(t("guard.cannot_open"))
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise ValueError(t("guard.cannot_open"))
-        raw = os.read(fd, MAX_BYTES + 1)
-    finally:
-        os.close(fd)
     try:
         text = raw.decode("utf-8")
         if len(raw) > MAX_BYTES:
@@ -70,10 +65,5 @@ def change(tool, path, remove, apply, now):
         os.chmod(backup, mode)
         result["backup"] = os.path.basename(backup)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp = "%s.%d.tmp" % (path, os.getpid())
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(after)
-    os.chmod(temp, mode)  # permission stays as it was
-    os.replace(temp, path)
+    write_atomic(path, after, mode)  # permission stays as it was
     return dict(result, applied=True, code="guard.done")

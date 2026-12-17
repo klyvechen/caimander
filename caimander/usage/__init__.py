@@ -58,12 +58,7 @@ def update(data, config):
     summary = _summary(totals, today, known, shared, read | {config.machine})
     stale, gap = _write_limits(data, config, summary, memo["sessions"])
     notes = notes + gap
-    cards = {}
-    for p in known:
-        for task in p.tasks:
-            card = limits.card_numbers(config, summary, p.name, task) if task["id"] else None
-            if card:
-                cards["%s/%s" % (p.name, task["id"])] = card
+    cards = limits.card_table(config, summary, known)
     return summary._replace(
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),

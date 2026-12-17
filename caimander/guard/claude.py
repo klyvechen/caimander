@@ -1,8 +1,7 @@
 """Claude Code: hook JSON in, hook answer out, and the settings.json entries. Everything specific to it is here."""
 import json
-from typing import NamedTuple
 
-from . import core
+from .core import Response
 
 NAME = "claude"
 MARK = "caimander guard claude"  # the command we add; this is how our entries are found again
@@ -10,12 +9,6 @@ SETTINGS = "~/.claude/settings.json"
 EVENTS = (("UserPromptSubmit", None), ("PreToolUse", "*"))
 KINDS = {"UserPromptSubmit": "prompt", "PreToolUse": "tool"}
 MAX_TEXT = 200000
-
-
-class Response(NamedTuple):
-    code: int
-    out: str = ""
-    err: str = ""
 
 
 def _strings(value, depth=0):

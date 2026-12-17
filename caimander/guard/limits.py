@@ -2,8 +2,8 @@
 import json
 import os
 import re
-import stat
 
+from ..files import read_regular
 from ..spec import NAME
 
 LIMITS = "~/.cache/caimander/guard-limits.json"
@@ -17,18 +17,10 @@ KEY = re.compile(r"%s(/%s)?" % (NAME.pattern, NAME.pattern))  # "project" or "pr
 def read(path):
     """The parsed file, or None when it is missing, not a regular file, too big or not a JSON object."""
     try:
-        fd = os.open(os.path.expanduser(path), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    except OSError:
-        return None
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return None
-        raw = os.read(fd, MAX_BYTES + 1)
+        raw = read_regular(os.path.expanduser(path), MAX_BYTES)
         doc = json.loads(raw) if len(raw) <= MAX_BYTES else None
     except (OSError, ValueError, RecursionError):
         return None
-    finally:
-        os.close(fd)
     return doc if isinstance(doc, dict) else None
 
 
@@ -46,12 +38,8 @@ def extra(overrides, key):
 def build(data, config, summary, sessions, now):
     """What the guard reads: no text of any card, no path, only ids, counts and times."""
     from ..board import projects  # not at the top: the guard command must start fast
-    cards, agents = {}, {}
-    for p in projects(data.agents):
-        for task in p.tasks:
-            card = card_numbers(config, summary, p.name, task)
-            if task["id"] and card:
-                cards["%s/%s" % (p.name, task["id"])] = card
+    agents = {}
+    cards = card_table(config, summary, projects(data.agents))
     for a in data.agents:  # every agent with a status file, a broken one too: spoiling the file must not lift the limit
         project = a.project or config.agent_projects.get(a.agent)
         if a.machine == config.machine and project:
@@ -63,6 +51,17 @@ def build(data, config, summary, sessions, now):
             "agents": agents, "cards": cards,
             "projects": {p: {"used": summary.projects.get(p, 0), "budget": b} for p, b in config.budgets.items()},
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
+
+
+def card_table(config, summary, known):
+    """"project/card" -> card_numbers, for the cards that have a budget or a suggested tool."""
+    table = {}
+    for p in known:
+        for task in p.tasks:
+            card = card_numbers(config, summary, p.name, task) if task["id"] else None
+            if card:
+                table["%s/%s" % (p.name, task["id"])] = card
+    return table
 
 
 def card_numbers(config, summary, project, task):

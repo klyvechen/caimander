@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 
 from .. import i18n
+from ..files import write_atomic
 from ..i18n import t
 from . import claude, core, install, judge, limits
 
@@ -19,20 +20,21 @@ def _terminal(tty):
 
 def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRIDE):
     """The answer to one hook call. Anything unexpected is a plain allow: the guard never breaks the tool."""
+    quiet = tool.respond("allow", "", "")  # each tool says "nothing to say" in its own way
     event = tool.parse(raw)
     if event is None:
-        return claude.Response(0)
+        return quiet
     if event["kind"] == "tool" and core.touches_limits(event["text"]):
         return tool.respond("deny", "tool", t("guard.protected"))  # even when the data is old or missing
     doc = limits.read(limits_path)
     if not doc:
-        return claude.Response(0)
+        return quiet
     if doc.get("lang") in i18n.LANGS:
         i18n.set_lang(doc["lang"])
     verdict = judge(event, doc, limits.read(override_path), now)
     todo = core.action(verdict.decision, event["kind"])
     if todo == "allow":
-        return claude.Response(0)
+        return quiet
     key = "guard.say_warn" if todo == "warn" and verdict.decision == core.WARN else "guard.say_deny"
     return tool.respond(todo, event["kind"], t(key, subject=verdict.subject, percent=verdict.percent))
 
@@ -56,9 +58,8 @@ def allow(key, tokens, now, override_path=limits.OVERRIDE, limits_path=limits.LI
     allowed = dict(current.get("allow", {}))
     total = min(limits.extra(current, key) + tokens, limits.MAX_EXTRA)
     allowed[key] = {"tokens": total, "at": int(now)}
-    from ..usage.common import save_json  # not at the top: this import is slow
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    save_json(path, {"version": 1, "allow": allowed})
+    write_atomic(path, json.dumps({"version": 1, "allow": allowed}, separators=(",", ":")))
     return {"ok": True, "code": "guard.allowed", "params": {"key": key, "tokens": tokens}, "total": total}
 
 

@@ -7,6 +7,13 @@ ORDER = (ALLOW, WARN, BLOCK_PROMPT, BLOCK_TOOL)
 MAX_AGE = 600  # seconds; older limits data is not trusted, so everything is let through
 
 
+class Response(NamedTuple):
+    """What a hook process does: exit code, stdout, stderr. Each tool's respond() builds one in its own format."""
+    code: int
+    out: str = ""
+    err: str = ""
+
+
 class Thresholds(NamedTuple):
     """Percent of the budget. Past warn: say so; past block_prompt: no new prompt; past block_tool: no tool call."""
     warn: int = 80

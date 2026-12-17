@@ -7,6 +7,7 @@ from typing import Dict, NamedTuple, Optional, Tuple, Union
 
 from .i18n import LANGS, t
 from .images import DEFAULT_MAX_KB
+from .files import write_atomic
 from .guard.core import MAX_AGE, Thresholds, valid
 from .spec import MAX_BUDGET, NAME, SKILL, clean_text
 
@@ -106,12 +107,7 @@ def save(doc, path=DEFAULT_PATH) -> Config:
     settings = parse(doc)
     path = os.path.expanduser(path)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    temp = "%s.%d.tmp" % (path, os.getpid())
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(doc, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(temp, path)
+    write_atomic(path, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
     return settings
 
 

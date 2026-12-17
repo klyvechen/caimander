@@ -173,7 +173,7 @@ class HookTest(Case):
                 self.assertNotIn("permissionDecision\": \"ask", self.run_hook(raw).out)
 
     def test_missing_old_or_broken_files_let_everything_through(self):
-        self.assertEqual(cli.claude.Response(0), self.run_hook(self.prompt()))
+        self.assertEqual(core.Response(0), self.run_hook(self.prompt()))
         self.put(doc(used=999))
         self.assertEqual("", self.run_hook(self.prompt(), now=1000 + 601).out)
         with open(self.limits, "w") as f:
