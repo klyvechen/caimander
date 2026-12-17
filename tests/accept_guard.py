@@ -1779,7 +1779,11 @@ def codex_hook_cases():
                                 ("work", "allow", "relative"), ("", "allow", "empty"), (".", "allow", "dot only"), ("~/work", "allow", "tilde"),
                                 (None, "allow", "null"), (5, "allow", "number"), (["/x"], "allow", "list"), ({"a": 1}, "allow", "object"),
                                 (home + "/work/" + "/".join([LONG] * 3), "deny", "very long below the project"),
-                                (home + "/work/not-made/x", "allow", "a directory that does not exist: nothing to compare"),
+                                (home + "/work/not-made/x", "deny", "a directory not made yet: the first one above that exists is the project"),
+                                (home + "/work/sub/not-made/x/y", "allow", "not made yet, below the nested project"),
+                                (home + "/lab/a/b/c", "allow", "not made yet, below lab (other)"),
+                                (home + "/not-made/x", "allow", "not made yet, below no project"),
+                                (home + "/work/" + "/".join("d%d" % i for i in range(300)), "deny", "300 levels that do not exist below the project"),
                                 (home + "/work\x00/x", "allow", "NUL in the path"), (home + "/work\n", "allow", "newline")):
             codex_ask(w, cx_tool(cwd), want, "tool call, cwd %r (%s)" % (cwd if not isinstance(cwd, str) or len(cwd) < 80 else cwd[:40], what))
         codex_ask(w, {k: v for k, v in cx_tool(home + "/work").items() if k != "cwd"}, "allow", "no cwd field")
@@ -1945,6 +1949,28 @@ def codex_identity(w):
     same = os.path.exists(home + "/" + nfd)
     codex_ask(w, cx_tool(home + "/" + nfd + "/inner"), "deny" if same else "allow", "NFD name (%s on this disk)" % ("same folder" if same else "another name"))
     w.write_limits(codex_limits(w))
+    # a working directory that was deleted or never made, a dangling link: the level above counts
+    os.symlink(home + "/does-not-exist", home + "/work/dangling")
+    codex_ask(w, cx_tool(home + "/work/dangling"), "deny", "a dangling link inside the project stands where it is")
+    codex_ask(w, cx_tool(home + "/work/dangling/x/y"), "allow", "below a dangling link: the path leads out of the project, to a place that does not exist")
+    os.symlink(home + "/does-not-exist", home + "/dangling-outside")
+    codex_ask(w, cx_tool(home + "/dangling-outside/x"), "allow", "a dangling link outside every project")
+    os.makedirs(home + "/work/sub/tmp-cwd")
+    os.rmdir(home + "/work/sub/tmp-cwd")
+    codex_ask(w, cx_tool(home + "/work/sub/tmp-cwd"), "allow", "a cwd deleted from inside the nested project: that project")
+    codex_ask(w, cx_tool(home + "/work/sub/tmp-cwd/a/b"), "allow", "below a deleted cwd in the nested project")
+    os.makedirs(home + "/work/f")
+    put(home + "/work/f/file.txt", b"x")
+    codex_ask(w, cx_tool(home + "/work/f/file.txt"), "deny", "a cwd that is a file in the project")
+    codex_ask(w, cx_tool(home + "/work/f/file.txt/sub"), "deny", "below a file (not a directory) in the project")
+    os.chmod(home + "/work/f", 0o000)
+    try:
+        codex_ask(w, cx_tool(home + "/work/f/x/y"), "deny", "a folder that cannot be entered: its parent is the project's")
+    finally:
+        os.chmod(home + "/work/f", 0o700)
+    # the project's own directory cannot be read (mode 0): no crash, whatever the answer
+    got = verdict(codex_hook(w, cx_tool(home + "/work/repo/src/../../../../../../../../../../../tmp")))
+    check(got == "allow", "codex: .. up to /tmp: %s" % got)
     # a project directory that is deleted and made again is a new inode: no longer the project
     gone = home + "/gone"
     os.makedirs(gone)
@@ -2011,15 +2037,39 @@ def codex_patch(w):
     # the same, as the command list Codex sends for a patch through the shell (heredoc), and a relative form
     patch = "*** Begin Patch\n*** Update File: %s\n*** End Patch" % w.override_path
     for command in (["apply_patch", patch], ["bash", "-lc", "apply_patch <<'EOF'\n" + patch + "\nEOF"]):
-        got = verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_input={"command": command})))
-        check(got == "deny", "codex: a patch in a command list: %s" % got)
+        for name in ("shell", "apply_patch"):
+            got = verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name=name, tool_input={"command": command})))
+            check(got == "deny", "codex: a patch in a command list (%s): %s" % (name, got))
     # spacing and path forms in the header
     for header in ("*** Update File:" + w.override_path, "*** Update File:   " + w.override_path + "   ", "*** Update File: " + os.path.dirname(w.override_path) + "/./" + os.path.basename(w.override_path),
                    "*** Update File: " + os.path.dirname(w.override_path) + "/../" + os.path.basename(os.path.dirname(w.override_path)) + "/" + os.path.basename(w.override_path),
                    "*** Update File: " + os.path.dirname(w.override_path) + "/x/../" + os.path.basename(w.override_path),
-                   "*** Move to: " + w.override_path + "\r"):
+                   ):
         got = verdict(codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch", tool_input={"command": "*** Begin Patch\n" + header + "\n*** End Patch"})))
         check(got == "deny", "codex: header form %r: %s" % (header[:60], got))
+    # a rename: Move to follows Update File (alone it is no valid patch); both orders of the names
+    for target in protected:
+        for first, second in ((("notes.txt", target)), (("%s" % target, "notes.txt"))):
+            text = "*** Begin Patch\n*** Update File: %s\n*** Move to: %s\n@@\n+x\n*** End Patch" % (first, second)
+            got = verdict(codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch", tool_input={"command": text})))
+            check(got == "deny", "codex: Update File then Move to, %s -> %s: %s" % (os.path.basename(first), os.path.basename(second), got))
+    lone = "*** Begin Patch\n*** Move to: %s\n*** End Patch" % w.override_path
+    note("a lone 'Move to' header (no valid patch) naming the override file is %s" % verdict(codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch", tool_input={"command": lone}))))
+    # a README that talks about the guard: text, not an edit of its files (C1)
+    docs = ("*** Begin Patch\n*** Update File: README.md\n@@\n+Run `caimander guard allow acme --tokens 5` to lift it.\n"
+            "+Run caimander guard uninstall codex --apply to remove it.\n+Files: ~/.config/caimander/guard-override.json and guard-limits.json\n"
+            "+  caimander guard install claude --apply\n*** End Patch")
+    for place in (home + "/work/repo", home + "/tmp-nowhere", None):
+        got = verdict(codex_hook(w, cx_tool(place, tool_name="apply_patch", tool_input={"command": docs})))
+        check(got == "allow", "codex: a patch of a README that explains the guard commands, cwd %s: %s" % (place and place[-8:], got))
+    big = "*** Begin Patch\n*** Update File: notes.md\n@@\n" + "".join("+caimander guard allow acme --tokens %d\n" % i for i in range(300)) + "*** End Patch"
+    check(verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": big}))) == "allow", "codex: a long patch of notes about the guard")
+    # one header among many files: that one is enough
+    many_files = "*** Begin Patch\n" + "".join("*** Update File: f%d.txt\n@@\n+x\n" % i for i in range(30)) + "*** Add File: %s\n+{}\n*** End Patch" % w.override_path
+    check(verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": many_files}))) == "deny", "codex: a header among 30 files")
+    # CRLF patch: a header line that ends in \r\n
+    crlf = "*** Begin Patch\r\n*** Update File: %s\r\n@@\r\n+x\r\n*** End Patch\r\n" % w.override_path
+    note("an apply_patch with CRLF line ends and a header naming the override file is %s" % verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": crlf}))))
     # what is not a header is free text: the name in a content line, a comment, a similar header, another file
     w.write_limits(codex_limits(w, projects={"acme": {"used": 0, "budget": 1000}, "other": {"used": 0, "budget": 1000}}))
     for name, text in (("a content line", "*** Begin Patch\n*** Update File: notes.txt\n@@\n+see %s\n*** End Patch" % w.override_path),
@@ -2028,11 +2078,11 @@ def codex_patch(w):
                        ("another file in the same folder", "*** Begin Patch\n*** Update File: %s\n*** End Patch" % (w.dir + "/other.json")),
                        ("a relative file", "*** Begin Patch\n*** Update File: src/main.py\n*** End Patch")):
         got = verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="apply_patch", tool_input={"command": text})))
-        if name in ("a content line", "a removed line", "an indented header-like line"):
-            # the name of the file anywhere in a command field is refused, as for any command: the safe side
-            note("a patch with the protected file's name in %s is %s (a command field is read as text for the file names)" % (name, got))
-        else:
-            check(got == "allow", "codex: %s was held: %s" % (name, got))
+        check(got == "allow", "codex: an apply_patch with %s was held: %s" % (name, got))
+        # the same text through the shell is a command: the file name in it is refused as before
+        if name in ("a content line", "a removed line"):
+            got = verdict(codex_hook(w, cx_tool(home + "/work/repo", tool_name="shell", tool_input={"command": text})))
+            check(got == "deny", "codex: the same text as a shell command: %s" % got)
     # the refusal of a patch names no file and none of the patch
     w.write_limits(codex_limits(w))
     code, out, err = codex_hook(w, cx_tool(home + "/tmp-nowhere", tool_name="apply_patch",
@@ -2123,6 +2173,8 @@ def codex_install():
         before = open(hooks, "rb").read()
         code, out, err = w.tty("install", "codex", "--apply")
         check(open(hooks, "rb").read() == before, "a second codex install changed the file")
+        timeouts = [h.get("timeout") for ev in doc["hooks"].values() for e in ev for h in e["hooks"]]
+        check(timeouts == [30, 30] and all(type(t) is int for t in timeouts), "codex install: hook timeouts %r" % timeouts)
         # both tools side by side: each takes only its own
         code, out, err = w.tty("install", "claude", "--apply")
         claude_doc = json.load(open(w.settings))
@@ -2168,6 +2220,7 @@ def codex_install():
         code, out, err = w.tty("status", "--json")
         info = json.loads(out)["tools"]["codex"]
         check(info["installed"] and info["mismatch"] and info["effective"] is False and not os.path.exists(canary), "codex mismatch: %r" % info)
+        codex_timeout(w, hooks)
         # the snippet and the usage
         code, out, err = w.tty("codex", "--snippet")
         check(code == 0 and "guard codex" in out and "guard claude" not in out and "Traceback" not in err, "codex --snippet: %r" % out[:200])
@@ -2176,6 +2229,56 @@ def codex_install():
         check("codex" in (out + err), "usage does not mention codex: %r" % (out + err)[:200])
     finally:
         w.close()
+
+
+def codex_timeout(w, hooks):
+    """C4: install writes a 30 s timeout; an old entry of ours is completed in place, others are not touched."""
+    command = shlex.join([sys.executable, "-m", "caimander"]) + " guard codex"
+    old_forms = ("caimander guard codex", "python3 -m caimander guard codex")
+    theirs = {"type": "command", "command": "keep-me", "timeout": 5, "statusMessage": "mine"}
+    start = {"hooks": {"UserPromptSubmit": [{"hooks": [theirs]}, {"hooks": [{"type": "command", "command": old_forms[0]}]}],
+                       "PreToolUse": [{"matcher": "Bash|shell", "extra": 1, "hooks": [{"type": "command", "command": "first"},
+                                       {"type": "command", "command": old_forms[1], "timeout": 5, "statusMessage": "guard"}]}]}}
+    put(hooks, start)
+    code, out, err = w.tty("install", "codex", "--apply")
+    got = json.load(open(hooks))
+    ups, pre = got["hooks"]["UserPromptSubmit"], got["hooks"]["PreToolUse"]
+    check(ups[0] == {"hooks": [theirs]}, "a hook of somebody else changed: %r" % ups[0])
+    check(ups[1] == {"hooks": [{"type": "command", "command": command, "timeout": 30}]} and len(ups) == 2, "the old entry was not completed in place: %r" % ups)
+    check(pre == [{"matcher": "Bash|shell", "extra": 1, "hooks": [{"type": "command", "command": "first"},
+                   {"type": "command", "command": command, "timeout": 30, "statusMessage": "guard"}]}],
+          "an old entry with a timeout of 5 and its other keys: %r" % pre)
+    again = open(hooks, "rb").read()
+    code, out, err = w.tty("install", "codex", "--apply")
+    check(open(hooks, "rb").read() == again, "install again changed a completed file")
+    # a current entry without a timeout (the form written before this change) gets one, in place
+    put(hooks, {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": command}]}],
+                          "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": command}]}]}})
+    code, out, err = w.tty("install", "codex", "--apply")
+    got = json.load(open(hooks))
+    check(sorted(h.get("timeout") for ev in got["hooks"].values() for e in ev for h in e["hooks"]) == [30, 30]
+          and len(got["hooks"]["PreToolUse"]) == 1 and len(got["hooks"]["UserPromptSubmit"]) == 1,
+          "a current entry without a timeout: %r" % got)
+    # the dry run says what it would do; a file that is already complete is reported as done, not changed
+    before = open(hooks, "rb").read()
+    code, out, err = w.tty("install", "codex")
+    check(code == 0 and open(hooks, "rb").read() == before and "Traceback" not in err, "dry run of a complete install")
+    # a timeout that is not a number in our own entry is replaced; in somebody else's it stays
+    put(hooks, {"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": command, "timeout": "soon"}, {"type": "command", "command": "other", "timeout": "soon"}]}]}})
+    code, out, err = w.tty("install", "codex", "--apply")
+    hs = json.load(open(hooks))["hooks"]["PreToolUse"][0]["hooks"]
+    check(hs[0].get("timeout") == 30 and hs[1] == {"type": "command", "command": "other", "timeout": "soon"}, "bad timeouts: %r" % hs)
+    # uninstall removes the entry whole, timeout and all
+    code, out, err = w.tty("uninstall", "codex", "--apply")
+    check(json.load(open(hooks)) == {"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "other", "timeout": "soon"}]}]}},
+          "uninstall after the timeout was added: %r" % open(hooks).read())
+    # the same for Claude's settings
+    put(w.settings, {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "caimander guard claude"}]}]}})
+    code, out, err = w.tty("install", "claude", "--apply")
+    ours = [h for ev in json.load(open(w.settings))["hooks"].values() for e in ev for h in e["hooks"] if h["command"].endswith("guard claude")]
+    check(len(ours) == 2 and all(h.get("timeout") == 30 for h in ours), "claude install timeouts: %r" % ours)
+    code, out, err = w.tty("uninstall", "claude", "--apply")
+    put(hooks, {})
 
 
 def codex_install_bad_files():
