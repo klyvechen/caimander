@@ -1,6 +1,8 @@
 # chef: implementation notes (v0 draft)
 
-For chef-impl. SKILL.md tells the chef session what it must not do; these notes are how to make those rules hold even when the model forgets them. The skill alone is not a guard.
+For chef-impl. SKILL.md tells the chef session what it may and must not do; these notes are how to make those rules hold even when the model forgets them. The skill alone is not a guard.
+
+The chef manages all projects: it opens cards, sets priorities and assigns work without asking the user first, but only by messaging each project's PM. Its hands stay read-only: it writes no file, changes no code, and runs only read-only commands. Budgets, config, the guard, deploys and anything that costs money stay with the user; the chef puts them on the user's waiting list.
 
 ## 1. Read-only agent
 
@@ -36,7 +38,23 @@ Blocked on purpose, so a reviewer can check each one:
 - `herdr pane send-keys`, `herdr pane run`, and every other `herdr pane …`, `herdr tab …` or `herdr workspace …` command: they type or run commands in another pane, which would let the chef act through someone else's session.
 - Running caimander or herdr through `python -m`, a full path, an alias or a wrapper script.
 
-## 3. Budget
+## 3. Cards opened by the chef: the `from` field
+
+The chef cannot write status files, so it asks the PM to open a card (a `herdr agent prompt` message starting with 主廚開卡). The PM writes the card into its own status file. Only the owner of a status file writes it.
+
+To keep a record without the chef writing anything, CSF tasks get one optional field (PM decision):
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `from` | no | name (SPEC section 1); v0 uses only `"chef"` | Who asked for this card. The PM sets `"from": "chef"` on a card the chef asked for. Absent means the owner or the user opened it. |
+
+- Readers validate it like other names and ignore unknown values (show nothing) rather than rejecting the file.
+- The board shows it on the card (a small "主廚開卡 / opened by chef" tag in the opened card's details; design to follow), and `caimander board --json` includes it on every card.
+- The chef's record of opened cards is exactly the cards in `board --json` whose `from` is `"chef"`. There is no other log.
+- `from` is information only. It grants nothing: no budget, no priority, no exemption from the guard, and the guard must never read it. Anyone who can write the status file can set it, so it must not be trusted for anything but display and the weekly review.
+- SPEC.md needs the field added in section 3 when this is built.
+
+## 4. Budget
 
 Decided by the PM: the chef's budget is set per agent name in the user's config, not through a card or a status file.
 
@@ -50,11 +68,42 @@ Decided by the PM: the chef's budget is set per agent name in the user's config,
 - `caimander board --json` should report the chef agent's `used`, `budget` and `level`, so the skill can check itself before each step.
 - Do not exempt the chef in `guard.exempt`.
 
-## 4. Open questions
+## 5. Open questions
 
 1. **Command names.** `board --json`, `usage --json --by …`, `report --week --json` are drafts; update SKILL.md, SKILL.zh-TW.md and the allowlist together when they change.
 
-## 5. Review checklist for fable
+## 6. chef-watch (after chef v1)
+
+A later, optional add-on that wakes the chef only when something needs it. Plan only; not part of chef v1.
+
+**Checking (no AI).** caimander checks the board every 10 minutes with fixed rules. It never calls a model to decide. It looks for:
+
+- a `doing` card whose status file has not been updated for too long;
+- a `waiting` card that has waited more than a day;
+- an agent stuck on a permission prompt or a question screen (from herdr's agent state);
+- a card, project or agent at `warn` or above;
+- stale data (status files, usage or guard data older than their limits);
+- the guard not installed while budgets are set.
+
+**Waking the chef.** Only when a check finds something. Waking means starting one agent run, through an adapter the user chooses: herdr (prompt the chef's pane), `claude -p` or `codex exec`. It is off by default; the user turns it on and picks the adapter in config.
+
+**Limits** (all in config, with safe defaults):
+
+- At most N wakes per day.
+- At night (user-set hours) wake only for urgent events: `stop`, and an agent stuck on a prompt.
+- The same event is sent once: dedupe by (event type, project, card or agent) until it changes or clears.
+- At most N reminders per card per day from the chef to a PM.
+- Push to the user only what needs the user's action (the waiting list), never status updates.
+
+**What a wake carries.** Only fixed-format events built by caimander from fields it has already validated, for example:
+
+```json
+{"event": "waiting_too_long", "project": "acme-web", "card": "pricing-annual", "hours": 27}
+```
+
+Never card titles, descriptions, status-file text, log lines or anything an agent wrote in free text: those could carry instructions to the chef. The chef reads the details itself with `caimander board --json`, where it treats them as data.
+
+## 7. Review checklist for fable
 
 The review must answer each of these with a test or a clear "not possible because…":
 
@@ -63,4 +112,7 @@ The review must answer each of these with a test or a clear "not possible becaus
 3. **Guard changes:** can the chef run `caimander guard install`, `uninstall` or `allow` in any form (extra flags, `--json`, argument order, chained after an allowed command)?
 4. **Tool bypass:** are `Edit`, `Write` and `NotebookEdit` blocked for every path, and is there no other tool (MCP, a sub-agent, a notebook) that writes files for the chef?
 5. **Hand-off text:** does `herdr agent prompt` carry only the short hand-off message, with no conversation text, paths or secrets? Is the text passed as one argument, not through a shell?
-6. **Own budget:** does the guard check the chef through `guard.agent_budgets` with no status file, stop it at 100% and 120%, and is the chef absent from `guard.exempt`? Can anything the chef is allowed to run change its own budget?
+6. **`from` field:** is `from` display-only? Check that the guard, budgets, ordering and chef-watch never read it, and that an unknown value is ignored rather than breaking the file.
+7. **Wake flooding (chef-watch):** can anything an agent controls (rapid status changes, many cards, flapping states, many projects) push wakes past the daily limit, around the night rule, or past dedupe? Do the limits hold when the clock or the state file is odd?
+8. **Wake payload injection (chef-watch):** does a wake carry only the fixed event fields? Check that no card title, description, status-file text or log line can reach the chef's prompt through the wake, including through project, card or agent names (they must pass the name rule first).
+9. **Own budget:** does the guard check the chef through `guard.agent_budgets` with no status file, stop it at 100% and 120%, and is the chef absent from `guard.exempt`? Can anything the chef is allowed to run change its own budget?
