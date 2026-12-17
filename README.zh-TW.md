@@ -115,6 +115,8 @@ token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀
 
 `caimander report --week --json` 把本週輸出成 JSON 給別的程式讀（主廚角色會用）：按卡片類型（符合的 `routing` 前綴，沒有就是 `other`）、模型（只有屬於你某個池的前綴、或常見模型家族如 `claude-`、`gpt-`、`codex`、`gemini-`、`o1`，且後面只有數字和 `opus`、`haiku`、`mini` 這類已知字的名稱才照原樣顯示，其餘一律 `other`）、類型加模型、專案（含 level 與超額那天）的 token，沒有對到卡片的用量比例，以及 `pools`。只有計入的 token，沒有 agent 名稱、標題或路徑；每個清單最多 50 筆，其餘加總成 `other`，總數不變。它不會寫守門的限額檔，但照常掃描：會寫用量帳本、`usage.json` 和遠端機器的快取（每次執行結果相同）。產生不出報告時，只在 stderr 印一行固定訊息並 exit 1。
 
+`caimander board --json` 用同樣方式把整個看板輸出給主廚角色（專案、卡片與它們的等級和 token、等待中的事項、沒對到卡片的用量比例、額度池）；數字與看板和 report 相同，只有 id 和數字。卡片標題只印還沒完成的卡片，經過遮罩、切成 80 字，放在 `text` 裡並標 `"untrusted": true`；`--no-text` 完全不印。卡片描述不會印出。
+
 `"usage": true` 會一起計算那台機器的 token。遠端需要先安裝 caimander（`pip install git+https://github.com/klyvechen/caimander`）：你的看板會執行 `ssh <host> caimander usage --json`，只取回加總數字，不包含路徑、分支名或訊息代號。那台機器的 `projects` 和 `agents` 對應，要寫在**它自己的** `config.json`。數字每 5 分鐘在背景更新一次，讀不到或資料太舊時，看板上會註明。
 
 ssh 是用非互動模式的 shell 執行指令，這種 shell 的 `PATH` 常常沒有 pip（或 herdr）安裝程式的目錄。**最簡單的做法是在設定檔寫完整路徑，不必改遠端的 shell 設定檔：**

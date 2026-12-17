@@ -3,6 +3,7 @@ import json
 import sys
 
 from . import board, config, i18n, spec, usage
+from . import overview as _overview
 from .usage import report as _report
 from .collect import collect
 from .i18n import t
@@ -34,6 +35,9 @@ def main(argv=None) -> int:
     reporting = commands.add_parser("report", help=t("help.report"))
     reporting.add_argument("--week", action="store_true", required=True)
     reporting.add_argument("--json", action="store_true", required=True)
+    overview = commands.add_parser("board", help=t("help.board"))
+    overview.add_argument("--json", action="store_true", required=True)
+    overview.add_argument("--no-text", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "check":
         return check(args.file)
@@ -51,6 +55,16 @@ def main(argv=None) -> int:
                 chef = _report.chef_cards_of(board.projects(data.agents))
                 text = json.dumps(_report.build(numbers, totals, today, settings, data.at, chef))
             except Exception as error:  # the message could carry a path or a line of a log: a fixed one is given instead
+                print(t("cli.report_failed", kind=type(error).__name__), file=sys.stderr)
+                return 1
+            print(text)
+        elif args.command == "board":
+            usage.refresh_remotes(settings, wait=True)
+            data = collect(settings)
+            try:
+                numbers, totals, today = usage.gather(data, settings, write=False)
+                text = json.dumps(_overview.build(data, numbers, totals, today, settings, data.at, not args.no_text))
+            except Exception as error:  # a fixed message: the real one could carry a path or a line of a log
                 print(t("cli.report_failed", kind=type(error).__name__), file=sys.stderr)
                 return 1
             print(text)

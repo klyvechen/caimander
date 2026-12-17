@@ -364,6 +364,17 @@ class CommandTest(Case):
         self.assertNotIn(SECRET, out)
         self.assertNotIn(self.home, out)
 
+    def test_board_json_has_the_same_numbers_and_no_text_with_no_text(self):
+        code, out, err = self.run_cli("board", "--json")
+        self.assertEqual((0, ""), (code, err))
+        r = json.loads(out)
+        code, out2, _ = self.run_cli("report", "--week", "--json")
+        rep = json.loads(out2)
+        self.assertEqual((rep["pools"], rep["unassigned"], rep["week"]), (r["pools"], r["unassigned"], r["week"]))
+        self.assertNotIn(SECRET, out)
+        self.assertNotIn(self.home, out)
+        self.assertEqual(0, self.run_cli("board", "--json", "--no-text")[0])
+
     def test_a_failure_while_making_the_report_gives_a_fixed_message_and_no_json(self):
         from unittest import mock
         with mock.patch.object(report, "build", side_effect=OverflowError(self.home + "/" + SECRET)):
