@@ -11,9 +11,9 @@ class Verdict(NamedTuple):
 
 
 def judge(event, doc, overrides, now):
-    """The worse of the card's and the project's decision for the session's one doing card.
+    """The worse of the project's decision and, with exactly one doing card, that card's.
 
-    A session with no known agent, no doing card or more than one: no verdict, so no block."""
+    A session whose agent has no status file (the user's own, ceo) or is exempt: no verdict, so no block."""
     if not doc or not isinstance(doc, dict):
         return Verdict(core.ALLOW)
     try:
@@ -24,11 +24,13 @@ def judge(event, doc, overrides, now):
             return Verdict(core.ALLOW)
         entry = doc["agents"][agent]
         project, doing = entry["project"], entry["doing"]
-        if len(doing) != 1 or doing[0] is None:
-            return Verdict(core.ALLOW)
+        # The project's budget always counts for an agent that has a status file. The card's only when it is
+        # clear which card is meant: the agent writes the cards, so "none" or "two" must not lift a limit.
+        pairs = [(project, doc["projects"].get(project))]
+        if len(doing) == 1 and doing[0] is not None:
+            pairs.insert(0, (project + "/" + doing[0], doc["cards"].get(project + "/" + doing[0])))
         candidates = []
-        for key, item in ((project + "/" + doing[0], doc["cards"].get(project + "/" + doing[0])),
-                          (project, doc["projects"].get(project))):
+        for key, item in pairs:
             if item and item.get("budget"):
                 candidates.append((key, item["used"], item["budget"] + limits.extra(overrides, key)))
         best = Verdict(core.ALLOW)

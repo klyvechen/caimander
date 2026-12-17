@@ -51,7 +51,7 @@ def action(decision, kind):
 
 
 # Only the user changes limits: these in a tool call are refused whatever the budget says.
-_PROTECTED = re.compile(r"guard[\s\"'\\]+(?:allow|install|uninstall)|guard-limits|guard-override|caimander/config\.json", re.I)
+_PROTECTED = re.compile(r"guard(?:[\s\"'\\]+-+[\w-]+(?:=\S*)?)*[\s\"'\\]+(?:allow|install|uninstall)|guard-limits|guard-override|caimander/config\.json", re.I)
 
 
 def touches_limits(text):

@@ -154,7 +154,7 @@ def card_guard(usage, project, card_id):
     css, label, _ = guard_level(usage, item["used"], item["budget"])
     parts = ([t("guard.suggest", ai=e(item["ai"]))] if item["ai"] else []) + [
         t("guard.budget", used=tokens(item["used"]), limit=tokens(item["budget"])) if item["budget"]
-        else t("guard.no_budget", used=tokens(item["used"]))]
+        else t("guard.no_budget", used=tokens(item["used"]))] + ([t("guard.self_set")] if item.get("self") else [])
     return '<span class="gc %s"><span class="gk">%s</span><span class="gs">%s</span></span>' % (
         css, label, t("guard.sep").join(parts))
 

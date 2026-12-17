@@ -138,7 +138,7 @@ The tokens an agent used between its previous commit and this one go to `login-p
 
 ## Usage guard
 
-The guard stops an agent that has used up its card's (or project's) token budget. A card gets a budget from its `budget` field (SPEC section 3) or from `routing`; a project's comes from `budgets`. At 80% the user is warned, at 100% new prompts are refused, at 120% tool calls are refused too. The guard only ever says "allow" (by saying nothing), "warn" or "deny": it can never override another hook's refusal. It does not stop a session that has no single `doing` card, or an agent listed in `guard.exempt`.
+The guard stops an agent that has used up its card's (or project's) token budget. A card gets a budget from its `budget` field (SPEC section 3) or from `routing`; a project's comes from `budgets`. At 80% the user is warned, at 100% new prompts are refused, at 120% tool calls are refused too. The guard only ever says "allow" (by saying nothing), "warn" or "deny": it can never override another hook's refusal. An agent with a status file is always held to its project's budget; its card's budget counts only while exactly one card is `doing`. A card may lower the routing budget but never raise it (a budget an agent wrote for itself, with no routing, is marked "set by the agent"). A session with no status file (your own conversation) and agents listed in `guard.exempt` are never stopped.
 
 Install in three lines (Claude Code; nothing is changed until `--apply`):
 

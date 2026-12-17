@@ -52,9 +52,10 @@ def build(data, config, summary, sessions, now):
             card = card_numbers(config, summary, p.name, task)
             if task["id"] and card:
                 cards["%s/%s" % (p.name, task["id"])] = card
-        for a in p.agents:
-            if a.machine == config.machine:
-                agents[a.agent] = {"project": p.name, "doing": [t["id"] for t in a.tasks if t["status"] == "doing"]}
+    for a in data.agents:  # every agent with a status file, a broken one too: spoiling the file must not lift the limit
+        project = a.project or config.agent_projects.get(a.agent)
+        if a.machine == config.machine and project:
+            agents[a.agent] = {"project": project, "doing": [t["id"] for t in a.tasks if t["status"] == "doing"]}
     named = {name: s for name, s in sessions.items() if s in agents}
     guard = config.guard
     return {"version": 1, "generated": int(now.timestamp()), "lang": config.lang,
@@ -67,9 +68,12 @@ def build(data, config, summary, sessions, now):
 def card_numbers(config, summary, project, task):
     """{used, budget, ai} for a card with a budget or a suggested tool, else None. The card's own fields win over routing."""
     route = next((r for r in config.routing if (task["id"] or "").startswith(r.prefix)), None)
-    budget = task.get("budget") or (route.budget if route else None)
+    own, routed = task.get("budget"), route.budget if route else None
+    # The card is written by the agent it limits: it may lower the routing budget, never raise it.
+    budget = min(own, routed) if own and routed else own or routed
     ai = task.get("ai") or (route.ai if route else None)
     if not (budget or ai):
         return None
     used = sum(summary.tables.get(project, {}).get(task["id"], {}).values())
-    return {"used": used, "budget": budget, "ai": ai}
+    # "self": the only budget is one the agent wrote for itself, so it is a suggestion, not a limit the user set
+    return {"used": used, "budget": budget, "ai": ai, "self": bool(own and not routed)}

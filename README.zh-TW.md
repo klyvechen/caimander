@@ -139,7 +139,7 @@ Agent: demo-dev
 
 ## 用量守門
 
-守門會擋下已經用完卡片（或專案）token 額度的 agent。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，120% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。沒有唯一一張 `doing` 卡片的 session，和列在 `guard.exempt` 的 agent，都不會被擋。
+守門會擋下已經用完卡片（或專案）token 額度的 agent。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，120% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。有進度檔的 agent 一律受專案額度限制；卡片額度只在剛好一張 `doing` 卡片時才算。卡片只能調低 routing 的額度，不能調高（沒有 routing 時，agent 自己寫的額度只是建議值，會標示「agent 自訂」）。沒有進度檔的 session（你自己的對話）和列在 `guard.exempt` 的 agent 不會被擋。
 
 三行裝好（Claude Code；加 `--apply` 之前不會改任何東西）：
 

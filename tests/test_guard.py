@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import unittest
+from types import SimpleNamespace as N
 from unittest import mock
 from datetime import datetime, timedelta
 
@@ -92,9 +93,20 @@ class JudgeTest(unittest.TestCase):
         d["cards"]["acme/oauth"]["used"] = 85
         self.assertEqual(("warn", "acme/oauth", 85), tuple(judge(self.event, doc(used=85), None, 1000)))
 
-    def test_no_doing_card_many_or_unknown_agent_exempt_agent_are_not_blocked(self):
-        for d in (doc(used=999, doing=()), doc(used=999, doing=("a", "b")), doc(used=999, doing=(None,)),
-                  doc(used=999, exempt=["demo-dev"]), doc(used=999, sessions={})):
+    def test_the_project_budget_counts_whatever_the_agent_writes_on_its_cards(self):
+        over = {"acme": {"used": 130, "budget": 100}}
+        for doing in ((), ("a", "b"), (None,), ("oauth",)):
+            v = judge(self.event, doc(used=0, doing=doing, projects=over), None, 1000)
+            self.assertEqual(("block_tool", "acme"), (v.decision, v.subject), doing)
+        # the card's budget is only looked at when exactly one card is doing
+        for doing in ((), ("a", "b"), (None,)):
+            self.assertEqual("allow", judge(self.event, doc(used=999, doing=doing), None, 1000).decision, doing)
+        self.assertEqual("block_tool", judge(self.event, doc(used=999), None, 1000).decision)
+
+    def test_only_sessions_without_a_status_file_and_exempt_agents_are_not_blocked(self):
+        over = {"acme": {"used": 130, "budget": 100}}
+        for d in (doc(used=999, projects=over, exempt=["demo-dev"]), doc(used=999, projects=over, sessions={}),
+                  doc(used=999, projects=over, agents={})):
             self.assertEqual("allow", judge(self.event, d, None, 1000).decision)
 
     def test_agent_from_the_event_wins_over_sessions(self):
@@ -391,7 +403,7 @@ class FileTest(Case):
         data, result = self.run_usage(self.doing())
         self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
         d = limits.read(self.path)
-        self.assertEqual({"used": 130, "budget": 100, "ai": "claude-x"}, d["cards"]["acme/oauth"])
+        self.assertEqual({"used": 130, "budget": 100, "ai": "claude-x", "self": False}, d["cards"]["acme/oauth"])
         self.assertEqual({"demo-dev": {"project": "acme", "doing": ["oauth"]}}, d["agents"])
         self.assertEqual("demo-dev", d["sessions"]["s1"])
         self.assertEqual({"acme": {"used": 130, "budget": 1000}}, d["projects"])
@@ -490,6 +502,46 @@ class FileTest(Case):
 
 def usage_with(cards, projects=None, **more):
     return board.Usage(0, 0, 0, projects or {}, cards=cards, **dict({"guard": True}, **more))
+
+
+class AgentCannotRaiseItsOwnLimitTest(Case):
+    def setUp(self):
+        super().setUp()
+        i18n.set_lang("en")
+        self.addCleanup(i18n.set_lang, "en")
+
+    def number(self, routing, **task):
+        summary = N(tables={"acme": {"oauth": {"demo-dev": 10}}})
+        return limits.card_numbers(N(routing=routing), summary, "acme", dict({"id": "oauth"}, **task))
+
+    def test_the_card_may_lower_the_routing_budget_never_raise_it(self):
+        route = (config.Route("oa", None, 100),)
+        self.assertEqual(100, self.number(route, budget=10 ** 9)["budget"])  # raised: ignored
+        self.assertEqual(100, self.number(route)["budget"])                  # deleted: routing stays
+        self.assertEqual(40, self.number(route, budget=40)["budget"])        # lowered: taken
+        self.assertFalse(self.number(route, budget=40)["self"])
+        own = self.number((), budget=500)                                    # no routing: only a suggestion
+        self.assertEqual((500, True), (own["budget"], own["self"]))
+        self.assertIsNone(self.number(()))
+
+    def test_the_board_marks_a_budget_the_agent_wrote_itself(self):
+        for mine, shown in ((True, True), (False, False)):
+            u = usage_with({"acme/oauth": {"used": 5, "budget": 100, "ai": None, "self": mine}})
+            self.assertEqual(shown, "(set by the agent)" in board.card_guard(u, "acme", "oauth"))
+
+    def test_a_broken_status_file_does_not_lift_the_project_limit(self):
+        self.config = self.config._replace(guard=config.Guard(enabled=True), agent_projects={"demo-dev": "acme"})
+        broken = snap("demo-dev", None)._replace(error="bad")
+        self.run_usage(broken)
+        d = limits.read(self.home + "/.cache/caimander/guard-limits.json")
+        self.assertEqual({"project": "acme", "doing": []}, d["agents"]["demo-dev"])
+
+    def test_flags_between_guard_and_the_subcommand_do_not_hide_it(self):
+        for text in ("caimander guard --json allow acme/x --tokens 5", "caimander guard -j install claude",
+                     "python3 -m caimander guard --json --lang=en uninstall claude", "caimander 'guard' '--json' 'allow'"):
+            self.assertTrue(core.touches_limits(text), text)
+        self.assertFalse(core.touches_limits("caimander guard --json status"))
+        self.assertFalse(core.touches_limits("guard --json claude"))
 
 
 class SpecConfigTest(unittest.TestCase):
