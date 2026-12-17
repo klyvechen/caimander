@@ -228,12 +228,10 @@ class CodexProjectTest(Case):
         os.makedirs(away)
         with open(away + "/.git", "w") as f:  # names wide's real worktree directory, but it is not that worktree
             f.write("gitdir: %s/.git/worktrees/theirs\n" % wide)
-        self.assertEqual("", limits.main_repo(away))
         self.assertIsNone(limits.project_at(dirs, away))
         forged = os.path.realpath(self.home) + "/forged"      # the same lie with files of its own: wide never agrees
         os.makedirs(forged)
         self.forge(forged, forged + "/.git-fake/worktrees/w", wide + "/.git")
-        self.assertEqual("", limits.main_repo(forged))
         self.assertIsNone(limits.project_at(dirs, forged))
         self.session(away)
         self.run_usage(snap())
@@ -242,26 +240,34 @@ class CodexProjectTest(Case):
             if text:
                 with open(away + "/.git", "w") as f:
                     f.write(text)
-            self.assertEqual("", limits.main_repo(away), name)
+            self.assertIsNone(limits.project_at(limits.directories(self.config.project_paths), away), name)
+
+    def admin(self, name, top, back=True, common=True, gitfile=True):
+        """A worktree's administrative folder in self.repo, and its top folder, each file as git writes it unless left out."""
+        admin = self.repo + "/.git/worktrees/" + name
+        os.makedirs(admin, exist_ok=True)
+        os.makedirs(top, exist_ok=True)
+        for file, text, wanted in (("gitdir", top + "/.git\n", back), ("commondir", "../..\n", common)):
+            if wanted:
+                with open(admin + "/" + file, "w") as f:
+                    f.write(text)
+        if gitfile:
+            with open(top + "/.git", "w") as f:
+                f.write("gitdir: %s\n" % admin)
+        return admin
 
     def test_a_pipe_where_a_git_file_should_be_is_not_waited_for(self):
         import signal
         from caimander.guard import limits
-        for name in ("pipe-a", "pipe-b"):
-            where = os.path.realpath(self.home) + "/" + name
-            os.makedirs(where)
-            if name == "pipe-a":
-                os.mkfifo(where + "/.git")
-            else:
-                os.makedirs(self.repo + "/.git/worktrees/p", exist_ok=True)
-                with open(where + "/.git", "w") as f:
-                    f.write("gitdir: %s/.git/worktrees/p\n" % self.repo)
-                os.mkfifo(self.repo + "/.git/worktrees/p/commondir")
+        for name in ("gitdir", "commondir", "top"):
+            where = os.path.realpath(self.home) + "/pipe-" + name
+            admin = self.admin("pipe-" + name, where, back=name != "gitdir", common=name != "commondir", gitfile=name != "top")
+            os.mkfifo({"gitdir": admin + "/gitdir", "commondir": admin + "/commondir", "top": where + "/.git"}[name])
             signal.signal(signal.SIGALRM, lambda *a: (_ for _ in ()).throw(AssertionError("waited for a pipe")))
             signal.alarm(5)
             try:
-                self.assertEqual("", limits.main_repo(where))
-                self.assertIsNone(limits.project_at(limits.directories(self.config.project_paths), where))
+                self.assertEqual("", limits._worktree_top(self.repo + "/.git", "pipe-" + name), name)
+                self.assertIsNone(limits.project_at(limits.directories(self.config.project_paths), where), name)
             finally:
                 signal.alarm(0)
 
@@ -282,12 +288,60 @@ class CodexProjectTest(Case):
         self.assertIsNone(found[2])    # its parent had no header: its own folder is all there is
 
     def test_a_broken_or_odd_git_file_is_no_worktree(self):
+        from caimander.guard import limits
         odd = os.path.realpath(self.home) + "/odd"
-        os.makedirs(odd)
+        self.admin("odd", odd)
+        self.assertEqual(odd, limits._worktree_top(self.repo + "/.git", "odd"))
         for text in ("", "gitdir:", "gitdir: /nonexistent/x", "not a gitdir line", "gitdir: " + "x" * 10000):
             with open(odd + "/.git", "w") as f:
                 f.write(text)
-            self.assertEqual("", limits_main_repo(odd), text[:20])
+            self.assertEqual("", limits._worktree_top(self.repo + "/.git", "odd"), text[:20])
+            self.assertIsNone(limits.project_at(limits.directories(self.config.project_paths), odd), text[:20])
+
+    def test_the_scan_lists_the_worktrees_and_the_guard_reads_no_git_file(self):
+        from caimander.guard import limits
+        dirs = limits.directories(self.config.project_paths)
+        self.assertEqual({limits.identity(os.stat(self.wt)), limits.identity(os.stat(self.repo))}, set(dirs))
+        self.assertEqual(["acme", "acme"], sorted(dirs.values()))
+        os.remove(self.wt + "/.git")                      # with the file gone the list still holds, until the next scan
+        self.assertEqual("acme", limits.project_at(dirs, self.wt + "/src"))
+        self.assertIsNone(limits.project_at(limits.directories(self.config.project_paths), self.wt))
+        self.assertFalse(hasattr(limits, "main_repo"))
+
+    def test_a_worktree_made_after_the_scan_is_unknown_until_the_next_scan(self):
+        from caimander.guard import limits
+        dirs = limits.directories(self.config.project_paths)
+        late = os.path.realpath(self.home) + "/late"
+        self.admin("late", late)
+        self.assertIsNone(limits.project_at(dirs, late))                                    # the stated gap
+        self.assertEqual("acme", limits.project_at(limits.directories(self.config.project_paths), late))
+
+    def test_a_worktree_is_found_in_a_repository_directly_under_the_project_folder_and_not_deeper(self):
+        from caimander.guard import limits
+        base = os.path.realpath(self.home) + "/work"
+        for rel in ("under", "deep/er"):
+            os.makedirs(base + "/" + rel + "/.git/worktrees/w")
+            top = os.path.realpath(self.home) + "/wt-" + rel.replace("/", "-")
+            os.makedirs(top)
+            with open(base + "/" + rel + "/.git/worktrees/w/commondir", "w") as f:
+                f.write("../..\n")
+            with open(base + "/" + rel + "/.git/worktrees/w/gitdir", "w") as f:
+                f.write(top + "/.git\n")
+            with open(top + "/.git", "w") as f:
+                f.write("gitdir: %s/%s/.git/worktrees/w\n" % (base, rel))
+        dirs = limits.directories(((base, "wide"),))
+        self.assertEqual("wide", limits.project_at(dirs, os.path.realpath(self.home) + "/wt-under"))
+        self.assertIsNone(limits.project_at(dirs, os.path.realpath(self.home) + "/wt-deep-er"))
+
+    def test_the_numbers_are_capped_and_a_linked_admin_folder_or_a_repo_link_is_not_followed(self):
+        from caimander.guard import limits
+        os.symlink(self.repo + "/.git/worktrees/wt", self.repo + "/.git/worktrees/alias")
+        self.assertEqual("", limits._worktree_top(self.repo + "/.git", "alias"))
+        self.assertEqual(self.wt, limits._worktree_top(self.repo + "/.git", "wt"))
+        for n in range(limits.MAX_WORKTREES + 5):
+            self.admin("w%03d" % n, os.path.realpath(self.home) + "/many/%03d" % n)
+        dirs = limits.directories(self.config.project_paths)
+        self.assertLessEqual(len(dirs), limits.MAX_WORKTREES + 2)
 
     def test_a_session_started_from_another_follows_the_one_it_came_from(self):
         root = self.session(self.repo)
@@ -338,11 +392,6 @@ class CodexProjectTest(Case):
         self.run_usage(snap())
         (row,) = self.rows()
         self.assertEqual("acme", row["project"])
-
-
-def limits_main_repo(path):
-    from caimander.guard import limits
-    return limits.main_repo(path)
 
 
 class RecordsTest(Case):

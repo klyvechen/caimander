@@ -2948,6 +2948,14 @@ def cu_worktrees():
             # a folder only the text knows (deleted worktree under a configured path) is held by the guard through the folder above it
             held = verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(cwd)).encode(), timeout=25)) == "deny"
             check(held == (want == "acme"), "codex-usage: %s: the guard holds=%s, the ledger says %r" % (name, held, want))
+        # the hook reads no .git file: the worktree stays known with its .git file gone, until the next scan
+        os.remove(wt + "/.git")
+        check(verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(wt)).encode(), timeout=25)) == "deny", "worktree-list: the guard lost a worktree whose .git file was removed")
+        # the gap, stated in SPEC: a worktree made after the last scan is not known to the guard until the next one
+        late = c.worktree("wt-late")
+        check(verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(late)).encode(), timeout=25)) != "deny", "worktree-list: a worktree made after the scan was known at once")
+        w.scan()
+        check(verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(late)).encode(), timeout=25)) == "deny", "worktree-list: a worktree was not known after the next scan")
     finally:
         c.close()
 
