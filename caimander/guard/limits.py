@@ -61,6 +61,7 @@ def _used(items, key):
     return value if type(value) is int and value >= 0 else 0
 
 
+MAX_PATHS = 500  # directories of the config's projects; this file is the user's own and private, the hook never prints one
 HOLD_DAYS = 7  # a known agent whose status file stays gone this long is let go
 NEW_HOURS = 24  # how long the board says an agent is newly limited
 
@@ -113,6 +114,7 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
     guard = config.guard
     return {"version": 1, "generated": int(when), "week": week, "lang": config.lang,
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
+            "paths": {p: project for p, project in config.project_paths[:MAX_PATHS]},
             "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
 

@@ -9,6 +9,7 @@ from . import claude
 NAME = "codex"
 MARK = "caimander guard codex"  # what is written when no command is given
 SETTINGS = "~/.codex/hooks.json"
+BY_CWD = True  # a Codex session has no status file: its project is the one its working directory is in
 
 parse, session_of, respond = claude.parse, claude.session_of, claude.respond
 

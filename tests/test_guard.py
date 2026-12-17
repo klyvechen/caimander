@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from caimander import board, config, i18n, notify, server, spec, usage
 from caimander.guard import Verdict, claude, cli, codex, core, install, judge, limits
 
-from .test_usage import NOW, Case, snap
+from .test_usage import NOW, SECRET, Case, snap
 
 T = core.Thresholds()
 
@@ -670,13 +670,13 @@ class CodexInstallTest(InstallTest):
     def test_the_hook_speaks_codex_json_and_the_same_judgement(self):
         limits_path, override = os.path.join(self.home, "l.json"), os.path.join(self.home, "o.json")
         with open(limits_path, "w") as f:
-            json.dump(doc(used=130), f)
+            json.dump(doc(used=0, projects={"acme": {"used": 130, "budget": 100}}, paths={"/w": "acme"}, sessions={}, agents={}), f)
         out = io.StringIO()
         raw = hook_json("UserPromptSubmit", prompt="x", session_id="s1", cwd="/w", turn_id="u")
         self.assertEqual(0, cli.main(["codex"], stdin=io.BytesIO(raw), out=out, now=1000,
                                      limits_path=limits_path, override_path=override))
         self.assertEqual("block", json.loads(out.getvalue())["decision"])
-        raw = hook_json("PreToolUse", tool_name="apply_patch", session_id="s1", tool_use_id="c1",
+        raw = hook_json("PreToolUse", tool_name="apply_patch", session_id="s1", tool_use_id="c1", cwd="/w",
                         tool_input={"command": "*** Begin Patch\n*** Update File: x\n*** End Patch"})
         out.seek(0), out.truncate()
         cli.main(["codex"], stdin=io.BytesIO(raw), out=out, now=1000, limits_path=limits_path, override_path=override)
@@ -687,6 +687,70 @@ class CodexInstallTest(InstallTest):
 
 
 
+
+class CodexQuotaTest(HookTest):
+    """Codex has no status file: its session is held to the budget of the project its directory belongs to."""
+
+    def setUp(self):
+        super().setUp()
+        self.paths = {"/work/acme": "acme", "/work/acme/vendor": "acme-lib", "/work/other": "other"}
+
+    def put_projects(self, **used):
+        projects = {name: {"used": u, "budget": 100} for name, u in used.items()}
+        self.put(doc(used=0, projects=projects, paths=self.paths, sessions={}, agents={}, cards={}))
+
+    def ask(self, cwd, raw=None, name="codex", **more):
+        raw = raw or hook_json("UserPromptSubmit", prompt="SECRET-CONVERSATION", session_id="t1", cwd=cwd)
+        return cli.hook(codex, raw, 1000, self.limits, self.override)
+
+    def test_the_longest_directory_decides_and_only_the_project_budget_counts(self):
+        self.put_projects(acme=130, **{"acme-lib": 10, "other": 10})
+        self.assertIn("block", self.ask("/work/acme").out)                    # acme is over
+        self.assertIn("block", self.ask("/work/acme/src/deep").out)           # inside it
+        self.assertEqual(core.Response(0), self.ask("/work/acme/vendor"))     # the longer one, acme-lib, is fine
+        self.assertEqual(core.Response(0), self.ask("/work/acme/vendor/x/y"))
+        self.assertEqual(core.Response(0), self.ask("/work/other"))
+        self.assertIn("block", self.ask("/work/acme/vendor/../src").out)      # .. is resolved before it is compared
+        self.assertEqual(core.Response(0), self.ask("/work/acmeX"))           # a name that only starts the same is not inside
+
+    def test_a_directory_that_belongs_to_no_project_is_let_through(self):
+        self.put_projects(acme=500)
+        for cwd in ("/elsewhere", "/", "", "relative/dir", "/work"):
+            self.assertEqual(core.Response(0), self.ask(cwd), cwd)
+        self.assertEqual(core.Response(0), cli.hook(codex, hook_json("UserPromptSubmit", prompt="x"), 1000, self.limits, self.override))
+
+    def test_the_levels_and_the_tool_calls_work_as_for_claude(self):
+        call = hook_json("PreToolUse", tool_name="Bash", session_id="t1", cwd="/work/acme", tool_input={"command": "ls"})
+        for used, prompt, tool in ((85, None, None), (105, "block", "additionalContext"), (112, "block", "deny")):
+            self.put_projects(acme=used)
+            asked, called = self.ask("/work/acme").out, self.ask("/work/acme", call).out
+            self.assertEqual(prompt is not None, "block" in asked, used)
+            self.assertEqual(tool is None, called == "", used)
+            if tool:
+                self.assertIn(tool, called)
+
+    def test_no_path_is_ever_printed(self):
+        self.put_projects(acme=130)
+        for raw in (None, hook_json("PreToolUse", tool_name="Bash", session_id="t1", cwd="/work/acme", tool_input={"command": "ls"})):
+            out = self.ask("/work/acme", raw)
+            self.assertTrue(out.out)
+            self.assertNotIn("/work", out.out + out.err)
+            self.assertIn("acme", out.out)  # the project's name, which is an id
+        self.put(doc(used=0, projects={"x y": {"used": 999, "budget": 1}}, paths={"/work/x": "x y"}, sessions={}, agents={}, cards={}))
+        out = self.ask("/work/x")
+        self.assertNotIn("x y", out.out)  # not a plain id: not repeated
+
+    def test_exempting_codex_lets_it_through_and_claude_sessions_are_unchanged(self):
+        self.put_projects(acme=130)
+        self.assertTrue(self.ask("/work/acme").out)
+        d = doc(used=0, projects={"acme": {"used": 130, "budget": 100}}, paths=self.paths, sessions={}, agents={}, cards={}, exempt=["codex"])
+        self.put(d)
+        self.assertEqual(core.Response(0), self.ask("/work/acme"))
+        # a Claude session with no agent (the user's own) is still never stopped, whatever its directory
+        self.put_projects(acme=130)
+        raw = hook_json("UserPromptSubmit", prompt="x", session_id="mine", cwd="/work/acme")
+        self.assertEqual(core.Response(0), cli.hook(claude, raw, 1000, self.limits, self.override))
+        self.assertTrue(cli.hook(codex, raw, 1000, self.limits, self.override).out)
 
 class AllowTest(Case):
     def setUp(self):
@@ -765,8 +829,8 @@ class FileTest(Case):
         self.assertEqual("demo-dev", d["sessions"]["s1"])
         self.assertEqual({"acme": {"used": 130, "budget": 1000}}, d["projects"])
         self.assertEqual(NOW.timestamp(), d["generated"])
-        self.assertNotIn("PLANTED", json.dumps(d))
-        self.assertNotIn(self.home, json.dumps(d))
+        self.assertNotIn("PLANTED", json.dumps({k: v for k, v in d.items() if k != "paths"}))  # no text; the directories are in "paths"
+        self.assertEqual(["acme"], list(d["paths"].values()))
         event = {"kind": "prompt", "session": "s1", "agent": None}
         self.assertEqual(("block_tool", "acme/oauth", 130), tuple(judge(event, d, None, d["generated"])))
         self.assertEqual(result.cards["acme/oauth"]["used"], 130)
@@ -775,6 +839,18 @@ class FileTest(Case):
         self.config = self.config._replace(guard=config.Guard())
         self.run_usage(self.doing())
         self.assertFalse(os.path.exists(self.path))
+
+    def test_the_limits_file_keeps_the_project_directories_privately_and_a_claude_stop_does_not_print_them(self):
+        self.spend(130)
+        self.run_usage(self.doing())
+        doc_ = limits.read(self.path)
+        self.assertEqual({self.home + "/" + SECRET: "acme"}, doc_["paths"])
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
+        out = cli.hook(claude, hook_json("UserPromptSubmit", session_id="s1", prompt="x", cwd=self.home + "/" + SECRET),
+                       NOW.timestamp() + 5, self.path, self.home + "/none.json")
+        self.assertIn("block", out.out)
+        self.assertNotIn(SECRET, out.out + out.err)
+        self.assertNotIn(self.home, out.out + out.err)
 
     def test_turning_the_guard_off_releases_a_file_that_was_limiting_at_once(self):
         self.spend(130)

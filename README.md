@@ -162,7 +162,7 @@ Do these in your own terminal, not through an agent: the guard commands refuse t
 
 To remove it: `caimander guard uninstall claude --apply` takes out exactly the entries that run `caimander guard claude`. Add `--json` to `status`, `install`, `uninstall` or `allow` for machine-readable output.
 
-Codex also works: use `codex` in place of `claude` in the commands above (it edits `~/.codex/hooks.json`, with the same full-path command and the same check by `status`). Codex runs a new hook only after you have reviewed and trusted it (its `/hooks` screen). A Codex session has no status file, so for now the hook only stops commands that touch the limits files; quotas are not applied to Codex until sessions can be tied to an agent.
+Codex also works: use `codex` in place of `claude` in the commands above (it edits `~/.codex/hooks.json`, with the same full-path command and the same check by `status`). Codex runs a new hook only after you have reviewed and trusted it (its `/hooks` screen). A Codex session has no status file, so it is held to the budget (`budgets`) of the project whose directory (`projects.<name>.paths` in the config) it works in, the longest matching directory winning; there is no card budget, a session in a directory that belongs to no project is not stopped, and `"exempt": ["codex"]` under `guard` lets Codex through. The limits file now lists those directories (it is your own private cache; the hook never prints a path). **Codex is stopped by a project's budget, but Codex's own token use is not yet counted in that project's usage**, because Codex's log does not say which project a session belongs to; until that is done, Codex is stopped only by what other tools have used.
 
 ### When it stops something
 

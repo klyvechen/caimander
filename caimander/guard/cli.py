@@ -31,6 +31,7 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
         return quiet
     if event is None:
         return quiet
+    event.update(by_cwd=getattr(tool, "BY_CWD", False), source=tool.NAME)
     if event["kind"] == "tool" and core.touches_limits(event["tool"], event["input"]):
         return tool.respond("deny", "tool", t("guard.protected"))  # even when the data is old or missing
     if not doc:

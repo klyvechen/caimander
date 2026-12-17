@@ -163,7 +163,7 @@ hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了�
 
 移除：`caimander guard uninstall claude --apply` 只拿掉執行 `caimander guard claude` 的那幾筆。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
 
-Codex 也支援：上面的指令把 `claude` 換成 `codex` 即可（改的是 `~/.codex/hooks.json`，同樣寫完整路徑、`status` 同樣實際跑一次檢查）。Codex 要你在它的 `/hooks` 畫面審核並信任後，新的 hook 才會執行。Codex 的 session 沒有進度檔，所以目前 hook 只會擋「動到限額檔」的指令；在 session 能對到 agent 之前，額度不套用在 Codex 上。
+Codex 也支援：上面的指令把 `claude` 換成 `codex` 即可（改的是 `~/.codex/hooks.json`，同樣寫完整路徑、`status` 同樣實際跑一次檢查）。Codex 要你在它的 `/hooks` 畫面審核並信任後，新的 hook 才會執行。Codex 的 session 沒有進度檔，所以它受「工作目錄所屬專案」的額度（`budgets`）限制：目錄取設定檔 `projects.<名稱>.paths` 裡最長的符合者；沒有卡片額度；工作目錄不屬於任何專案的 session 不會被擋；在 `guard` 設 `"exempt": ["codex"]` 可以讓 Codex 通過。限額檔現在會列出這些目錄（那是你自己的私人快取；hook 的輸出絕不帶路徑）。**Codex 會被專案額度擋，但它自己的用量目前還沒算進該專案的用量**，因為 Codex 的紀錄看不出 session 屬於哪個專案；在那之前，Codex 只會被其他工具已經用掉的量擋住。
 
 ### 被擋下時
 
