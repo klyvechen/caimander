@@ -1,5 +1,6 @@
 """caimander guard ...  Starts fast: nothing here imports the board or the usage reader (except `allow`, which writes)."""
 import json
+import math
 import os
 import sys
 import time
@@ -77,17 +78,26 @@ def allow(key, tokens, now, override_path=limits.OVERRIDE, limits_path=limits.LI
 
 
 def status(now, limits_path=limits.LIMITS):
-    """{tools: {name: {installed, alongside, error, effective}}, data: {updated_minutes_ago, fresh}}; prints nothing."""
+    """{tools: {name: {installed, alongside, error, effective, slow_seconds, mismatch, mismatch_commands}}, data: {updated_minutes_ago, fresh}}; prints nothing."""
     tools = {}
     for name, tool in TOOLS.items():
         try:
             settings = install.read(os.path.expanduser(tool.SETTINGS))[1]
             installed, others = tool.side_by_side(settings)
             # Written is not the same as working: run what is written, the way the tool will.
-            effective = all(install.selftest(c) for c in tool.commands(settings)) if installed else None
-            tools[name] = {"installed": installed, "alongside": installed and others, "error": None, "effective": effective}
+            # Only what install writes (or wrote before) is run; anything else in that place is somebody's, and is only named.
+            commands = tool.commands(settings) if installed else []
+            known = (install.command_for(name), tool.MARK)
+            odd = [c for c in commands if c not in known]
+            took = [install.selftest(c) for c in commands if c in known]
+            effective = None if not installed else not odd and all(s is not None for s in took)
+            slow = max(took) if effective and took and max(took) > install.SLOW_SECONDS else None
+            tools[name] = {"installed": installed, "alongside": installed and others, "error": None, "effective": effective,
+                           "slow_seconds": None if slow is None else math.ceil(slow),
+                           "mismatch": bool(odd), "mismatch_commands": odd}
         except ValueError as error:
-            tools[name] = {"installed": False, "alongside": False, "error": str(error), "effective": None}
+            tools[name] = {"installed": False, "alongside": False, "error": str(error), "effective": None,
+                           "slow_seconds": None, "mismatch": False, "mismatch_commands": []}
     doc = limits.read(limits_path) or {}
     generated = doc.get("generated")
     if type(generated) is not int:
@@ -111,8 +121,12 @@ def say_status(info):
             line = t("guard.on" if item["installed"] else "guard.off")
             if item["installed"]:
                 line += t("guard.alongside" if item["alongside"] else "guard.alone")
-                if item["effective"] is False:
+                if item.get("mismatch"):
+                    line = t("guard.mismatch", commands="; ".join(item["mismatch_commands"]))
+                elif item["effective"] is False:
                     line = t("guard.ineffective")
+                elif item.get("slow_seconds"):
+                    line += t("guard.slow", n=item["slow_seconds"])
         lines.append("%s: %s" % (name, line))
     data = info["data"]
     lines.append(t("guard.data_off") if data.get("enabled") is False else

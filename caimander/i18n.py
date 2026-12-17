@@ -154,8 +154,11 @@ EN = {
     "guard.nothing_to_remove": "Nothing of caimander's is installed: nothing to change.",
     "guard.will_change": "Will change {path}:", "guard.dry_run": "Dry run: nothing written. Add --apply to write it.",
     "guard.backup": "Backed up to {name}", "guard.done": "Done.",
+    "guard.mismatch": "written in the file, but not run: the command is not the one install writes now ({commands}). "
+                      "Run install --apply again",
+    "guard.slow": ", and it works, but this time it took {n} seconds (the machine may be busy)",
     "guard.data_off": "guard data: the guard is turned off in the config, so nothing is limited",
-    "guard.ineffective": "written in the file but not working: its command did not run (or took over 2 seconds). "
+    "guard.ineffective": "written in the file but not working: its command did not run (or took over 10 seconds). "
                          "Run install --apply again",
     "guard.on": "installed", "guard.off": "not installed", "guard.alongside": ", next to other hooks",
     "guard.alone": ", no other hooks",
@@ -332,8 +335,10 @@ ZH = {
     "guard.nothing_to_remove": "沒有 caimander 加的項目，沒有要改的。",
     "guard.will_change": "會修改 {path}：", "guard.dry_run": "只是預覽，沒有寫入。要寫入請加 --apply。",
     "guard.backup": "已備份為 {name}", "guard.done": "完成。",
+    "guard.mismatch": "已寫入，但沒有執行：指令和目前的安裝不同（{commands}）。請再跑一次 install --apply",
+    "guard.slow": "，生效，但這次花了 {n} 秒（機器可能很忙）",
     "guard.data_off": "守門資料：config 裡守門是關閉的，所以不會限制任何工作",
-    "guard.ineffective": "已寫入但未生效：hook 的指令跑不起來（或超過 2 秒）。請再執行一次 install --apply",
+    "guard.ineffective": "已寫入但未生效：hook 的指令跑不起來（或超過 10 秒）。請再執行一次 install --apply",
     "guard.on": "已安裝", "guard.off": "未安裝", "guard.alongside": "，和其他 hook 並列",
     "guard.alone": "，沒有其他 hook",
     "guard.data_none": "守門資料：還沒有（guard.enabled 開啟後，每次掃描都會寫）",

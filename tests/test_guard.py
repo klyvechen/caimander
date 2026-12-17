@@ -360,7 +360,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_both_forms_are_ours_the_old_one_is_upgraded_in_place_and_removed(self):
         old = claude.add(SETTINGS)  # "caimander guard claude": what older versions wrote
-        new_command = "/opt/my python/bin/python3 -m caimander guard claude"
+        new_command = "'/opt/my python/bin/python3' -m caimander guard claude"
         self.assertTrue(claude.is_ours(claude.MARK))
         self.assertTrue(claude.is_ours("'/opt/my python/bin/python3' -m caimander guard claude"))
         for not_ours in ("/usr/local/bin/caimander guard claude", "caimander guard codex", "gate.sh", "echo caimander guard claude x", "other guard claude", "", None, "'unclosed"):
@@ -474,16 +474,30 @@ class InstallTest(Case):
         self.assertIn(sys.executable, self.text())
         before = self.snapshot()
         info = self.status()
-        self.assertEqual({"installed": True, "alongside": True, "error": None, "effective": True}, info)
+        self.assertEqual({"installed": True, "alongside": True, "error": None, "effective": True, "mismatch": False, "mismatch_commands": []},
+                         {k: v for k, v in info.items() if k != "slow_seconds"})  # how long it took depends on the load
         self.assertEqual(before, self.snapshot())  # no file written, no file created
+
+    def fake_python(self, body):
+        """An interpreter that is a small script: install writes its path, and it does what the test needs."""
+        path = os.path.join(self.home, "bin", "fake python")  # with a space, as a real path may have
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(path, 0o755)
+        patch = mock.patch("caimander.guard.install.sys.executable", path)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.write(self.tool.add(SETTINGS, install.command_for(self.tool.NAME)))
 
     def test_a_command_that_cannot_run_is_written_but_not_working(self):
         self.selftest_env()
-        for command in ("/nonexistent/python -m caimander guard %s", "sh -c 'exit 3' -m caimander guard %s",
-                        "caimander guard %s"):  # the last: the old form, with no caimander on PATH
-            self.write(self.tool.add(SETTINGS, command % self.tool.NAME))
+        for body in ("exit 3", "echo broken >&2; exit 1"):
+            self.fake_python(body)
             info = self.status()
-            self.assertEqual((True, False), (info["installed"], info["effective"]), command)
+            self.assertEqual((True, False, False), (info["installed"], info["effective"], info["mismatch"]), body)
+        self.write(self.tool.add(SETTINGS, self.tool.MARK))  # the old form with no caimander on PATH
+        self.assertEqual((True, False), (self.status()["installed"], self.status()["effective"]))
         out = io.StringIO()
         with terminal(False):
             cli.main(["status"], out=out, err=io.StringIO(), now=1000)
@@ -494,22 +508,94 @@ class InstallTest(Case):
              "data": {"minutes_ago": 1, "fresh": True}}))
         i18n.set_lang("en")
 
+    def test_status_never_runs_a_command_that_install_did_not_write(self):
+        self.selftest_env()
+        name = self.tool.NAME
+        planted = os.path.join(self.home, "PLANTED")
+        both = lambda c: {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": c}]}],
+                                    "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": c}]}]}}
+        # looks like ours (five words) but is not what install writes: named, never run
+        for command in ("/usr/bin/true -m caimander guard %s" % name, "/nonexistent/python -m caimander guard %s" % name,
+                        "'sh' -m caimander guard %s" % name, "touch -m caimander guard %s" % name):
+            self.write(both(command))
+            info = self.status()
+            self.assertEqual((True, False, True, [command]), (info["installed"], info["effective"], info["mismatch"],
+                                                              info["mismatch_commands"]), command)
+        # more than ours does (a script, a shell line): not ours at all, so not touched and not run
+        for command in ("sh -c 'echo x > %s' -m caimander guard %s" % (planted, name),
+                        "echo x > %s; python3 -m caimander guard %s" % (planted, name)):
+            self.write(self.tool.add(both(command), install.command_for(name)))
+            info = self.status()
+            self.assertFalse(os.path.exists(planted), command)
+            self.assertEqual((True, False, True), (info["installed"], info["mismatch"], info["effective"]), command)
+        self.write(both("/nonexistent/python -m caimander guard %s" % name))
+        out = io.StringIO()
+        with terminal(False), mock.patch.dict(os.environ, LANG="en_US.UTF-8"):
+            cli.main(["status"], out=out, err=io.StringIO(), now=1000)
+        line = out.getvalue().split("\n")[0]
+        self.assertIn("not run", line)
+        self.assertIn("/nonexistent/python", line)  # it says which command it is
+        info = dict(self.status(), error=None)  # (status itself sets the language from the environment)
+        i18n.set_lang("zh-Hant")
+        self.assertIn("指令和目前的安裝不同", cli.say_status(
+            {"tools": {name: info}, "data": {"minutes_ago": 1, "fresh": True}}))
+        i18n.set_lang("en")
+
+    def test_a_command_that_does_more_than_ours_is_not_ours_to_install_over_or_remove(self):
+        name = self.tool.NAME
+        merged = ("other-tool check; python3 -m caimander guard %s" % name, "sh -c 'x' -m caimander guard %s" % name,
+                  "python3 -m caimander guard %s && other-tool" % name, "python3 -m caimander guard %s extra" % name,
+                  "a b -m caimander guard %s" % name, "caimander guard %s; other" % name)
+        for command in merged:
+            theirs = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": command}]}],
+                                "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": command}]}]}}
+            self.assertFalse(self.tool.is_ours(command), command)
+            self.write(theirs)
+            self.assertEqual(theirs, self.tool.remove(theirs), command)
+            r = install.change(self.tool, self.path, True, True, self.when)
+            self.assertEqual(("guard.nothing_to_remove", theirs), (r["code"], json.loads(self.text())), command)
+            added = self.tool.add(theirs, install.command_for(name))  # install adds ours next to it, never over it
+            self.assertEqual(2, sum(c["command"] == command for e in added["hooks"].values() for x in e for c in x["hooks"]) // 1 // 1)
+            self.assertEqual(theirs, self.tool.remove(added), command)
+
     def test_a_command_that_takes_too_long_is_not_working_and_not_installed_has_no_verdict(self):
         self.selftest_env()
-        self.write(self.tool.add(SETTINGS, "sh -c 'sleep 5' -m caimander guard %s" % self.tool.NAME))
+        self.fake_python("sleep 5")
         with mock.patch("caimander.guard.install.SELFTEST_SECONDS", 0.3):
             started = time.perf_counter()
             self.assertFalse(self.status()["effective"])
             self.assertLess(time.perf_counter() - started, 3)
         self.write(SETTINGS)
-        self.assertEqual({"installed": False, "alongside": False, "error": None, "effective": None}, self.status())
+        self.assertEqual({"installed": False, "alongside": False, "error": None, "effective": None, "slow_seconds": None,
+                          "mismatch": False, "mismatch_commands": []}, self.status())
+
+    def test_a_slow_start_works_but_is_said_and_only_past_the_limit_it_fails(self):
+        self.selftest_env()
+        self.fake_python("sleep 1.2")
+        self.assertIsNone(self.status()["slow_seconds"])  # 1.2 s is under the 2 s that is worth a word
+        with mock.patch("caimander.guard.install.SLOW_SECONDS", 0.5):
+            info = self.status()
+            self.assertEqual((True, 2), (info["effective"], info["slow_seconds"]))
+            out = io.StringIO()
+            with terminal(False), mock.patch.dict(os.environ, LANG="en_US.UTF-8"):
+                cli.main(["status"], out=out, err=io.StringIO(), now=1000)
+            self.assertIn("it works, but this time it took 2 seconds", out.getvalue().split("\n")[0])
+            i18n.set_lang("zh-Hant")
+            self.assertIn("生效，但這次花了 2 秒", cli.say_status(
+                {"tools": {"claude": dict(info, error=None)}, "data": {"minutes_ago": 1, "fresh": True}}))
+            i18n.set_lang("en")
+        with mock.patch("caimander.guard.install.SELFTEST_SECONDS", 0.3):
+            self.assertFalse(self.status()["effective"])
+        self.assertEqual(10, install.SELFTEST_SECONDS)
+        self.assertEqual(2, install.SLOW_SECONDS)
 
     def test_installing_again_replaces_a_command_that_no_longer_works(self):
         self.selftest_env()
         self.write(self.tool.add(SETTINGS, "/nonexistent/python -m caimander guard %s" % self.tool.NAME))
-        self.assertFalse(self.status()["effective"])
+        self.assertTrue(self.status()["mismatch"])  # not run, and says so
         self.assertEqual(0, cli.main(["install", self.tool.NAME, "--apply"], out=io.StringIO(), err=io.StringIO(), now=1000))
-        self.assertTrue(self.status()["effective"])
+        info = self.status()
+        self.assertEqual((True, False), (info["effective"], info["mismatch"]))
         self.assertEqual(2, self.text().count("-m caimander guard"))  # one per event, none left of the old
         self.assertNotIn("/nonexistent", self.text())
 
@@ -553,7 +639,8 @@ class InstallTest(Case):
         with terminal(False):
             self.assertEqual(0, run("status", "--json"))
         info = json.loads(out.getvalue())
-        self.assertEqual({"installed": True, "alongside": True, "error": None, "effective": True}, info["tools"]["claude"])
+        self.assertEqual({"installed": True, "alongside": True, "error": None, "effective": True, "mismatch": False, "mismatch_commands": []},
+                         {k: v for k, v in info["tools"]["claude"].items() if k != "slow_seconds"})
         self.assertEqual(2, run("install", "nothing"))
         self.assertEqual(2, run("install", "claude", "--force"))
 
