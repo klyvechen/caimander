@@ -1,6 +1,6 @@
 # chef (v0 draft)
 
-> Draft. The commands chef relies on (`caimander board --json`, `usage --json`, `report --week --json`) do not exist yet, so chef cannot be used until chef-impl is done. Names may change.
+> Draft. The commands chef relies on (`caimander board --json`, `report --week --json`, and the `--by`/`--days` options of `usage --json`) do not exist yet, so chef cannot be used until chef-impl is done. Names may change.
 
 chef is a role you put on one of your own AI sessions (Claude Code or Codex). It manages all your caimander projects: it reads the board, opens cards, sets their order and assigns work, always by messaging each project's PM, and it collects what only you can decide. caimander itself still calls no model and needs no API key.
 

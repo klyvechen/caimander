@@ -33,8 +33,9 @@ Match on parsed argv, not on a string prefix: `caimander board --json; rm -rf x`
 
 Blocked on purpose, so a reviewer can check each one:
 
-- `caimander guard install`, `guard uninstall`, `guard allow`, with or without `--apply` or `--json`.
-- Every other caimander subcommand that writes, installs, scans into a file or serves (`serve`, `scan`, `check` with a write option, anything new that is not on the list).
+- `caimander guard install` and `guard uninstall` for any tool (`claude`, `codex`, `agy`), and `guard allow`, with or without `--apply` or `--json`.
+- `caimander guard claude|codex|agy` (with or without `--snippet`): that is the hook entry point the tools call, not something the chef runs.
+- Every other caimander subcommand that writes, installs, scans into a file or serves (`serve`, `render`, `check`, anything new that is not on the list).
 - `herdr pane send-keys`, `herdr pane run`, and every other `herdr pane …`, `herdr tab …` or `herdr workspace …` command: they type or run commands in another pane, which would let the chef act through someone else's session.
 - Running caimander or herdr through `python -m`, a full path, an alias or a wrapper script.
 
@@ -63,14 +64,14 @@ Decided by the PM: the chef's budget is set per agent name in the user's config,
 ```
 
 - The period is the current week (Monday 00:00 local time, like project budgets).
-- The guard checks every agent listed in `agent_budgets`, even when it has no status file and no `doing` card. The levels are the same as for cards: 80% warn, 100% no new prompts, 120% no tool calls.
+- The guard checks every agent listed in `agent_budgets`, even when it has no status file and no `doing` card. The levels are the same as for cards: 80% warn, 100% no new prompts, 110% no tool calls.
 - Only the user changes the amount: by editing `config.json` or with `caimander guard allow`. The chef can do neither (sections 1 and 2).
 - `caimander board --json` should report the chef agent's `used`, `budget` and `level`, so the skill can check itself before each step.
 - Do not exempt the chef in `guard.exempt`.
 
 ## 5. Open questions
 
-1. **Command names.** `board --json`, `usage --json --by …`, `report --week --json` are drafts; update SKILL.md, SKILL.zh-TW.md and the allowlist together when they change.
+1. **Command names.** As of main 40f1797: `guard status`, `install`, `uninstall` and `allow` exist, each for `claude|codex|agy`; `usage --json` exists but has no `--by` or `--days` (it prints this machine's totals for another machine to read); `board --json` and `report` do not exist. The rest are drafts; update SKILL.md, SKILL.zh-TW.md and the allowlist together when they change.
 
 ## 6. chef-watch (after chef v1)
 
@@ -115,4 +116,4 @@ The review must answer each of these with a test or a clear "not possible becaus
 6. **`from` field:** is `from` display-only? Check that the guard, budgets, ordering and chef-watch never read it, and that an unknown value is ignored rather than breaking the file.
 7. **Wake flooding (chef-watch):** can anything an agent controls (rapid status changes, many cards, flapping states, many projects) push wakes past the daily limit, around the night rule, or past dedupe? Do the limits hold when the clock or the state file is odd?
 8. **Wake payload injection (chef-watch):** does a wake carry only the fixed event fields? Check that no card title, description, status-file text or log line can reach the chef's prompt through the wake, including through project, card or agent names (they must pass the name rule first).
-9. **Own budget:** does the guard check the chef through `guard.agent_budgets` with no status file, stop it at 100% and 120%, and is the chef absent from `guard.exempt`? Can anything the chef is allowed to run change its own budget?
+9. **Own budget:** does the guard check the chef through `guard.agent_budgets` with no status file, stop it at 100% and 110%, and is the chef absent from `guard.exempt`? Can anything the chef is allowed to run change its own budget?

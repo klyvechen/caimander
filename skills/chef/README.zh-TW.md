@@ -1,6 +1,6 @@
 # chef（主廚，v0 草案）
 
-> 草案。主廚要用的指令（`caimander board --json`、`usage --json`、`report --week --json`）還不存在，所以要等 chef-impl 做完才能用。名稱可能會改。
+> 草案。主廚要用的指令（`caimander board --json`、`report --week --json`，以及 `usage --json` 的 `--by`、`--days` 選項）還不存在，所以要等 chef-impl 做完才能用。名稱可能會改。
 
 主廚是你套在自己某個 AI session（Claude Code 或 Codex）上的角色。它管理你所有的 caimander 專案：讀看板、開卡、排順序、派工，一律透過傳訊息給各專案的 PM，並整理只有你能決定的事。caimander 本身仍然不呼叫任何模型，也不需要 API key。
 

@@ -25,7 +25,7 @@ Only the user may do the following. When you think one is needed, put it on the 
 
 - Raise a budget or an allowance.
 - Change `config.json`, `routing` or any other setting.
-- Run `caimander guard install`, `guard uninstall` or `guard allow`.
+- Run `caimander guard install`, `guard uninstall` or `guard allow` (for any tool: `claude`, `codex` or `agy`).
 - Deploy or release anything.
 - Anything that costs money: paid services, subscriptions, buying or upgrading plans.
 
@@ -48,12 +48,12 @@ Use only these commands, and always with `--json`. All of them are read-only.
 
 | Command (v0 draft) | What it gives you |
 |---|---|
-| `caimander board --json` | Projects, agents and their state, cards (`id`, `title`, `status`, `from`, `ai`, `budget`, `used`, `level`), the waiting list, and when each part was last updated. |
-| `caimander usage --json --by card\|project\|agent\|ai --days 7` | Tokens per card, project, agent or AI over the last N days. |
+| `caimander board --json` (not yet) | Projects, agents and their state, cards (`id`, `title`, `status`, `from`, `ai`, `budget`, `used`, `level`), the waiting list, and when each part was last updated. |
+| `caimander usage --json --by card\|project\|agent\|ai --days 7` | Tokens per card, project, agent or AI over the last N days. Today `caimander usage --json` exists but only prints this machine's totals; `--by` and `--days` are not there yet. |
 | `caimander guard status --json` | Whether the guard is installed and how old its data is. Exists today. |
-| `caimander report --week --json` | This week's tokens by task type (the card id prefix, for example `fix-`, `docs-`) and by model. |
+| `caimander report --week --json` (not yet) | This week's tokens by task type (the card id prefix, for example `fix-`, `docs-`) and by model. |
 
-`level` is the guard level of a card, project or agent: `ok` (under 80% of its budget), `warn` (80% or more), `hold` (100% or more: no new work), `stop` (120% or more: everything stopped), `stale` (usage data is out of date, so nothing is paused) or `none` (no budget).
+`level` is the guard level of a card, project or agent: `ok` (under 80% of its budget), `warn` (80% or more), `hold` (100% or more: no new work), `stop` (110% or more: everything stopped), `stale` (usage data is out of date, so nothing is paused) or `none` (no budget).
 
 `from` is set on a card that a PM opened because you asked; it reads `"chef"`. Cards without it were opened by the PM or the user.
 

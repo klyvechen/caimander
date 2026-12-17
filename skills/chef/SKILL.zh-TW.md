@@ -25,7 +25,7 @@ caimander 本身不呼叫任何模型，也不需要 API key。你只是使用�
 
 - 加預算或額度。
 - 改 `config.json`、`routing` 或任何設定。
-- 執行 `caimander guard install`、`guard uninstall` 或 `guard allow`。
+- 執行 `caimander guard install`、`guard uninstall` 或 `guard allow`（不論對象是 `claude`、`codex` 或 `agy`）。
 - 部署或發佈任何東西。
 - 任何要花錢的事：付費服務、訂閱、購買或升級方案。
 
@@ -48,12 +48,12 @@ caimander 本身不呼叫任何模型，也不需要 API key。你只是使用�
 
 | 指令（v0 草案） | 會拿到什麼 |
 |---|---|
-| `caimander board --json` | 專案、agent 和狀態、卡片（`id`、`title`、`status`、`from`、`ai`、`budget`、`used`、`level`）、等待清單，以及各部分最後更新的時間。 |
-| `caimander usage --json --by card\|project\|agent\|ai --days 7` | 最近 N 天，依卡片、專案、agent 或 AI 分的 token 用量。 |
+| `caimander board --json`（還沒有） | 專案、agent 和狀態、卡片（`id`、`title`、`status`、`from`、`ai`、`budget`、`used`、`level`）、等待清單，以及各部分最後更新的時間。 |
+| `caimander usage --json --by card\|project\|agent\|ai --days 7` | 最近 N 天，依卡片、專案、agent 或 AI 分的 token 用量。現在已經有 `caimander usage --json`，但只輸出這台機器的總量，還沒有 `--by` 和 `--days`。 |
 | `caimander guard status --json` | 守門有沒有裝好、它的資料多久沒更新。這個指令現在已經有了。 |
-| `caimander report --week --json` | 本週依任務類型（卡片 id 的前綴，例如 `fix-`、`docs-`）和模型分的 token。 |
+| `caimander report --week --json`（還沒有） | 本週依任務類型（卡片 id 的前綴，例如 `fix-`、`docs-`）和模型分的 token。 |
 
-`level` 是卡片、專案或 agent 的守門級別：`ok`（低於配額的 80%）、`warn`（80% 以上）、`hold`（100% 以上：不接新工作）、`stop`（120% 以上：全部停下）、`stale`（用量資料太舊，這段時間什麼都不會暫停）、`none`（沒設配額）。
+`level` 是卡片、專案或 agent 的守門級別：`ok`（低於配額的 80%）、`warn`（80% 以上）、`hold`（100% 以上：不接新工作）、`stop`（110% 以上：全部停下）、`stale`（用量資料太舊，這段時間什麼都不會暫停）、`none`（沒設配額）。
 
 `from` 是 PM 照你的要求開卡時填上的欄位，值是 `"chef"`。沒有這個欄位的卡，是 PM 或使用者自己開的。
 
