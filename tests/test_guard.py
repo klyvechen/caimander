@@ -858,7 +858,9 @@ class FableReviewTest(HookTest):
                     b'{"a": "' + b'\\' * 80001, b'{"k": "' + b'x\\"' * 30000 + b'\\',
                     b'"' * 50000, b'\\' * 90000, b'{"k":"' + b'a\n\\"' * 20000 + b'\\'):
             claude.top_level(raw)
-        self.assertLess(time.perf_counter() - started, 0.5)
+        # about 0.05 s alone; the margin is for a busy machine. A scan that goes back over the string again
+        # needs minutes on this input, so 3 s still tells linear from quadratic.
+        self.assertLess(time.perf_counter() - started, 3)
         self.assertEqual("s1", claude.top_level(b'{"session_id": "s1", "tool_input": {"command": "' + b'\\"' * 40000)["session_id"])
         self.assertEqual("first", claude.top_level(b'{"k": "first", "k": "second"}')["k"])  # a repeated key: the first one
 

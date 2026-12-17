@@ -203,7 +203,7 @@ class LimitsTest(CommitCase):
         commit(self.repo, "[fast-2] b", 3)
         commit(slow, "[slow-2] b", 3)
         open(self.slow, "w").close()
-        with mock.patch.object(commits, "TOTAL_SECONDS", 0.5):
+        with mock.patch.object(commits, "TOTAL_SECONDS", 1.5):
             began = time.monotonic()
             commits.refresh(memo, paths, NOW.timestamp() + 600, since)
         self.assertLess(time.monotonic() - began, 10)  # the fake git sleeps 20 s

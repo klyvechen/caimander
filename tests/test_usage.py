@@ -271,6 +271,7 @@ class RemoteTest(Case):
 
 class SummaryTest(Case):
     def test_weeks_budget_and_unreadable(self):
+        i18n.set_lang("zh-Hant")  # not left over from another test
         for name, days in (("a", 0), ("b", 4), ("c", 5), ("d", 11), ("e", 12), ("f", 40)):
             self.append("status/bot.usage.2026-12.jsonl",
                         {"csf": 0, "ts": (NOW - timedelta(days=days)).isoformat(), "provider": "x",
