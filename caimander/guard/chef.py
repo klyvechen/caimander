@@ -16,6 +16,24 @@ SKILLS = frozenset(("chef",))   # the only skill `Skill` may load
 # variable, an agent cannot change it, and it needs no file and no scan. Only these values count.
 ROLE_ENV = "CAIMANDER_ROLE"
 ROLES = frozenset(("chef",))
+BIG = 1 << 20   # input larger than this is refused for a read-only session: its top-level keys could not all be checked
+
+
+def duplicate_keys(raw):
+    """True when the JSON in raw has an object with the same key twice, at any depth (a reader that takes the first and one that
+    takes the last would see two different calls). Input that is not JSON is not this function's to judge: False."""
+    def pairs(items):
+        keys = [k for k, _ in items]
+        if len(set(keys)) != len(keys):
+            raise KeyError("duplicate")
+        return dict(items)
+    try:
+        json.loads(raw, object_pairs_hook=pairs)
+    except KeyError:
+        return True
+    except (ValueError, RecursionError):
+        return False
+    return False
 MAX_COMMAND = 4000
 MAX_PROMPT = 600
 MARKERS = ("主廚開卡", "主廚派工")  # what a hand-off to a PM starts with (skills/chef)
