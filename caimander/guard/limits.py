@@ -82,11 +82,31 @@ def directories(project_paths):
     return found
 
 
-def project_at(directories, cwd):
+MAX_GITFILE = 4096
+
+
+def main_repo(path):
+    """The main repository of the worktree whose top directory is path ("" when it is not one). Files only, no git run:
+    path/.git is a file "gitdir: <main>/.git/worktrees/<name>", and that directory's commondir names <main>/.git."""
+    try:
+        with open(os.path.join(path, ".git"), "rb") as f:  # a directory here is a repository, not a worktree: IsADirectoryError
+            text = f.read(MAX_GITFILE).decode("utf-8", "replace")
+        if not text.startswith("gitdir:"):
+            return ""
+        gitdir = os.path.join(path, text[7:].strip().splitlines()[0])
+        with open(os.path.join(gitdir, "commondir"), "rb") as f:
+            common = os.path.realpath(os.path.join(gitdir, f.read(MAX_GITFILE).decode("utf-8", "replace").strip()))
+        return os.path.dirname(common) if os.path.basename(common) == ".git" else ""
+    except (OSError, ValueError, IndexError):
+        return ""
+
+
+def project_at(directories, cwd, _worktree=False):
     """The project of the deepest directory, from cwd upwards, that is one of the directories (by identity), or None.
 
     The path is resolved first, so a symlink in it leads to where the session really is. A level that cannot be read
-    (deleted, not made yet, a dangling symlink) is skipped: the level above it is looked at instead."""
+    (deleted, not made yet, a dangling symlink) is skipped: the level above it is looked at instead. A level that is
+    a git worktree is looked at again as its main repository."""
     if not isinstance(directories, dict) or not isinstance(cwd, str) or not cwd.startswith("/"):
         return None
     try:
@@ -100,6 +120,10 @@ def project_at(directories, cwd):
                 project = None
             if project is not None:
                 return project
+            if not _worktree and (main := main_repo(path)):  # a worktree belongs to the project of its main repository
+                project = project_at(directories, main, True)
+                if project is not None:
+                    return project
             parent = os.path.dirname(path)
             if parent == path:
                 return None

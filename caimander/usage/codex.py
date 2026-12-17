@@ -12,8 +12,22 @@ FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "ou
           "reasoning_output_tokens")
 
 
+MAX_PARENTS = 8  # a chain of sessions longer than this (or one that loops) is not followed further
+ID = 36  # a session file ends in its id and ".jsonl": rollout-<time>-<id>.jsonl
+
+
+def forget(files):
+    """Drop the read positions of the Codex logs: the next scan reads them from the start (an event already in the
+    ledger keeps its numbers; only a place it lacked is filled in)."""
+    for path in glob.glob(os.path.expanduser(PATTERN), recursive=True):
+        files.pop(key(path), None)
+
+
 def scan(files, since):
-    for path in sorted(glob.glob(os.path.expanduser(PATTERN), recursive=True)):
+    paths = sorted(glob.glob(os.path.expanduser(PATTERN), recursive=True))
+    by_id = {os.path.basename(p)[-ID - 6:-6]: p for p in paths}
+    roots = {}  # id of a session -> (its working directory, its parent's id), read once per scan
+    for path in paths:
         try:
             if os.path.getmtime(path) < since:
                 continue
@@ -23,13 +37,46 @@ def scan(files, since):
         if f is None:
             continue
         with f:
-            cwd, branch = _meta(f.readline())  # first line; cwd is not kept between runs
+            line = f.readline()
+            cwd, branch = _meta(line)  # first line; cwd is not kept between runs
+            cwd = _root_cwd(line, cwd, by_id, roots)
             memo = files.setdefault(key(path), {})
             for _, line in new_lines(f, memo):
                 if any(w in line for w in WANTED):
                     event = _line(line, memo, cwd, branch)
                     if event:
                         yield event
+
+
+def _parent(line):
+    """The id of the session this one was started from (a subagent, a review), or ""."""
+    try:
+        parent = json.loads(line)["payload"].get("parent_thread_id")
+        return parent if isinstance(parent, str) else ""
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return ""
+
+
+def _root_cwd(line, cwd, by_id, seen):
+    """The working directory of the session at the top of this one's chain of parents: a session started from another
+    belongs to the work of the one it came from. Only the first line of each file is read (never the conversation).
+    A parent that is missing, a chain that loops or is longer than MAX_PARENTS: the last directory that was read."""
+    visited, parent = set(), _parent(line)
+    for _ in range(MAX_PARENTS):
+        if not parent or parent in visited or parent not in by_id:
+            break
+        visited.add(parent)
+        if parent not in seen:
+            f = open_regular(by_id[parent])
+            if f is None:
+                break
+            with f:
+                first = f.readline()
+            seen[parent] = (_meta(first)[0], _parent(first))
+        parent_cwd, grand = seen[parent]
+        cwd = parent_cwd or cwd
+        parent = grand
+    return cwd
 
 
 def _meta(line):

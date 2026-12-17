@@ -137,6 +137,123 @@ class CodexTest(Case):
         self.assertEqual(94, u.this_week)
 
 
+class CodexProjectTest(Case):
+    """Which project a Codex session belongs to: the same folder as the guard finds, worktrees, and the session it came from."""
+
+    def setUp(self):
+        super().setUp()
+        self.n = 0
+        self.repo = os.path.realpath(self.home) + "/repo"
+        os.makedirs(self.repo + "/.git/worktrees/wt")
+        with open(self.repo + "/.git/worktrees/wt/commondir", "w") as f:
+            f.write("../..\n")
+        self.wt = os.path.realpath(self.home) + "/wt"
+        os.makedirs(self.wt)
+        with open(self.wt + "/.git", "w") as f:
+            f.write("gitdir: %s/.git/worktrees/wt\n" % self.repo)
+        self.config = self.with_paths((self.repo, "acme"))
+
+    def with_paths(self, *paths):
+        return config.Config("laptop", (os.path.join(self.home, "status"),), {"acme": 1000}, False, project_paths=tuple(paths))
+
+    def session(self, cwd, parent=None, id=None):
+        """A Codex session file (named after its id, as Codex does) with one token count whose numbers are its own."""
+        self.n += 1
+        id = id or "%036d" % self.n
+        meta = {"type": "session_meta", "timestamp": stamp(), "payload": dict(
+            {"id": id, "cwd": cwd, "base_instructions": SECRET}, **({"parent_thread_id": parent} if parent else {}))}
+        last = {"input_tokens": 100 + self.n, "cached_input_tokens": 0, "output_tokens": 7}
+        context = {"type": "turn_context", "payload": {"model": "m%d" % self.n}}
+        count = {"type": "event_msg", "timestamp": stamp(), "payload": {"type": "token_count", "info": {
+            "last_token_usage": last, "total_token_usage": {"input_tokens": 100 * self.n}}}}
+        self.append(".codex/sessions/2026/12/11/rollout-t-%s.jsonl" % id, meta, context, count)
+        return id
+
+    def projects(self):
+        """{n: project}: the project of the session made n-th (each has a model of its own, so its own row)."""
+        return {int(r["model"][1:]): r["project"] for r in self.rows()}
+
+    def test_a_worktree_belongs_to_the_project_of_its_main_repository(self):
+        self.session(self.wt + "/src")  # a folder inside the worktree
+        self.run_usage(snap())
+        self.assertEqual({1: "acme"}, self.projects())
+        from caimander.guard import limits
+        dirs = limits.directories(self.config.project_paths)
+        self.assertEqual("acme", limits.project_at(dirs, self.wt))  # the guard finds the same project
+        self.assertEqual("acme", limits.project_at(dirs, self.wt + "/not/made/yet"))
+        self.assertIsNone(limits.project_at(limits.directories(()), self.wt))
+
+    def test_a_worktree_that_is_gone_is_matched_by_its_text_or_not_at_all(self):
+        self.config = self.with_paths((self.repo, "acme"), (self.home + "/gone", "other"))
+        self.session(self.home + "/gone/wt-x")       # no such folder, but it lies under a configured path
+        self.session(self.home + "/nowhere/wt-y")    # no such folder and no path: stays empty
+        self.run_usage(snap())
+        self.assertEqual({1: "other", 2: None}, self.projects())
+
+    def test_a_broken_or_odd_git_file_is_no_worktree(self):
+        odd = os.path.realpath(self.home) + "/odd"
+        os.makedirs(odd)
+        for text in ("", "gitdir:", "gitdir: /nonexistent/x", "not a gitdir line", "gitdir: " + "x" * 10000):
+            with open(odd + "/.git", "w") as f:
+                f.write(text)
+            self.assertEqual("", limits_main_repo(odd), text[:20])
+
+    def test_a_session_started_from_another_follows_the_one_it_came_from(self):
+        root = self.session(self.repo)
+        review = self.session(self.home + "/elsewhere", parent=root)     # a review in some other folder
+        sub = self.session(self.home + "/elsewhere/2", parent=review)    # and one started from that
+        self.run_usage(snap())
+        self.assertEqual({1: "acme", 2: "acme", 3: "acme"}, self.projects())
+
+    def test_a_chain_that_ends_outside_every_project_stays_empty_and_loops_stop(self):
+        a, b = "%036d" % 901, "%036d" % 902
+        self.session(self.home + "/free", parent=b, id=a)
+        self.session(self.home + "/free2", parent=a, id=b)              # a and b are each other's parent
+        self.session(self.home + "/free3", parent="%036d" % 999)         # a parent that is not there
+        ids = ["%036d" % (800 + i) for i in range(12)]                   # a chain longer than the limit, root in acme
+        for i, id in enumerate(ids):
+            self.session(self.repo if i == 11 else self.home + "/chain", parent=ids[i + 1] if i < 11 else None, id=id)
+        self.run_usage(snap())
+        found = self.projects()
+        self.assertEqual([None, None, None], [found[1], found[2], found[3]])
+        # sessions 4..15 are the chain: the last one (15) is in the project; each reaches at most MAX_PARENTS above itself
+        self.assertEqual("acme", found[15])
+        self.assertEqual("acme", found[7])   # 8 steps up is the root
+        self.assertIsNone(found[6])          # 9 steps: too far, left where it is read
+
+    def test_numbers_and_content_are_untouched_and_nothing_is_read_but_first_lines(self):
+        root = self.session(self.repo)
+        self.session(self.home + "/elsewhere", parent=root)
+        self.run_usage(snap())
+        with open(os.path.join(self.home, ".cache/caimander/usage.json")) as f:
+            self.assertNotIn(SECRET, f.read())
+
+    def test_a_row_that_was_empty_gets_its_project_when_the_config_gains_the_folder(self):
+        self.config = self.with_paths()
+        self.session(self.repo + "/src")
+        self.run_usage(snap())
+        (before,) = self.rows()
+        self.assertIsNone(before["project"])
+        self.config = self.with_paths((self.repo, "acme"))
+        self.run_usage(snap())
+        (after,) = self.rows()
+        self.assertEqual("acme", after["project"])
+        self.assertEqual({k: v for k, v in before.items() if k != "project"}, {k: v for k, v in after.items() if k != "project"})
+
+    def test_a_row_that_has_a_project_keeps_it_when_the_config_changes(self):
+        self.session(self.repo)
+        self.run_usage(snap())
+        self.config = self.with_paths((self.repo, "renamed"))
+        self.run_usage(snap())
+        (row,) = self.rows()
+        self.assertEqual("acme", row["project"])
+
+
+def limits_main_repo(path):
+    from caimander.guard import limits
+    return limits.main_repo(path)
+
+
 class RecordsTest(Case):
     def fixture(self, name, agent):
         os.makedirs(os.path.join(self.home, "status"), exist_ok=True)
