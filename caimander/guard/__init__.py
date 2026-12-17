@@ -14,7 +14,7 @@ def judge(event, doc, overrides, now):
     """The worse of the project's decision and, with exactly one doing card, that card's.
 
     A session whose agent has no status file (the user's own, ceo) or is exempt: no verdict, so no block."""
-    if not doc or not isinstance(doc, dict):
+    if not doc or not isinstance(doc, dict) or doc.get("enabled") is False:  # off in the config
         return Verdict(core.ALLOW)
     try:
         thresholds = core.Thresholds(*doc["thresholds"])

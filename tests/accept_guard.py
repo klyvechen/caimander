@@ -1348,7 +1348,8 @@ OTHER = {"permissions": {"allow": ["Bash(ls:*)"], "deny": []}, "env": {"A": "ü"
 
 def ours(doc):
     return [(e, x) for e, entries in doc.get("hooks", {}).items() for x in entries
-            if any(h.get("command") == "caimander guard claude" for h in x.get("hooks", []))]
+            if any(h.get("command") == "caimander guard claude" or h.get("command", "").endswith(" -m caimander guard claude")
+                   for h in x.get("hooks", []))]
 
 
 def install():

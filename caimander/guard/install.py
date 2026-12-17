@@ -2,7 +2,10 @@
 import difflib
 import json
 import os
+import shlex
 import stat
+import subprocess
+import sys
 from datetime import datetime
 
 from . import core
@@ -10,6 +13,25 @@ from ..files import read_regular, write_atomic
 from ..i18n import t
 
 MAX_BYTES = 1024 * 1024
+SELFTEST_SECONDS = 2
+# An event of no session the guard knows: the hook has to answer it with nothing, quickly. The text is not a real prompt.
+SELFTEST_EVENT = json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": "caimander-selftest", "prompt": ""})
+
+
+def command_for(name):
+    """The hook command to write: this interpreter by its full path, so it does not depend on PATH."""
+    return "%s guard %s" % (shlex.join([sys.executable or "python3", "-m", "caimander"]), name)
+
+
+def selftest(command, seconds=None):
+    """Run the hook command as it is written in the settings on an event the guard has no say in: True when it ends with
+    exit code 0 within the time. Writes nothing (the hook only reads), and the ledger is not touched."""
+    try:
+        done = subprocess.run(shlex.split(command), input=SELFTEST_EVENT.encode(), stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=seconds or SELFTEST_SECONDS)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
 
 
 def read(path):
@@ -34,7 +56,7 @@ def render(settings):
     return json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
 
 
-def change(tool, path, remove, apply, now):
+def change(tool, path, remove, apply, now, command=None):
     """Plan, or with apply do, adding (or removing) our hook entries. Returns a dict, prints nothing:
     {ok, code, params, changed, applied, diff, backup}; code is an i18n key and params fill it.
 
@@ -48,7 +70,7 @@ def change(tool, path, remove, apply, now):
               "diff": "", "backup": None}
     try:
         text, settings = read(path)
-        new = tool.remove(settings) if remove else tool.add(settings)
+        new = tool.remove(settings) if remove else tool.add(settings, command or command_for(tool.NAME))
     except ValueError as error:
         return dict(result, ok=False, code="guard.unknown_format", params={"error": str(error)})
     if new == settings:
