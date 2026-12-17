@@ -146,8 +146,8 @@ EN = {
     "guard.protected": "caimander: changing the guard's limits is for the user to do, in a terminal. Please tell the user.",
     "guard.unreadable": "caimander: this step could not be checked, so it was stopped. Please tell the user.",
     "guard.terminal_only": "caimander: run this yourself in a terminal; it is not available to an agent.",
-    "guard.usage": "usage: caimander guard claude|codex | status | install claude|codex [--apply] | "
-                   "uninstall claude|codex [--apply] | allow <project/card> --tokens N",
+    "guard.usage": "usage: caimander guard claude|codex|agy | status | install claude|codex|agy [--apply] | "
+                   "uninstall claude|codex|agy [--apply] | allow <project/card> --tokens N",
     "guard.cannot_open": "cannot open the settings file", "guard.not_json": "the settings file is not valid JSON",
     "guard.unknown_format": "Not changed: the settings file is in a form caimander does not know ({error}).",
     "guard.already": "Already installed: nothing to change.",
@@ -328,8 +328,8 @@ ZH = {
     "guard.protected": "caimander：改守門的額度要由使用者在終端機自己做。請告訴使用者。",
     "guard.unreadable": "caimander：這一步無法檢查，所以先擋下。請告訴使用者。",
     "guard.terminal_only": "caimander：請自己在終端機執行，agent 不能用這個指令。",
-    "guard.usage": "用法：caimander guard claude|codex | status | install claude|codex [--apply] | "
-                   "uninstall claude|codex [--apply] | allow <專案/卡片> --tokens N",
+    "guard.usage": "用法：caimander guard claude|codex|agy | status | install claude|codex|agy [--apply] | "
+                   "uninstall claude|codex|agy [--apply] | allow <專案/卡片> --tokens N",
     "guard.cannot_open": "打不開設定檔", "guard.not_json": "設定檔不是合法的 JSON",
     "guard.unknown_format": "沒有改動：設定檔的格式 caimander 不認得（{error}）。",
     "guard.already": "已經裝好了，沒有要改的。",

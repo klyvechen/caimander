@@ -168,7 +168,7 @@ Codex 也支援：上面的指令把 `claude` 換成 `codex` 即可（改的是 
 Antigravity CLI（`agy`）也支援：把 `claude` 換成 `agy`（改的是 `~/.gemini/config/hooks.json`，用一個名叫 `caimander-guard` 的獨立群組，同樣寫完整路徑、30 秒 `timeout`、`status` 同樣實際跑一次檢查）。
 
 - **跟 Codex 一樣照資料夾管。** 對話受「工作目錄（`cwd`，沒有就取第一個 workspace）所屬專案」的額度限制；要豁免寫 `"tool:agy"`。它自己的用量還沒算進專案。
-- **110% 擋模型，100% 請收尾。** `PreInvocation` 在每次呼叫模型前觸發，所以超過 100% 時模型會收到收尾提醒，超過 110% 就不呼叫模型、工具呼叫也被拒。agy 分不出「新 prompt」和「同一輪的後續」，所以 100% 時不會拒絕新 prompt。
+- **110% 擋模型，100% 請收尾。** `PreInvocation` 在每次呼叫模型前觸發，所以超過 100% 時模型會收到收尾提醒，超過 110% 就不呼叫模型（同樣用 systemMessage 說明，這是 agy 文件唯一確認過的回應形狀；還沒在真的 agy 上驗過）、工具呼叫也被拒。沒有工作目錄時，每個 workspace 資料夾都會比一次，取最嚴的結果。agy 分不出「新 prompt」和「同一輪的後續」，所以 100% 時不會拒絕新 prompt。
 - **agy 的 hook 失敗時是放行。** 自己寫的 hook 當掉、逾時或輸出看不懂，agy 都當沒事繼續，所以這個守門是提醒不是牆；它的拒絕是 exit 0 加 JSON。想確認有沒有載入，在 agy 裡開 `/hooks`，`uninstall` 之後也一樣。
 
 

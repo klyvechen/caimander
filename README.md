@@ -167,7 +167,7 @@ Codex also works: use `codex` in place of `claude` in the commands above (it edi
 Antigravity CLI (`agy`) also works: use `agy` in place of `claude` (it edits `~/.gemini/config/hooks.json`, as its own group named `caimander-guard`, with the same full-path command, a 30-second `timeout` and the same check by `status`).
 
 - **Held by folder, like Codex.** A conversation is held to the budget of the project whose directory it works in (`cwd`, else its first workspace folder); exempt it with `"tool:agy"`. Its own token use is not counted yet.
-- **At 110% it stops the model, at 100% it asks for a wrap-up.** `PreInvocation` fires before every model call, so past 100% the model gets a wrap-up note, and past 110% the call to the model is stopped and tool calls are denied. agy cannot tell a new prompt from the rest of a turn, so a new prompt is not refused at 100%.
+- **At 110% it stops the model, at 100% it asks for a wrap-up.** `PreInvocation` fires before every model call, so past 100% the model gets a wrap-up note, and past 110% the call to the model is stopped (with the same kind of note, the one answer shape the agy page confirms; this has not been tried on a real agy yet) and tool calls are denied. With no working directory, every workspace folder is checked and the strictest result counts. agy cannot tell a new prompt from the rest of a turn, so a new prompt is not refused at 100%.
 - **agy lets a hook through when it fails.** For hooks you write yourself, agy ignores a crash, a timeout or output it cannot read, so the guard is a reminder, not a wall; its refusals are exit 0 with JSON. Open `/hooks` in agy to see that it is loaded, also after `uninstall`.
 
 
