@@ -62,7 +62,6 @@ def _used(items, key):
 
 
 MAX_PATHS = 500  # directories of the config's projects, kept as device and inode numbers, never as paths
-MAX_DEPTH_UP = 128
 HOLD_DAYS = 7  # a known agent whose status file stays gone this long is let go
 NEW_HOURS = 24  # how long the board says an agent is newly limited
 
@@ -86,13 +85,19 @@ def directories(project_paths):
 def project_at(directories, cwd):
     """The project of the deepest directory, from cwd upwards, that is one of the directories (by identity), or None.
 
-    The path is resolved first, so a symlink in it leads to where the session really is; any trouble reading it: None."""
+    The path is resolved first, so a symlink in it leads to where the session really is. A level that cannot be read
+    (deleted, not made yet, a dangling symlink) is skipped: the level above it is looked at instead."""
     if not isinstance(directories, dict) or not isinstance(cwd, str) or not cwd.startswith("/"):
         return None
     try:
+        while os.path.islink(cwd) and not os.path.exists(cwd):  # a dangling link is where it stands, not where it points
+            cwd = os.path.dirname(cwd.rstrip("/"))
         path = os.path.realpath(cwd)
-        for _ in range(MAX_DEPTH_UP):
-            project = directories.get(identity(os.stat(path)))
+        while True:  # each step makes the path shorter, so this ends at the root
+            try:
+                project = directories.get(identity(os.stat(path)))
+            except OSError:
+                project = None
             if project is not None:
                 return project
             parent = os.path.dirname(path)
@@ -100,8 +105,7 @@ def project_at(directories, cwd):
                 return None
             path = parent
     except (OSError, ValueError):
-        pass
-    return None
+        return None
 
 
 def week_of(now):
