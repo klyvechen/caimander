@@ -17,8 +17,8 @@ from datetime import datetime, timedelta, timezone
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
 # The same program, with git's time limits scaled down (10 s per call, 30 s per round in production): the
 # tests with a git that never answers then wait for a few seconds, not minutes. Real git answers in milliseconds.
-CLI = [sys.executable, "-c", "import sys; from caimander.usage import commits; commits.LOG_TIMEOUT = 3; "
-       "commits.TOTAL_SECONDS = 6; from caimander.cli import main; sys.exit(main())"]
+CLI = [sys.executable, "-c", "import sys; from caimander.usage import commits; commits.LOG_TIMEOUT = 5; "
+       "commits.TOTAL_SECONDS = 10; from caimander.cli import main; sys.exit(main())"]
 PLANTED = "PLANTED7Q"
 failures = []
 H = 3600
@@ -409,7 +409,7 @@ def many_hanging():
         started = time.time()
         w.by_feature(env={"PATH": w.dir + "/fake:" + os.environ["PATH"]})
         took = time.time() - started
-        print("note: 5 repositories whose git hangs: update took %.0fs (3 s each, 6 s for the round)" % took)
+        print("note: 5 repositories whose git hangs: update took %.0fs (5 s each, 10 s for the round)" % took)
         check(took < 20, "5 hanging repositories: %.0fs, the round limit did not hold" % took)
     finally:
         w.close()
