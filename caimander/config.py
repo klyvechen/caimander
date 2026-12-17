@@ -75,6 +75,7 @@ class ChefWatch(NamedTuple):
     waiting_hours: int = 24           # a card waiting this long, as seen by this check
     unassigned_percent: int = 30      # share of this week's tokens that is on no card
     blocked_minutes: int = 30         # an agent blocked this long
+    stalled_hours: int = 6            # a status file with a card doing that has not been written for this long
     quiet: Optional[Tuple[int, int]] = None  # (from, to) minute of the day: only urgent events wake the chef then
 
 
@@ -275,7 +276,7 @@ def _pools(value):
 
 
 _WATCH = {"enabled": (bool,), "agent": (str,), "every": (300, 86400), "max_per_hour": (1, 12), "max_per_day": (1, 48),
-          "waiting_min": (1, 100), "waiting_hours": (1, 720), "unassigned_percent": (5, 100), "blocked_minutes": (5, 1440),
+          "waiting_min": (1, 100), "waiting_hours": (1, 720), "unassigned_percent": (5, 100), "blocked_minutes": (5, 1440), "stalled_hours": (1, 720),
           "quiet_hours": (list,)}
 
 
