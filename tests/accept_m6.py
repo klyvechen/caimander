@@ -136,10 +136,15 @@ def config(**image_settings):
     put(CONFIG, json.dumps(doc).encode())
 
 
+# One time for every file: all agents here share project "demo" and the board keeps the newest copy of a shared task
+# id ("ok" is in demo and more), so files written either side of a second boundary made the winner depend on speed.
+UPDATED = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def status(agent, tasks, directory=STATUS):
     put("%s/%s.json" % (directory, agent), json.dumps({
         "csf": 0, "agent": agent, "project": "demo", "tasks": tasks,
-        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}).encode())
+        "updated": UPDATED}).encode())
 
 
 def task(tid, *shots, **extra):
