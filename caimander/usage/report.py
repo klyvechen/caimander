@@ -9,7 +9,11 @@ from datetime import date, timedelta
 VERSION = 1
 # Models shown in the report by their own name: those of a pool's prefixes, and these well-known families. Any other
 # name (it comes from a log, or from another machine) is "other": a name is never a way to carry text to the reader.
-KNOWN_MODELS = re.compile(r"(?:claude-|gpt-|codex|gemini-|o[1-9](?![A-Za-z]))[A-Za-z0-9._-]{0,63}")
+KNOWN_MODELS = re.compile(r"claude-|gpt-|codex|gemini-|o[1-9]")
+# After the prefix every part (split at "-" and ".") is a number (a version, an 8-digit date) or one of these words, so a
+# name cannot carry a sentence or a path (a "/" turned into "."). Add a word here when a real model name needs it.
+MODEL_WORDS = frozenset("opus sonnet haiku fable mini nano pro flash lite codex latest preview max high low turbo "
+                        "auto review sol astra neon".split())
 MAX_ITEMS = 50  # of each list in the report; the rest is added up as "other", so the sums stay the same
 LEVELS = ("ok", "warn", "hold", "stop")
 
@@ -35,10 +39,19 @@ def kind_of(feature, routing):
 
 
 def shown_model(model, pools):
-    """The model's name when it is one of a pool's prefixes or a well-known family and is a plain name, else "other"."""
-    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", model):
+    """The model's name when it starts with a pool's prefix or a well-known family and the rest is only numbers and
+    known words, else "other"."""
+    if not isinstance(model, str) or not re.fullmatch(r"[a-z0-9._-]{1,64}", model):
         return "other"
-    return model if KNOWN_MODELS.fullmatch(model) or pool_of(model, pools) else "other"
+    prefix = KNOWN_MODELS.match(model)
+    prefix = prefix.group() if prefix else next((p for pool in pools for p in pool.models if model.startswith(p)), None)
+    if prefix is None:
+        return "other"
+    parts = re.split(r"[-.]", model[len(prefix):].lstrip("-."))
+    if parts == [""]:
+        return model
+    ok = len(parts) <= 8 and all(p in MODEL_WORDS or re.fullmatch(r"[0-9]{1,8}", p) for p in parts)
+    return model if ok else "other"
 
 
 def capped(items, key, merge, other):
