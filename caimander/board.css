@@ -152,7 +152,7 @@ footer .ag{display:inline-flex}
 .dmain>.note{margin:0}
 .dmain>.chip{align-self:flex-start}
 .dw{padding:10px 12px}
-.dw b{display:block;font-size:16px}
+.dw>b{display:block;font-size:16px}
 .sbar{display:flex;height:16px;gap:2px}
 .sb{display:block;min-width:4px}
 .sw{background:var(--mk-w)}.sd{background:var(--mk-d)}.st{background:var(--mk-t)}.sf{background:var(--mk-f)}

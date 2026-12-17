@@ -16,7 +16,7 @@ python3 design/render_guard.py [輸出目錄]
 - **專案：**ok、warn、hold、stop、none。
 - **過舊：**stale 另外輸出看板和專案頁各一份。
 
-我在 1440px 和 390px（手機直式）兩種寬度截圖檢查過，中英文都看了。
+我在 1440px 和 390px（手機直式）兩種寬度截圖檢查過，中英文都看了；rebase 到 guard-core 8fef8e2 之後重新渲染再看一次。
 
 主廚的部分 `board.py` 還沒有輸出，所以腳本裡的 `chef_mock()` 會先把第 3 節的 HTML 貼進實際頁面，方便直接在頁面上檢查。等 dev 照第 4 節做完，就把 `chef_mock()` 刪掉。
 
@@ -84,21 +84,31 @@ CSS 已經加進 `caimander/board.css`（`.fc`、`.gd.chef`、`.gx`）。HTML �
 
 ## 4. 要 dev 改的地方
 
-依重要程度排序。
+| # | 項目 | 狀態 |
+|---|---|---|
+| 1 | 過舊說明句的時間寫錯（「已經 42 分鐘前 沒收到用量」） | 已修（8eecfe1）：句子改成「最後一次收到用量是 {age}…」 |
+| 2 | 中文說明句和設定方法之間多一個空白 | 已修：新增 `guard.gap`，中文是空字串，英文是一個空白 |
+| 3 | 解析 `from`，輸出「主廚開卡」標籤，`board --json` 帶上 `from` | 留到 chef-impl |
+| 4 | `Usage` 帶 `agent_budgets` 的用量，專案頁輸出主廚額度 | 留到 chef-impl |
+| 5 | 專案頁「等你拍板」的卡沒有守門行 | 已修；渲染後發現守門行被 `.dw b` 撐成大字分行，這次把規則改成 `.dw>b`（只改 CSS） |
+| 6 | 讀取快取是 0 時顯示「0.00M」 | 已修：顯示「0」 |
+| 7 | 詳細列「Token 7 天」和守門行對不起來 | 已修：兩邊用同一個數字，守門行改寫「7 天配額」「7 天已用」 |
 
-1. **過舊說明句的時間寫錯（中英都錯）。**`guard.help.stale` 裡的 `{age}` 帶進來的是「42 分鐘前」或「42m ago」，所以句子變成「已經 42 分鐘前 沒收到用量」和「for 42m ago」。請改成傳一段時間長度，例如「42 分鐘」或「42 minutes」；或保留 `ago()`，把句子改成：
-   - zh：「最後一次收到用量是 {age}，所以這裡的數字可能不是最新的，這段時間也不會自動暫停任何工作。要恢復，請讓 caimander 保持執行。」
-   - en：「The last usage came in {age}, so these numbers may be out of date, and nothing is paused automatically meanwhile. To fix it, keep caimander running.」
-2. **中文說明句和設定方法之間多一個空白。**`guard_bar()` 用 `" " + t("guard.how")` 串接，中文會變成「…本週配額。 設定方法：…」。中文不要加空白，英文保留。
-3. **主廚開卡：**解析 CSF 卡片的 `from` 欄位，照 3.1 輸出 `.fc` 標籤和詳細列；`board --json` 也帶上 `from`。SPEC 第 3 節要加這個欄位（見 feat/chef 的 `skills/chef/IMPL-NOTES.md`）。
-4. **主廚本週額度：**`Usage` 要帶 `guard.agent_budgets` 裡每個 agent 的本週用量、額度和每個專案的用量，`render_project` 照 3.2 輸出。
-5. **專案頁「等你拍板」的卡片沒有守門行。**看板上的卡片有，專案頁卻沒有；而專案頁正是使用者決定要不要加額度的地方。請在 `ask()` 的卡片也加上 `card_guard()`。
-6. **讀取快取是 0 時顯示「0.00M」。**`tokens(0)` 應該顯示「0」。
-7. **卡片詳細列的「Token 7 天」和守門行的用量對不起來。**守門行寫「配額 61.0k / 200.0k」，詳細列卻是「—」，因為兩者的資料來源和期間不同。建議詳細列直接改成「本週已用 / 配額」，跟守門行用同一個數字。至少在守門開啟時，不要讓同一張卡出現兩個互相矛盾的數字。
+dev 改動或新增的文案 key（照 8fef8e2 的 `caimander/i18n.py`）：
+
+| key | zh-Hant | en |
+|---|---|---|
+| `guard.budget` | 7 天配額 <b>{used} / {limit}</b> | 7-day budget <b>{used} / {limit}</b> |
+| `guard.card_used`（新） | 7 天已用 <b>{used}</b> | 7-day use <b>{used}</b> |
+| `guard.gap`（新） | （空字串） | 一個空白 |
+| `guard.help.stale` | 最後一次收到用量是 {age}，… | The last usage came in {age}, … |
+| `guard.say_deny` | …，所以這一步先擋下。請告訴使用者。 | … so this step was stopped. Please tell the user. |
+
+`guard.say_deny` 不再附 `guard allow` 指令，加額度的方法只寫在 README。`chef_mock()` 等 `from` 欄位做好後再刪。
 
 ## 5. 文件
 
-README 中英兩版的「用量守門」都改成：先講它做什麼，接著是六個步驟的安裝、被擋下時怎麼辦，最後是排錯表。
+README 中英兩版的「用量守門」：開頭沿用 dev 的定位（防手滑、提醒，不防故意繞過；真正的上限是專案額度），接著是六個步驟的安裝、被擋下時怎麼辦、排錯表，最後一段說明哪些只是減速、不是鎖。
 
 - **兩語對齊：**中英兩版段落一一對應，排錯表的列數和順序相同。表裡引用的訊息，照 `caimander/i18n.py` 裡實際的文字寫。
 - **不重抄格式：**格式只連到 SPEC（卡片的 `budget` 欄位見 SPEC 第 3 節）。設定鍵只連到「設定」那張表，不重抄。
