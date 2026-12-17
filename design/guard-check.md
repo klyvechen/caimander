@@ -42,15 +42,15 @@ CSS 已經加進 `caimander/board.css`（`.fc`、`.gd.chef`、`.gx`）。HTML �
 
 ### 3.1 主廚開的卡（`"from": "chef"`）
 
-卡片標題後面加一個小標籤，樣式跟截圖數量的「圖 N」同一類，用青色外框，不用叫號色：
+卡片標題後面加一個小標籤：灰色細框、灰字、不填底、不加符號。級別用的是青、琥珀、叫號色和 ● ▲ ‖ ✕ ? – 這些符號，標籤一個都不用，所以不會被看成級別。中文寫「主廚開卡」，英文寫「From chef」（對應欄位 `from`）。標題和標籤之間要有一個半形空格，標籤被擠到下一行時才會靠左對齊：
 
 ```html
-<summary>Login times out on slow networks<span class="fc">主廚開卡</span><small>demo-pm</small>…</summary>
+<summary>Login times out on slow networks <span class="fc">主廚開卡</span><small>demo-pm</small>…</summary>
 ```
 
 - **點開的卡片：**詳細列表在「代號」後面加一列 `<dt>開卡</dt><dd>主廚</dd>`。
-- **專案頁：**「全部任務」表格的標題後面，加同一個 `<span class="fc">`。
-- **等你確認的橘色卡：**標籤自動反白（白字、淡色框）。
+- **專案頁：**「等你拍板」卡的標題寫成 `<b>標題 <span class="fc">主廚開卡</span></b>`；「全部任務」表格的標題後面也加同一個標籤。
+- **等你確認的橘色卡：**標籤自動改成淡橘字、淡橘框，比卡片標題的白字低一階。
 - **其他值：**`from` 不是 `"chef"`，或沒有這個欄位時，什麼都不顯示。這個欄位只供顯示，不影響排序、額度或守門。
 
 ### 3.2 主廚本週的額度（專案頁）

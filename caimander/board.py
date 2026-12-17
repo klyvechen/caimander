@@ -294,18 +294,27 @@ def reply_to(reply, project, task):
     return reply(project, tid if tid and mask(tid) == tid else None)
 
 
+def from_chef(task):
+    """" <span class="fc">From chef</span>" for a card the chef asked for (`from` is "chef"), else "". A label for display
+    only (design/guard-check.md 3.1): nothing else reads `from`."""
+    return ' <span class="fc">%s</span>' % t("card.from_chef") if task.get("from") == "chef" else ""
+
+
 def card(task, spent="—", urls=no_shots, link=None, guard=""):
     status = task["status"]
     small = {"waiting": who(task) if link else t("card.reply_to", who=who(task)), "doing": task["agent"]}.get(status)
     rows = [(t("card.title"), e(task["title"]))]
     if task["desc"]:
         rows.append((t("card.desc"), e(task["desc"])))
-    rows += [(t("card.id"), e(task["id"] or "—")), (t("card.owner"), e(who(task))), (t("card.tokens"), spent)]
+    rows.append((t("card.id"), e(task["id"] or "—")))
+    if task.get("from") == "chef":
+        rows.append((t("card.opened"), t("card.opened_chef")))
+    rows += [(t("card.owner"), e(who(task))), (t("card.tokens"), spent)]
     images = shot_images(task, urls)
     if images:
         rows.append((t("card.shots"), images))
     return '<li class="c %s"><details class="cd"><summary>%s%s</summary><dl class="cm">%s</dl>%s</details></li>' % (
-        dict(SECTIONS)[status], e(task["title"], TITLE_WIDTH),
+        dict(SECTIONS)[status], e(task["title"], TITLE_WIDTH) + from_chef(task),
         ("<small>%s</small>" % e(small) if small else "") + guard,
         "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows),
         talk(link, "talk.reply"))
@@ -534,7 +543,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
     def ask(task):
         link = reply_to(reply, p.name, task)
         return '<li class="c w dw"><b>%s</b>%s<small>%s</small>%s%s</li>' % (
-            e(task["title"]), '<p class="ds">%s</p>' % e(task["desc"]) if task["desc"] else "",
+            e(task["title"]) + from_chef(task), '<p class="ds">%s</p>' % e(task["desc"]) if task["desc"] else "",
             t("ask.small_linked" if link else "ask.small", who=e(who(task)), sep=t("sep.dot"),
               id=e(task["id"] or "—")) + card_guard(usage, p.name, task["id"]),
             shot_images(task, urls, big=True), talk(link, "talk.reply"))
@@ -553,7 +562,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
             t("file.legacy") if a.legacy else "0") for a in p.agents)
     tasks = "".join(
         '<tr><td><span class="s-%s%s">%s</span></td><th scope="row">%s%s</th><td>%s</td><td>%s</td><td>%s</td></tr>' % (
-            letter, " on" if status == "waiting" else "", label, e(task["title"]),
+            letter, " on" if status == "waiting" else "", label, e(task["title"]) + from_chef(task),
             ('<span class="ds">%s</span>' % e(task["desc"]) if task["desc"] else "")
             # waiting tasks already show theirs above
             + ("" if status == "waiting" else shot_images(task, urls, big=True)),

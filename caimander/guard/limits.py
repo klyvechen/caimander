@@ -216,10 +216,9 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
 
 
 def _pms(config):
-    """The agents a read-only agent may send a message to: "<project>-pm" of the projects in the user's config, and the
-    names the user lists. Never from a status file: an agent could write itself in."""
-    names = set(config.budgets) | set(config.agent_projects.values()) | {p for _, p in config.project_paths}
-    return sorted({"%s-pm" % n for n in names} | set(config.guard.pm_agents))[:300]
+    """The agents a read-only agent may send a message to: exactly the names the user lists in guard.pm_agents. Not guessed
+    from project names and never from a status file: an agent could write itself in."""
+    return sorted(config.guard.pm_agents)
 
 
 def newly_limited(doc, config, now):

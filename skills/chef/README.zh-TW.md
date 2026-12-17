@@ -8,17 +8,17 @@
 
 ## 設定
 
-1. **給主廚每週額度**，寫在 `~/.config/caimander/config.json`：
+1. **給主廚每週額度，並列出 PM 名單**，寫在 `~/.config/caimander/config.json`：
 
    ```json
-   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}, "read_only_agents": ["chef"]}
+   "guard": {"enabled": true, "agent_budgets": {"chef": 300000}, "pm_agents": ["acme-pm", "orbit-pm"]}
    ```
 
-   這個數字只有你能改。主廚沒有進度檔，守門用它的 agent 名稱檢查。守門本身的設定方式見主 [README](../../README.zh-TW.md#用量守門)。
-2. **安裝 skill**，方式跟 caimander-status 一樣（見主 README 的「快速開始」），讓 session 載得到 `chef`。
-3. **先命名，再開始。**先把 session 命名為 `chef`（有 herdr 時，把 pane 命名為 `chef`），第一句話之前就要命名，限制是靠這個名稱找到它；命名之後才請它擔任主廚。看板才算得到它的 token，PM 也看得出是誰傳的訊息。
-4. **設成唯讀。**第 1 步的 `"read_only_agents": ["chef"]` 就是：守門的 hook 裝好之後（`caimander guard install claude`），那個 session 的每一個工具呼叫都會被拒絕，只有 `Bash`（只能是 `caimander board`、`usage`、`report`、`guard status`，以及 `herdr agent list`、`get`、`read`、`prompt`）、`Skill`、`ToolSearch` 和 `TodoWrite` 能過。用 `herdr agent prompt` 傳訊息，只能傳給你 config 裡各專案的 `<專案>-pm`，或你在 `"pm_agents": [...]` 列出的名稱；訊息要以「主廚開卡」或「主廚派工」開頭，最多 600 字。掃描還沒遇到的 session，hook 會自己讀它記錄檔前面的名稱來認，所以**一定要先命名再開始**。仍然沒擋到的：沒有命名的 session 認不出來；做到一半才改名成 `chef` 的，改名之前不受限；hook 沒裝或守門關閉時什麼都不擋。這些設定只有你能改，agent 不能。hook 沒裝就什麼都不會擋：請用 `caimander guard status` 確認。
-5. **先跟你的 PM 說好**會收到哪些訊息：開頭是「主廚開卡」的（開一張卡，寫上 `"from": "chef"`），和開頭是「主廚派工」的（派工或調整順序）。PM 可以拒絕。
+   這些只有你能在這個檔案裡改：agent 不能自己加，`guard allow` 也加不了 agent 額度。主廚沒有進度檔。`pm_agents` 是主廚可以傳訊息的完整名單；不會從專案名稱猜，所以要把想讓它找到的每個 PM 都列出來（dev、qa 或沒列的名稱一律被拒）。守門本身的設定方式見主 [README](../../README.zh-TW.md#用量守門)。
+2. **安裝 skill**，方式跟 caimander-status 一樣（見主 README 的「快速開始」），讓 session 載得到 `chef`，並且**裝好守門的 hook**（`caimander guard install claude`）。唯讀限制就是這個 hook；沒裝就什麼都不會擋（`caimander guard status` 看得到）。
+3. **用角色變數啟動主廚，而且先命名：**`CAIMANDER_ROLE=chef claude`，然後在做任何事之前，先把 session 命名為 `chef`（有 herdr 時，把 pane 命名為 `chef`），之後才請它擔任主廚。hook 是 Claude Code 啟動的，會繼承這個變數，agent 改不掉。不管 config、掃描或 session 叫什麼，這個變數就是讓 session 變成唯讀的原因。名稱仍然重要：看板靠它算主廚的 token，PM 也靠它看出是誰傳的訊息。
+4. **唯讀是什麼意思。**帶著 `CAIMANDER_ROLE=chef` 時，hook 拒絕所有工具呼叫，只有這些能過：`Bash`（只能是 `caimander board --json`、`usage --json`、`report --week --json`、`guard status`，以及 `herdr agent list`、`get`、`read`（只能帶 herdr 自己的選項）和 `prompt`）、`Skill`（只有 `chef`）、`ToolSearch`、`TodoWrite`。`herdr agent prompt` 只能傳給 `pm_agents` 裡的名稱，開頭必須是「主廚開卡」或「主廚派工」，是一個最多 600 字的引數，不能含 `$`、反引號、反斜線、`^`、雙引號或換行。hook 讀不了的輸入一律拒絕。沒帶變數時，hook 退回用 session 的名稱判斷：看限額檔，或掃描還沒遇到的 session 就讀它記錄檔前面的名稱。第二層有三個洞，而且只有沒帶變數時才會發生：沒有命名的 session 認不出；做到一半才改名成 `chef` 的，改名之前不受限；hook 沒裝、或守門關閉又沒帶變數時，什麼都不擋。
+5. **先跟你的 PM 說好**會收到哪些訊息：開頭是「主廚開卡」的（開一張卡，寫上 `"from": "chef"`），和開頭是「主廚派工」的（派工或調整順序）。**主廚的派工只是提議，不是授權：**PM 照自己的規則判斷，可以拒絕。`from` 只用來顯示和每週統計；任何寫得了進度檔的 agent 都可以填它。
 
 ## 使用
 

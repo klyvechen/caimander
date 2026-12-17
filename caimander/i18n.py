@@ -23,6 +23,7 @@ EN = {
     "sep.list": ", ", "sep.dot": " · ",
     # board: cards
     "card.reply_to": "Reply to {who}", "card.title": "Full title", "card.desc": "Description",
+    "card.from_chef": "From chef", "card.opened": "Opened by", "card.opened_chef": "chef",
     "card.id": "ID", "card.owner": "Owner", "card.tokens": "Tokens, 7 days", "card.shots": "Screenshots",
     "card.shot_alt": "{title} screenshot {n}",
     "empty.tasks": "0 cards: the status files list no tasks.",
@@ -247,6 +248,7 @@ ZH = {
     "invalid_file_name": "無效檔名 #{n}",
     "sep.list": "、", "sep.dot": "・",
     "card.reply_to": "到 {who} 回覆", "card.title": "完整標題", "card.desc": "描述",
+    "card.from_chef": "主廚開卡", "card.opened": "開卡", "card.opened_chef": "主廚",
     "card.id": "代號", "card.owner": "負責", "card.tokens": "Token 7 天", "card.shots": "截圖",
     "card.shot_alt": "{title} 截圖 {n}",
     "empty.tasks": "0 張卡：進度檔裡沒有任務。",

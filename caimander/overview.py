@@ -20,18 +20,23 @@ def _level(usage, used, budget, own=False):
     return board.guard_level(usage, used, budget, reminder=own)[0][2:]  # "g-warn" -> "warn"
 
 
+def _model(name, pools):
+    """A suggested AI is a word an agent wrote: shown only as the report shows a model, else "other"."""
+    return None if name is None else report.shown_model(name, pools)
+
+
 def _title(text):
     clean = "".join(" " if c < " " or "\x7f" <= c <= "\x9f" or c in "  " else c for c in str(text))
     return mask(clean)[:MAX_TITLE]
 
 
-def _card(usage, project, task, text):
+def _card(usage, project, task, text, pools=()):
     item = board.guard_item(usage, project.name, task["id"])
     row = usage.tables.get(project.name, {}).get(task["id"], {})
     used = item["used"] if item else sum(row.values())
     budget = (item["budget"] or item["own"]) if item else None
     card = {"id": task["id"], "status": task["status"], "from": task.get("from"), "agent": task["agent"],
-            "ai": item["ai"] if item else task.get("ai"), "budget": budget, "used": used,
+            "ai": _model(item["ai"] if item else task.get("ai"), pools), "budget": budget, "used": used,
             "level": _level(usage, used, budget, item["self"]) if item else "none"}
     if text and task["status"] in TITLE_STATUSES and task["title"]:
         card["text"] = {"title": _title(task["title"]), "untrusted": True}
@@ -52,7 +57,7 @@ def build(data, usage, totals, today, config, generated, text=True):
             if task["status"] == "waiting" and len(waiting) < MAX_WAITING:
                 waiting.append({"project": project.name, "card": task["id"], "agent": task["agent"]})
             if len(cards) < MAX_CARDS:
-                cards.append(_card(usage, project, task, text))
+                cards.append(_card(usage, project, task, text, config.pools))
         result.append({"name": project.name, "level": levels.get(project.name, "none"),
                        "budget": config.budgets.get(project.name), "used": usage.projects.get(project.name, 0),
                        "agents": [{"name": a.agent, "state": a.state} for a in project.agents],

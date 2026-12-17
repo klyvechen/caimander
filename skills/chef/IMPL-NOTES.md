@@ -8,9 +8,9 @@ The chef manages all projects: it opens cards, sets priorities and assigns work 
 
 | Rule | Code | Tests |
 |---|---|---|
-| 1 and 2: read-only tools and the Bash allowlist, by argv, fail closed | `caimander/guard/chef.py`, called from `guard/cli.py` for sessions in `guard.read_only_agents` | `tests/test_chef_guard.py` (one test per question of section 7) |
-| Allowed tools | `Bash`, `Skill`, `ToolSearch`, `TodoWrite`; everything else, MCP, Edit, Write, NotebookEdit, Read, sub-agents, the web, is refused | same |
-| `herdr agent prompt` | one argument, at most 600 characters, starts with 主廚開卡 or 主廚派工, goes only to `<project>-pm` for a project in the config or a name in `guard.pm_agents` | same |
+| 1 and 2: read-only tools and the Bash allowlist, by argv, fail closed | `caimander/guard/chef.py`, called from `guard/cli.py` for a session started with `CAIMANDER_ROLE=chef` (the identity), and as a second line for sessions in `guard.read_only_agents` | `tests/test_chef_guard.py` (one test per question of section 7) |
+| Allowed tools | `Bash`, `Skill` (only the skill `chef`), `ToolSearch`, `TodoWrite`; everything else, MCP, Edit, Write, NotebookEdit, Read, sub-agents, the web, is refused | same |
+| `herdr agent prompt` | one argument, at most 600 characters, starts with 主廚開卡 or 主廚派工, goes only to a name in `guard.pm_agents` (nothing guessed from project names) | same |
 | 3: `from` | `caimander/spec.py`; `report.chef_cards`; the guard never reads it | `tests/test_chef.py` |
 | 4: budget | `guard.agent_budgets` in `limits.build` and `guard.judge` | `tests/test_chef.py`, `tests/test_report.py` |
 | `board --json` | `caimander/overview.py` (same calculation as the board and `report`) | `tests/test_chef.py` |
@@ -78,7 +78,7 @@ Decided by the PM: the chef's budget is set per agent name in the user's config,
 
 - The period is the current week (Monday 00:00 local time, like project budgets).
 - The guard checks every agent listed in `agent_budgets`, even when it has no status file and no `doing` card. The levels are the same as for cards: 80% warn, 100% no new prompts, 110% no tool calls.
-- Only the user changes the amount: by editing `config.json` or with `caimander guard allow`. The chef can do neither (sections 1 and 2).
+- Only the user changes the amount, and only by editing `config.json` (`guard allow` does not raise an agent budget). The chef can do neither (sections 1 and 2).
 - `caimander board --json` should report the chef agent's `used`, `budget` and `level`, so the skill can check itself before each step.
 - Do not exempt the chef in `guard.exempt`.
 

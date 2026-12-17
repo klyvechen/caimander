@@ -89,9 +89,33 @@ class AllowedTest(unittest.TestCase):
                     "~/.local/bin/caimander guard allow x", "sh -c 'caimander guard allow x'", "env caimander guard allow x", "$(which caimander) guard allow x"):
             self.assertFalse(self.ok(bad), bad)
 
+    def test_j2_skill_only_loads_the_chefs_own_skill(self):
+        self.assertTrue(chef.check("Skill", {"skill": "chef"}, PMS))
+        for bad in ({"skill": "commit"}, {"skill": "Chef"}, {"skill": "chef "}, {"skill": "caimander:chef"}, {"skill": "claude-api"}, {"skill": ""},
+                    {"skill": None}, {"skill": ["chef"]}, {"skill": {"a": 1}}, {"skill": 5}, {}, {"name": "chef"}, None, "chef", []):
+            self.assertFalse(chef.check("Skill", bad, PMS), bad)
+
+    def test_j3_herdr_read_get_list_take_only_herdrs_own_options_with_fixed_values(self):
+        for good in ("herdr agent list", "herdr agent get acme-pm", "herdr agent read demo-dev", "herdr agent read demo-dev --lines 50",
+                     "herdr agent read demo-dev --lines=50 --source recent", "herdr agent read demo-dev --source visible --format text --ansi",
+                     "herdr agent read demo-dev --source=recent-unwrapped --format=ansi", "herdr agent read demo-dev --ansi --lines 5"):
+            self.assertTrue(self.ok(good), good)
+        for bad in ("herdr agent list --json", "herdr agent list x", "herdr agent get", "herdr agent get a b", "herdr agent get a --x", "herdr agent read",
+                    "herdr agent read demo-dev --session s1", "herdr agent read demo-dev --remote mac", "herdr agent read demo-dev --remote=mac",
+                    "herdr agent read demo-dev --lines", "herdr agent read demo-dev --lines abc", "herdr agent read demo-dev --lines -5", "herdr agent read demo-dev --lines 1e3",
+                    "herdr agent read demo-dev --lines 9999999", "herdr agent read demo-dev --lines ５", "herdr agent read demo-dev --lines 5 --lines 6",
+                    "herdr agent read demo-dev --source other", "herdr agent read demo-dev --source", "herdr agent read demo-dev --format json",
+                    "herdr agent read demo-dev --ansi=1", "herdr agent read demo-dev --ansi --ansi", "herdr agent read demo-dev extra", "herdr agent read demo-dev --",
+                    "herdr agent read demo-dev -n 5", "herdr agent read demo-dev --help", "herdr agent read --lines 5", "herdr agent read demo-dev --LINES 5"):
+            self.assertFalse(self.ok(bad), bad)
+
+    def test_j3_the_caret_is_refused_too(self):
+        for bad in ("herdr agent read demo-dev ^x", "caimander board --json ^", 'herdr agent prompt acme-pm "主廚派工 ^x"', "herdr agent get a^b"):
+            self.assertFalse(self.ok(bad), bad)
+
     def test_question_4_only_these_tools_pass_and_no_mcp_or_subagent(self):
-        for tool in ("Bash", "Skill", "ToolSearch", "TodoWrite"):
-            self.assertTrue(chef.check(tool, {"command": "caimander board --json"} if tool == "Bash" else {}, PMS), tool)
+        for tool, args in (("Bash", {"command": "caimander board --json"}), ("Skill", {"skill": "chef"}), ("ToolSearch", {}), ("TodoWrite", {})):
+            self.assertTrue(chef.check(tool, args, PMS), tool)
         for tool in ("Edit", "Write", "NotebookEdit", "MultiEdit", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent", "BashOutput",
                      "KillShell", "Monitor", "TaskStop", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "SlashCommand",
                      "mcp__claude_ai_Figma__use_figma", "mcp__x__write_file", "mcp__plugin__anything", "", "bash", "BASH", "Bash ", "Skill2", None, 5):
@@ -190,12 +214,88 @@ class FileTest(unittest.TestCase):
         from .test_report import cfg
         from .test_chef import NOW, snapshot
         c = cfg(budgets={"acme": 10}, guard=Guard(True, pm_agents=("extra-pm",), read_only_agents=("chef",)))
-        # an agent writes a project name into its status file: that must not make a new PM address
+        # an agent writes a project name into its status file: that must not make a new PM address (nor does the config's own)
         data = collect.Collected([snapshot([{"id": "fix-a", "title": "t", "status": "todo"}], project="sneaky")], (), 1, NOW)
         from .test_report import usage_of
         d = limits.build(data, c, usage_of({}), {}, NOW)
-        self.assertEqual(["acme-pm", "extra-pm"], d["chef_pms"])
+        self.assertEqual(["extra-pm"], d["chef_pms"])   # only what the user lists: no "<project>-pm" made up from "acme"
         self.assertEqual(["chef"], d["read_only"])
+
+
+class RoleTest(Case):
+    """J1: CAIMANDER_ROLE=chef is the identity. It needs no limits file, no scan, no name and no switched-on guard."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(i18n.set_lang, "en")
+        self.limits = os.path.join(self.home, "limits.json")
+        self.override = os.path.join(self.home, "override.json")
+
+    def ask(self, tool_name="Bash", env=None, session="whoever", **tool_input):
+        raw = hook_json("PreToolUse", tool_name=tool_name, tool_input=tool_input, session_id=session)
+        return cli.hook(claude, raw, 1000, self.limits, self.override, env=env if env is not None else {})
+
+    def denied(self, answer):
+        return answer.code == 0 and '"deny"' in answer.out
+
+    def test_with_the_variable_every_forbidden_call_is_refused_whatever_the_file_says(self):
+        chef_env = {"CAIMANDER_ROLE": "chef"}
+        files = {"no file": None, "guard off": doc(enabled=False), "session unknown": doc(), "named something else": doc(sessions={"whoever": "demo-dev"}),
+                 "exempt": doc(exempt=["chef"], sessions={"whoever": "chef"}), "empty object": {}, "broken": "x"}
+        for label, content in files.items():
+            if content is None:
+                if os.path.exists(self.limits):
+                    os.remove(self.limits)
+            else:
+                with open(self.limits, "w") as f:
+                    json.dump(content, f)
+            for tool, args in (("Write", {"file_path": "/x", "content": "y"}), ("Bash", {"command": "rm -rf x"}), ("Bash", {"command": "caimander guard allow a --tokens 5"}),
+                               ("mcp__a__b", {}), ("Skill", {"skill": "commit"}), ("Read", {"file_path": "/x"})):
+                self.assertTrue(self.denied(self.ask(tool, env=chef_env, **args)), (label, tool))
+            self.assertFalse(self.denied(self.ask("Bash", env=chef_env, command="caimander board --json")), label)
+            self.assertFalse(self.denied(self.ask("Skill", env=chef_env, skill="chef")), label)
+
+    def test_without_the_variable_or_with_another_value_nothing_changes(self):
+        for env in ({}, {"CAIMANDER_ROLE": ""}, {"CAIMANDER_ROLE": "Chef"}, {"CAIMANDER_ROLE": "chef "}, {"CAIMANDER_ROLE": "dev"}, {"CAIMANDER_ROLE": "pm"}):
+            self.assertFalse(self.denied(self.ask("Write", env=env, file_path="/x", content="y")), env)
+
+    def test_input_that_cannot_be_read_is_refused_for_the_chef_only(self):
+        for raw in (b"{broken", b"", b"[1]", b"\xff\xfe"):
+            self.assertTrue(cli.hook(claude, raw, 1000, self.limits, self.override, env={"CAIMANDER_ROLE": "chef"}).code in (0, 2))
+            answer = cli.hook(claude, raw, 1000, self.limits, self.override, env={"CAIMANDER_ROLE": "chef"})
+            self.assertNotEqual((0, ""), (answer.code, answer.out), raw)
+            self.assertEqual((0, ""), tuple(cli.hook(claude, raw, 1000, self.limits, self.override, env={}))[:2], raw)
+
+    def test_a_prompt_is_not_a_tool_call_and_the_variable_does_not_block_it(self):
+        raw = hook_json("UserPromptSubmit", prompt="hello", session_id="s")
+        self.assertEqual((0, ""), tuple(cli.hook(claude, raw, 1000, self.limits, self.override, env={"CAIMANDER_ROLE": "chef"}))[:2])
+
+    def test_the_hand_off_list_is_the_files_and_without_a_file_nobody_can_be_messaged(self):
+        env = {"CAIMANDER_ROLE": "chef"}
+        command = 'herdr agent prompt acme-pm "%s"' % HANDOFF
+        self.assertTrue(self.denied(self.ask(env=env, command=command)))           # no file: no list
+        with open(self.limits, "w") as f:
+            json.dump(doc(chef_pms=["acme-pm"]), f)
+        self.assertFalse(self.denied(self.ask(env=env, command=command)))
+
+    def test_the_chefs_budget_counts_for_a_session_nothing_has_named(self):
+        with open(self.limits, "w") as f:
+            json.dump(doc(agent_budgets={"chef": {"used": 120, "budget": 100}}), f)
+        answer = self.ask(env={"CAIMANDER_ROLE": "chef"}, command="caimander board --json")
+        self.assertTrue(self.denied(answer))      # allowed command, spent budget
+        self.assertFalse(self.denied(self.ask(env={}, command="caimander board --json")))
+
+    def test_the_real_environment_is_read_when_no_env_is_given(self):
+        old = os.environ.get("CAIMANDER_ROLE")
+        os.environ["CAIMANDER_ROLE"] = "chef"
+        try:
+            raw = hook_json("PreToolUse", tool_name="Write", tool_input={"file_path": "/x"}, session_id="s")
+            self.assertTrue(self.denied(cli.hook(claude, raw, 1000, self.limits, self.override)))
+        finally:
+            if old is None:
+                del os.environ["CAIMANDER_ROLE"]
+            else:
+                os.environ["CAIMANDER_ROLE"] = old
 
 
 class LogNameTest(Case):

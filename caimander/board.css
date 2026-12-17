@@ -376,8 +376,9 @@ html:lang(en) .dt thead th{white-space:normal}
 .gs-ai b{color:var(--ink2);font-weight:600}
 
 /* chef: a card a PM opened because the chef asked ("from": "chef"), and the chef's own weekly allowance */
-.fc{display:inline-block;margin-left:6px;padding:0 5px;font-size:12px;font-weight:600;line-height:16px;white-space:nowrap;border:1px solid var(--teal);border-radius:3px;color:var(--teal);vertical-align:1px}
-.c.w .fc{border-color:var(--call-ink);color:#fff}
+/* opened by the chef: grey outline, no fill, no glyph, so it never reads as a level (teal, amber, calling) */
+.fc{display:inline-block;margin-left:2px;padding:0 5px;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;border:1px solid var(--line);border-radius:3px;color:var(--ink3);vertical-align:1px}
+.c.w .fc{border-color:var(--call-ink);color:var(--call-ink)}
 .gd.chef{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line2)}
 .gd.chef.g-hold,.gd.chef.g-stop{padding-top:8px;border-top:0}
 .gd.chef .gx{font-size:13px;color:var(--ink3)}

@@ -17,14 +17,19 @@ TOOLS = {"claude": claude, "codex": codex, "agy": agy}  # the next tool is one m
 READ_LIMIT = 32 << 20  # a hook's input is read up to this much; bigger is read as far as this
 
 
-def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRIDE, logs=chef.LOGS):
+def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRIDE, logs=chef.LOGS, env=None):
     """The answer to one hook call. Anything unexpected is a plain allow: the guard never breaks the tool,
     except that input it cannot read, from a session it knows is limited, is refused."""
     quiet = tool.respond("allow", "", "")  # each tool says "nothing to say" in its own way
     doc = limits.read(limits_path)
+    # a session started as the chef (CAIMANDER_ROLE=chef, inherited from the tool): read-only, with or without a limits file
+    role = (os.environ if env is None else env).get(chef.ROLE_ENV)
+    role = role if role in chef.ROLES else None
     try:
         event = tool.parse(raw)
     except ValueError:  # not readable: refused only when it is from a session we know is limited, which we cannot check
+        if role:
+            return tool.respond("deny", "", t("guard.chef_denied"))
         session = tool.session_of(raw)
         if session and session in ((doc or {}).get("sessions") or {}):
             return tool.respond("deny", "", t("guard.unreadable"))
@@ -38,6 +43,12 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
     event.update(by_cwd=getattr(tool, "BY_CWD", False), source=tool.NAME)
     if event["kind"] == "tool" and core.touches_limits(event["tool"], event["input"]):
         return tool.respond("deny", "tool", t("guard.protected"))  # even when the data is old or missing
+    if role:
+        event["agent"] = role  # the budget of that name counts too, for a session no scan or log has named
+    if role and event["kind"] == "tool" and not chef.check(event["tool"], event["input"], (doc or {}).get("chef_pms")):
+        if doc and doc.get("lang") in i18n.LANGS:
+            i18n.set_lang(doc["lang"])
+        return tool.respond("deny", "tool", t("guard.chef_denied"))  # whatever the file, the scan or the session's name say
     if not doc:
         return quiet
     if doc.get("lang") in i18n.LANGS:
