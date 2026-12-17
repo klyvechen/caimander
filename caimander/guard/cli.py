@@ -31,7 +31,7 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
         if not getattr(tool, "BY_CWD", False):
             return quiet
         event = tool.parse_partial(raw)  # a tool known by its directory: if that can still be read, judge by it
-        if not event["cwd"]:
+        if not event["cwd"] and not event.get("cwds"):
             return quiet
     if event is None:
         return quiet
@@ -42,7 +42,10 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
         return quiet
     if doc.get("lang") in i18n.LANGS:
         i18n.set_lang(doc["lang"])
-    verdict = judge(event, doc, limits.read(override_path), now)
+    overrides = limits.read(override_path)
+    # a tool that can work in several folders at once (agy, no working directory): the strictest of them counts
+    verdicts = [judge(dict(event, cwd=cwd), doc, overrides, now) for cwd in event.get("cwds") or [event["cwd"]]]
+    verdict = max(verdicts, key=lambda v: core.ORDER.index(v.decision))
     todo = core.action(verdict.decision, event["kind"])
     if todo == "allow":
         return quiet

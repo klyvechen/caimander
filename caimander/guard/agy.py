@@ -13,6 +13,7 @@ shortcut: PreInvocation fires before every model call, not only after a new prom
 invocationNum restarts per turn; so past the budget it can only stop the model (at 110%) or leave a wrap-up note
 (100%), never tell "a new prompt" from "the rest of this turn". Check against a real run when one is at hand."""
 import json
+import re
 
 from . import claude
 from .core import Response
@@ -26,7 +27,33 @@ TIMEOUT = claude.TIMEOUT
 KINDS = {"PreToolUse": "tool", "PreInvocation": "invocation"}
 EVENTS = tuple(KINDS)
 TOOLS = {"run_command": "Bash", "write_file": "Write", "edit_file": "Edit", "read_file": "Read", "search_web": "WebSearch"}
-ARGS = {"CommandLine": "command", "Path": "file_path"}  # the names core.touches_limits reads
+ARGS = {"commandline": "command", "path": "file_path"}  # the names core.touches_limits reads, for names of any case
+MAX_WORKSPACES = 32
+WORKSPACES = re.compile(rb'"workspacePaths"\s*:\s*\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?)*)')
+STRING = re.compile(rb'"(?:[^"\\]|\\.)*"')
+
+
+def _args(tool, args):
+    """The arguments under the names the core reads, whatever case agy writes them in. Two that become the same
+    name are both kept (as a list)."""
+    out = {}
+    for key, value in args.items():
+        low = str(key).lower()
+        name = "command" if tool == "manage_task" and low == "input" else ARGS.get(low, key)
+        out[name] = [out[name], value] if name in out and name != key else value
+    return out
+
+
+def _workspaces(raw):
+    """Every workspacePaths array that can be read in raw (also in input that is too big or cut off)."""
+    found = []
+    for match in WORKSPACES.finditer(raw):
+        for text in STRING.findall(match.group(1)):
+            try:
+                found.append(json.loads(text))
+            except ValueError:
+                pass
+    return found[:MAX_WORKSPACES]
 
 
 def parse(raw):
@@ -48,22 +75,25 @@ def parse(raw):
         return None
     call = doc.get("toolCall") if kind == "tool" and isinstance(doc.get("toolCall"), dict) else {}
     args = call.get("args")
-    if isinstance(args, dict):
-        args = {ARGS.get(k, k): v for k, v in args.items()}
-    cwd = doc.get("cwd")
-    if not (isinstance(cwd, str) and cwd):
-        paths = doc.get("workspacePaths")
-        cwd = paths[0] if isinstance(paths, list) and paths else ""
     tool = str(call.get("name") or "")[:64]
+    if isinstance(args, dict):
+        args = _args(tool, args)
+    cwd = doc.get("cwd")
+    cwds = []
+    if not (isinstance(cwd, str) and cwd):  # no working directory: every workspace is looked at, the strictest counts
+        paths = doc.get("workspacePaths") if len(raw) <= claude.MAX_INPUT else _workspaces(raw)
+        cwd = ""
+        cwds = [claude._short(p, 4096) for p in paths[:MAX_WORKSPACES] if isinstance(p, str)] if isinstance(paths, list) else []
     return {"kind": kind, "tool": TOOLS.get(tool, tool), "session": claude._short(doc.get("conversationId")),
-            "cwd": claude._short(cwd, 4096), "agent": None, "input": args}
+            "cwd": claude._short(cwd, 4096), "cwds": cwds, "agent": None, "input": args}
 
 
 def parse_partial(raw):
     """What can be read of input that is broken or cut off: the top-level strings. Always an event; input is None."""
     doc = claude.top_level(raw)
+    cwd = claude._short(doc.get("cwd"), 4096)
     return {"kind": KINDS.get(doc.get("hookEventName"), "tool"), "tool": "", "session": claude._short(doc.get("conversationId")),
-            "cwd": claude._short(doc.get("cwd"), 4096), "agent": None, "input": None}
+            "cwd": cwd, "cwds": [] if cwd else [claude._short(p, 4096) for p in _workspaces(raw)], "agent": None, "input": None}
 
 
 def session_of(raw):
@@ -79,7 +109,9 @@ def respond(action, kind, message=""):
             return Response(0)  # the page names no way to add text to a tool call; the next model call gets it
         return Response(0, json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": message}}]}))
     if kind == "invocation":
-        return Response(0, json.dumps({"injectSteps": [{"errorMessage": {"userMessage": message}}],
+        # Only the shape the page shows for sure: errorMessage is left out (its form is not confirmed, and a wrong form
+        # would void the whole answer). shortcut: not yet tried on a real agy.
+        return Response(0, json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": message}}],
                                       "terminationBehavior": "terminate"}))
     return Response(0, json.dumps({"decision": "deny", "reason": message}))
 
@@ -132,12 +164,18 @@ def commands(settings):
     return found
 
 
+def _ours_only(item):
+    """The group holds nothing but our two events with our command ("enabled" is agy's own switch, not ours to refuse)."""
+    return (isinstance(item, dict) and set(item) <= set(EVENTS) | {"enabled"}
+            and all(is_ours(h.get("command")) for e in EVENTS for h in _handlers(item.get(e))))
+
+
 def add(settings, command=MARK):
     """settings with our group in place (a group of ours with another command gets this one). ValueError when a group of
     that name holds something that is not ours."""
     _check(settings)
     old = settings.get(GROUP)
-    if old is not None and any(not is_ours(h.get("command")) for e in EVENTS for h in _handlers(old.get(e))):
+    if old is not None and not _ours_only(old):
         raise ValueError(GROUP)
     new = dict(settings, **{GROUP: group(command)})
     return new if new != settings else settings
@@ -148,7 +186,7 @@ def remove(settings):
     old = settings.get(GROUP)
     if old is None:
         return settings
-    if any(not is_ours(h.get("command")) for e in EVENTS for h in _handlers(old.get(e))):
+    if not _ours_only(old):
         raise ValueError(GROUP)
     return {k: v for k, v in settings.items() if k != GROUP}
 

@@ -792,6 +792,16 @@ class AgySettingsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 agy.add(bad)
 
+    def test_a_group_with_a_key_or_an_event_that_is_not_ours_is_never_touched(self):
+        for extra in ({"PostToolUse": [{"matcher": "*", "hooks": [{"command": "caimander guard agy"}]}]}, {"Stop": []},
+                      {"description": "mine"}, {"PreToolUse": [{"matcher": "*", "hooks": [{"command": "./mine.sh"}]}]}):
+            group = dict(agy.add({})[agy.GROUP], **extra)
+            for call in (agy.add, agy.remove):
+                with self.assertRaises(ValueError, msg=extra):
+                    call({agy.GROUP: group})
+        with self.assertRaises(ValueError):
+            agy.remove({agy.GROUP: []})
+
     def test_a_group_switched_off_is_not_installed(self):
         off = dict(agy.add({}), **{})
         off[agy.GROUP] = dict(off[agy.GROUP], enabled=False)
@@ -850,8 +860,8 @@ class AgyHookTest(Case):
         out = json.loads(self.ask(self.prompt()).out)
         self.assertEqual({"injectSteps", "terminationBehavior"}, set(out))
         self.assertEqual("terminate", out["terminationBehavior"])
-        step = out["injectSteps"][0]["errorMessage"]
-        self.assertTrue(step["userMessage"])
+        self.assertEqual(["systemMessage"], list(out["injectSteps"][0]))  # the one shape the page confirms, no errorMessage
+        self.assertTrue(out["injectSteps"][0]["systemMessage"]["systemMessage"])
         out = json.loads(self.ask(self.tool()).out)
         self.assertEqual({"decision", "reason"}, set(out))
         self.assertEqual("deny", out["decision"])
@@ -895,10 +905,45 @@ class AgyHookTest(Case):
         self.assertIn("deny", self.ask(cut).out)
         self.assertEqual("", self.ask(b'{"hookEventName": "PreToolUse", "cwd": "/nowhere"').out)
 
+    def test_every_workspace_is_looked_at_when_there_is_no_working_directory_and_the_strictest_counts(self):
+        self.put(130)
+        other = os.path.realpath(self.home) + "/other"
+        os.makedirs(other)
+        for paths in ([other, self.work], [self.work, other], [self.work]):
+            self.assertIn("deny", self.ask(self.tool(cwd="", workspacePaths=paths)).out, paths)
+        self.assertEqual("", self.ask(self.tool(cwd="", workspacePaths=[other, "/nowhere", 5])).out)
+        self.assertEqual("", self.ask(self.tool(cwd=other, workspacePaths=[self.work])).out)
+        # too big to parse: the array is read from the text; cut off: the same; neither: let through as before
+        big = agy_json("PreToolUse", cwd="", workspacePaths=[other, self.work], pad="x" * (claude.MAX_INPUT + 10))
+        self.assertIn("deny", self.ask(big).out)
+        cut = agy_json("PreToolUse", cwd="", workspacePaths=[other, self.work], toolCall={"name": "run_command"})[:-20]
+        self.assertIn("deny", self.ask(cut).out)
+        self.assertEqual("", self.ask(agy_json("PreToolUse", cwd="", pad="x" * (claude.MAX_INPUT + 10))).out)
+        self.assertEqual("", self.ask(b'{"hookEventName": "PreToolUse", "cwd": "", "workspacePaths": [').out)
+
+    def test_argument_names_of_any_case_and_manage_task_input_are_read(self):
+        self.put(0)
+        for name, args in (("run_command", {"commandline": "caimander guard allow acme --tokens 5"}),
+                           ("run_command", {"COMMANDLINE": "caimander guard allow acme --tokens 5"}),
+                           ("manage_task", {"Action": "send_input", "Input": "caimander guard install claude --apply"}),
+                           ("manage_task", {"input": "caimander guard allow a/b --tokens 5"}),
+                           ("write_file", {"path": "guard-override.json", "Content": "{}"}),
+                           ("write_file", {"PATH": "guard-override.json"}),
+                           ("run_command", {"CommandLine": "ls", "commandline": "caimander guard allow a/b --tokens 5"})):
+            self.assertIn("deny", self.ask(self.tool(name, args)).out, (name, args))
+        for name, args in (("manage_task", {"Action": "list"}), ("send_message", {"Input": "caimander guard allow a/b --tokens 5", "Recipient": "x"}),
+                           ("run_command", {"CommandLine": "ls", "commandline": "pwd"})):
+            self.assertEqual("", self.ask(self.tool(name, args)).out, (name, args))
+
     def test_exempting_the_tool_lets_it_through(self):
         self.put(130, exempt=["tool:agy"])
         self.assertEqual("", self.ask(self.tool()).out)
         self.assertEqual("", self.ask(self.prompt()).out)
+
+    def test_the_usage_line_names_every_tool(self):
+        for lang in ("en", "zh-Hant"):
+            i18n.set_lang(lang)
+            self.assertEqual(3 if lang else 0, i18n.t("guard.usage").count("claude|codex|agy"))
 
     def test_main_runs_it_and_prints_only_the_answer(self):
         self.put(130)
