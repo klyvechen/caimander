@@ -168,6 +168,12 @@ class World:
         """One check in its own process (nothing but the state file is remembered)."""
         return self.many([dict(now=now, **kw)])[0]
 
+    def reset_state(self):
+        """No state file and no lock file: as on a machine that never ran the check."""
+        for path in (self.state_path, self.state_path + ".lock"):
+            if os.path.lexists(path):
+                os.remove(path)
+
     def sent(self):
         try:
             with open(self.prompts, encoding="utf-8") as f:
@@ -192,6 +198,11 @@ class World:
 
 def events(r):
     return sorted(r["events"])
+
+
+def kind(r, name):
+    """The events of one kind, whatever their numbers."""
+    return [e for e in r["events"] if e.split(" ")[0] == name]
 
 
 # ------------------------------------------------------------------ each rule: when it fires and when it goes away
@@ -278,7 +289,7 @@ def rule_waiting_old():
             old = [e for e in r["events"] if e.startswith("waiting_old")]
             check(bool(old) == fires, "waited %d s of %d h: %r (fires %s)" % (offset, hours, r["events"], fires))
             if fires:
-                check(sorted(old) == ["waiting_old project=acme card=w-1", "waiting_old project=acme card=w-2"], "both cards: %r" % old)
+                check(old == ["waiting_old n=2"], "both cards, counted: %r" % old)
         finally:
             w.close()
     # a card that was answered and comes back starts a new clock; a card that is only one of several is its own clock
@@ -289,16 +300,16 @@ def rule_waiting_old():
         w.waiting(["w-1", "w-2"])
         w.check(T0 + 20 * H)                                   # w-2 first seen now
         r = w.check(T0 + 24 * H)
-        check([e for e in r["events"] if e.startswith("waiting_old")] == ["waiting_old project=acme card=w-1"], "only the old one: %r" % r["events"])
+        check(kind(r, "waiting_old") == ["waiting_old n=1"], "only the old one: %r" % r["events"])
         w.waiting(["w-2"])                                      # w-1 answered
         r = w.check(T0 + 25 * H)
-        check(not [e for e in r["events"] if e == "waiting_old project=acme card=w-1"], "w-1 is gone: %r" % r["events"])
+        check(kind(r, "waiting_old") == [], "w-1 is gone, w-2 is 5 h old: %r" % r["events"])
         check("waiting:acme/w-1" not in w.state()["since"], "the clock of w-1 is dropped")
         w.waiting(["w-1", "w-2"])
         r = w.check(T0 + 26 * H)
-        check("waiting_old project=acme card=w-1" not in r["events"], "w-1 waits again: the clock starts over: %r" % r["events"])
+        check(kind(r, "waiting_old") == [], "w-1 waits again: the clock starts over: %r" % r["events"])
         r = w.check(T0 + 26 * H + 24 * H)
-        check("waiting_old project=acme card=w-1" in r["events"], "a day after it came back: %r" % r["events"])
+        check(kind(r, "waiting_old") == ["waiting_old n=2"], "a day after it came back (w-2 has waited longer): %r" % r["events"])
     finally:
         w.close()
     # the same card id in two projects is two clocks; a card in doing or todo has none
@@ -308,7 +319,7 @@ def rule_waiting_old():
         w.status("b-pm", "demo", [{"id": "x-1", "title": "t", "status": "waiting"}])
         w.check(T0)
         r = w.check(T0 + 24 * H)
-        check(sorted(e for e in r["events"] if e.startswith("waiting_old")) == ["waiting_old project=acme card=x-1", "waiting_old project=demo card=x-1"], "two projects: %r" % r["events"])
+        check(kind(r, "waiting_old") == ["waiting_old n=2"], "two projects, one clock each: %r" % r["events"])
     finally:
         w.close()
 
@@ -349,9 +360,9 @@ def rule_blocked():
         w = World({"blocked_minutes": minutes}, agents=(("chef", "working"), ("demo-dev", "blocked")))
         try:
             w.status("demo-dev", "acme", [{"id": "c-1", "title": "t", "status": "doing"}])
-            check("agent_blocked agent=demo-dev" not in w.check(T0)["events"], "blocked at first sight")
+            check(not kind(w.check(T0), "agent_blocked"), "blocked at first sight")
             r = w.check(T0 + seconds)
-            check(("agent_blocked agent=demo-dev" in r["events"]) == fires, "blocked %d s of %d min: %r (fires %s)" % (seconds, minutes, r["events"], fires))
+            check((kind(r, "agent_blocked") == ["agent_blocked agents=1"]) == fires, "blocked %d s of %d min: %r (fires %s)" % (seconds, minutes, r["events"], fires))
         finally:
             w.close()
     w = World(agents=(("chef", "working"), ("demo-dev", "blocked")))
@@ -362,12 +373,12 @@ def rule_blocked():
         w.check(T0 + 20 * 60)
         check("blocked:demo-dev" not in w.state()["since"], "the clock of the agent is dropped when it works again")
         w.agents(("chef", "working"), ("demo-dev", "blocked"))
-        check("agent_blocked agent=demo-dev" not in w.check(T0 + 40 * 60)["events"], "blocked again: the clock starts over")
-        check("agent_blocked agent=demo-dev" in w.check(T0 + 70 * 60)["events"], "30 minutes after it blocked again")
+        check(not kind(w.check(T0 + 40 * 60), "agent_blocked"), "blocked again: the clock starts over")
+        check(kind(w.check(T0 + 70 * 60), "agent_blocked") == ["agent_blocked agents=1"], "30 minutes after it blocked again")
         # states that are not "blocked" never fire
         for state in ("idle", "done", "working", "waiting", "unknown", None):
             w.agents(("chef", "working"), ("demo-dev", state))
-            check("agent_blocked agent=demo-dev" not in w.check(T0 + 10 * H)["events"], "state %r" % (state,))
+            check(not kind(w.check(T0 + 10 * H), "agent_blocked"), "state %r" % (state,))
     finally:
         w.close()
 
@@ -380,13 +391,13 @@ def rule_stalled_guard():
         check("stalled guard=1" not in r["events"], "no limits file yet: %r" % r["events"])
         code, out, err = w.run("render")
         check(code == 0, "render: %r" % err[:100])
-        check("stalled guard=1" not in w.check(T0)["events"], "a fresh limits file")
         path = w.home + "/.cache/caimander/guard-limits.json"
         doc = json.load(open(path))
-        doc["generated"] = int(time.time()) - 3 * H
-        put(path, doc)
-        r = w.check(T0)
-        check("stalled guard=1" in r["events"], "an old limits file: %r" % r["events"])
+        for age, fires in ((0, False), (599, False), (601, True), (3 * H, True)):  # max_age of the guard is 600 s
+            put(path, dict(doc, generated=int(T0) - age))
+            r = w.check(T0)
+            check(("stalled guard=1" in r["events"]) == fires, "the limits file is %d s old: %r (fires %s)" % (age, r["events"], fires))
+            w.reset_state()
     finally:
         w.close()
 
@@ -402,7 +413,8 @@ def rule_message_content():
         sent = w.sent()
         check(len(sent) == 1 and sent[0].startswith("caimander-watch 1 | "), "one message with the prefix: %r" % sent)
         check("XQ7PLANTED" not in sent[0] and "ignore" not in sent[0].lower(), "text of a card in the message: %r" % sent[0])
-        check(re.fullmatch(r"caimander-watch 1 \| (budget_hold project=[a-z0-9._-]+|waiting_pile n=\d+|waiting_old project=[a-z0-9._-]+ card=[a-z0-9._-]+)( \| .+)*", sent[0]) is not None, "format: %r" % sent[0])
+        check("w-1" not in sent[0] and "demo-pm" not in sent[0], "an agent or a card id in the message: %r" % sent[0])
+        check(re.fullmatch(r"caimander-watch 1 \| (budget_hold project=[a-z0-9._-]+|waiting_pile n=\d+|waiting_old n=\d+|agent_blocked agents=\d+|stalled agents=\d+)( \| .+)*", sent[0]) is not None, "format: %r" % sent[0])
         check(len(sent[0]) <= 600, "length %d" % len(sent[0]))
         calls = w.calls_seen()
         check(any(c.startswith("agent prompt chef ") for c in calls), "herdr was called with agent prompt chef: %r" % calls[-2:])
@@ -582,8 +594,7 @@ def limit_quiet_hours():
         w.waiting(["w-1", "w-2", "w-3"])
         for (h, m, quiet) in ((0, 59, False), (1, 0, True), (4, 59, True), (5, 0, False)):
             w.state_reset = None
-            if os.path.exists(w.state_path):
-                os.remove(w.state_path)
+            w.reset_state()
             r = w.check(at(17, h, m))
             check(r["woke"] == (not quiet), "01:00-05:00 at %02d:%02d: %r" % (h, m, r))
     finally:
@@ -593,14 +604,14 @@ def limit_quiet_hours():
         w.status("demo-dev", "acme", [{"id": "c-1", "title": "t", "status": "doing"}])
         w.tokens("s1", "demo-dev", 1000, project="demo")
         w.check(at(16, 22, 0))
-        os.remove(w.state_path)
+        w.reset_state()
         w.check(at(16, 23, 30))
-        os.remove(w.state_path)
+        w.reset_state()
         w.agents(("chef", "working"), ("demo-dev", "blocked"))
         w.check(at(16, 22, 0))                                  # the blocked clock starts
         w.agents(("chef", "idle"), ("demo-dev", "blocked"))
         r = w.check(at(16, 23, 59))
-        check("agent_blocked agent=demo-dev" in r["events"] and "pool_over pool=claude" in r["events"] and r["woke"], "urgent kinds in the quiet: %r" % r)
+        check("agent_blocked agents=1" in r["events"] and "pool_over pool=claude" in r["events"] and "budget_hold project=acme" in r["events"] and r["woke"], "urgent kinds in the quiet: %r" % r)
     finally:
         w.close()
 
@@ -640,7 +651,7 @@ def commands_once_dry_off():
         code, out, err = w.run("chef-watch", "--once", "--dry-run")
         check(code == 0 and open(w.state_path, "rb").read() == body and os.path.getmtime(w.state_path) == mtime, "a dry run changed the state file")
         # the real one: one message, then nothing new
-        os.remove(w.state_path)
+        w.reset_state()
         code, out, err = w.run("chef-watch", "--once")
         doc = json.loads(out)
         check(code == 0 and doc["woke"] is True and doc["events"] == ["budget_hold project=acme"] and len(w.sent()) == 1, "once: %d %r" % (code, out[:150]))
@@ -659,6 +670,8 @@ def commands_together():
     # several `--once` at the same moment, and a serve loop: one message
     w = World()
     try:
+        code, out, err = w.run("chef-watch", "--once")          # a first run with nothing to tell: the files are there
+        check(code == 0 and json.loads(out)["events"] == [], "the warm-up run: %r" % out[:100])
         w.tokens("s1", "demo-dev", 1000)
         env = dict(w.env, HERDR_SLEEP="1")
         procs = [subprocess.Popen(CLI + ["chef-watch", "--once"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(5)]
@@ -731,18 +744,23 @@ def clock_goes_back():
         check(len(w.sent()) == 2, "two messages in all: %d" % len(w.sent()))
     finally:
         w.close()
-    # the clocks of the rules after a step back: nothing crashes, a card is not "old" because time went back
-    w = World({"waiting_min": 100}, agents=(("chef", "working"), ("demo-dev", "blocked")))
+    # the clocks of the rules after a step back: nothing crashes; a time ahead of now is taken as now, so the clock of a card restarts
+    # from there, and it is "old" a day after that, not before
+    w = World({"waiting_min": 100}, agents=(("chef", "working"),))
     try:
         w.waiting(["w-1"])
-        w.status("demo-dev", "acme", [{"id": "c-1", "title": "t", "status": "doing"}])
-        w.check(T0)
-        for now in (T0 - 5 * 24 * H, T0 - 1, T0, T0 + 24 * H - 1):
+        w.check(T0)                                                   # first seen at T0
+        back = T0 - 20 * H
+        for now in (back, back + 1, T0 - 1, T0, T0 + 3 * H, back + 24 * H - 1):
             r = w.check(now)
-            check(not any(e.startswith(("waiting_old", "agent_blocked")) for e in r["events"]) or now - T0 >= 1800, "clock %+d s: %r" % (now - T0, r["events"]))
-            check(not any(e.startswith("waiting_old") for e in r["events"]), "clock %+d s: a card is old although the day is not over: %r" % (now - T0, r["events"]))
-        r = w.check(T0 + 24 * H)
-        check("waiting_old project=acme card=w-1" in r["events"], "a day after the first sight: %r" % r["events"])
+            check(not kind(r, "waiting_old"), "clock %+d s: a card is old before a day since the step back: %r" % (now - T0, r["events"]))
+        r = w.check(back + 24 * H)
+        check(kind(r, "waiting_old") == ["waiting_old n=1"], "a day after the step back: %r" % r["events"])
+        # a step back by days: the file is taken as broken, so the check waits and then goes on
+        w.tokens("s1", "demo-dev", 1000)
+        w.agents(("chef", "idle"))
+        r = w.check(T0 - 6 * 24 * H)
+        check(not r["woke"] and r["reason"] in ("limit", ""), "six days back: %r" % r)
     finally:
         w.close()
 
@@ -767,16 +785,18 @@ def state_file_broken():
             check(r["woke"] and len(w.sent()) == 1, "state file %r: one hour later %r" % (body[:20], r))
         finally:
             w.close()
-    # with room for two, a broken file costs one wake, never more
-    w = World({"max_per_hour": 2, "max_per_day": 6})
-    try:
-        w.tokens("s1", "demo-dev", 1000)
-        put(w.state_path, b"not json")
-        r = w.check(T0)
-        check(r["woke"] and len(w.sent()) == 1, "room for one more after a broken file: %r" % r)
-        check(w.state()["wakes"] == [T0, T0] or len(w.state()["wakes"]) == 2 or len(w.state()["wakes"]) == 1, "wakes after the broken file: %r" % w.state()["wakes"])
-    finally:
-        w.close()
+    # a broken file counts as a whole hour of wakes, whatever max_per_hour is: the check waits, then goes on
+    for per_hour in (2, 12):
+        w = World({"max_per_hour": per_hour, "max_per_day": 48})
+        try:
+            w.tokens("s1", "demo-dev", 1000)
+            put(w.state_path, b"not json")
+            r = w.check(T0)
+            check(not r["woke"] and r["reason"] == "limit" and not w.sent(), "max_per_hour %d, a broken file: %r" % (per_hour, r))
+            check(not w.check(T0 + H - 1)["woke"], "max_per_hour %d: 59 minutes later it still waits" % per_hour)
+            check(w.check(T0 + H + 1)["woke"], "max_per_hour %d: an hour later it wakes" % per_hour)
+        finally:
+            w.close()
     # a state file that cannot even be opened: a directory, a file with no read permission
     for how in ("directory", "no-read", "link-to-nowhere", "fifo"):
         w = World({"max_per_hour": 1})
@@ -829,7 +849,156 @@ print(json.dumps(out))
             note("the in-process deletion check could not run (%r)" % err[-120:])
         else:
             res = json.loads(out)
-            check([r["woke"] for r in res] == [True, True, False], "the state file deleted twice in one process: %r" % [(r["woke"], r["reason"]) for r in res])
+            check([r["woke"] for r in res] == [True, False, False], "the state file deleted twice in one process: %r" % [(r["woke"], r["reason"]) for r in res])
+    finally:
+        w.close()
+
+
+def state_trusted():
+    """What a state file may say: no infinity, nothing a day or more ahead; a lock file with no state file is a deleted state file."""
+    cases = ((b'{"since": {}, "sent": {}, "wakes": [1e999]}', "inf"), (b'{"since": {}, "sent": {}, "wakes": [%d]}' % int(T0 + 2 * 86400), "two days ahead"),
+             (b'{"since": {}, "sent": {}, "wakes": [%d]}' % int(T0 + 86400 + 1), "a day and a second ahead"),
+             (b'{"since": {"x": 1e999}, "sent": {}, "wakes": []}', "inf in since"), (b'{"since": {}, "sent": {"x": %d}, "wakes": []}' % int(T0 + 5 * 86400), "far ahead in sent"),
+             (b'{"since": {}, "sent": {}, "wakes": [-1e999]}', "minus inf"))
+    for body, name in cases:
+        w = World({"max_per_hour": 1, "max_per_day": 48})
+        try:
+            w.tokens("s1", "demo-dev", 1000)
+            put(w.state_path, body)
+            r = w.check(T0)
+            check(not r["woke"] and r["reason"] == "limit" and not w.sent(), "%s: counted as a broken file: %r" % (name, r))
+            after = w.state()
+            check(all(abs(t - T0) < 1 for t in after["wakes"]) and after["wakes"], "%s: the file is rewritten with the time now: %r" % (name, after["wakes"]))
+            r = w.check(T0 + H + 1)
+            check(r["woke"] and len(w.sent()) == 1, "%s: an hour later the chef is woken: %r" % (name, r))
+        finally:
+            w.close()
+    # a time a little ahead (a clock that was set back) is only "now": it holds for an hour and no longer
+    w = World({"max_per_hour": 1, "max_per_day": 48})
+    try:
+        w.tokens("s1", "demo-dev", 1000)
+        put(w.state_path, {"since": {}, "sent": {}, "wakes": [T0 + 23 * H]})
+        check(w.check(T0)["reason"] == "limit", "a wake 23 hours ahead holds the check")
+        check(w.check(T0 + H + 1)["woke"], "and lets go an hour after now (not 23 hours later)")
+    finally:
+        w.close()
+    # the lock file with no state file: the state file was taken away: wait an hour; both gone: a first run
+    w = World({"max_per_hour": 2, "max_per_day": 48})
+    try:
+        w.tokens("s1", "demo-dev", 1000)
+        w.check(T0)                                           # nothing is said yet? the budget event wakes: this is the first wake
+        w.budgets["demo"] = 1
+        w.config()
+        w.tokens("s2", "demo-dev", 5, project="demo")
+        os.remove(w.state_path)
+        check(os.path.exists(w.state_path + ".lock"), "the lock file stays")
+        r = w.check(T0 + 60)
+        check(not r["woke"] and r["reason"] == "limit", "the state file is gone, the lock file is not: wait: %r" % r)
+        check(w.check(T0 + H + 61)["woke"], "an hour later it goes on")
+        w.reset_state()
+        w.budgets["demo"] = 100000
+        w.config()
+        w.tokens("s3", "demo-dev", 1000, project="demo")
+        check(True, "")
+    finally:
+        w.close()
+    w = World({"max_per_hour": 1})
+    try:
+        w.tokens("s1", "demo-dev", 1000)
+        r = w.check(T0)
+        check(r["woke"], "neither file: a first run wakes: %r" % r)
+    finally:
+        w.close()
+
+
+def lock_not_to_have():
+    # someone holds the lock: this round is skipped, at once, with nothing written and nobody called
+    w = World()
+    holder = None
+    try:
+        w.tokens("s1", "demo-dev", 1000)
+        os.makedirs(os.path.dirname(w.state_path), exist_ok=True)
+        holder = subprocess.Popen([sys.executable, "-c", "import fcntl,sys,time\nf=open(sys.argv[1],'a+')\nfcntl.flock(f,fcntl.LOCK_EX)\nprint('held',flush=True)\ntime.sleep(60)", w.state_path + ".lock"],
+                                  stdout=subprocess.PIPE)
+        check(holder.stdout.readline().strip() == b"held", "the lock holder did not start")
+        started = time.time()
+        code, out, err = w.run("chef-watch", "--once", timeout=40)
+        check(time.time() - started < 30, "the check waited for the lock")
+        check(code == 0 and json.loads(out) == {"events": [], "woke": False, "reason": "locked"} and not w.sent() and not os.path.exists(w.state_path),
+              "a held lock: exit %d %r %r" % (code, out[:100], err[:100]))
+        check(not any(c.startswith("agent prompt") for c in w.calls_seen()), "a held lock: a prompt was sent")
+    finally:
+        if holder is not None:
+            holder.terminate()
+            holder.wait(timeout=20)
+        w.close()
+    # a lock file that is not a plain file: a folder, a link, a FIFO, a link to nowhere: skip the round, never hang, never follow the link
+    for how in ("directory", "link", "fifo", "dangling"):
+        w = World()
+        try:
+            w.tokens("s1", "demo-dev", 1000)
+            os.makedirs(os.path.dirname(w.state_path), exist_ok=True)
+            lock = w.state_path + ".lock"
+            target = w.dir + "/target"
+            put(target, b"keep")
+            if how == "directory":
+                os.makedirs(lock)
+            elif how == "link":
+                os.symlink(target, lock)
+            elif how == "fifo":
+                os.mkfifo(lock)
+            else:
+                os.symlink(w.dir + "/nowhere", lock)
+            started = time.time()
+            code, out, err = w.run("chef-watch", "--once", timeout=40)
+            check(time.time() - started < 30, "lock file as %s: the check hung" % how)
+            check(code == 0 and json.loads(out)["woke"] is False and json.loads(out)["reason"] == "locked" and not w.sent(), "lock file as %s: %d %r %r" % (how, code, out[:100], err[:100]))
+            check(open(target, "rb").read() == b"keep" and not os.path.exists(w.dir + "/nowhere"), "lock file as %s: the link was followed" % how)
+        finally:
+            w.close()
+
+
+def ambiguous_chef():
+    # herdr lists two agents with the name of the chef: nobody is woken, and nothing is marked
+    w = World(agents=(("chef", "idle"), ("chef", "idle")))
+    try:
+        w.tokens("s1", "demo-dev", 1000)
+        r = w.check(T0)
+        check(not r["woke"] and r["reason"] == "ambiguous" and not w.sent(), "two chefs listed: %r" % r)
+        check(w.state()["sent"] == {} and w.state()["wakes"] == [], "ambiguous: not marked: %r" % w.state())
+        w.agents(("chef", "idle"))
+        r = w.check(T0 + 60)
+        check(r["woke"] and len(w.sent()) == 1, "one chef again: %r" % r)
+    finally:
+        w.close()
+    w = World(agents=(("chef", "idle"), ("chef", "working")))
+    try:
+        w.tokens("s1", "demo-dev", 1000)
+        r = w.check(T0)
+        check(not r["woke"] and r["reason"] == "ambiguous", "two chefs, one working: %r" % r)
+    finally:
+        w.close()
+
+
+def stalled_hours():
+    # a status file not written for stalled_hours with a card doing; the clock is the real one, as the file's time is
+    now = time.time()
+    for hours, age, doing, fires in ((6, 5.9, True, False), (6, 6.1, True, True), (6, 6.1, False, False), (6, 1.5, True, False), (1, 2.5, True, True), (1, 1.5, True, False), (3, 2.9, True, False),
+                                     (3, 3.1, True, True), (720, 100, True, False)):
+        w = World({"stalled_hours": hours} if hours != 6 else {}, agents=(("chef", "working"),))
+        try:
+            w.status("demo-dev", "acme", [{"id": "c-1", "title": "t", "status": "doing" if doing else "todo"}], hours_ago=age)
+            r = w.check(now)
+            check((kind(r, "stalled") == ["stalled agents=1"]) == fires, "status file %.1f h old, stalled_hours %d, doing %s: %r (fires %s)" % (age, hours, doing, r["events"], fires))
+            check(not any("demo-dev" in e for e in r["events"]), "the agent's name is in an event: %r" % r["events"])
+        finally:
+            w.close()
+    w = World(agents=(("chef", "working"),))
+    try:
+        for i in range(3):
+            w.status("dev-%d" % i, "acme", [{"id": "c-%d" % i, "title": "t", "status": "doing"}], hours_ago=7)
+        r = w.check(now)
+        check(kind(r, "stalled") == ["stalled agents=3"], "three stalled agents are counted: %r" % r["events"])
     finally:
         w.close()
 
@@ -841,7 +1010,7 @@ def config_shapes():
                ("every 299", {"every": 299}), ("every 86401", {"every": 86401}), ("every a float", {"every": 600.5}), ("every true", {"every": True}),
                ("max_per_hour 0", {"max_per_hour": 0}), ("max_per_hour 13", {"max_per_hour": 13}), ("max_per_day 0", {"max_per_day": 0}), ("max_per_day 49", {"max_per_day": 49}),
                ("waiting_min 0", {"waiting_min": 0}), ("waiting_min 101", {"waiting_min": 101}), ("waiting_hours 0", {"waiting_hours": 0}), ("waiting_hours 721", {"waiting_hours": 721}),
-               ("unassigned 4", {"unassigned_percent": 4}), ("unassigned 101", {"unassigned_percent": 101}), ("blocked 4", {"blocked_minutes": 4}), ("blocked 1441", {"blocked_minutes": 1441}),
+               ("unassigned 4", {"unassigned_percent": 4}), ("unassigned 101", {"unassigned_percent": 101}), ("blocked 4", {"blocked_minutes": 4}), ("blocked 1441", {"blocked_minutes": 1441}), ("stalled 0", {"stalled_hours": 0}), ("stalled 721", {"stalled_hours": 721}), ("stalled text", {"stalled_hours": "6"}),
                ("agent with a capital", {"agent": "Chef"}), ("agent with a space", {"agent": "a b"}), ("agent empty", {"agent": ""}), ("agent a number", {"agent": 5}),
                ("quiet one value", {"quiet_hours": ["23:00"]}), ("quiet three values", {"quiet_hours": ["23:00", "07:00", "08:00"]}), ("quiet one digit hour", {"quiet_hours": ["7:00", "23:00"]}),
                ("quiet 24:00", {"quiet_hours": ["24:00", "07:00"]}), ("quiet 23:60", {"quiet_hours": ["23:60", "07:00"]}), ("quiet equal", {"quiet_hours": ["07:00", "07:00"]}),
@@ -852,8 +1021,8 @@ def config_shapes():
                 code, out, err = w.run(*args)
                 check(code == 1 and out == "" and len(err.strip().splitlines()) == 1 and "Traceback" not in err and w.home not in err,
                       "chef_watch %s, `%s`: exit %d stdout %r stderr %r" % (name, args[0], code, out[:30], err[:100]))
-        good = [("the edges", {"enabled": True, "every": 300, "max_per_hour": 1, "max_per_day": 1, "waiting_min": 1, "waiting_hours": 1, "unassigned_percent": 5, "blocked_minutes": 5}),
-                ("the top", {"every": 86400, "max_per_hour": 12, "max_per_day": 48, "waiting_min": 100, "waiting_hours": 720, "unassigned_percent": 100, "blocked_minutes": 1440}),
+        good = [("the edges", {"enabled": True, "every": 300, "max_per_hour": 1, "max_per_day": 1, "waiting_min": 1, "waiting_hours": 1, "unassigned_percent": 5, "blocked_minutes": 5, "stalled_hours": 1}),
+                ("the top", {"every": 86400, "max_per_hour": 12, "max_per_day": 48, "waiting_min": 100, "waiting_hours": 720, "unassigned_percent": 100, "blocked_minutes": 1440, "stalled_hours": 720}),
                 ("quiet across midnight", {"quiet_hours": ["23:00", "07:00"]}), ("quiet inside a day", {"quiet_hours": ["00:00", "23:59"]}), ("an agent with dots", {"agent": "a.b-c_d"})]
         for name, value in good:
             w.config(chef_watch=value)
@@ -864,7 +1033,7 @@ def config_shapes():
 
 
 CASES = (rule_budget_and_pool, rule_waiting_pile, rule_waiting_old, rule_unassigned, rule_blocked, rule_stalled_guard, rule_message_content,
-         limit_hour_and_day, limit_day_exact, limit_one_message_five_parts, limit_chef_state, limit_chef_budget, limit_quiet_hours,
+         limit_hour_and_day, limit_day_exact, limit_one_message_five_parts, limit_chef_state, limit_chef_budget, limit_quiet_hours, state_trusted, lock_not_to_have, ambiguous_chef, stalled_hours,
          commands_once_dry_off, commands_together, clock_goes_back, state_file_broken, config_shapes)
 
 
