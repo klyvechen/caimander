@@ -242,9 +242,9 @@ class CodexProjectTest(Case):
                     f.write(text)
             self.assertIsNone(limits.project_at(limits.directories(self.config.project_paths), away), name)
 
-    def admin(self, name, top, back=True, common=True, gitfile=True):
-        """A worktree's administrative folder in self.repo, and its top folder, each file as git writes it unless left out."""
-        admin = self.repo + "/.git/worktrees/" + name
+    def admin(self, name, top, back=True, common=True, gitfile=True, repo=None):
+        """A worktree's administrative folder in self.repo (or repo), and its top folder, each file as git writes it unless left out."""
+        admin = (repo or self.repo) + "/.git/worktrees/" + name
         os.makedirs(admin, exist_ok=True)
         os.makedirs(top, exist_ok=True)
         for file, text, wanted in (("gitdir", top + "/.git\n", back), ("commondir", "../..\n", common)):
@@ -332,6 +332,96 @@ class CodexProjectTest(Case):
         dirs = limits.directories(((base, "wide"),))
         self.assertEqual("wide", limits.project_at(dirs, os.path.realpath(self.home) + "/wt-under"))
         self.assertIsNone(limits.project_at(dirs, os.path.realpath(self.home) + "/wt-deep-er"))
+
+    def test_W1_a_top_above_a_project_folder_or_the_home_directory_is_no_worktree(self):
+        from caimander.guard import limits
+        home = os.path.realpath(self.home)
+        anc = home + "/anc"
+        a, b = anc + "/a", anc + "/b"
+        for repo in (a, b):
+            os.makedirs(repo + "/.git")
+        os.makedirs(anc + "/prj/c")
+        os.makedirs(anc + "/docs")
+        self.admin("up", anc, repo=a)                      # a worktree whose top is the folder above both projects
+        paths = ((a, "A"), (b, "B"))
+        dirs = limits.directories(paths)
+        for where in (anc, anc + "/prj/c", anc + "/docs"):
+            self.assertIsNone(limits.project_at(dirs, where), where)
+        self.assertEqual(("A", "B"), (limits.project_at(dirs, a), limits.project_at(dirs, b)))
+        self.assertEqual(anc, limits._worktree_top(a + "/.git", "up"))                      # it checks out; the scan is what refuses it
+        self.admin("home", home, repo=a)                   # the home directory itself
+        self.assertIsNone(limits.project_at(limits.directories(paths), home + "/elsewhere"))
+        ok = home + "/real"
+        self.admin("real", ok, repo=a)                     # a real one next to them is taken
+        self.assertEqual("A", limits.project_at(limits.directories(paths), ok))
+
+    def test_W2_one_project_cannot_fill_the_list_and_the_cut_is_counted(self):
+        from caimander.guard import limits
+        home = os.path.realpath(self.home)
+        z, a = home + "/z", home + "/a"
+        for repo in (z, a):
+            os.makedirs(repo + "/.git/worktrees")
+        for n in range(600):                                   # entries that are no worktree at all
+            os.makedirs("%s/.git/worktrees/fake%03d" % (z, n))
+        for n in range(150):
+            self.admin("zz%03d" % n, "%s/zt/%03d" % (home, n), repo=z)
+        self.admin("real-a", home + "/wt-a", repo=a)
+        paths = ((z, "Z"), (a, "A"))
+        dirs, dropped = limits.directories_counted(paths)
+        self.assertEqual("A", limits.project_at(dirs, home + "/wt-a"))
+        self.assertEqual(100, sum(v == "Z" for v in dirs.values()) - 1)    # the 100 of Z (and its own folder)
+        self.assertEqual(50, dropped)
+        self.assertEqual(0, limits.directories_counted(((a, "A"),))[1])
+        for n in range(500):                                   # more entries than are looked at: the rest is counted too
+            os.makedirs("%s/.git/worktrees/more%03d" % (z, n))
+        self.assertEqual(250, limits.directories_counted(paths)[1])    # 1250 entries, 1000 looked at: 250 are not, and said so
+
+    def test_W3_plain_folders_do_not_push_a_repository_out(self):
+        from caimander.guard import limits
+        base = os.path.realpath(self.home) + "/many"
+        for n in range(250):
+            os.makedirs("%s/a%03d" % (base, n))
+        os.makedirs(base + "/zrepo/.git/worktrees")
+        self.admin("w", os.path.realpath(self.home) + "/wt-z", repo=base + "/zrepo")
+        dirs = limits.directories(((base, "many"),))
+        self.assertEqual("many", limits.project_at(dirs, os.path.realpath(self.home) + "/wt-z"))
+        self.assertEqual(["zrepo"], [os.path.basename(r) for r in limits._repos(base)])
+
+    def test_W1_a_repository_at_the_home_directory_brings_no_worktree_in(self):
+        from caimander.guard import limits
+        home = os.path.realpath(self.home)
+        os.makedirs(home + "/.git/worktrees", exist_ok=True)
+        out = os.path.realpath(self.home) + "-elsewhere/wt-home"
+        os.makedirs(out)
+        self.addCleanup(__import__("shutil").rmtree, os.path.dirname(out), True)
+        self.admin("w", out, repo=home)
+        dirs = limits.directories(((home, "all"),))
+        self.assertEqual({limits.identity(os.stat(home))}, set(dirs))     # the project folder is HOME: no worktree of it
+        self.assertIsNone(limits.project_at(dirs, out))
+
+    def test_the_cut_is_counted_in_the_usage_the_report_and_the_board_json(self):
+        from caimander import collect, overview, usage
+        from caimander.usage import report
+        home = os.path.realpath(self.home)
+        z = home + "/z"
+        os.makedirs(z + "/.git/worktrees")
+        for n in range(103):
+            self.admin("w%03d" % n, "%s/zt/%03d" % (home, n), repo=z)
+        self.config = self.with_paths((z, "Z"))
+        data = collect.Collected([], (), 1, datetime.now(timezone.utc))
+        numbers, totals, today = usage.gather(data, self.config, write=False)
+        self.assertEqual(3, numbers.worktrees_truncated)
+        view = report.build(numbers, totals, today, self.config, data.at, {})
+        self.assertEqual(3, view["quality"]["worktrees_truncated"])
+        self.assertEqual(3, overview.build(data, numbers, totals, today, self.config, data.at, text=False)["quality"]["worktrees_truncated"])
+
+    def test_the_cut_is_a_note_in_both_languages(self):
+        from caimander import i18n
+        for lang, word in (("en", "worktrees"), ("zh-Hant", "worktree")):
+            i18n.set_lang(lang)
+            self.addCleanup(i18n.set_lang, "en")
+            self.assertIn("7", i18n.t("guard.worktrees_truncated", n=7))
+            self.assertIn(word, i18n.t("guard.worktrees_truncated", n=7))
 
     def test_the_numbers_are_capped_and_a_linked_admin_folder_or_a_repo_link_is_not_followed(self):
         from caimander.guard import limits

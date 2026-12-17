@@ -74,15 +74,21 @@ def identity(st):
 def directories(project_paths):
     """{device:inode: project} for the config's project directories that exist, and for the git worktrees of their
     repositories (see worktree_dirs). No path is kept."""
+    return directories_counted(project_paths)[0]
+
+
+def directories_counted(project_paths):
+    """(directories(), how many worktrees did not fit in the limits of worktree_dirs)."""
     found = {}
     for path, project in project_paths[:MAX_PATHS]:
         try:
             found.setdefault(identity(os.stat(path)), project)  # the longest directory is first in the config's list
         except OSError:
             pass
-    for key, project in worktree_dirs(found, project_paths).items():
+    trees, dropped = worktree_dirs(found, project_paths)
+    for key, project in trees.items():
         found.setdefault(key, project)
-    return found
+    return found, dropped
 
 
 MAX_GITFILE = 4096
@@ -97,21 +103,25 @@ def _small(path):
     return "" if len(raw) > MAX_GITFILE else raw.decode("utf-8", "replace").strip()
 
 
-MAX_REPOS = 200       # repositories looked at under one project directory
-MAX_WORKTREES = 100   # worktrees listed for one repository
+MAX_REPOS = 200        # repositories looked at under one project directory
+MAX_LISTED = 5000      # folders looked at under one project directory to find them
+MAX_WORKTREES = 100    # worktrees taken for one project
+MAX_ENTRIES = 1000     # entries of one repository's .git/worktrees looked at
 
 
 def _repos(path):
-    """path itself when it is a repository, else the repositories directly under it (a .git directory, never a link)."""
+    """path itself when it is a repository, else the repositories directly under it (a .git directory, never a link). The
+    folders that are not repositories are dropped first, so many plain folders do not push a repository out."""
     def has_git(directory):
         link = os.path.join(directory, ".git")
         return os.path.isdir(link) and not os.path.islink(link) and not os.path.islink(directory)
     if has_git(path):
         return [path]
     try:
-        return [d for d in (os.path.join(path, n) for n in sorted(os.listdir(path))[:MAX_REPOS]) if has_git(d)]
+        names = sorted(os.listdir(path))[:MAX_LISTED]
     except OSError:
         return []
+    return [d for d in (os.path.join(path, n) for n in names) if has_git(d)][:MAX_REPOS]
 
 
 def _worktree_top(git, name):
@@ -139,31 +149,45 @@ def _worktree_top(git, name):
 
 
 def worktree_dirs(found, project_paths):
-    """{device:inode: project} of the git worktrees of the repositories at or directly under each project directory.
+    """({device:inode: project}, how many did not fit) of the git worktrees of the repositories at or directly under each project
+    directory.
 
     Made by the scan, so the guard never has to read a .git file: a worktree is the project of its main repository, except where
-    it lies inside a project's own directory (the folder it lies in decides, as for every other folder). found is
-    the project directories as directories() has them."""
-    result, seen = {}, set()
+    it lies inside a project's own directory (the folder it lies in decides, as for every other folder), and a top directory
+    that is above a project directory or is the home directory is no worktree (a real one never is), and the repository at the home directory itself is skipped. At most 100 for a
+    project, so one project cannot fill the list. found is the project directories as directories() has them."""
+    result, seen, taken, dropped = {}, set(), {}, 0
+    roots = [os.path.realpath(path) for path, _ in project_paths[:MAX_PATHS]]
+    home = os.path.realpath(os.path.expanduser("~"))
     for path, _ in project_paths[:MAX_PATHS]:
         for repo in _repos(path):
             git = os.path.realpath(os.path.join(repo, ".git"))
             project = project_at(found, repo)
-            if project is None or git in seen:
+            if project is None or git in seen or os.path.realpath(repo) == home:  # a repository at HOME is every folder's
+                continue
                 continue
             seen.add(git)
             try:
-                names = sorted(os.listdir(os.path.join(git, "worktrees")))[:MAX_WORKTREES]
+                names = sorted(os.listdir(os.path.join(git, "worktrees")))
             except OSError:
                 continue
-            for name in names:
+            dropped += max(0, len(names) - MAX_ENTRIES)
+            for name in names[:MAX_ENTRIES]:
                 top = _worktree_top(git, name)
                 try:
-                    if top and project_at(found, top) is None and len(found) + len(result) < MAX_PATHS:
-                        result.setdefault(identity(os.stat(top)), project)
+                    if not top or top == home or top == "/" or any(r == top or r.startswith(top + "/") for r in roots) \
+                            or project_at(found, top) is not None:
+                        continue
+                    if taken.get(project, 0) >= MAX_WORKTREES or len(found) + len(result) >= MAX_PATHS:
+                        dropped += 1
+                        continue
+                    key = identity(os.stat(top))
+                    if key not in result:
+                        result[key] = project
+                        taken[project] = taken.get(project, 0) + 1
                 except OSError:
                     pass
-    return result
+    return result, dropped
 
 
 def _levels(cwd):
@@ -251,9 +275,10 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
         named.setdefault(session, agent)  # a later agent-name in the log does not move a session out of its limits
     special = set(chefs) | set(guard.read_only_agents)  # agents with no status file whose session must still be known
     named = {s: a for s, a in named.items() if a in agents or a in special}
-    return {"version": 1, "generated": int(when), "week": week, "lang": config.lang,
+    paths, dropped = directories_counted(config.project_paths)
+    return {"version": 1, "generated": int(when), "week": week, "lang": config.lang, "worktrees_truncated": dropped,
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
-            "paths": directories(config.project_paths),
+            "paths": paths,
             "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
             "agent_budgets": chefs, "read_only": list(guard.read_only_agents), "chef_pms": _pms(config),
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
