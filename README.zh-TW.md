@@ -159,7 +159,7 @@ hook 只有在「無法檢查一個已知受管的 session」（輸入讀不了�
 3. **先看會改什麼：**`caimander guard install claude`。它會用 diff 顯示 `~/.claude/settings.json` 要改的地方，不寫入任何東西。
 4. **安裝：**`caimander guard install claude --apply`。先在同一個目錄備份原檔，再在你其他的 hook 旁邊加兩筆。不刪除、不改順序，重跑也不會重複加。
 5. **檢查：**`caimander guard status`。要看到 `claude: 已安裝`，以及「守門資料：N 分鐘前更新」，N 要小於 10。
-6. **看看板。**有額度的卡片和專案會顯示級別：用量正常、配額快用完（80%）、配額用完已暫停新工作（100%）、超出太多已全部停下（120%）。
+6. **看看板。**有額度的卡片和專案會顯示級別：用量正常、配額快用完（80%）、配額用完已暫停新工作（100%）、超出太多已全部停下（110%）。
 
 移除：`caimander guard uninstall claude --apply` 只拿掉執行 `caimander guard claude` 的那幾筆。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
 
@@ -178,10 +178,10 @@ caimander guard allow <專案>/<卡片> --tokens 50000
 | `guard status` 顯示 `claude: 未安裝` | `~/.claude/settings.json` 裡沒有守門的 hook。 | 做第 3、4 步。 |
 | 「沒有改動：設定檔的格式 caimander 不認得」 | `settings.json` 不是預期結構的純 JSON（例如有註解），caimander 不會動它。 | 改成純 JSON，再做一次第 4 步。 |
 | 「守門資料：還沒有」 | 還沒有任何一次掃描寫出限額檔。 | 確認設定裡有 `"guard": {"enabled": true}`，再啟動 `caimander serve`（第 2 步）。 |
-| 「守門資料：過舊」，看板顯示「用量暫時不明」 | 限額檔比 `max_age`（10 分鐘）舊，通常是 `caimander serve` 停了。資料過舊時，**守門一律放行**。 | 重新啟動 `caimander serve`，讓它保持執行。 |
+| 「守門資料：過舊」；看板頂端有一條橘色的「守門資料停了：…」，卡片顯示「用量暫時不明」 | 限額檔比 `max_age`（10 分鐘）舊，通常是 `caimander serve` 停了。資料過舊時，**守門一律放行**。 | 重新啟動 `caimander serve`，讓它保持執行。 |
 | 「請自己在終端機執行，agent 不能用這個指令」 | `install`、`uninstall`、`allow` 是 agent 執行的，或不是在終端機執行。 | 自己在終端機執行。 |
 | 「這一步無法檢查，所以先擋下」 | hook 收到一個已知受管 session 的輸入卻讀不懂，與其不檢查就放行，不如先擋下（exit code 2）。 | 一直發生的話，先跑 `caimander guard status`；更新 Claude Code 或 caimander 之後，再做一次第 4 步。 |
-| 看板顯示「配額用完」，agent 卻還在做 | 100% 只擋*新的*指令，正在做的那一步會做完；工具呼叫到 120% 才擋。 | 等那一步結束，或看下面幾列。 |
+| 看板顯示「配額用完」，agent 卻還在做 | 100% 只擋*新的*指令，並請 agent 收尾（存檔、commit、更新進度），所以正在做的那一步會做完；工具呼叫到 110% 才擋。 | 等它收尾，或看下面幾列。 |
 | 某個 agent 從來沒被擋過 | 它沒有進度檔（你自己的 session 永遠不擋）、列在 `guard.exempt`、守門資料過舊，或它不是 Claude Code 的 session（目前只支援 Claude Code）。卡片額度只在 agent 剛好有一張 `doing` 卡時才算；專案額度一律算。 | 用 `guard status` 和看板逐項確認。 |
 | 看板顯示「守門新納管（不在你的 agents 對照裡）：…」 | 守門依看板的判斷，開始讓這個 agent 受某個專案的額度限制（或它的進度檔不見了，7 天內仍受最後已知的專案限制）。這個標示會留一天。 | 專案沒錯的話，在設定檔的 `agents` 寫上這個 agent。要立刻解除，刪掉 `~/.cache/caimander/guard-limits.json`，下次掃描會重新寫出。 |
 | 看板顯示「守門記憶被清掉了，數字從帳本重新算起」 | 限額檔被刪了，但帳本（`state.db`）還記得本週的用量，所以守門看到的數字不會變低。 | 如果是你為了解除 agent 刪的，不用做什麼；不是的話，查查是什麼刪了它。 |

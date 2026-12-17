@@ -8,6 +8,7 @@ this machine: all data below is fictional. Open the files in a browser at 1440 a
 The chef parts (a card's "from": "chef" tag and the chef's weekly allowance on the project page) are
 not rendered by board.py yet. Until they are, chef_mock() pastes the intended markup (design/guard-check.md,
 section 3) into the real pages, so the design can be checked in place. Remove it once board.py does this.
+stall_mock() likewise moves the guard.stalled line out of "Needs attention" into its own band (design/guard.md, 5.1).
 """
 import os
 import sys
@@ -95,6 +96,17 @@ def chef_mock(lang, html, project=None):
 CARDS = {key: dict({"own": 0, "self": False}, **item) for key, item in CARDS.items()}
 
 
+def stall_mock(html):
+    """Mock of the band board.py should render for guard.stalled (see the module docstring)."""
+    import re
+    m = re.search(r'<span>([^<]*)</span>', html[html.find('<div class="probs">'):]) if '<div class="probs">' in html else None
+    stalled = i18n.t("guard.stalled", age="")
+    if not m or not m.group(1).startswith(stalled.split("{")[0][:6]):
+        return html
+    html = html.replace("<span>%s</span>" % m.group(1), "", 1)
+    return html.replace('<div class="probs">', '<div class="stall" role="status"><div class="wrap">%s</div></div>\n<div class="probs">' % m.group(1), 1)
+
+
 def usage(stale=None):
     """The two guard notes (memory cleared, an agent newly limited) are on every page, to check how they read."""
     notes = (i18n.t("guard.wiped"), i18n.t("guard.new_agent", names="lab-pm"))
@@ -114,7 +126,7 @@ def main(out):
         pages["p-acme-web-stale"] = board.render_project(data, "acme-web", BUDGETS, usage(stale=42 * 60),
                                                          base="%s-board.html" % lang)
         for name, html in pages.items():
-            html = chef_mock(lang, html, name[2:].replace("-stale", "") if name.startswith("p-") else None)
+            html = stall_mock(chef_mock(lang, html, name[2:].replace("-stale", "") if name.startswith("p-") else None))
             with open(os.path.join(out, "%s-%s.html" % (lang, name)), "w", encoding="utf-8") as f:
                 f.write(html)
     print("wrote %d files to %s" % (len(os.listdir(out)), out))

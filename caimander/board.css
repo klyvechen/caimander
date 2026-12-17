@@ -382,3 +382,10 @@ html:lang(en) .dt thead th{white-space:normal}
 .gd.chef.g-hold,.gd.chef.g-stop{padding-top:8px;border-top:0}
 .gd.chef .gx{font-size:13px;color:var(--ink3)}
 .gd.chef.g-hold .gx,.gd.chef.g-stop .gx{color:var(--call-ink)}
+
+/* guard data stopped (guard.stalled): a band of its own above "Needs attention", because nothing is limited
+   until the user starts caimander again. Same call colour as anything else that needs the user; the dashed
+   "?" box is the stale mark, so it reads without colour too. */
+.stall{background:var(--call);color:#fff;border-bottom:3px solid var(--disp)}
+.stall .wrap{display:flex;align-items:flex-start;gap:10px;padding-top:10px;padding-bottom:10px;font-size:14px;font-weight:600;line-height:1.5}
+.stall .wrap::before{content:"?"/"";flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:1px;border:1.5px dashed currentColor;border-radius:4px;font-size:13px;font-weight:700}

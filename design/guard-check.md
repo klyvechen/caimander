@@ -125,8 +125,20 @@ dev 改動或新增的文案 key（照 8fef8e2 的 `caimander/i18n.py`）：
 
 | # | 項目 | 建議 |
 |---|---|---|
-| 8 | agent 自訂的卡超過 100% 時，標籤仍寫「配額快用完 124%」或「Running low 124%」，數字和字面互相矛盾 | 超過 100% 改用另一個 key：`guard.self_over`，zh「超過自訂額度 124%，只提醒」，en「Over its own budget 124%, reminder only」。樣式維持 g-warn |
-| 9 | 「守門新納管：lab-pm」出現在所有專案頁，包括跟 lab-pm 無關的 kiwi-docs | 看板上保留；專案頁只在這個 agent 屬於該專案時顯示 |
+| 8 | 已修（9b044fb）：agent 自訂的卡超過 100% 時，標籤仍寫「配額快用完 124%」或「Running low 124%」，數字和字面互相矛盾 | 超過 100% 改用另一個 key：`guard.self_over`，zh「超過自訂額度 124%，只提醒」，en「Over its own budget 124%, reminder only」。樣式維持 g-warn |
+| 9 | 已修（9b044fb）：「守門新納管：lab-pm」出現在所有專案頁，包括跟 lab-pm 無關的 kiwi-docs | 看板上保留；專案頁只在這個 agent 屬於該專案時顯示 |
+
+## 4.2 第三輪（guard-core 4074959：門檻 80／100／110）
+
+- **門檻同步：**`design/guard.md`、`guard.css`、`guard.html` 都改成 110%。長條的刻度在 72.73% 和 90.91%，寬度是 `min(百分比 / 1.1, 100)%`，說明句照 i18n 的新文字。
+- **頁首「守門資料停了」：**`guard.stalled` 改成獨立的叫號色橫帶，設計見 `design/guard.md` 5.1；CSS 是 `.stall`，已加進 `caimander/board.css`。渲染腳本裡的 `stall_mock()` 先把它從「需要留意」搬出來示範。
+
+要 dev 改的：
+
+| # | 項目 | 建議 |
+|---|---|---|
+| 10 | `guard.stalled` 現在是「需要留意」列裡的第一個 `<span>`，跟其他灰色提示混在一起 | 從 `items` 拿出來，在 `<div class="probs">` 前面另外輸出 `<div class="stall" role="status"><div class="wrap">{guard.stalled}</div></div>`。沒有其他提示時，就只有這條，不輸出空的「需要留意」。做好後刪掉 `stall_mock()` |
+| 11 | 專案頁沒有這條橫帶，只有配額區的 g-stale 虛線框 | 可選：專案頁也輸出同一條橫帶。不做也可以，因為專案頁的配額區已經有過舊的說明句 |
 
 ## 5. 文件
 
