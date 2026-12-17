@@ -203,10 +203,12 @@ class LimitsTest(CommitCase):
         commit(self.repo, "[fast-2] b", 3)
         commit(slow, "[slow-2] b", 3)
         open(self.slow, "w").close()
-        with mock.patch.object(commits, "TOTAL_SECONDS", 3):
+        # The round's time also pays for finding the repositories and the fast one's log: on a full machine that took more
+        # than 3 s. 6 s is still far from the fake git's 20, so "the round ended instead of waiting" is checked as before.
+        with mock.patch.object(commits, "TOTAL_SECONDS", 6):
             began = time.monotonic()
             commits.refresh(memo, paths, NOW.timestamp() + 600, since)
-        self.assertLess(time.monotonic() - began, 10)  # the fake git sleeps 20 s
+        self.assertLess(time.monotonic() - began, 15)  # the fake git sleeps 20 s
         got = {p: sorted(r[1] for r in rows) for p, rows in commits.by_project(memo["commits"]).items()}
         self.assertEqual(["fast-1", "fast-2", "slow-1"], got["acme"])  # fast one updated, slow one as before
         self.assertEqual(["slow-1"], got["other"])
