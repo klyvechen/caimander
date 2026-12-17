@@ -90,7 +90,7 @@ class Board:
             self.notified = False
         elif not self.notified:
             i18n.set_lang(self.config.lang)
-            self.notified = bool(send(t("guard.notify.stalled", minutes=stall // 60)))
+            self.notified = bool(send(t("guard.notify.stalled" if stall >= 0 else "guard.notify.off", minutes=stall // 60)))
         return self.notified
 
     def keep_watching(self):

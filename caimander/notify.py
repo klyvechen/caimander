@@ -10,8 +10,8 @@ def send(text, title="caimander"):
     if sys.platform != "darwin" or '"' in text + title or "\\" in text + title:
         return False
     try:
-        subprocess.run(["osascript", "-e", 'display notification "%s" with title "%s"' % (text, title)],
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        done = subprocess.run(["osascript", "-e", 'display notification "%s" with title "%s"' % (text, title)],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return False
-    return True
+    return done.returncode == 0

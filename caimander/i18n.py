@@ -133,6 +133,9 @@ EN = {
     "guard.stalled": "Guard stopped: its data was last made {age}, so nothing is being limited. Keep caimander running.",
     "guard.notify.stalled": "The guard's data has stopped updating ({minutes} min), so nothing is being limited. "
                             "Keep caimander running.",
+    "guard.stalled_off": "Guard stopped: its data is dated in the future (is this computer's clock right?), so nothing is being limited. Keep caimander running.",
+    "guard.notify.off": "The guard's data is dated in the future (is the clock right?), so nothing is being limited.",
+    "guard.subject_unknown": "this work", "age.off": "at a wrong time",
     "guard.old_note": "The guard's data had gone out of date, so it let everything through until this scan",
     "guard.say_warn": "caimander: {subject} has used {percent}% of its token budget. It is getting close to the limit.",
     "guard.say_wrapup": "caimander: {subject} has used {percent}% of its token budget, so the budget is used up. "
@@ -305,6 +308,9 @@ ZH = {
     "card.ai": "建議用的 AI", 
     "guard.stalled": "守門資料停了：最後一次更新是 {age}，目前不會擋任何工作。請讓 caimander 保持執行。",
     "guard.notify.stalled": "守門資料停了（{minutes} 分鐘沒更新），目前不會擋任何工作。請讓 caimander 保持執行。",
+    "guard.stalled_off": "守門資料停了：它的時間在未來（這台電腦的時間對嗎？），目前不會擋任何工作。請讓 caimander 保持執行。",
+    "guard.notify.off": "守門資料停了：它的時間在未來（電腦時間對嗎？），目前不會擋任何工作。",
+    "guard.subject_unknown": "這項工作", "age.off": "時間不對時",
     "guard.old_note": "守門資料曾經過舊，到這次掃描之前一律放行",
     "guard.say_warn": "caimander：{subject} 已用掉 token 額度的 {percent}%，快到上限了。",
     "guard.say_wrapup": "caimander：{subject} 已用掉 token 額度的 {percent}%，預算用完了。請收尾：存檔、commit、更新進度。",

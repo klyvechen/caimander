@@ -42,7 +42,9 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
         return quiet
     key = ("guard.say_wrapup" if todo == "wrapup" else
            "guard.say_warn" if todo == "warn" and verdict.decision == core.WARN else "guard.say_deny")
-    return tool.respond(todo, event["kind"], t(key, subject=verdict.subject, percent=verdict.percent))
+    # The name comes from a file the agent could have written to: only a plain id is repeated to the model.
+    subject = verdict.subject if limits.KEY.fullmatch(verdict.subject or "") else t("guard.subject_unknown")
+    return tool.respond(todo, event["kind"], t(key, subject=subject, percent=verdict.percent))
 
 
 def allow(key, tokens, now, override_path=limits.OVERRIDE, limits_path=limits.LIMITS):
