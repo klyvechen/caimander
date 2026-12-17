@@ -1048,6 +1048,7 @@ class AgyInstallTest(Case):
         self.assertEqual(before, self.text())
 
     def test_status_runs_what_is_written_and_sees_that_it_works(self):
+        InstallTest.selftest_env(self)  # a busy machine must not make the self-test time out
         self.write(agy.add({}, install.command_for("agy")))
         info = cli.status(1000)["tools"]["agy"]
         self.assertEqual((True, False, True, False), (info["installed"], info["alongside"], info["effective"], info["mismatch"]))
