@@ -44,6 +44,7 @@ class Usage(NamedTuple):
     guard_stale: Optional[int] = None   # seconds since its data was last made, when that is too long ago
     cards: Dict[str, dict] = {}   # "project/card" -> {used, budget, ai}: only cards with a budget or a suggested tool
     pools: Tuple[dict, ...] = ()  # quota pools of the config, this week (usage.report.pools_table)
+    agents: Dict[str, int] = {}   # per agent name, this week, counted tokens: for guard.agent_budgets
 
 
 class Project(NamedTuple):

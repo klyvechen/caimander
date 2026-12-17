@@ -178,8 +178,10 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
     same_week = previous.get("week") == week
     cards = card_table(config, summary, projects(data.agents))
     shown = {p: {"used": summary.projects.get(p, 0), "budget": b} for p, b in config.budgets.items()}
+    guard = config.guard
+    chefs = {n: {"used": summary.agents.get(n, 0), "budget": b} for n, b in guard.agent_budgets}
     regressed = []
-    for key, prefix, items in (("cards", "c:", cards), ("projects", "p:", shown)):
+    for key, prefix, items in (("cards", "c:", cards), ("projects", "p:", shown), ("agent_budgets", "a:", chefs)):
         for name, item in items.items():
             before = max(_used(previous.get(key), name) if same_week else 0, floor.get(prefix + name, 0))
             if item["used"] < before:  # logs or the ledger were cut
@@ -203,12 +205,13 @@ def build(data, config, summary, sessions, now, previous=None, floor=None):
     named = dict(previous["sessions"]) if isinstance(previous.get("sessions"), dict) else {}
     for session, agent in sessions.items():
         named.setdefault(session, agent)  # a later agent-name in the log does not move a session out of its limits
-    named = {s: a for s, a in named.items() if a in agents}
-    guard = config.guard
+    special = set(chefs) | set(guard.read_only_agents)  # agents with no status file whose session must still be known
+    named = {s: a for s, a in named.items() if a in agents or a in special}
     return {"version": 1, "generated": int(when), "week": week, "lang": config.lang,
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
             "paths": directories(config.project_paths),
             "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
+            "agent_budgets": chefs, "read_only": list(guard.read_only_agents),
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
 
 

@@ -410,6 +410,28 @@ class CommandTest(Case):
         numbers = usage.update(data, settings)
         self.assertEqual(json.loads(self.run_cli("report", "--week", "--json")[1])["pools"], json.loads(json.dumps(list(numbers.pools))))
 
+    def test_the_chef_with_no_status_file_is_limited_by_its_name_through_a_real_scan(self):
+        from caimander import collect, usage
+        from caimander.guard import judge, limits
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        self.append(".claude/projects/c/s9.jsonl", {"type": "agent-name", "sessionId": "s9", "agentName": "chef"}, {
+            "type": "assistant", "sessionId": "s9", "timestamp": stamp, "cwd": self.home, "message": {
+                "id": "msg_9", "model": "claude-opus-5-5", "content": [], "usage": {"input_tokens": 90, "output_tokens": 20}}})
+        path = self.home + "/.config/caimander/config.json"
+        doc = json.load(open(path))
+        doc["guard"] = {"enabled": True, "agent_budgets": {"chef": 100}, "read_only_agents": ["chef"]}
+        json.dump(doc, open(path, "w"))
+        settings = config.load()
+        usage.update(collect.collect(settings), settings)
+        limit = limits.read(os.path.join(self.home, ".cache/caimander/guard-limits.json"))
+        self.assertEqual({"chef": {"used": 110, "budget": 100}}, limit["agent_budgets"])
+        self.assertEqual("chef", limit["sessions"]["s9"])
+        v = judge({"kind": "tool", "session": "s9", "agent": None}, limit, None, limit["generated"])
+        self.assertEqual(("block_tool", "chef"), (v.decision, v.subject))
+        self.assertEqual("allow", judge({"kind": "tool", "session": "other", "agent": None}, limit, None, limit["generated"]).decision)
+        code, out, _ = self.run_cli("board", "--json")
+        self.assertEqual([{"name": "chef", "budget": 100, "used": 110, "level": "stop"}], json.loads(out)["agents"])
+
 
 if __name__ == "__main__":
     unittest.main()

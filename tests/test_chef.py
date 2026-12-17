@@ -7,7 +7,12 @@ from datetime import date, datetime, timedelta, timezone
 from caimander import board, spec
 from caimander.usage import report
 
+from caimander.config import Guard
 from .test_report import MON, TODAY, cfg, row, usage_of
+
+
+def config_guard(**kw):
+    return Guard(True, **kw)
 
 NOW = datetime(2026, 12, 17, 9, 30, tzinfo=timezone(timedelta(hours=8)))
 
@@ -79,7 +84,7 @@ class OverviewTest(unittest.TestCase):
 
     def test_shape_and_the_same_numbers_as_the_report(self):
         r = self.make(self.TASKS)
-        self.assertEqual({"version", "updated", "guard", "week", "projects", "waiting", "unassigned", "pools", "chef_cards", "quality"}, set(r))
+        self.assertEqual({"version", "updated", "guard", "week", "projects", "agents", "waiting", "unassigned", "pools", "chef_cards", "quality"}, set(r))
         self.assertEqual(json.loads(json.dumps(r)), r)
         p = r["projects"][0]
         self.assertEqual(("acme", 1000, 150), (p["name"], p["budget"], p["used"]))
@@ -119,3 +124,79 @@ class OverviewTest(unittest.TestCase):
         self.assertEqual("ok", r["projects"][0]["level"])
         r = self.make(self.TASKS, budgets={"acme": 100})
         self.assertEqual("stop", r["projects"][0]["level"])
+
+
+class AgentBudgetTest(unittest.TestCase):
+    """guard.agent_budgets: an agent with no status file is limited by name (SPEC section 11)."""
+
+    def doc(self, used=0, budget=100, **more):
+        return dict({"version": 1, "generated": 1000, "lang": "en", "thresholds": [80, 100, 110], "max_age": 600, "exempt": [],
+                     "agents": {}, "cards": {}, "projects": {}, "sessions": {"s1": "chef"},
+                     "agent_budgets": {"chef": {"used": used, "budget": budget}}}, **more)
+
+    event = {"kind": "prompt", "session": "s1", "agent": None}
+
+    def test_config_reads_both_lists_and_refuses_bad_or_exempt_names(self):
+        from caimander import config
+        g = config._guard({"agent_budgets": {"chef": 300000}, "read_only_agents": ["chef"]})
+        self.assertEqual((("chef", 300000),), g.agent_budgets)
+        self.assertEqual(("chef",), g.read_only_agents)
+        self.assertEqual(((), ()), (config._guard({}).agent_budgets, config._guard({}).read_only_agents))
+        for bad in ({"agent_budgets": {"chef": 0}}, {"agent_budgets": {"chef": True}}, {"agent_budgets": {"Chef!": 5}},
+                    {"agent_budgets": {"chef": 10 ** 11}}, {"agent_budgets": []}, {"agent_budgets": {"a%d" % n: 5 for n in range(21)}},
+                    {"read_only_agents": "chef"}, {"read_only_agents": ["a b"]}, {"read_only_agents": [5]},
+                    {"agent_budgets": {"chef": 5}, "exempt": ["chef"]}, {"read_only_agents": ["chef"], "exempt": ["chef"]}):
+            with self.assertRaises(ValueError, msg=bad):
+                config._guard(bad)
+
+    def test_the_three_levels_with_no_status_file(self):
+        from caimander.guard import judge
+        for used, want in ((79, "allow"), (80, "warn"), (100, "block_prompt"), (109, "block_prompt"), (110, "block_tool")):
+            v = judge(self.event, self.doc(used), None, 1000)
+            self.assertEqual((want, "chef" if want != "allow" else ""), (v.decision, v.subject), used)
+
+    def test_a_session_that_is_not_in_the_budget_list_and_has_no_status_file_is_not_limited(self):
+        from caimander.guard import judge
+        d = self.doc(999)
+        d["sessions"]["s2"] = "ceo"
+        self.assertEqual("allow", judge(dict(self.event, session="s2"), d, None, 1000).decision)
+        self.assertEqual("allow", judge(dict(self.event, session="unknown"), d, None, 1000).decision)
+
+    def test_exempt_still_wins_and_the_project_budget_adds_for_an_agent_with_a_file(self):
+        from caimander.guard import judge
+        d = self.doc(999, exempt=["chef"])
+        self.assertEqual("allow", judge(self.event, d, None, 1000).decision)
+        d = self.doc(10, agents={"chef": {"project": "acme", "doing": []}}, projects={"acme": {"used": 130, "budget": 100}})
+        self.assertEqual(("block_tool", "acme"), tuple(judge(self.event, d, None, 1000))[:2])  # the worse of the two
+
+    def test_a_project_override_with_the_agents_name_does_not_raise_its_budget(self):
+        from caimander.guard import judge
+        over = {"allow": {"chef": {"tokens": 10 ** 6, "at": 1000}}}
+        self.assertEqual("block_tool", judge(self.event, self.doc(999), over, 1000).decision)
+
+    def test_a_broken_entry_lets_it_through_like_any_other_broken_file(self):
+        from caimander.guard import judge
+        for entry in ({"used": "x", "budget": 100}, {"budget": 100}, "x", 5, {"used": 5, "budget": None}):
+            self.assertEqual("allow", judge(self.event, self.doc(agent_budgets={"chef": entry}), None, 1000).decision, entry)
+
+    def test_the_limits_file_carries_the_budget_the_used_tokens_and_the_session(self):
+        from caimander import collect
+        from caimander.guard import limits
+        c = cfg(guard=config_guard(agent_budgets=(("chef", 300),), read_only_agents=("chef",)))
+        u = usage_of({})._replace(agents={"chef": 120})
+        data = collect.Collected([], (), 1, NOW)
+        d = limits.build(data, c, u, {"s-chef": "chef", "s-other": "ceo"}, NOW)
+        self.assertEqual({"chef": {"used": 120, "budget": 300}}, d["agent_budgets"])
+        self.assertEqual(["chef"], d["read_only"])
+        self.assertEqual({"s-chef": "chef"}, d["sessions"])
+        # the same week's number does not go down (a cut log must not reset a budget)
+        again = limits.build(data, c, u._replace(agents={"chef": 5}), {}, NOW, d)
+        self.assertEqual(120, again["agent_budgets"]["chef"]["used"])
+
+    def test_the_week_sums_by_name_over_all_machines(self):
+        from caimander import usage
+        totals = {(TODAY.isoformat(), "laptop", "chef", None, None, "claude-x"): [10, 5, 1, 0],
+                  (TODAY.isoformat(), "mini", "chef", "acme", "fix-a", "claude-x"): [4, 0, 0, 0],
+                  ((MON - timedelta(days=1)).isoformat(), "laptop", "chef", None, None, "claude-x"): [900, 0, 0, 0]}
+        s = usage._summary(totals, TODAY, [], {"chef"}, {"laptop"})
+        self.assertEqual({"chef": 20}, s.agents)

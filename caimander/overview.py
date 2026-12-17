@@ -57,8 +57,10 @@ def build(data, usage, totals, today, config, generated, text=True):
                        "budget": config.budgets.get(project.name), "used": usage.projects.get(project.name, 0),
                        "agents": [{"name": a.agent, "state": a.state} for a in project.agents],
                        "cards": cards})
+    agents = [{"name": name, "budget": budget, "used": usage.agents.get(name, 0),
+               "level": _level(usage, usage.agents.get(name, 0), budget)} for name, budget in config.guard.agent_budgets]
     return {"version": VERSION, "updated": generated.isoformat(timespec="seconds"),
             "guard": {"enabled": usage.guard, "stale_seconds": usage.guard_stale},
-            "week": weekly["week"], "projects": result, "waiting": waiting,
+            "week": weekly["week"], "projects": result, "agents": agents, "waiting": waiting,
             "unassigned": weekly["unassigned"], "pools": weekly["pools"], "chef_cards": weekly["chef_cards"],
             "quality": weekly["quality"]}

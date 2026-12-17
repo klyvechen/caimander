@@ -30,15 +30,18 @@ def judge(event, doc, overrides, now):
             pairs = [(project, doc["projects"].get(project))]
         else:
             agent = event.get("agent") or doc["sessions"].get(event.get("session"))
-            if agent in doc["exempt"] or agent not in doc["agents"]:
+            own = doc.get("agent_budgets", {}).get(agent)  # the user's budget for an agent by name, status file or not
+            if agent in doc["exempt"] or (agent not in doc["agents"] and not own):
                 return Verdict(core.ALLOW)
-            entry = doc["agents"][agent]
-            project, doing = entry["project"], entry["doing"]
-            # The project's budget always counts for an agent that has a status file. The card's only when it is
-            # clear which card is meant: the agent writes the cards, so "none" or "two" must not lift a limit.
-            pairs = [(project, doc["projects"].get(project))]
-            if len(doing) == 1 and doing[0] is not None:
-                pairs.insert(0, (project + "/" + doing[0], doc["cards"].get(project + "/" + doing[0])))
+            pairs = [("agent:" + agent, own)] if own else []
+            if agent in doc["agents"]:
+                entry = doc["agents"][agent]
+                project, doing = entry["project"], entry["doing"]
+                # The project's budget always counts for an agent that has a status file. The card's only when it is
+                # clear which card is meant: the agent writes the cards, so "none" or "two" must not lift a limit.
+                pairs.append((project, doc["projects"].get(project)))
+                if len(doing) == 1 and doing[0] is not None:
+                    pairs.insert(0, (project + "/" + doing[0], doc["cards"].get(project + "/" + doing[0])))
         best = Verdict(core.ALLOW)
         for key, item in pairs:
             if not item:
@@ -52,7 +55,7 @@ def judge(event, doc, overrides, now):
                 if core.ORDER.index(decision) > core.ORDER.index(ceiling):
                     decision = ceiling
                 if core.ORDER.index(decision) > core.ORDER.index(best.decision):
-                    best = Verdict(decision, key, item["used"] * 100 // budget)
+                    best = Verdict(decision, key[6:] if key.startswith("agent:") else key, item["used"] * 100 // budget)
         return best
     except (KeyError, TypeError, ValueError, AttributeError):
         return Verdict(core.ALLOW)  # a file we cannot read lets everything through

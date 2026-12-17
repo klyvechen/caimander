@@ -102,7 +102,7 @@ def _high_water(path, doc=None, week=None):
             return {k: used for k, w, used in db.execute("SELECT key, week, used FROM guard_hw") if w == week}
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM guard_hw")
-        for prefix, items in (("c:", doc["cards"]), ("p:", doc["projects"])):
+        for prefix, items in (("c:", doc["cards"]), ("p:", doc["projects"]), ("a:", doc.get("agent_budgets", {}))):
             db.executemany("INSERT INTO guard_hw VALUES (?,?,?)",
                            [(prefix + k, doc["week"], v["used"]) for k, v in items.items()])
         db.execute("COMMIT")
@@ -338,8 +338,9 @@ def _feature(state, project, event):
 def _summary(totals, today, known, shared, machines_read):
     monday = today - timedelta(days=today.weekday())
     weeks = [0, 0, 0]  # this, last, the one before
-    used, cache_read, per_day, tables, seen = {}, {}, {}, {}, set()
+    used, cache_read, per_day, tables, seen, by_agent = {}, {}, {}, {}, set(), {}
     for (day, machine, agent, project, feature, _), (i, o, cache_write, read) in totals.items():
+        name = agent  # a budget is for the name, on every machine
         if agent in shared:
             agent = "%s@%s" % (agent, machine)
         day, counted = date.fromisoformat(day), i + o + cache_write
@@ -347,6 +348,8 @@ def _summary(totals, today, known, shared, machines_read):
         week = 0 if back <= 0 else (back + 6) // 7
         if week < 3:
             weeks[week] += counted
+        if week == 0:
+            by_agent[name] = by_agent.get(name, 0) + counted
         if not project:
             continue
         seen.add(project)
@@ -362,4 +365,4 @@ def _summary(totals, today, known, shared, machines_read):
             for p in seen | {p.name for p in known}}
     unreadable = frozenset(p.name for p in known
                            if p.name not in seen and not any(a.machine in machines_read for a in p.agents))
-    return Usage(weeks[1], weeks[2], weeks[0], used, cache_read, days, tables, unreadable)
+    return Usage(weeks[1], weeks[2], weeks[0], used, cache_read, days, tables, unreadable, agents=by_agent)
