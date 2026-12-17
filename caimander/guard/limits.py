@@ -1,0 +1,75 @@
+"""The limits file (written by every scan) and the override file (written only by the user)."""
+import json
+import os
+import re
+import stat
+
+from ..spec import NAME
+
+LIMITS = "~/.cache/caimander/guard-limits.json"
+OVERRIDE = "~/.config/caimander/guard-override.json"
+MAX_BYTES = 1024 * 1024
+MAX_SESSIONS = 2000
+MAX_EXTRA = 10 ** 10
+KEY = re.compile(r"%s(/%s)?" % (NAME.pattern, NAME.pattern))  # "project" or "project/card"
+
+
+def read(path):
+    """The parsed file, or None when it is missing, not a regular file, too big or not a JSON object."""
+    try:
+        fd = os.open(os.path.expanduser(path), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        raw = os.read(fd, MAX_BYTES + 1)
+        doc = json.loads(raw) if len(raw) <= MAX_BYTES else None
+    except (OSError, ValueError, RecursionError):
+        return None
+    finally:
+        os.close(fd)
+    return doc if isinstance(doc, dict) else None
+
+
+def _count(value):
+    return value if type(value) is int and 0 <= value <= MAX_EXTRA else 0
+
+
+def extra(overrides, key):
+    """Tokens the user added to a card or project."""
+    allow = (overrides or {}).get("allow")
+    item = allow.get(key) if isinstance(allow, dict) else None
+    return _count(item.get("tokens")) if isinstance(item, dict) else 0
+
+
+def build(data, config, summary, sessions, now):
+    """What the guard reads: no text of any card, no path, only ids, counts and times."""
+    from ..board import projects  # not at the top: the guard command must start fast
+    cards, agents = {}, {}
+    for p in projects(data.agents):
+        for task in p.tasks:
+            card = card_numbers(config, summary, p.name, task)
+            if task["id"] and card:
+                cards["%s/%s" % (p.name, task["id"])] = card
+        for a in p.agents:
+            if a.machine == config.machine:
+                agents[a.agent] = {"project": p.name, "doing": [t["id"] for t in a.tasks if t["status"] == "doing"]}
+    named = {name: s for name, s in sessions.items() if s in agents}
+    guard = config.guard
+    return {"version": 1, "generated": int(now.timestamp()), "lang": config.lang,
+            "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
+            "agents": agents, "cards": cards,
+            "projects": {p: {"used": summary.projects.get(p, 0), "budget": b} for p, b in config.budgets.items()},
+            "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
+
+
+def card_numbers(config, summary, project, task):
+    """{used, budget, ai} for a card with a budget or a suggested tool, else None. The card's own fields win over routing."""
+    route = next((r for r in config.routing if (task["id"] or "").startswith(r.prefix)), None)
+    budget = task.get("budget") or (route.budget if route else None)
+    ai = task.get("ai") or (route.ai if route else None)
+    if not (budget or ai):
+        return None
+    used = sum(summary.tables.get(project, {}).get(task["id"], {}).values())
+    return {"used": used, "budget": budget, "ai": ai}

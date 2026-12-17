@@ -1,0 +1,561 @@
+"""The usage guard: the decision, the limits file, the Claude hook, install and allow. Everything under a temporary HOME."""
+import io
+import json
+import os
+import stat
+import subprocess
+import sys
+import time
+import unittest
+from unittest import mock
+from datetime import datetime, timedelta
+
+from caimander import board, config, i18n, spec, usage
+from caimander.guard import claude, cli, core, install, judge, limits
+
+from .test_usage import NOW, Case, snap
+
+T = core.Thresholds()
+
+
+def decide(used, budget, age=0, **kw):
+    return core.decide(used, budget, 1000 - age, 1000, **kw)
+
+
+class DecideTest(unittest.TestCase):
+    def test_the_edges_of_each_threshold(self):
+        for used, want in ((0, "allow"), (79, "allow"), (80, "warn"), (99, "warn"), (100, "block_prompt"),
+                           (119, "block_prompt"), (120, "block_tool"), (5000, "block_tool")):
+            self.assertEqual(want, decide(used, 100), used)
+
+    def test_exact_arithmetic_on_odd_budgets(self):
+        self.assertEqual("allow", decide(7, 9))      # 77.7%
+        self.assertEqual("warn", decide(8, 9))       # 88.9%
+        self.assertEqual("block_prompt", decide(10, 9))
+        self.assertEqual("allow", decide(10 ** 9 * 8 // 10 - 1, 10 ** 9))
+
+    def test_no_budget_or_zero_budget_is_no_limit(self):
+        for budget in (None, 0, -5):
+            self.assertEqual("allow", decide(10 ** 9, budget))
+        self.assertEqual("allow", decide(None, 100))
+        self.assertEqual("allow", decide(-1, 100))
+
+    def test_old_or_future_data_is_not_trusted(self):
+        self.assertEqual("block_tool", decide(500, 100, age=600))
+        self.assertEqual("allow", decide(500, 100, age=601))
+        self.assertEqual("allow", decide(500, 100, age=-601))
+        self.assertEqual("allow", core.decide(500, 100, None, 1000))
+        self.assertEqual("block_tool", decide(500, 100, age=3000, max_age=3600))
+
+    def test_thresholds_can_be_changed_and_must_be_in_order(self):
+        low = core.Thresholds(50, 60, 70)
+        self.assertEqual(["warn", "block_prompt", "block_tool"], [decide(n, 100, thresholds=low) for n in (50, 60, 70)])
+        self.assertTrue(core.valid(low) and core.valid((1, 1, 1)))
+        for bad in ((0, 1, 2), (90, 80, 100), (1, 2), (1.5, 2, 3), (1, 2, 1001), (True, 2, 3)):
+            self.assertFalse(core.valid(bad), bad)
+
+    def test_what_a_hook_does_with_it(self):
+        self.assertEqual("warn", core.action("warn", "prompt"))
+        self.assertEqual("allow", core.action("warn", "tool"))
+        self.assertEqual("deny", core.action("block_prompt", "prompt"))
+        self.assertEqual("allow", core.action("block_prompt", "tool"))  # a call under way is not cut off at 100
+        self.assertEqual({"deny"}, {core.action("block_tool", k) for k in ("prompt", "tool")})
+        self.assertEqual("allow", core.action("allow", "prompt"))
+
+    def test_protected_text(self):
+        for text in ("caimander guard allow acme/x --tokens 5", "python3 -m caimander guard install claude --apply",
+                     "caimander   guard\tuninstall claude", "caimander 'guard' \"allow\"", "echo > ~/.cache/caimander/guard-limits.json",
+                     "cat x > guard-override.json", "~/.config/caimander/config.json"):
+            self.assertTrue(core.touches_limits(text), text)
+        for text in ("caimander guard status", "git commit -m 'guard the door'", "ls", "caimander usage --json"):
+            self.assertFalse(core.touches_limits(text), text)
+
+
+def hook_json(event, **fields):
+    return json.dumps(dict({"hook_event_name": event, "session_id": "s1", "cwd": "/x"}, **fields)).encode()
+
+
+def doc(used=0, budget=100, now=1000, doing=("oauth",), **more):
+    return dict({"version": 1, "generated": now, "lang": "en", "thresholds": [80, 100, 120], "max_age": 600,
+                 "exempt": [], "agents": {"demo-dev": {"project": "acme", "doing": list(doing)}},
+                 "cards": {"acme/oauth": {"used": used, "budget": budget, "ai": None}}, "projects": {},
+                 "sessions": {"s1": "demo-dev"}}, **more)
+
+
+class JudgeTest(unittest.TestCase):
+    event = {"kind": "prompt", "session": "s1", "agent": None}
+
+    def test_card_and_project_the_worse_one_wins(self):
+        d = doc(used=50, projects={"acme": {"used": 130, "budget": 100}})
+        v = judge(self.event, d, None, 1000)
+        self.assertEqual(("block_tool", "acme", 130), tuple(v))
+        d["cards"]["acme/oauth"]["used"] = 85
+        self.assertEqual(("warn", "acme/oauth", 85), tuple(judge(self.event, doc(used=85), None, 1000)))
+
+    def test_no_doing_card_many_or_unknown_agent_exempt_agent_are_not_blocked(self):
+        for d in (doc(used=999, doing=()), doc(used=999, doing=("a", "b")), doc(used=999, doing=(None,)),
+                  doc(used=999, exempt=["demo-dev"]), doc(used=999, sessions={})):
+            self.assertEqual("allow", judge(self.event, d, None, 1000).decision)
+
+    def test_agent_from_the_event_wins_over_sessions(self):
+        d = doc(used=999, sessions={})
+        self.assertEqual("block_tool", judge(dict(self.event, agent="demo-dev"), d, None, 1000).decision)
+
+    def test_user_added_tokens_raise_the_budget(self):
+        over = {"allow": {"acme/oauth": {"tokens": 100, "at": 1}}}
+        self.assertEqual("block_tool", judge(self.event, doc(used=130), None, 1000).decision)
+        self.assertEqual("allow", judge(self.event, doc(used=130), over, 1000).decision)  # 130 of 200
+        self.assertEqual("block_tool", judge(self.event, doc(used=130), {"allow": {"acme/oauth": {"tokens": -9}}}, 1000).decision)
+        self.assertEqual("block_tool", judge(self.event, doc(used=130), {"allow": 5}, 1000).decision)
+
+    def test_a_damaged_file_lets_everything_through(self):
+        for d in (None, {}, [], {"thresholds": "x"}, doc(thresholds=[90, 80, 70]), doc(cards=None), doc(agents=5)):
+            self.assertEqual("allow", judge(self.event, d, None, 1000).decision)
+
+
+class HookTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(i18n.set_lang, "en")
+        self.limits = os.path.join(self.home, "limits.json")
+        self.override = os.path.join(self.home, "override.json")
+
+    def put(self, d):
+        with open(self.limits, "w") as f:
+            json.dump(d, f)
+
+    def run_hook(self, raw, now=1000):
+        return cli.hook(claude, raw, now, self.limits, self.override)
+
+    def prompt(self):
+        return hook_json("UserPromptSubmit", prompt="SECRET-CONVERSATION")
+
+    def tool(self, **tool_input):
+        return hook_json("PreToolUse", tool_name="Bash", tool_input=tool_input)
+
+    def test_levels_for_prompts_and_tools(self):
+        for used, prompt, tool in ((50, "", ""), (85, "warn", ""), (105, "block", ""), (125, "block", "deny")):
+            self.put(doc(used=used))
+            p, t_ = self.run_hook(self.prompt()), self.run_hook(self.tool(command="ls"))
+            self.assertEqual(0, p.code)
+            self.assertEqual(prompt, "" if not p.out else "warn" if "systemMessage" in p.out else "block", used)
+            self.assertEqual(tool, "deny" if "deny" in t_.out else "", used)
+
+    def test_message_names_card_percent_and_how_to_add_but_nothing_else(self):
+        self.put(doc(used=125))
+        out = self.run_hook(self.prompt()).out
+        self.assertIn("acme/oauth", out)
+        self.assertIn("125%", out)
+        self.assertIn("caimander guard allow acme/oauth --tokens N", out)
+        for text in ("SECRET-CONVERSATION", self.home, "/x"):
+            self.assertNotIn(text, out)
+        reason = json.loads(self.run_hook(self.tool(command="rm SECRET-CONVERSATION")).out)["hookSpecificOutput"]
+        self.assertEqual("deny", reason["permissionDecision"])
+        self.assertNotIn("SECRET-CONVERSATION", json.dumps(reason))
+
+    def test_it_never_answers_allow_and_never_loosens(self):
+        for used in (0, 85, 105, 125):
+            self.put(doc(used=used))
+            for raw in (self.prompt(), self.tool(command="ls")):
+                self.assertNotIn('"allow"', self.run_hook(raw).out)
+                self.assertNotIn("permissionDecision\": \"ask", self.run_hook(raw).out)
+
+    def test_missing_old_or_broken_files_let_everything_through(self):
+        self.assertEqual(cli.claude.Response(0), self.run_hook(self.prompt()))
+        self.put(doc(used=999))
+        self.assertEqual("", self.run_hook(self.prompt(), now=1000 + 601).out)
+        with open(self.limits, "w") as f:
+            f.write("{not json")
+        self.assertEqual("", self.run_hook(self.prompt()).out)
+        for raw in (b"", b"[]", b"not json", hook_json("Notification")):
+            self.assertEqual(0, self.run_hook(raw).code)
+
+    def test_the_user_added_tokens_count_immediately(self):
+        self.put(doc(used=130))
+        self.assertTrue(self.run_hook(self.prompt()).out)
+        with open(self.override, "w") as f:
+            json.dump({"allow": {"acme/oauth": {"tokens": 100}}}, f)
+        self.assertEqual("", self.run_hook(self.prompt()).out)
+
+    def test_an_agent_cannot_run_or_write_the_user_only_things_even_with_no_data(self):
+        for text in ("caimander guard allow acme/oauth --tokens 9", "python3 -m caimander guard install claude --apply",
+                     "cd x && caimander guard uninstall claude", "x > ~/.cache/caimander/guard-limits.json"):
+            for raw in (self.tool(command=text), hook_json("PreToolUse", tool_name="Write",
+                                                          tool_input={"file_path": "/a/guard-override.json", "content": "{}"}),
+                        hook_json("PreToolUse", tool_name="X", tool_input={"a": [{"b": text}]})):
+                out = self.run_hook(raw).out  # no limits file exists
+                self.assertIn("deny", out, text)
+        self.assertEqual("", self.run_hook(self.tool(command="caimander guard status")).out)
+
+    def test_main_reads_stdin_prints_the_answer_and_never_fails(self):
+        self.put(doc(used=130))
+        out = io.StringIO()
+        code = cli.main(["claude"], stdin=io.BytesIO(self.prompt()), out=out, now=1000,
+                        limits_path=self.limits, override_path=self.override)
+        self.assertEqual(0, code)
+        self.assertEqual("block", json.loads(out.getvalue())["decision"])
+        self.assertEqual(0, cli.main(["claude"], stdin=io.BytesIO(b"\xff"), out=io.StringIO(), now=1000))
+
+    def test_the_words_follow_the_language_in_the_file(self):
+        self.put(doc(used=130, lang="zh-Hant"))
+        self.assertIn("請告訴使用者", json.loads(self.run_hook(self.prompt()).out)["reason"])
+
+
+SETTINGS = {"model": "x", "hooks": {
+    "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "gate.sh"}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "ponytail.sh"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "impeccable.sh"}]}]}}
+
+
+class SettingsTest(unittest.TestCase):
+    def test_add_keeps_everything_and_is_idempotent(self):
+        once = claude.add(SETTINGS)
+        self.assertEqual(SETTINGS["hooks"]["Stop"], once["hooks"]["Stop"])
+        self.assertEqual(SETTINGS["hooks"]["PreToolUse"][0], once["hooks"]["PreToolUse"][0])
+        self.assertEqual(2, len(once["hooks"]["PreToolUse"]))
+        self.assertEqual(once, claude.add(once))
+        self.assertEqual(SETTINGS["hooks"]["PreToolUse"][:1], SETTINGS["hooks"]["PreToolUse"])  # input not changed
+        self.assertEqual((True, True), claude.side_by_side(once))
+        self.assertEqual((False, True), claude.side_by_side(SETTINGS))
+
+    def test_remove_takes_only_ours_and_not_by_position(self):
+        once = claude.add(SETTINGS)
+        self.assertEqual(SETTINGS, claude.remove(once))
+        once["hooks"]["PreToolUse"].reverse()
+        self.assertEqual(SETTINGS, claude.remove(once))
+        shared = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": "gate.sh"}, {"type": "command", "command": claude.MARK}]}]}}
+        self.assertEqual({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": "gate.sh"}]}]}}, claude.remove(shared))
+        self.assertEqual({}, claude.remove(claude.add({})))
+        self.assertEqual({"hooks": {"Empty": []}}, claude.remove({"hooks": {"Empty": []}}))
+
+    def test_a_shape_it_does_not_know_is_an_error(self):
+        for bad in ([], {"hooks": []}, {"hooks": {"PreToolUse": {}}}, {"hooks": {"PreToolUse": ["x"]}}):
+            with self.assertRaises(ValueError):
+                claude.add(bad)
+            with self.assertRaises(ValueError):
+                claude.remove(bad)
+
+    def test_the_snippet_is_what_install_adds(self):
+        self.assertEqual(claude.add({}), json.loads(claude.install_snippet()))
+
+
+class InstallTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.path = os.path.join(self.home, ".claude", "settings.json")
+        os.makedirs(os.path.dirname(self.path))
+        self.when = datetime(2026, 12, 17, 9, 30, 5)
+        env = mock.patch.dict(os.environ, LANG="en_US.UTF-8")
+        env.start()
+        self.addCleanup(env.stop)
+
+    def write(self, value, mode=0o640):
+        with open(self.path, "w") as f:
+            f.write(value if isinstance(value, str) else json.dumps(value, indent=2))
+        os.chmod(self.path, mode)
+
+    def text(self):
+        with open(self.path) as f:
+            return f.read()
+
+    def test_dry_run_writes_nothing_and_shows_the_diff(self):
+        self.write(SETTINGS)
+        before = self.text()
+        r = install.change(claude, self.path, False, False, self.when)
+        self.assertEqual((True, True, False), (r["ok"], r["changed"], r["applied"]))
+        self.assertIn("+", r["diff"])
+        self.assertIn(claude.MARK, r["diff"])
+        self.assertEqual(before, self.text())
+        self.assertEqual(["settings.json"], os.listdir(os.path.dirname(self.path)))
+
+    def test_apply_backs_up_keeps_mode_and_is_idempotent(self):
+        self.write(SETTINGS, 0o640)
+        original = self.text()
+        r = install.change(claude, self.path, False, True, self.when)
+        self.assertTrue(r["applied"])
+        self.assertEqual("settings.json.20261217-093005.bak", r["backup"])
+        backup = os.path.join(os.path.dirname(self.path), r["backup"])
+        with open(backup) as f:
+            self.assertEqual(original, f.read())
+        self.assertEqual(0o640, stat.S_IMODE(os.stat(self.path).st_mode))
+        self.assertEqual(claude.add(SETTINGS), json.loads(self.text()))
+        self.assertEqual(sorted(["settings.json", r["backup"]]), sorted(os.listdir(os.path.dirname(self.path))))
+        again = install.change(claude, self.path, False, True, self.when + timedelta(seconds=1))
+        self.assertEqual((False, False, "guard.already"), (again["changed"], again["applied"], again["code"]))
+        self.assertEqual(2, len(os.listdir(os.path.dirname(self.path))))  # no second backup
+
+    def test_uninstall_removes_only_ours(self):
+        self.write(claude.add(SETTINGS))
+        r = install.change(claude, self.path, True, True, self.when)
+        self.assertTrue(r["applied"])
+        self.assertEqual(SETTINGS, json.loads(self.text()))
+        self.assertEqual("guard.nothing_to_remove", install.change(claude, self.path, True, True, self.when)["code"])
+
+    def test_a_file_it_does_not_know_is_left_alone(self):
+        for content in ("{broken SECRET-TEXT", "[]", json.dumps({"hooks": {"PreToolUse": {}}}), ""):
+            if content == "":
+                os.remove(self.path) if os.path.exists(self.path) else None
+                continue
+            self.write(content)
+            r = install.change(claude, self.path, False, True, self.when)
+            self.assertFalse(r["ok"])
+            self.assertNotIn("SECRET-TEXT", json.dumps(r))
+            self.assertEqual(content, self.text())
+            self.assertEqual(["settings.json"], os.listdir(os.path.dirname(self.path)))
+
+    def test_no_file_yet_makes_one_with_private_mode(self):
+        r = install.change(claude, self.path, False, True, self.when)
+        self.assertTrue(r["applied"] and r["backup"] is None)
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
+
+    def test_a_symlink_is_not_followed(self):
+        os.symlink("/etc/hosts", self.path)
+        self.assertFalse(install.change(claude, self.path, False, True, self.when)["ok"])
+
+    def test_the_command_line_works_on_the_temporary_home_only(self):
+        self.write(SETTINGS)
+        out, err = io.StringIO(), io.StringIO()
+        run = lambda *a, **k: cli.main(list(a), out=out, err=err, tty=k.get("tty", True), now=1000, **k.get("kw", {}))
+        self.assertEqual(2, run("install", "claude", tty=False))  # an agent's shell has no terminal
+        self.assertEqual(0, run("install", "claude"))
+        self.assertIn("Dry run", out.getvalue())
+        self.assertEqual(SETTINGS, json.loads(self.text()))
+        self.assertEqual(0, run("install", "claude", "--apply"))
+        self.assertEqual(claude.add(SETTINGS), json.loads(self.text()))
+        out.seek(0), out.truncate()
+        self.assertEqual(0, run("status", "--json", tty=False))
+        info = json.loads(out.getvalue())
+        self.assertEqual({"installed": True, "alongside": True, "error": None}, info["tools"]["claude"])
+        self.assertEqual(2, run("install", "nothing"))
+        self.assertEqual(2, run("install", "claude", "--force"))
+
+
+class AllowTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.limits = os.path.join(self.home, "l.json")
+        self.override = os.path.join(self.home, "conf", "o.json")
+        with open(self.limits, "w") as f:
+            json.dump(doc(), f)
+
+    def allow(self, key, tokens):
+        return cli.allow(key, tokens, 1234, self.override, self.limits)
+
+    def test_adds_up_and_is_private(self):
+        self.assertTrue(self.allow("acme/oauth", 500)["ok"])
+        self.assertEqual(1000, self.allow("acme/oauth", 500)["total"])
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(self.override).st_mode))
+        self.assertEqual(1000, limits.extra(limits.read(self.override), "acme/oauth"))
+
+    def test_refuses_bad_input_and_a_file_it_cannot_read(self):
+        for key, tokens in (("acme/oauth/x", 5), ("../x", 5), ("acme/oauth", 0), ("acme/oauth", -3),
+                            ("acme/oauth", 10 ** 11), ("acme/oauth", "5"), ("acme/nothing", 5)):
+            self.assertFalse(self.allow(key, tokens)["ok"], (key, tokens))
+        self.assertFalse(os.path.exists(self.override))
+        os.makedirs(os.path.dirname(self.override))
+        with open(self.override, "w") as f:
+            f.write("{broken")
+        self.assertEqual("guard.override_unreadable", self.allow("acme/oauth", 5)["code"])
+        with open(self.override) as f:
+            self.assertEqual("{broken", f.read())
+
+    def test_only_from_a_terminal(self):
+        err = io.StringIO()
+        argv = ["allow", "acme/oauth", "--tokens", "5"]
+        self.assertEqual(2, cli.main(argv, err=err, tty=False, limits_path=self.limits, override_path=self.override))
+        self.assertFalse(os.path.exists(self.override))
+        self.assertEqual(0, cli.main(argv + ["--json"], out=io.StringIO(), tty=True, now=5,
+                                     limits_path=self.limits, override_path=self.override))
+        self.assertEqual(5, limits.extra(limits.read(self.override), "acme/oauth"))
+
+
+class FileTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(i18n.set_lang, "en")
+        self.config = self.config._replace(
+            guard=config.Guard(enabled=True), routing=(config.Route("oa", "claude-x", 100),))
+        self.path = self.home + "/.cache/caimander/guard-limits.json"
+
+    def doing(self, project="acme"):
+        return snap("demo-dev", project, "oauth")
+
+    def spend(self, tokens):
+        self.append(".claude/projects/p/s1.jsonl", {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
+                    self.assistant("m1", tokens - 10 - 5 + 0, branch="feat/oauth"))
+
+    def test_scan_writes_the_file_privately_and_the_hook_reads_it(self):
+        self.spend(130)  # 10 + 115 + 5 = 130 counted
+        data, result = self.run_usage(self.doing())
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
+        d = limits.read(self.path)
+        self.assertEqual({"used": 130, "budget": 100, "ai": "claude-x"}, d["cards"]["acme/oauth"])
+        self.assertEqual({"demo-dev": {"project": "acme", "doing": ["oauth"]}}, d["agents"])
+        self.assertEqual("demo-dev", d["sessions"]["s1"])
+        self.assertEqual({"acme": {"used": 130, "budget": 1000}}, d["projects"])
+        self.assertEqual(NOW.timestamp(), d["generated"])
+        self.assertNotIn("PLANTED", json.dumps(d))
+        self.assertNotIn(self.home, json.dumps(d))
+        event = {"kind": "prompt", "session": "s1", "agent": None}
+        self.assertEqual(("block_tool", "acme/oauth", 130), tuple(judge(event, d, None, d["generated"])))
+        self.assertEqual(result.cards["acme/oauth"]["used"], 130)
+
+    def test_off_by_default_and_nothing_is_written(self):
+        self.config = self.config._replace(guard=config.Guard())
+        self.run_usage(self.doing())
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_an_old_file_is_noted_on_the_board_and_a_fresh_one_is_not(self):
+        _, first = self.run_usage(self.doing())  # no file before is not "old"
+        self.assertNotIn(i18n.t("guard.old_note"), first.notes)
+        _, again = self.run_usage(self.doing())
+        self.assertNotIn(i18n.t("guard.old_note"), again.notes)
+        d = limits.read(self.path)
+        d["generated"] -= 3600
+        with open(self.path, "w") as f:
+            json.dump(d, f)
+        _, late = self.run_usage(self.doing())
+        self.assertIn(i18n.t("guard.old_note"), late.notes)
+
+    def test_levels_on_the_board_use_the_same_edges_as_the_hook(self):
+        for used, css in ((79, "g-ok"), (80, "g-warn"), (99, "g-warn"), (100, "g-hold"), (119, "g-hold"),
+                          (120, "g-stop"), (500, "g-stop")):
+            u = usage_with({}, projects={"acme": used})
+            html = board.guard_bar("acme", 100, u)
+            self.assertIn('class="gd %s"' % css, html, used)
+            self.assertEqual(css, board.guard_level(u, used, 100)[0])
+        # the hook and the board agree on every number around the edges
+        for used in range(70, 130):
+            hook_says = core.decide(used, 100, 0, 0)
+            self.assertEqual(board.GUARD_CLASS[hook_says], board.guard_level(usage_with({}), used, 100)[0], used)
+
+    def test_none_and_stale_win_over_the_number(self):
+        none = board.guard_bar("acme", None, usage_with({}, projects={"acme": 999}))
+        self.assertIn("g-none", none)
+        self.assertNotIn('class="gt"', none)
+        stale = usage_with({}, projects={"acme": 50}, guard_stale=42 * 60)
+        html = board.guard_bar("acme", 100, stale, big=True)
+        self.assertIn("g-stale", html)
+        self.assertIn("42m ago", html)
+        self.assertIn("nothing is paused automatically", html)  # the guard lets everything through when its data is old
+        self.assertIn("g-stale", board.guard_bar("acme", 100, usage_with({}, projects={"acme": 500}, guard_stale=700)))
+
+    def test_bar_width_and_the_help_sentences(self):
+        html = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 60}), big=True)
+        self.assertIn("width:50.0%", html)  # the bar runs to 120%
+        self.assertNotIn("gh", html.replace('class="gd', ""))
+        hold = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 110}), big=True)
+        self.assertIn("finishes the step it is on", hold)
+        self.assertIn("weekly_tokens", hold)
+        self.assertIn("width:91.7%", hold)
+        small = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 110}))
+        self.assertNotIn('class="gh"', small)
+        off = board.guard_bar("acme", 100, board.Usage(0, 0, 0, {"acme": 110}))
+        self.assertIn('class="bud over"', off)  # guard off: the plain bar as before
+
+    def test_card_line(self):
+        item = {"acme/oauth": {"used": 86, "budget": 100, "ai": "claude-x"}, "acme/free": {"used": 5, "budget": None, "ai": "claude-y"}}
+        u = usage_with(item)
+        line = board.card_guard(u, "acme", "oauth")
+        self.assertIn('class="gc g-warn"', line)
+        self.assertIn("Running low 86%", line)
+        self.assertIn("Suggested <b>claude-x</b> \u00b7 budget <b>0.1k / 0.1k</b>", line)
+        free = board.card_guard(u, "acme", "free")
+        self.assertIn("g-none", free)
+        self.assertIn("used <b>0.0k</b>", free)
+        self.assertEqual("", board.card_guard(u, "acme", "other"))
+        self.assertEqual("", board.card_guard(usage_with(item, guard=False), "acme", "oauth"))
+        self.assertEqual("", board.card_guard(None, "acme", "oauth"))
+
+    def test_a_failed_write_shows_stale_and_a_gap_is_a_note(self):
+        self.run_usage(self.doing())
+        with mock.patch("caimander.guard.limits.build", side_effect=OSError):
+            _, failed = self.run_usage(self.doing())
+        self.assertIsNotNone(failed.guard_stale)
+        self.assertIn("g-stale", board.guard_bar("acme", 1000, failed))
+
+    def test_pages_render_with_the_guard(self):
+        self.spend(30)
+        data, result = self.run_usage(self.doing())
+        bud = {"acme": 1000}
+        main_page, project_page = board.render_board(data, bud, result), board.render_project(data, "acme", bud, result)
+        self.assertIn('class="gc g-ok"', main_page)
+        self.assertIn("Suggested <b>claude-x</b>", main_page)
+        self.assertIn('class="gd g-ok"', main_page)
+        self.assertIn('class="gd g-ok big"', project_page)
+        self.assertNotIn('class="bud', main_page)
+
+
+def usage_with(cards, projects=None, **more):
+    return board.Usage(0, 0, 0, projects or {}, cards=cards, **dict({"guard": True}, **more))
+
+
+class SpecConfigTest(unittest.TestCase):
+    def csf(self, **task):
+        doc = {"csf": 0, "agent": "demo-dev", "project": "acme", "updated": NOW.isoformat(),
+               "tasks": [dict({"id": "oauth", "title": "T", "status": "doing"}, **task)]}
+        return spec.parse(json.dumps(doc).encode(), "demo-dev", NOW)
+
+    def test_ai_and_budget_are_optional_and_old_files_read_as_before(self):
+        plain = self.csf()
+        self.assertEqual("ok", plain.status)
+        self.assertEqual((None, None), (plain.data["tasks"][0]["ai"], plain.data["tasks"][0]["budget"]))
+        both = self.csf(ai="claude-sonnet-5-5", budget=200000)
+        self.assertEqual(("claude-sonnet-5-5", 200000), (both.data["tasks"][0]["ai"], both.data["tasks"][0]["budget"]))
+
+    def test_wrong_values_are_a_format_error_that_does_not_echo_the_value(self):
+        for fields in ({"budget": 0}, {"budget": -1}, {"budget": "5"}, {"budget": 1.5}, {"budget": True},
+                       {"budget": 10 ** 10 + 1}, {"ai": 5}, {"ai": "has space SECRET"}, {"ai": "x" * 65}, {"ai": ""}):
+            r = self.csf(**fields)
+            self.assertEqual("bad", r.status, fields)
+            self.assertNotIn("SECRET", r.error)
+
+    def test_legacy_files_have_the_fields_too(self):
+        r = spec.parse(json.dumps({"updated": "2026-12-11T10:00", "doing": ["a"], "done": [], "waiting_user": []}).encode(),
+                       "demo-dev", NOW)
+        self.assertEqual((None, None), (r.data["tasks"][0]["ai"], r.data["tasks"][0]["budget"]))
+
+    def test_config_guard_and_routing(self):
+        c = config.parse({"guard": {"enabled": True, "warn": 70, "max_age": 300, "exempt": ["demo-pm"]},
+                          "routing": [{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 5000}, {"prefix": "x", "budget": 9}]})
+        self.assertEqual((True, (70, 100, 120), 300, ("demo-pm",)), (c.guard.enabled, tuple(c.guard.thresholds), c.guard.max_age, c.guard.exempt))
+        self.assertEqual(("fix-", "claude-haiku-5-5", 5000), tuple(c.routing[0]))
+        self.assertEqual(config.Guard(), config.parse({}).guard)
+        for bad in ({"guard": {"warn": 110}}, {"guard": {"nope": 1}}, {"guard": {"enabled": 1}}, {"guard": {"max_age": 0}},
+                    {"guard": {"exempt": ["Bad Name"]}}, {"guard": []}, {"routing": {}}, {"routing": [{"prefix": "a"}]},
+                    {"routing": [{"prefix": "A", "budget": 5}]}, {"routing": [{"prefix": "a", "budget": 0}]},
+                    {"routing": [{"prefix": "a", "ai": "x y"}]}, {"routing": [{"prefix": "a", "budget": 5, "x": 1}]}):
+            with self.assertRaises(ValueError, msg=bad):
+                config.parse(bad)
+
+    def test_config_is_written_by_the_same_checks_and_atomically(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as home:
+            path = os.path.join(home, "sub", "config.json")
+            config.save({"guard": {"enabled": True}}, path)
+            self.assertEqual(0o600, stat.S_IMODE(os.stat(path).st_mode))
+            self.assertTrue(config.load(path).guard.enabled)
+            doc = config.read_doc(path)
+            doc["guard"]["warn"] = 200  # not valid: nothing is written
+            with self.assertRaises(ValueError):
+                config.save(doc, path)
+            self.assertNotIn("warn", config.read_doc(path)["guard"])
+            self.assertEqual(["config.json"], os.listdir(os.path.dirname(path)))
+
+
+class SpeedTest(unittest.TestCase):
+    def test_the_command_starts_without_the_board_and_ledger_code(self):
+        code = ("import sys; sys.argv=['caimander','guard','claude']\n"
+                "from caimander.__main__ import run\n"
+                "import io; sys.stdin=io.TextIOWrapper(io.BytesIO(b'{}'))\n"
+                "run(); bad=[m for m in ('caimander.board','caimander.usage','sqlite3','http.server') if m in sys.modules]\n"
+                "print(bad)")
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                             cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.assertEqual("[]", out.stdout.strip(), out.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

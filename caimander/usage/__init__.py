@@ -12,7 +12,9 @@ import sqlite3
 from datetime import date, timedelta
 
 from ..board import Usage, projects
+from ..guard import limits
 from . import claude, codex, commits, records, remote, skills
+from ..i18n import t
 from .common import save_json
 
 CACHE_DIR = "~/.cache/caimander"
@@ -54,10 +56,36 @@ def update(data, config):
         machines.setdefault(agent, set()).add(machine)
     shared = {agent for agent, where in machines.items() if len(where) > 1}
     summary = _summary(totals, today, known, shared, read | {config.machine})
+    stale, gap = _write_limits(data, config, summary, memo["sessions"])
+    notes = notes + gap
+    cards = {}
+    for p in known:
+        for task in p.tasks:
+            card = limits.card_numbers(config, summary, p.name, task) if task["id"] else None
+            if card:
+                cards["%s/%s" % (p.name, task["id"])] = card
     return summary._replace(
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
-        notes=notes, skills=skill_table)
+        notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale,
+        thresholds=tuple(config.guard.thresholds))
+
+
+def _write_limits(data, config, summary, sessions):
+    """Write the file the guard reads. Returns (seconds its data is old now, notes): old now only when the
+    write failed; a gap before this scan is a note, since the guard let everything through meanwhile."""
+    if not config.guard.enabled:
+        return None, ()
+    path = os.path.join(os.path.expanduser(CACHE_DIR), "guard-limits.json")
+    before = limits.read(path) or {}
+    now = data.at.timestamp()
+    age = now - before["generated"] if type(before.get("generated")) is int else None
+    try:
+        save_json(path, limits.build(data, config, summary, sessions, data.at))
+    except OSError:
+        return int(age or config.guard.max_age), ()  # could not write: the file stays as old as it was
+    gap = age is not None and age > config.guard.max_age
+    return None, (t("guard.old_note"),) if gap else ()
 
 
 def export(data, config):

@@ -98,6 +98,8 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 | `agents` | `{"<agent>": {"project": "<project>"}}`: the project for an agent whose logs carry no project directory. |
 | `images` | `{"enabled": true, "max_kb": 500}`: show task screenshots (off by default). `max_kb` is the per-image limit, 500 by default, at most 10240 (10 MB). Screenshots cannot be masked like text, so turn this on only if your agents keep secrets out of them. |
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`: weekly token budget. Input, output and cache writes count; cache reads are shown but do not count. Weeks start Monday 00:00 local time. |
+| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 120, "max_age": 600, "exempt": []}`: the usage guard (see "Usage guard" below). Off by default. Percentages of a card's or project's budget; `max_age` in seconds; `exempt` lists agents that are never stopped. |
+| `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`: a default suggested AI and token budget for every card whose id starts with `prefix`. The first match wins; a card's own `ai` and `budget` win over it. |
 
 Token usage is read from Claude Code and Codex logs on this machine (numbers only), plus usage records (SPEC.md section 9). Tokens used on other machines are counted for remotes with `"usage": true` (below).
 
@@ -133,6 +135,30 @@ Agent: demo-dev
 ```
 
 The tokens an agent used between its previous commit and this one go to `login-page`, if that commit is less than 24 hours after them (older tokens stay unclassified, rather than being counted wrongly). caimander reads only the commit time, the `[id]` and the `Agent` trailer, never a diff, and keeps nothing else. Worktrees of one repository are read once. For an agent on another machine, that machine counts it with its own `projects.paths`.
+
+## Usage guard
+
+The guard stops an agent that has used up its card's (or project's) token budget. A card gets a budget from its `budget` field (SPEC section 3) or from `routing`; a project's comes from `budgets`. At 80% the user is warned, at 100% new prompts are refused, at 120% tool calls are refused too. The guard only ever says "allow" (by saying nothing), "warn" or "deny": it can never override another hook's refusal. It does not stop a session that has no single `doing` card, or an agent listed in `guard.exempt`.
+
+Install in three lines (Claude Code; nothing is changed until `--apply`):
+
+```
+caimander guard install claude            # shows which file would change, as a diff
+caimander guard install claude --apply    # backs the file up next to itself, then adds the hooks
+caimander guard status                    # installed? next to other hooks? how old is the data?
+```
+
+Then set `"guard": {"enabled": true}` in `config.json`, so each scan writes `~/.cache/caimander/guard-limits.json`; keep `caimander serve` running so it is refreshed every few seconds. Install only adds two entries next to your other hooks (nothing is removed or reordered), and running it again adds nothing. `caimander guard uninstall claude [--apply]` removes exactly the entries that run `caimander guard claude`. A settings file that is not plain JSON of the expected shape is left untouched. Add `--json` to `status`, `install`, `uninstall` and `allow` for machine-readable output.
+
+The hook reads only the limits file (a few milliseconds; about 30 ms in all with Python's start-up). If that file is missing, unreadable or older than `max_age` (10 minutes), everything is let through, and the board says "Guard data is out of date".
+
+To give a card more room, the user runs this in a terminal (add tokens on top of the budget; also works for a project name):
+
+```
+caimander guard allow <project>/<card> --tokens 50000
+```
+
+or raises `budget` or `budgets` in the config. `install`, `uninstall` and `allow` refuse to run without a terminal, and the guard refuses tool calls from an agent that run them or write the limits, override or config file. This is a guard rail, not a sandbox: an agent determined to build such a command from pieces at run time is not stopped, so keep the guard next to your normal permission rules. When the guard stops something it says only the card, the percentage and how the user can add budget.
 
 ## Safety
 

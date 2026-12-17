@@ -52,6 +52,8 @@ Each item of `tasks` MUST be an object:
 | `desc` | no | string, at most 200 characters; no control characters except line feed | A short description: what this is, and what the user must decide. Readers show line feeds as spaces. |
 | `status` | yes | `todo`, `doing`, `waiting`, `done` | See 4. |
 | `shots` | no | array of at most 3 file names | Screenshots for this task (see 10). Names only, never paths or URLs. |
+| `ai` | no | string, 1 to 64 characters of `a-z A-Z 0-9 . _ : / -` | The tool or model suggested for this task, such as `claude-sonnet-5-5`. A hint for people and the usage guard (section 11); it never selects anything by itself. |
+| `budget` | no | integer, 1 to 10000000000 | Tokens this task may use (the last 7 days, as the board counts them). Used by the usage guard (section 11). |
 
 Characters are counted as Unicode code points. Control characters are U+0000 to U+001F and U+007F to U+009F. These invisible or direction-changing characters are also forbidden in `title` and `desc`: U+061C, U+200B to U+200F, U+2028, U+2029, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+2069, and U+FEFF. Unpaired surrogates are invalid.
 
@@ -194,3 +196,17 @@ A task MAY list up to 3 screenshots in `shots`. Readers show them only when the 
 - A link to an image MAY carry a `#fragment` (for example `#shot-<task id>-<n>`); the fragment never reaches the server.
 - Readers serve images only under their own private link, with the same token, headers and rate limits as the board, and with a fixed `Content-Type`.
 - A missing or invalid screenshot hides only that image; it never makes the status file invalid.
+
+## 11. Usage guard (informative)
+
+Within CSF v0, `ai` and `budget` are optional task fields (section 3). A file without them is read exactly as before, and a reader that does not know them ignores them (section 5). A present but wrong value (a `budget` that is not a whole number from 1 to 10000000000, an `ai` outside the pattern) makes the file invalid, like any other field; the message names the field and never repeats the value.
+
+caimander can turn budgets into a guard for the tools' hooks. It is off unless the user's config says `guard.enabled`.
+
+- Each scan writes a limits file (mode 0600, replaced atomically) with, per task and project, the tokens used, the budget and the time it was made; and per agent, the ids of its `doing` tasks. It holds ids, counts and times only, no text of any task and no path.
+- A task's budget is its own `budget`, else the first `routing` entry (in the user's config) whose `prefix` starts the task's `id`. Its suggested `ai` is found the same way. A project's budget is its weekly budget from the config.
+- Percent of the budget used: 80 warns, 100 refuses a new prompt, 120 also refuses tool calls (the user may change these). A missing or zero budget means no limit. Of the task and its project, the worse result counts.
+- A session with no `doing` task, more than one, or an agent the user lists as exempt, is never stopped.
+- Limits data older than `guard.max_age` (10 minutes by default), missing or unreadable lets everything through. The board then says the guard data is out of date.
+- Only the user adds budget: by editing the config, or by running `caimander guard allow <project>/<task> --tokens N` in a terminal, which writes a separate override file the guard also reads. `guard install`, `uninstall` and `allow` need a terminal, and the guard refuses a tool call that runs them or writes the limits, override or config file.
+- A guard hook only answers allow (by saying nothing), warn or deny. It never answers "allow" in a way that could override another hook. A refusal names the task, the percentage and how the user can add budget, and nothing from the conversation.

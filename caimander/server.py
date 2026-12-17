@@ -70,6 +70,14 @@ class Board:
                 self.read_at = time.monotonic()
             return self.data, self.usage
 
+    def keep_fresh(self):
+        while True:
+            try:
+                self.collected()
+            except Exception:  # one failed scan must not end the loop; the guard goes stale and lets everything through
+                pass
+            time.sleep(min(CACHE_SECONDS, self.config.guard.max_age / 3))
+
     def reply(self, project, task=None):
         return reply_link(self.config, project, task)
 
@@ -223,6 +231,8 @@ def serve(config, port):
           flush=True)
     # Reading the logs the first time takes a while; do not wait for a visitor to start it.
     threading.Thread(target=server.board.collected, daemon=True).start()
+    if config.guard.enabled:  # the guard reads a file each scan writes, so scan without waiting for a visitor
+        threading.Thread(target=server.board.keep_fresh, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

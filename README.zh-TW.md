@@ -99,6 +99,9 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 | `images` | `{"enabled": true, "max_kb": 500}`：顯示任務截圖，預設關閉。`max_kb` 是每張圖的上限，預設 500，最多 10240（10 MB）。截圖沒辦法像文字一樣遮罩，確定 agent 不會把機密截進去，再打開。 |
 | `budgets` | `{"<project>": {"weekly_tokens": N}}`：每週 token 配額。input、output、寫入快取都算；讀取快取會顯示，但不算進配額。每週從本機時間週一 00:00 開始。 |
 
+| `guard` | `{"enabled": false, "warn": 80, "block_prompt": 100, "block_tool": 120, "max_age": 600, "exempt": []}`：用量守門（見下方「用量守門」）。預設關閉。百分比是相對於卡片或專案的額度；`max_age` 單位是秒；`exempt` 列出永遠不擋的 agent。 |
+| `routing` | `[{"prefix": "fix-", "ai": "claude-haiku-5-5", "budget": 200000}]`：id 以 `prefix` 開頭的卡片，預設建議用哪個 AI 和多少 token 額度。第一筆符合的生效；卡片自己寫的 `ai`、`budget` 優先。 |
+
 token 用量從這台機器上 Claude Code 和 Codex 的記錄檔讀取（只讀數字），加上用量紀錄檔（SPEC.md 第 9 節）。其他機器的 token，只有在 remotes 設了 `"usage": true` 才會計算（見下方）。
 
 ### 其他機器
@@ -133,6 +136,30 @@ Agent: demo-dev
 ```
 
 某個 agent 在「前一個 commit 到這一個 commit」之間用掉的 token，會算給這一個 commit 的 `login-page`，前提是那些 token 比這個 commit 早不到 24 小時（再早的寧可維持「未分類」，不要算錯）。caimander 只讀 commit 的時間、`[id]` 和 `Agent` trailer，不讀 diff，其他內容一概不保存。同一個 repo 的多個 worktree 只讀一次。其他機器上的 agent，由那台機器用它自己的 `projects.paths` 計算。
+
+## 用量守門
+
+守門會擋下已經用完卡片（或專案）token 額度的 agent。卡片的額度來自它的 `budget` 欄位（SPEC 第 3 節）或 `routing`；專案的額度來自 `budgets`。用到 80% 提醒使用者，100% 擋新的指令，120% 連工具呼叫也擋。守門只會回「放行」（什麼都不說）、「提醒」或「拒絕」，永遠不會蓋過別的 hook 的拒絕。沒有唯一一張 `doing` 卡片的 session，和列在 `guard.exempt` 的 agent，都不會被擋。
+
+三行裝好（Claude Code；加 `--apply` 之前不會改任何東西）：
+
+```
+caimander guard install claude            # 先看會改哪個檔，以 diff 顯示
+caimander guard install claude --apply    # 先在同一個目錄備份原檔，再加上 hook
+caimander guard status                    # 裝好了嗎？有沒有和其他 hook 並列？資料幾分鐘前更新？
+```
+
+接著在 `config.json` 設 `"guard": {"enabled": true}`，每次掃描就會寫出 `~/.cache/caimander/guard-limits.json`；請讓 `caimander serve` 保持執行，它會每隔幾秒更新一次。安裝只會在你其他的 hook 旁邊加兩筆（不刪除、不改順序），重跑也不會重複加。`caimander guard uninstall claude [--apply]` 只移除執行 `caimander guard claude` 的那幾筆。設定檔如果不是預期結構的 JSON，就完全不動它。`status`、`install`、`uninstall`、`allow` 加上 `--json` 會輸出機器可讀的結果。
+
+hook 只讀限額檔（幾毫秒；連同 Python 啟動約 30 毫秒）。檔案不存在、讀不了，或比 `max_age`（10 分鐘）舊，就一律放行，看板會顯示「守門資料過舊」。
+
+要讓某張卡多一點空間，由使用者自己在終端機執行（在額度之上加 token；也可以用專案名稱）：
+
+```
+caimander guard allow <專案>/<卡片> --tokens 50000
+```
+
+或到設定檔調高 `budget`、`budgets`。`install`、`uninstall`、`allow` 沒有終端機就拒絕執行；agent 如果用工具呼叫去跑它們，或寫入限額檔、放行檔、設定檔，守門會擋下。這是護欄，不是沙箱：硬要在執行時拼出這類指令的 agent 擋不住，所以請和平常的權限規則一起用。守門擋下時只說卡片、百分比，以及使用者怎麼加額度。
 
 ## 安全
 
