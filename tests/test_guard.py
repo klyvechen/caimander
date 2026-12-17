@@ -1387,11 +1387,15 @@ class SpecConfigTest(unittest.TestCase):
 
 class SpeedTest(unittest.TestCase):
     def test_the_command_starts_without_the_board_and_ledger_code(self):
-        code = ("import sys; sys.argv=['caimander','guard','claude']\n"
+        for tool in ("claude", "codex"):
+            self.check(tool)
+
+    def check(self, tool):
+        code = ("import sys; sys.argv=['caimander','guard','%s']\n"
                 "from caimander.__main__ import run\n"
                 "import io; sys.stdin=io.TextIOWrapper(io.BytesIO(b'{}'))\n"
                 "run(); bad=[m for m in ('caimander.board','caimander.usage','sqlite3','http.server') if m in sys.modules]\n"
-                "print(bad)")
+                "print(bad)") % tool
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                              cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.assertEqual("[]", out.stdout.strip(), out.stderr)
