@@ -140,25 +140,48 @@ The tokens an agent used between its previous commit and this one go to `login-p
 
 The guard stops an agent that has used up its card's (or project's) token budget. A card gets a budget from its `budget` field (SPEC section 3) or from `routing`; a project's comes from `budgets`. At 80% the user is warned, at 100% new prompts are refused, at 120% tool calls are refused too. The guard only ever says "allow" (by saying nothing), "warn" or "deny": it can never override another hook's refusal. An agent with a status file is always held to its project's budget; its card's budget counts only while exactly one card is `doing`. A card may lower the routing budget but never raise it (a budget an agent wrote for itself, with no routing, is marked "set by the agent"). A session with no status file (your own conversation) and agents listed in `guard.exempt` are never stopped.
 
-Install in three lines (Claude Code; nothing is changed until `--apply`):
+### Set it up (Claude Code)
 
-```
-caimander guard install claude            # shows which file would change, as a diff
-caimander guard install claude --apply    # backs the file up next to itself, then adds the hooks
-caimander guard status                    # installed? next to other hooks? how old is the data?
-```
+Do these in your own terminal, not through an agent: the guard commands refuse to run without a terminal.
 
-Then set `"guard": {"enabled": true}` in `config.json`, so each scan writes `~/.cache/caimander/guard-limits.json`; keep `caimander serve` running so it is refreshed every few seconds. Install only adds two entries next to your other hooks (nothing is removed or reordered), and running it again adds nothing. `caimander guard uninstall claude [--apply]` removes exactly the entries that run `caimander guard claude`. A settings file that is not plain JSON of the expected shape is left untouched. Add `--json` to `status`, `install`, `uninstall` and `allow` for machine-readable output.
+1. **Give something a budget.** In `~/.config/caimander/config.json`, add a weekly budget for a project (`budgets`) or a default budget per kind of card (`routing`), and turn the guard on:
 
-The hook reads only the limits file (a few milliseconds; about 30 ms in all with Python's start-up). If that file is missing, unreadable or older than `max_age` (10 minutes), everything is let through, and the board says "Guard data is out of date".
+   ```json
+   "budgets": {"acme-web": {"weekly_tokens": 2000000}},
+   "guard": {"enabled": true}
+   ```
 
-To give a card more room, the user runs this in a terminal (add tokens on top of the budget; also works for a project name):
+   The keys are in the table under "Configuration"; a card's own `budget` field is in [SPEC.md](SPEC.md) section 3.
+2. **Keep caimander running:** `caimander serve`. Every scan (every few seconds) writes the limits the hook reads, `~/.cache/caimander/guard-limits.json`.
+3. **See what would change:** `caimander guard install claude`. It prints a diff of `~/.claude/settings.json` and writes nothing.
+4. **Install:** `caimander guard install claude --apply`. It backs the file up next to itself, then adds two hook entries beside your others. Nothing is removed or reordered, and running it again adds nothing.
+5. **Check:** `caimander guard status`. You want `claude: installed` and `guard data: updated N min ago` with N under 10.
+6. **Look at the board.** Each card and project with a budget shows its level: on track, running low (80%), budget used up and new work paused (100%), far over budget and all work stopped (120%).
+
+To remove it: `caimander guard uninstall claude --apply` takes out exactly the entries that run `caimander guard claude`. Add `--json` to `status`, `install`, `uninstall` or `allow` for machine-readable output.
+
+### When it stops something
+
+The agent's step is refused with a short message: the card, the percentage and how the user can add budget. To let it go on, either raise `budget` or `budgets` in the config, or add tokens on top of the budget from your terminal (a project name works too):
 
 ```
 caimander guard allow <project>/<card> --tokens 50000
 ```
 
-or raises `budget` or `budgets` in the config. `install`, `uninstall` and `allow` refuse to run without a terminal, and the guard refuses tool calls from an agent that run them or write the limits, override or config file. This is a guard rail, not a sandbox: an agent determined to build such a command from pieces at run time is not stopped, so keep the guard next to your normal permission rules. When the guard stops something it says only the card, the percentage and how the user can add budget.
+### Troubleshooting
+
+| What you see | Why | What to do |
+|---|---|---|
+| `guard status` says `claude: not installed` | The hooks are not in `~/.claude/settings.json`. | Run steps 3 and 4. |
+| `Not changed: the settings file is in a form caimander does not know` | `settings.json` is not plain JSON of the expected shape (for example it has comments), so caimander will not touch it. | Make it plain JSON, then run step 4 again. |
+| `guard data: none yet` | No scan has written the limits file yet. | Check `"guard": {"enabled": true}` in the config, then start `caimander serve` (step 2). |
+| `guard data: out of date`, and the board says "Usage unknown for now" | The limits file is older than `max_age` (10 minutes), usually because `caimander serve` stopped. While it is old, **the guard lets everything through**. | Start `caimander serve` again and keep it running. |
+| `run this yourself in a terminal; it is not available to an agent` | `install`, `uninstall` and `allow` were run by an agent or without a terminal. | Run the command yourself in a terminal. |
+| The board shows "budget used up" but the agent keeps working | 100% stops only *new* prompts; the step in progress finishes. Tool calls stop at 120%. | Wait for the step to end, or see the next rows. |
+| An agent is never stopped | It has no status file (your own session is never stopped), it is listed in `guard.exempt`, the guard data is out of date, or it is not a Claude Code session (only Claude Code is supported for now). A card's budget counts only while the agent has exactly one `doing` card; the project budget always counts. | Check each in turn with `guard status` and the board. |
+| A card shows "(set by the agent)" | The agent wrote the card's budget itself and no `routing` entry covers that card. It is shown, but it can only lower a routing budget, never raise it. | Add a `routing` entry for that kind of card if you want a budget you set. |
+
+This is a guard rail, not a sandbox: an agent determined to build a forbidden command from pieces at run time is not stopped, so keep the guard next to your normal permission rules. The hook reads only the limits file, which takes a few milliseconds (about 30 ms with Python's start-up).
 
 ## Safety
 
