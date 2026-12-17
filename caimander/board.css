@@ -344,11 +344,11 @@ html:lang(en) .dt thead th{white-space:normal}
 .gd .gk::before{margin-right:.4em}
 .gd .gv{white-space:nowrap}
 .gd .gh{font-size:13px;line-height:1.5}
-/* bar scale is 0-120%: ticks mark 80% and 100%, the right end is 120% */
+/* bar scale is 0-110%: ticks mark 80% and 100%, the right end is 110% */
 .gt{position:relative;display:block;height:8px;border-radius:4px;background:var(--line2)}
 .gt::before,.gt::after{content:"";position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink3)}
-.gt::before{left:66.67%}
-.gt::after{left:83.33%}
+.gt::before{left:72.73%}
+.gt::after{left:90.91%}
 .gt i{display:block;height:100%;max-width:100%;border-radius:4px}
 .gd.g-ok .gk::before{content:"●"/"";color:var(--teal)}
 .gd.g-ok .gt i{background:var(--teal)}

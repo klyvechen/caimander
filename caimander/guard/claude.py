@@ -12,7 +12,7 @@ KINDS = {"UserPromptSubmit": "prompt", "PreToolUse": "tool"}
 
 
 MAX_INPUT = 1 << 20  # up to this, the whole input is parsed; beyond it only its top-level strings are read
-TOKEN = re.compile(rb'"(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s"{}\[\]:,]+')
+TOKEN = re.compile(rb'"(?:[^"\\]|\\.|\\\Z)*(?:"|\Z)|[{}\[\]:,]|[^\s"{}\[\]:,]+', re.S)
 
 
 def top_level(raw):
@@ -52,7 +52,10 @@ def parse(raw):
             doc["hook_event_name"]
         except (ValueError, KeyError, TypeError, RecursionError):
             raise ValueError("unreadable")
-    kind = KINDS.get(doc.get("hook_event_name"))
+    name = doc.get("hook_event_name")
+    if not isinstance(name, str):
+        raise ValueError("unreadable")  # a list or a dict is no event name (and cannot be hashed)
+    kind = KINDS.get(name)
     if kind is None:
         return None
     return {"kind": kind, "tool": str(doc.get("tool_name") or "")[:64] if kind == "tool" else "",
@@ -77,6 +80,8 @@ def respond(action, kind, message=""):
         return Response(2, "", message)
     if action == "warn":
         return Response(0, json.dumps({"systemMessage": message}))
+    if action == "wrapup":  # text for the model next to the tool result; no permissionDecision, so no gate is loosened
+        return Response(0, json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": message}}))
     if kind == "prompt":
         return Response(0, json.dumps({"decision": "block", "reason": message}))
     return Response(0, json.dumps({"hookSpecificOutput": {

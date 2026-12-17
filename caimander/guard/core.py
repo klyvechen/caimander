@@ -20,7 +20,7 @@ class Thresholds(NamedTuple):
     """Percent of the budget. Past warn: say so; past block_prompt: no new prompt; past block_tool: no tool call."""
     warn: int = 80
     block_prompt: int = 100
-    block_tool: int = 120
+    block_tool: int = 110
 
 
 def valid(thresholds):
@@ -51,11 +51,15 @@ def worse(a, b):
 
 
 def action(decision, kind):
-    """What a hook does with a decision: "allow", "warn" or "deny". Never anything that loosens another hook."""
+    """What a hook does with a decision: "allow", "warn", "wrapup" or "deny". Never anything that loosens another hook.
+
+    Past the budget a tool call still goes through, with a note to the model to wrap up; a new prompt is refused."""
     if decision == BLOCK_TOOL or (decision == BLOCK_PROMPT and kind == "prompt"):
         return "deny"
-    if decision in (WARN, BLOCK_PROMPT) and kind == "prompt":  # a tool call already under way is not stopped yet
+    if decision in (WARN, BLOCK_PROMPT) and kind == "prompt":
         return "warn"
+    if decision == BLOCK_PROMPT:
+        return "wrapup"
     return "allow"
 
 

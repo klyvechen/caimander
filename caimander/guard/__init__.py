@@ -37,7 +37,7 @@ def judge(event, doc, overrides, now):
             for budget, ceiling in ((item.get("budget"), core.BLOCK_TOOL), (item.get("own"), core.WARN)):
                 if not budget:
                     continue
-                budget += limits.extra(overrides, key)
+                budget += limits.extra(overrides, key, now)
                 decision = core.decide(item["used"], budget, generated, now, thresholds, max_age)
                 if core.ORDER.index(decision) > core.ORDER.index(ceiling):
                     decision = ceiling
