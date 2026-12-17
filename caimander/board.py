@@ -38,7 +38,7 @@ class Usage(NamedTuple):
     truncated_files: int = 0
     notes: Tuple[str, ...] = ()  # machines whose numbers are missing or old
     skills: Dict[str, dict] = {}  # project -> {feature or None: {skill: uses}}, last 7 days, this machine
-    thresholds: Tuple[int, int, int] = (80, 100, 120)  # the guard's warn / stop prompts / stop tools, percent
+    thresholds: Tuple[int, int, int] = (80, 100, 110)  # the guard's warn / stop prompts / stop tools, percent
     guard: bool = False                 # the guard is on: levels are shown instead of the plain budget bar
     new_agents: Tuple[Tuple[str, str], ...] = ()  # (agent, project) the guard took on within the last day
     guard_stale: Optional[int] = None   # seconds since its data was last made, when that is too long ago
@@ -178,7 +178,7 @@ def guard_bar(name, budget, usage, big=False):
     css, label, percent = guard_level(usage, used, budget)
     if budget:
         meter = '<span class="gt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>' % (
-            t("guard.aria", p=percent), min(used * 100 / budget / 1.2, 100))
+            t("guard.aria", p=percent), min(used * 100 / budget / 1.1, 100))
         figures = t("guard.used", used=tokens(used), limit=tokens(budget))
     else:
         meter, figures = "", t("guard.no_budget", used=tokens(used))
@@ -389,6 +389,8 @@ def new_agent_notes(usage, project=None):
 
 def problem_strip(data, usage=None):
     items = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage)
+    if usage and usage.guard and usage.guard_stale is not None:
+        items.insert(0, t("guard.stalled", age=ago(usage.guard_stale)))
     if usage and usage.invalid_lines:
         items.append(t("strip.invalid_lines", n=usage.invalid_lines))
     if usage and usage.truncated_files:

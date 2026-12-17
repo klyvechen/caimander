@@ -40,7 +40,8 @@ def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRID
     todo = core.action(verdict.decision, event["kind"])
     if todo == "allow":
         return quiet
-    key = "guard.say_warn" if todo == "warn" and verdict.decision == core.WARN else "guard.say_deny"
+    key = ("guard.say_wrapup" if todo == "wrapup" else
+           "guard.say_warn" if todo == "warn" and verdict.decision == core.WARN else "guard.say_deny")
     return tool.respond(todo, event["kind"], t(key, subject=verdict.subject, percent=verdict.percent))
 
 
