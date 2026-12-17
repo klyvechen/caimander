@@ -29,15 +29,16 @@ def judge(event, doc, overrides, now):
         pairs = [(project, doc["projects"].get(project))]
         if len(doing) == 1 and doing[0] is not None:
             pairs.insert(0, (project + "/" + doing[0], doc["cards"].get(project + "/" + doing[0])))
-        candidates = []
-        for key, item in pairs:
-            if item and item.get("budget"):
-                candidates.append((key, item["used"], item["budget"] + limits.extra(overrides, key)))
         best = Verdict(core.ALLOW)
-        for key, used, budget in candidates:
-            decision = core.decide(used, budget, generated, now, thresholds, max_age)
+        for key, item in pairs:
+            if not (item and item.get("budget")):
+                continue
+            budget = item["budget"] + limits.extra(overrides, key)
+            decision = core.decide(item["used"], budget, generated, now, thresholds, max_age)
+            if item.get("self") and core.ORDER.index(decision) > core.ORDER.index(core.WARN):
+                decision = core.WARN  # a budget the agent wrote for itself only reminds; the project's is the limit
             if core.ORDER.index(decision) > core.ORDER.index(best.decision):
-                best = Verdict(decision, key, used * 100 // budget)
+                best = Verdict(decision, key, item["used"] * 100 // budget)
         return best
     except (KeyError, TypeError, ValueError, AttributeError):
         return Verdict(core.ALLOW)  # a file we cannot read lets everything through

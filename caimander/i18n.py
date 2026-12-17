@@ -133,9 +133,9 @@ EN = {
     "guard.old_note": "The guard's data had gone out of date, so it let everything through until this scan",
     "guard.say_warn": "caimander: {subject} has used {percent}% of its token budget. It is getting close to the limit.",
     "guard.say_deny": "caimander: {subject} has used {percent}% of its token budget, so this step was stopped. "
-                  "Please tell the user. They can add more budget by running "
-                  "`caimander guard allow {subject} --tokens N` in a terminal, or by raising the budget in config.json.",
-    "guard.protected": "caimander: the guard's limits can only be changed by the user, in a terminal.",
+                  "Please tell the user.",
+    "guard.protected": "caimander: changing the guard's limits is for the user to do, in a terminal. Please tell the user.",
+    "guard.unreadable": "caimander: this step could not be checked, so it was stopped. Please tell the user.",
     "guard.terminal_only": "caimander: run this yourself in a terminal; it is not available to an agent.",
     "guard.usage": "usage: caimander guard claude | status | install claude [--apply] | "
                    "uninstall claude [--apply] | allow <project/card> --tokens N",
@@ -154,7 +154,8 @@ EN = {
     "guard.bad_tokens": "--tokens must be a whole number from 1 to {limit}",
     "guard.override_unreadable": "the override file cannot be read, so it was left alone",
     "guard.allowed": "Added {tokens} tokens to {key}.",
-    "age.minutes": "{n}m ago", "guard.self_set": "(set by the agent)",
+    "age.minutes": "{n}m ago", "guard.regressed": "Usage went down since the last scan, so the guard kept the higher numbers",
+    "guard.io_error": "Could not write the file, so nothing was changed", "guard.self_set": "(set by the agent)",
     "guard.ok": "On track {p}%", "guard.warn": "Running low {p}%",
     "guard.hold": "Budget used up, new work paused {p}%", "guard.stop": "Far over budget, all work stopped {p}%",
     "guard.stale": "Usage unknown for now \u00b7 {age}", "guard.none": "No limit set",
@@ -299,8 +300,9 @@ ZH = {
     "guard.old_note": "守門資料曾經過舊，到這次掃描之前一律放行",
     "guard.say_warn": "caimander：{subject} 已用掉 token 額度的 {percent}%，快到上限了。",
     "guard.say_deny": "caimander：{subject} 已用掉 token 額度的 {percent}%，所以這一步先擋下。"
-                  "請告訴使用者，他們可以在終端機跑 `caimander guard allow {subject} --tokens N`，或到 config.json 調高額度。",
-    "guard.protected": "caimander：守門的額度只有使用者能在終端機改。",
+                  "請告訴使用者。",
+    "guard.protected": "caimander：改守門的額度要由使用者在終端機自己做。請告訴使用者。",
+    "guard.unreadable": "caimander：這一步無法檢查，所以先擋下。請告訴使用者。",
     "guard.terminal_only": "caimander：請自己在終端機執行，agent 不能用這個指令。",
     "guard.usage": "用法：caimander guard claude | status | install claude [--apply] | "
                    "uninstall claude [--apply] | allow <專案/卡片> --tokens N",
@@ -319,7 +321,8 @@ ZH = {
     "guard.bad_tokens": "--tokens 必須是 1 到 {limit} 的整數",
     "guard.override_unreadable": "放行檔讀不了，所以沒有動它",
     "guard.allowed": "已替 {key} 加 {tokens} 個 token。",
-    "age.minutes": "{n} 分鐘前", "guard.self_set": "（agent 自訂）",
+    "age.minutes": "{n} 分鐘前", "guard.regressed": "用量比上次掃描還低，守門沿用較高的數字",
+    "guard.io_error": "寫不進檔案，所以沒有改動", "guard.self_set": "（agent 自訂）",
     "guard.ok": "用量正常 {p}%", "guard.warn": "配額快用完 {p}%",
     "guard.hold": "配額用完，已暫停新工作 {p}%", "guard.stop": "超出太多，已全部停下 {p}%",
     "guard.stale": "用量暫時不明・{age}", "guard.none": "沒設上限",

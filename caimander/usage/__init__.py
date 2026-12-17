@@ -56,9 +56,13 @@ def update(data, config):
         machines.setdefault(agent, set()).add(machine)
     shared = {agent for agent, where in machines.items() if len(where) > 1}
     summary = _summary(totals, today, known, shared, read | {config.machine})
-    stale, gap = _write_limits(data, config, summary, memo["sessions"])
-    notes = notes + gap
-    cards = limits.card_table(config, summary, known)
+    stale, extra, doc = _write_limits(data, config, summary, memo["sessions"])
+    notes = notes + extra
+    if doc:  # the numbers the guard acts on are the ones shown, higher-water marks included
+        cards = doc["cards"]
+        summary = summary._replace(projects=dict(summary.projects, **{p: v["used"] for p, v in doc["projects"].items()}))
+    else:
+        cards = limits.card_table(config, summary, known)
     return summary._replace(
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
@@ -67,20 +71,23 @@ def update(data, config):
 
 
 def _write_limits(data, config, summary, sessions):
-    """Write the file the guard reads. Returns (seconds its data is old now, notes): old now only when the
-    write failed; a gap before this scan is a note, since the guard let everything through meanwhile."""
+    """Build and write the file the guard reads. Returns (seconds its data is old now, notes, the file's content).
+
+    Old now only when the write failed; a gap before this scan is a note, since the guard let everything through."""
     if not config.guard.enabled:
-        return None, ()
+        return None, (), None
     path = os.path.join(os.path.expanduser(CACHE_DIR), "guard-limits.json")
     before = limits.read(path) or {}
     now = data.at.timestamp()
     age = now - before["generated"] if type(before.get("generated")) is int else None
+    doc = limits.build(data, config, summary, sessions, data.at, before)
+    notes = (t("guard.regressed"),) if doc["regressed"] else ()
     try:
-        save_json(path, limits.build(data, config, summary, sessions, data.at))
+        save_json(path, doc)
     except OSError:
-        return int(age or config.guard.max_age), ()  # could not write: the file stays as old as it was
+        return int(age or config.guard.max_age), notes, doc  # could not write: the file stays as old as it was
     gap = age is not None and age > config.guard.max_age
-    return None, (t("guard.old_note"),) if gap else ()
+    return None, notes + ((t("guard.old_note"),) if gap else ()), doc
 
 
 def export(data, config):
@@ -171,16 +178,19 @@ def _read(db, memo, config, agent_project, now, oldest):
                 continue
             by_path = next((p for path, p in config.project_paths
                             if event.cwd == path or event.cwd.startswith(path + "/")), None)
-            old = db.execute("SELECT feature FROM entries WHERE id = ?", (event.id,)).fetchone()
+            old = db.execute("SELECT feature, input, output, cache_write, cache_read FROM entries WHERE id = ?",
+                             (event.id,)).fetchone()
             if old and event.source == "codex":
                 continue  # a repeat or a replay; the first sighting had the right model and place
             # A streamed response is logged again with larger numbers: keep where it was first put.
             feature = old[0] if old else event.task or _feature(
                 memo, agent_project.get(event.agent, by_path), event)
+            # The same response again counts the larger numbers: a log line rewritten smaller does not lower usage.
+            counts = [max(new, before) for new, before in zip(
+                (event.input, event.output, event.cache_write, event.cache_read), old[1:] if old else (0, 0, 0, 0))]
             db.execute("INSERT OR REPLACE INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                        (event.id, event.source, day.isoformat(), event.agent, by_path, feature,
-                        event.model, event.input, event.output, event.cache_write, event.cache_read,
-                        event.when.timestamp()))
+                        event.model, *counts, event.when.timestamp()))
     skills.store(db, uses, memo, _feature, agent_project, config.project_paths, oldest)
 
 

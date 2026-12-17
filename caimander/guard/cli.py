@@ -13,20 +13,27 @@ from . import claude, core, install, judge, limits
 TOOLS = {"claude": claude}  # the next tool is one more entry (and its own module)
 
 
-def _terminal(tty):
-    """install, uninstall and allow are the user's: a terminal on both ends. An agent's shell has none."""
-    return sys.stdin.isatty() and sys.stdout.isatty() if tty is None else tty
+MAX_INPUT = 1 << 20
 
 
 def hook(tool, raw, now, limits_path=limits.LIMITS, override_path=limits.OVERRIDE):
-    """The answer to one hook call. Anything unexpected is a plain allow: the guard never breaks the tool."""
+    """The answer to one hook call. Anything unexpected is a plain allow: the guard never breaks the tool,
+    except that input it cannot read, from a session it knows is limited, is refused."""
     quiet = tool.respond("allow", "", "")  # each tool says "nothing to say" in its own way
-    event = tool.parse(raw)
+    doc = limits.read(limits_path)
+    try:
+        if len(raw) > MAX_INPUT:
+            raise ValueError("too big")
+        event = tool.parse(raw)
+    except ValueError:
+        session = tool.session_of(raw[:MAX_INPUT])
+        if session and session in ((doc or {}).get("sessions") or {}):
+            return tool.respond("deny", "", t("guard.unreadable"))
+        return quiet
     if event is None:
         return quiet
-    if event["kind"] == "tool" and core.touches_limits(event["text"]):
+    if event["kind"] == "tool" and core.touches_limits(event["input"]):
         return tool.respond("deny", "tool", t("guard.protected"))  # even when the data is old or missing
-    doc = limits.read(limits_path)
     if not doc:
         return quiet
     if doc.get("lang") in i18n.LANGS:
@@ -44,6 +51,8 @@ def allow(key, tokens, now, override_path=limits.OVERRIDE, limits_path=limits.LI
     def fail(code, **params):
         return {"ok": False, "code": code, "params": params}
 
+    if not core.at_terminal():
+        return fail("guard.terminal_only")
     if not limits.KEY.fullmatch(key):
         return fail("guard.bad_key")
     if type(tokens) is not int or not 1 <= tokens <= limits.MAX_EXTRA:
@@ -58,8 +67,11 @@ def allow(key, tokens, now, override_path=limits.OVERRIDE, limits_path=limits.LI
     allowed = dict(current.get("allow", {}))
     total = min(limits.extra(current, key) + tokens, limits.MAX_EXTRA)
     allowed[key] = {"tokens": total, "at": int(now)}
-    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    write_atomic(path, json.dumps({"version": 1, "allow": allowed}, separators=(",", ":")))
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        write_atomic(path, json.dumps({"version": 1, "allow": allowed}, separators=(",", ":")))
+    except OSError:
+        return fail("guard.io_error")
     return {"ok": True, "code": "guard.allowed", "params": {"key": key, "tokens": tokens}, "total": total}
 
 
@@ -101,9 +113,10 @@ def say_status(info):
     return "\n".join(lines)
 
 
-def main(argv, stdin=None, out=None, err=None, now=None, tty=None,
+def main(argv, stdin=None, out=None, err=None, now=None,
          limits_path=limits.LIMITS, override_path=limits.OVERRIDE):
-    """argv is what follows "guard"; a thin shell round the functions above. --json prints the result as JSON."""
+    """argv is what follows "guard"; a thin shell round the functions above. --json prints the result as JSON.
+    install, uninstall and allow check for a terminal themselves (core.at_terminal), not here."""
     out, err = out or sys.stdout, err or sys.stderr
     now = time.time() if now is None else now
     i18n.set_lang(i18n.from_env())
@@ -115,11 +128,13 @@ def main(argv, stdin=None, out=None, err=None, now=None, tty=None,
     tool = TOOLS.get(rest[0]) if rest else None
     if command == "claude" and not rest:
         try:
-            answer = hook(claude, (stdin or sys.stdin.buffer).read(1 << 20), now, limits_path, override_path)
+            answer = hook(claude, (stdin or sys.stdin.buffer).read(MAX_INPUT + 1), now, limits_path, override_path)
         except Exception:  # never a reason to stop the tool
             return 0
         if answer.out:
             print(answer.out, file=out)
+        if answer.err:
+            print(answer.err, file=err)
         return answer.code
     if command == "claude" and rest == ["--snippet"]:
         print(claude.install_snippet(), file=out)
@@ -128,9 +143,6 @@ def main(argv, stdin=None, out=None, err=None, now=None, tty=None,
         info = status(now, limits_path)
         print(json.dumps(info) if as_json else say_status(info), file=out)
         return 0
-    if command in ("install", "uninstall", "allow") and not _terminal(tty):
-        print(t("guard.terminal_only"), file=err)
-        return 2
     result = None
     if command in ("install", "uninstall") and tool and rest[1:] in ([], ["--apply"]):
         result = install.change(tool, tool.SETTINGS, command == "uninstall", bool(rest[1:]),

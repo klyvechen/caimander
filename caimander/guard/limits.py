@@ -2,6 +2,7 @@
 import json
 import os
 import re
+from datetime import timedelta
 
 from ..files import read_regular
 from ..spec import NAME
@@ -35,21 +36,47 @@ def extra(overrides, key):
     return _count(item.get("tokens")) if isinstance(item, dict) else 0
 
 
-def build(data, config, summary, sessions, now):
-    """What the guard reads: no text of any card, no path, only ids, counts and times."""
+def _used(items, key):
+    value = (items.get(key) or {}).get("used") if isinstance(items, dict) else None
+    return value if type(value) is int and value >= 0 else 0
+
+
+def build(data, config, summary, sessions, now, previous=None):
+    """What the guard reads: no text of any card, no path, only ids, counts and times.
+
+    previous is the file written last time. From it the new one keeps what must not be lowered by the agent it
+    limits: who a known agent is (project, doing cards, sessions) and how much was used this week."""
     from ..board import projects  # not at the top: the guard command must start fast
-    agents = {}
+    previous = previous if isinstance(previous, dict) else {}
+    week = (now.astimezone().date() - timedelta(days=now.astimezone().weekday())).isoformat()
+    same_week = previous.get("week") == week
     cards = card_table(config, summary, projects(data.agents))
-    for a in data.agents:  # every agent with a status file, a broken one too: spoiling the file must not lift the limit
-        project = a.project or config.agent_projects.get(a.agent)
-        if a.machine == config.machine and project:
-            agents[a.agent] = {"project": project, "doing": [t["id"] for t in a.tasks if t["status"] == "doing"]}
-    named = {name: s for name, s in sessions.items() if s in agents}
+    shown = {p: {"used": summary.projects.get(p, 0), "budget": b} for p, b in config.budgets.items()}
+    regressed = []
+    for key, items in (("cards", cards), ("projects", shown)):
+        for name, item in items.items():
+            before = _used(previous.get(key), name) if same_week else 0
+            if item["used"] < before:  # logs or the ledger were cut: usage only goes up within a week
+                item["used"] = before
+                regressed.append(name)
+    agents = dict(previous["agents"]) if isinstance(previous.get("agents"), dict) else {}
+    for a in data.agents:  # a missing, broken or renamed status file keeps what was known (above)
+        usable = not a.error and a.updated is not None
+        project = config.agent_projects.get(a.agent) or a.project  # the user's mapping wins over the file
+        if a.machine == config.machine and (usable or a.agent not in agents) and project:
+            agents[a.agent] = {"project": project,
+                               "doing": [t["id"] for t in a.tasks if t["status"] == "doing"] if usable else []}
+    for name, project in config.agent_projects.items():
+        if name in agents:
+            agents[name] = dict(agents[name], project=project)
+    named = dict(previous["sessions"]) if isinstance(previous.get("sessions"), dict) else {}
+    for session, agent in sessions.items():
+        named.setdefault(session, agent)  # a later agent-name in the log does not move a session out of its limits
+    named = {s: a for s, a in named.items() if a in agents}
     guard = config.guard
-    return {"version": 1, "generated": int(now.timestamp()), "lang": config.lang,
+    return {"version": 1, "generated": int(now.timestamp()), "week": week, "lang": config.lang,
             "thresholds": list(guard.thresholds), "max_age": guard.max_age, "exempt": list(guard.exempt),
-            "agents": agents, "cards": cards,
-            "projects": {p: {"used": summary.projects.get(p, 0), "budget": b} for p, b in config.budgets.items()},
+            "agents": agents, "cards": cards, "projects": shown, "regressed": regressed,
             "sessions": dict(list(named.items())[-MAX_SESSIONS:])}
 
 

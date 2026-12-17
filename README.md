@@ -138,7 +138,7 @@ The tokens an agent used between its previous commit and this one go to `login-p
 
 ## Usage guard
 
-The guard stops an agent that has used up its card's (or project's) token budget. A card gets a budget from its `budget` field (SPEC section 3) or from `routing`; a project's comes from `budgets`. At 80% the user is warned, at 100% new prompts are refused, at 120% tool calls are refused too. The guard only ever says "allow" (by saying nothing), "warn" or "deny": it can never override another hook's refusal. An agent with a status file is always held to its project's budget; its card's budget counts only while exactly one card is `doing`. A card may lower the routing budget but never raise it (a budget an agent wrote for itself, with no routing, is marked "set by the agent"). A session with no status file (your own conversation) and agents listed in `guard.exempt` are never stopped.
+The guard reminds and stops an agent that has used up its project's (or card's) token budget. **It is a guard against slips and a reminder, not a lock against an agent that tries to get round it:** the agent runs as the same operating system user as the guard, so it can in principle edit the same files. Use it to keep honest agents in check, and keep your normal permission rules. A card gets a budget from its `budget` field (SPEC section 3) or from `routing`; a project's comes from `budgets`. At 80% the user is warned, at 100% new prompts are refused, at 120% tool calls are refused too. The guard only ever says "allow" (by saying nothing), "warn" or "deny": it can never override another hook's refusal. An agent with a status file is always held to its project's budget; its card's budget counts only while exactly one card is `doing`. **The project's budget is the real limit.** A card's budget is a reminder: using a new card starts its count from zero. A card may lower the routing budget but never raise it, and a budget an agent wrote for itself, with no routing, is marked "set by the agent" and only warns. A session with no status file (your own conversation) and agents listed in `guard.exempt` are never stopped.
 
 Install in three lines (Claude Code; nothing is changed until `--apply`):
 
@@ -158,7 +158,7 @@ To give a card more room, the user runs this in a terminal (add tokens on top of
 caimander guard allow <project>/<card> --tokens 50000
 ```
 
-or raises `budget` or `budgets` in the config. `install`, `uninstall` and `allow` refuse to run without a terminal, and the guard refuses tool calls from an agent that run them or write the limits, override or config file. This is a guard rail, not a sandbox: an agent determined to build such a command from pieces at run time is not stopped, so keep the guard next to your normal permission rules. When the guard stops something it says only the card, the percentage and how the user can add budget.
+or raises `budget` or `budgets` in the config. `install`, `uninstall` and `allow` check for a terminal and refuse without one, and the guard refuses a tool call whose command or file path runs them or touches the limits, override or config file. Both are speed bumps, not locks: a command built at run time gets through, and a terminal can be faked by the same user. The files are mode 0600, and a number the scan has seen this week is never lowered. When the guard stops something it says only the card, the percentage and "please tell the user".
 
 ## Safety
 

@@ -63,13 +63,38 @@ class DecideTest(unittest.TestCase):
         self.assertEqual({"deny"}, {core.action("block_tool", k) for k in ("prompt", "tool")})
         self.assertEqual("allow", core.action("allow", "prompt"))
 
-    def test_protected_text(self):
+    def test_protected_commands_and_files(self):
+        run = lambda text: core.touches_limits({"command": text})
         for text in ("caimander guard allow acme/x --tokens 5", "python3 -m caimander guard install claude --apply",
-                     "caimander   guard\tuninstall claude", "caimander 'guard' \"allow\"", "echo > ~/.cache/caimander/guard-limits.json",
-                     "cat x > guard-override.json", "~/.config/caimander/config.json"):
-            self.assertTrue(core.touches_limits(text), text)
-        for text in ("caimander guard status", "git commit -m 'guard the door'", "ls", "caimander usage --json"):
-            self.assertFalse(core.touches_limits(text), text)
+                     "caimander   guard\tuninstall claude", "caimander 'guard' \"allow\"", "caimander guard al''low x",
+                     "caimander guard --json allow x", "caimander guard $'allow' x", "caimander guard al\\low x",
+                     "echo > ~/.cache/caimander/guard-limits.json", "cat x > guard-override.json",
+                     "echo {} | tee ~/.config/caimander/guard-over*", "rm ~/.cache/caimander/guard-l*",
+                     "cd d && echo > guard-ov\"\"erride.json", "sed -i x ~/.config/caimander/./config.json",
+                     "sed -i x ~/.config/caimander//config.json"):
+            self.assertTrue(run(text), text)
+        for text in ("caimander guard status", "git commit -m 'guard the door'", "ls", "caimander usage --json",
+                     "caimander guard --json status", "caimander guard claude --snippet"):
+            self.assertFalse(run(text), text)
+        for path in ("/a/guard-override.json", "/a/b/../guard-limits.json", "~/.config/caimander/./config.json",
+                     "/h/.config/caimander//config.json", "/a/guard-over*"):
+            self.assertTrue(core.touches_limits({"file_path": path}), path)
+
+    def test_free_text_is_not_looked_at_so_docs_and_searches_are_not_blocked(self):
+        for tool_input in ({"pattern": "guard-limits", "path": "/work/caimander"},
+                           {"file_path": "/work/README.md", "content": "Run `caimander guard install claude` first."},
+                           {"file_path": "/work/notes.md", "content": "the security guard allow list"},
+                           {"file_path": "/work/x.py", "new_string": "guard-override.json"}):
+            self.assertFalse(core.touches_limits(tool_input), tool_input)
+
+    def test_a_nest_too_deep_to_read_counts_as_a_hit_and_a_nested_command_is_read(self):
+        deep = {"command": "ls"}
+        for _ in range(core.MAX_DEPTH + 2):
+            deep = {"a": deep}
+        self.assertTrue(core.touches_limits(deep))
+        self.assertTrue(core.touches_limits({"a": [{"b": {"command": "caimander guard allow x"}}]}))
+        self.assertFalse(core.touches_limits({"a": [{"b": {"command": "ls"}}]}))
+        self.assertTrue(core.touches_limits({"command": "x" * 300000 + "; caimander guard allow p/c"}))  # no cut at 200K
 
 
 def hook_json(event, **fields):
@@ -158,7 +183,8 @@ class HookTest(Case):
         out = self.run_hook(self.prompt()).out
         self.assertIn("acme/oauth", out)
         self.assertIn("125%", out)
-        self.assertIn("caimander guard allow acme/oauth --tokens N", out)
+        self.assertIn("Please tell the user", out)
+        self.assertNotIn("guard allow", out)
         for text in ("SECRET-CONVERSATION", self.home, "/x"):
             self.assertNotIn(text, out)
         reason = json.loads(self.run_hook(self.tool(command="rm SECRET-CONVERSATION")).out)["hookSpecificOutput"]
@@ -194,7 +220,7 @@ class HookTest(Case):
                      "cd x && caimander guard uninstall claude", "x > ~/.cache/caimander/guard-limits.json"):
             for raw in (self.tool(command=text), hook_json("PreToolUse", tool_name="Write",
                                                           tool_input={"file_path": "/a/guard-override.json", "content": "{}"}),
-                        hook_json("PreToolUse", tool_name="X", tool_input={"a": [{"b": text}]})):
+                        hook_json("PreToolUse", tool_name="X", tool_input={"a": [{"command": text}]})):
                 out = self.run_hook(raw).out  # no limits file exists
                 self.assertIn("deny", out, text)
         self.assertEqual("", self.run_hook(self.tool(command="caimander guard status")).out)
@@ -253,9 +279,16 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(claude.add({}), json.loads(claude.install_snippet()))
 
 
+def terminal(value=True):
+    return mock.patch("caimander.guard.core.at_terminal", return_value=value)
+
+
 class InstallTest(Case):
     def setUp(self):
         super().setUp()
+        patch = terminal()
+        patch.start()
+        self.addCleanup(patch.stop)
         self.path = os.path.join(self.home, ".claude", "settings.json")
         os.makedirs(os.path.dirname(self.path))
         self.when = datetime(2026, 12, 17, 9, 30, 5)
@@ -329,15 +362,20 @@ class InstallTest(Case):
     def test_the_command_line_works_on_the_temporary_home_only(self):
         self.write(SETTINGS)
         out, err = io.StringIO(), io.StringIO()
-        run = lambda *a, **k: cli.main(list(a), out=out, err=err, tty=k.get("tty", True), now=1000, **k.get("kw", {}))
-        self.assertEqual(2, run("install", "claude", tty=False))  # an agent's shell has no terminal
+        run = lambda *a, **k: cli.main(list(a), out=out, err=err, now=1000)
+        with terminal(False):  # an agent's shell has no terminal
+            self.assertEqual(1, run("install", "claude"))
+            self.assertEqual(SETTINGS, json.loads(self.text()))
+            self.assertEqual(1, run("install", "claude", "--apply"))
+            self.assertEqual(SETTINGS, json.loads(self.text()))
         self.assertEqual(0, run("install", "claude"))
         self.assertIn("Dry run", out.getvalue())
         self.assertEqual(SETTINGS, json.loads(self.text()))
         self.assertEqual(0, run("install", "claude", "--apply"))
         self.assertEqual(claude.add(SETTINGS), json.loads(self.text()))
         out.seek(0), out.truncate()
-        self.assertEqual(0, run("status", "--json", tty=False))
+        with terminal(False):
+            self.assertEqual(0, run("status", "--json"))
         info = json.loads(out.getvalue())
         self.assertEqual({"installed": True, "alongside": True, "error": None}, info["tools"]["claude"])
         self.assertEqual(2, run("install", "nothing"))
@@ -347,6 +385,9 @@ class InstallTest(Case):
 class AllowTest(Case):
     def setUp(self):
         super().setUp()
+        patch = terminal()
+        patch.start()
+        self.addCleanup(patch.stop)
         self.limits = os.path.join(self.home, "l.json")
         self.override = os.path.join(self.home, "conf", "o.json")
         with open(self.limits, "w") as f:
@@ -376,9 +417,11 @@ class AllowTest(Case):
     def test_only_from_a_terminal(self):
         err = io.StringIO()
         argv = ["allow", "acme/oauth", "--tokens", "5"]
-        self.assertEqual(2, cli.main(argv, err=err, tty=False, limits_path=self.limits, override_path=self.override))
+        with terminal(False):
+            self.assertEqual(1, cli.main(argv, err=err, limits_path=self.limits, override_path=self.override))
+            self.assertFalse(self.allow("acme/oauth", 5)["ok"])
         self.assertFalse(os.path.exists(self.override))
-        self.assertEqual(0, cli.main(argv + ["--json"], out=io.StringIO(), tty=True, now=5,
+        self.assertEqual(0, cli.main(argv + ["--json"], out=io.StringIO(), now=5,
                                      limits_path=self.limits, override_path=self.override))
         self.assertEqual(5, limits.extra(limits.read(self.override), "acme/oauth"))
 
@@ -513,7 +556,13 @@ class FileTest(Case):
 
     def test_a_failed_write_shows_stale_and_a_gap_is_a_note(self):
         self.run_usage(self.doing())
-        with mock.patch("caimander.guard.limits.build", side_effect=OSError):
+        real = usage.save_json
+
+        def refuse(path, value):
+            if path.endswith("guard-limits.json"):
+                raise OSError
+            real(path, value)
+        with mock.patch("caimander.usage.save_json", side_effect=refuse):
             _, failed = self.run_usage(self.doing())
         self.assertIsNotNone(failed.guard_stale)
         self.assertIn("g-stale", board.guard_bar("acme", 1000, failed))
@@ -569,9 +618,146 @@ class AgentCannotRaiseItsOwnLimitTest(Case):
     def test_flags_between_guard_and_the_subcommand_do_not_hide_it(self):
         for text in ("caimander guard --json allow acme/x --tokens 5", "caimander guard -j install claude",
                      "python3 -m caimander guard --json --lang=en uninstall claude", "caimander 'guard' '--json' 'allow'"):
-            self.assertTrue(core.touches_limits(text), text)
-        self.assertFalse(core.touches_limits("caimander guard --json status"))
-        self.assertFalse(core.touches_limits("guard --json claude"))
+            self.assertTrue(core.touches_limits({"command": text}), text)
+        self.assertFalse(core.touches_limits({"command": "caimander guard --json status"}))
+        self.assertFalse(core.touches_limits({"command": "guard --json claude"}))
+
+
+class FableReviewTest(HookTest):
+    """The agent must not be able to make itself unlimited by what it writes, renames or removes."""
+
+    def settle(self, *snaps, **settings):
+        self.config = self.config._replace(guard=config.Guard(enabled=True), **settings)
+        return self.run_usage(*snaps)
+
+    def read(self):
+        return limits.read(self.home + "/.cache/caimander/guard-limits.json")
+
+    def test_the_users_agent_mapping_wins_over_the_status_file(self):
+        self.settle(snap("demo-dev", "other-project", "oauth"), agent_projects={"demo-dev": "acme"})
+        self.assertEqual("acme", self.read()["agents"]["demo-dev"]["project"])
+
+    def test_a_status_file_that_goes_missing_broken_or_renamed_keeps_the_known_agent(self):
+        self.settle(snap("demo-dev", "acme", "oauth"))
+        self.assertEqual({"project": "acme", "doing": ["oauth"]}, self.read()["agents"]["demo-dev"])
+        self.settle(snap("demo-dev", None)._replace(error="bad"))       # broken
+        self.assertEqual({"project": "acme", "doing": ["oauth"]}, self.read()["agents"]["demo-dev"])
+        self.settle()                                                   # gone
+        self.assertEqual({"project": "acme", "doing": ["oauth"]}, self.read()["agents"]["demo-dev"])
+        self.settle(snap("demo-dev-2", "elsewhere", "x"))               # renamed: the old name stays limited
+        self.assertEqual("acme", self.read()["agents"]["demo-dev"]["project"])
+
+    def test_a_session_stays_with_the_agent_it_was_first_named_for(self):
+        log = ".claude/projects/p/s1.jsonl"
+        self.append(log, {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"}, self.assistant("m1", 5))
+        self.settle(snap("demo-dev", "acme", "oauth"), snap("free-agent", "free", "x"))
+        self.assertEqual("demo-dev", self.read()["sessions"]["s1"])
+        self.append(log, {"type": "agent-name", "sessionId": "s1", "agentName": "free-agent"})
+        self.settle(snap("demo-dev", "acme", "oauth"), snap("free-agent", "free", "x"))
+        self.assertEqual("demo-dev", self.read()["sessions"]["s1"])
+
+    def test_the_same_response_again_never_counts_less(self):
+        log = ".claude/projects/p/s1.jsonl"
+        self.append(log, {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"}, self.assistant("m1", 100))
+        _, first = self.settle(snap("demo-dev", "acme", "oauth"))
+        self.append(log, self.assistant("m1", 1))  # rewritten smaller
+        _, second = self.settle(snap("demo-dev", "acme", "oauth"))
+        self.assertEqual(first.projects["acme"], second.projects["acme"])
+
+    def test_used_never_goes_down_within_a_week_and_the_board_says_so(self):
+        self.append(".claude/projects/p/s1.jsonl", {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
+                    self.assistant("m1", 100, branch="feat/oauth"))
+        _, first = self.settle(snap("demo-dev", "acme", "oauth"))
+        self.config = self.config._replace(routing=(config.Route("oa", None, 1000),))
+        self.settle(snap("demo-dev", "acme", "oauth"))
+        before = self.read()["cards"]["acme/oauth"]["used"]
+        os.remove(self.home + "/.cache/caimander/state.db")  # the ledger is rebuilt from logs, which are now gone
+        os.remove(self.home + "/.claude/projects/p/s1.jsonl")
+        _, after = self.settle(snap("demo-dev", "acme", "oauth"))
+        self.assertEqual(before, self.read()["cards"]["acme/oauth"]["used"])
+        self.assertEqual(before, after.cards["acme/oauth"]["used"])
+        self.assertEqual(first.projects["acme"], self.read()["projects"]["acme"]["used"])
+        self.assertIn(i18n.t("guard.regressed"), after.notes)
+        self.assertIn("acme/oauth", self.read()["regressed"])
+
+    def test_a_new_week_starts_from_what_is_really_used(self):
+        self.settle(snap("demo-dev", "acme", "oauth"))
+        d = self.read()
+        d["week"], d["projects"]["acme"]["used"] = "2000-01-03", 999999
+        with open(self.home + "/.cache/caimander/guard-limits.json", "w") as f:
+            json.dump(d, f)
+        self.settle(snap("demo-dev", "acme", "oauth"))
+        self.assertEqual(0, self.read()["projects"]["acme"]["used"])
+
+    def test_a_budget_the_agent_wrote_itself_only_reminds(self):
+        d = doc(used=500, cards={"acme/oauth": {"used": 500, "budget": 100, "ai": None, "self": True}})
+        v = judge({"kind": "tool", "session": "s1", "agent": None}, d, None, 1000)
+        self.assertEqual(("warn", "acme/oauth"), (v.decision, v.subject))
+        d["cards"]["acme/oauth"]["self"] = False
+        self.assertEqual("block_tool", judge({"kind": "tool", "session": "s1", "agent": None}, d, None, 1000).decision)
+        d["projects"] = {"acme": {"used": 500, "budget": 100}}  # the project's budget is the limit
+        d["cards"]["acme/oauth"]["self"] = True
+        self.assertEqual("block_tool", judge({"kind": "tool", "session": "s1", "agent": None}, d, None, 1000).decision)
+
+    def test_input_that_cannot_be_read_is_refused_for_a_known_session_only(self):
+        self.put(doc(used=0))
+        known = b'{"session_id": "s1", "hook_event_name": ' + b"x" * 10
+        for raw in (known, b'{"session_id":"s1","hook_event_name":"PreToolUse","tool_input":{"command":"' + b"A" * (1 << 21) + b'"}}'):
+            answer = self.run_hook(raw)
+            self.assertEqual(2, answer.code)
+            self.assertIn("could not be checked", answer.err)
+            self.assertEqual("", answer.out)
+        for raw in (b'{"session_id": "nobody", "hook_event_name": ', b"garbage", b""):
+            self.assertEqual(core.Response(0), self.run_hook(raw))
+        self.assertEqual(core.Response(0), self.run_hook(hook_json("Notification")))  # not ours: never blocked
+        self.assertEqual(core.Response(0), self.run_hook(hook_json("Stop")))
+
+    def test_what_the_agent_reads_when_stopped_has_no_command_to_copy(self):
+        self.put(doc(used=130))
+        for raw in (self.prompt(), self.tool(command="ls")):
+            self.assertNotIn("guard allow", self.run_hook(raw).out)
+            self.assertNotIn("--tokens", self.run_hook(raw).out)
+
+
+class WritingTest(Case):
+    def setUp(self):
+        super().setUp()
+        patch = terminal()
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.dir = os.path.join(self.home, ".claude")
+        os.makedirs(self.dir)
+        self.path = os.path.join(self.dir, "settings.json")
+        with open(self.path, "w") as f:
+            json.dump(SETTINGS, f)
+        self.when = datetime(2026, 12, 17, 9, 30, 5)
+
+    def test_a_backup_name_already_taken_gets_another_one(self):
+        taken = self.path + ".20261217-093005.bak"
+        with open(taken, "w") as f:
+            f.write("mine")
+        r = install.change(claude, self.path, False, True, self.when)
+        self.assertTrue(r["applied"])
+        self.assertEqual("settings.json.20261217-093005-1.bak", r["backup"])
+        with open(taken) as f:
+            self.assertEqual("mine", f.read())
+
+    def test_a_planted_temporary_name_is_not_followed(self):
+        os.symlink(os.path.join(self.home, "victim"), self.path + ".%d.tmp" % os.getpid())
+        self.assertTrue(install.change(claude, self.path, False, True, self.when)["applied"])
+        self.assertFalse(os.path.exists(os.path.join(self.home, "victim")))
+
+    def test_a_write_that_fails_is_a_fixed_message_and_leaves_the_file(self):
+        before = open(self.path).read()
+        with mock.patch("caimander.guard.install.write_atomic", side_effect=OSError("/secret/path")):
+            r = install.change(claude, self.path, False, True, self.when)
+        self.assertEqual(("guard.io_error", False), (r["code"], r["ok"]))
+        self.assertNotIn("secret", json.dumps(r))
+        self.assertEqual(before, open(self.path).read())
+        self.assertEqual([], [n for n in os.listdir(self.dir) if n.endswith(".tmp")])
+        with mock.patch("caimander.guard.cli.write_atomic", side_effect=OSError("/secret/path")):
+            r = cli.allow("acme/oauth", 5, 1, os.path.join(self.home, "o.json"), os.path.join(self.home, "none.json"))
+        self.assertEqual("guard.io_error", r["code"])
 
 
 class SpecConfigTest(unittest.TestCase):

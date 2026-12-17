@@ -1,5 +1,7 @@
 """The guard's decision: a pure function, nothing about any tool in here."""
+import os
 import re
+import sys
 from typing import NamedTuple
 
 ALLOW, WARN, BLOCK_PROMPT, BLOCK_TOOL = "allow", "warn", "block_prompt", "block_tool"
@@ -57,13 +59,40 @@ def action(decision, kind):
     return "allow"
 
 
-# Only the user changes limits: these in a tool call are refused whatever the budget says.
-_PROTECTED = re.compile(r"guard(?:[\s\"'\\]+-+[\w-]+(?:=\S*)?)*[\s\"'\\]+(?:allow|install|uninstall)|guard-limits|guard-override|caimander/config\.json", re.I)
+# The user's own things: a tool call that runs one of these, or writes these files, is refused whatever the budget says.
+# Looked at: the fields that say what to run or where to write, not free text (a README that mentions them is fine).
+_RUN = re.compile(r"guard(?:\s+-+[\w-]+(?:=\S*)?)*\s+\$?(?:allow|install|uninstall)\b", re.I)
+_FILE = re.compile(r"guard-[lo]|caimander/config\.json", re.I)  # guard-limits*, guard-override* (a glob too), the config
+FIELDS = ("command", "cmd", "script", "file_path", "path", "notebook_path", "new_path", "target", "dest")
+MAX_DEPTH = 12
 
 
-def touches_limits(text):
-    """True when a tool call would run `guard allow|install|uninstall` or write the limits, override or config file.
+def _plain(text):
+    """The text with the quoting and path tricks a shell would undo: al''low, guard-ov""erride, /./, //."""
+    text = re.sub(r"['\"\\]", "", text)
+    return re.sub(r"/(?:\.?/)+", "/", text)
 
-    shortcut: matches the plain text only; a command built from pieces at run time gets through.
-    Real protection is that `guard allow` needs a terminal and the files are mode 0600."""
-    return bool(_PROTECTED.search(text))
+
+def touches_limits(value, depth=0):
+    """True when a tool call's arguments run `guard allow|install|uninstall` or touch the limits, override or config file.
+
+    value is the tool's input (any nesting). Too deep to read counts as a hit.
+    shortcut: a command built at run time (variables, base64, a script file) gets through; the terminal check
+    in allow() and install.change() and the 0600 files are the other barrier, and neither stops the same user."""
+    if depth > MAX_DEPTH:
+        return True
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in FIELDS and isinstance(item, str):
+                text = _plain(item)
+                if _RUN.search(text) or _FILE.search(os.path.normpath(text) if key.endswith("path") else text):
+                    return True
+            elif isinstance(item, (dict, list)) and touches_limits(item, depth + 1):
+                return True
+        return False
+    return isinstance(value, list) and any(touches_limits(v, depth + 1) for v in value)
+
+
+def at_terminal():
+    """install, uninstall and allow are the user's: a terminal on both ends. An agent's shell has none."""
+    return sys.stdin.isatty() and sys.stdout.isatty()

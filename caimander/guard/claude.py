@@ -1,5 +1,6 @@
 """Claude Code: hook JSON in, hook answer out, and the settings.json entries. Everything specific to it is here."""
 import json
+import re
 
 from .core import Response
 
@@ -8,36 +9,31 @@ MARK = "caimander guard claude"  # the command we add; this is how our entries a
 SETTINGS = "~/.claude/settings.json"
 EVENTS = (("UserPromptSubmit", None), ("PreToolUse", "*"))
 KINDS = {"UserPromptSubmit": "prompt", "PreToolUse": "tool"}
-MAX_TEXT = 200000
-
-
-def _strings(value, depth=0):
-    if isinstance(value, str):
-        yield value
-    elif depth < 8 and isinstance(value, dict):
-        for k, v in value.items():
-            yield str(k)
-            yield from _strings(v, depth + 1)
-    elif depth < 8 and isinstance(value, list):
-        for v in value:
-            yield from _strings(v, depth + 1)
 
 
 def parse(raw):
-    """{kind, tool, session, cwd, agent, text} from the hook's stdin, or None when it is not ours to judge.
+    """{kind, tool, session, cwd, agent, input} from the hook's stdin; None for an event that is not ours to judge.
 
-    text is what a tool call would do (for the protected-files check); it is never printed or stored."""
+    ValueError when the input cannot be read at all. input is what a tool call would do; it is never printed."""
     try:
         doc = json.loads(raw)
         kind = KINDS.get(doc["hook_event_name"])
     except (ValueError, KeyError, TypeError, RecursionError):
-        return None
+        raise ValueError("unreadable")
     if kind is None:
         return None
-    text = "\n".join(_strings(doc.get("tool_input")))[:MAX_TEXT] if kind == "tool" else ""
     return {"kind": kind, "tool": str(doc.get("tool_name") or "")[:64] if kind == "tool" else "",
             "session": _short(doc.get("session_id")), "cwd": _short(doc.get("cwd"), 4096),
-            "agent": None, "text": text}
+            "agent": None, "input": doc.get("tool_input") if kind == "tool" else None}
+
+
+SESSION = re.compile(rb'"session_id"\s*:\s*"([^"\\]{1,128})"')
+
+
+def session_of(raw):
+    """The session id of input that cannot be parsed, found by looking for it, or "" ."""
+    found = SESSION.search(raw)
+    return found.group(1).decode("utf-8", "replace") if found else ""
 
 
 def _short(value, limit=128):
@@ -48,6 +44,8 @@ def respond(action, kind, message=""):
     """The hook's answer. Only ever nothing, a note, or a refusal: never "allow" that would override another hook."""
     if action == "allow" or not message:
         return Response(0)
+    if action == "deny" and kind not in ("prompt", "tool"):  # kind unknown: exit 2 stops either event
+        return Response(2, "", message)
     if action == "warn":
         return Response(0, json.dumps({"systemMessage": message}))
     if kind == "prompt":
