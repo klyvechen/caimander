@@ -46,6 +46,15 @@ def update(data, config):
     return gather(data, config)[0]
 
 
+def _pools(totals, today, config):
+    """The pool table; a failure in it must not take the rest of the usage (and the board) down with it."""
+    try:
+        return report.pools_table(totals, today, config)
+    except (ArithmeticError, ValueError, TypeError, KeyError):
+        print("caimander: pools failed", file=sys.stderr, flush=True)
+        return ()
+
+
 def gather(data, config, write=True):
     """(the board.Usage, the totals it was made from, today). write=False leaves the guard's limits file alone."""
     totals, known, memo, skill_table = _scan_here(data, config)
@@ -74,7 +83,7 @@ def gather(data, config, write=True):
     else:
         cards, newly = limits.card_table(config, summary, known), ()
     return summary._replace(
-        pools=report.pools_table(totals, today, config),
+        pools=_pools(totals, today, config),
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
         notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale, new_agents=newly,

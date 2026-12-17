@@ -50,13 +50,13 @@ class ConfigTest(unittest.TestCase):
 
 
 class KindTest(unittest.TestCase):
-    def test_routing_prefix_first_then_the_first_part_of_the_id(self):
+    def test_only_the_users_routing_prefixes_name_a_kind(self):
         routing = (Route("fix-", "m", None), Route("docs", None, 5))
         self.assertEqual("fix", report.kind_of("fix-login-timeout", routing))
         self.assertEqual("docs", report.kind_of("docs-api", routing))
         self.assertEqual("docs", report.kind_of("docsy", routing))          # a prefix is a prefix
-        self.assertEqual("seo", report.kind_of("seo-meta", routing))        # no route: first part of the id
-        self.assertEqual("other", report.kind_of("single", routing))         # no "-": no kind
+        self.assertEqual("other", report.kind_of("seo-meta", routing))      # no route: never taken from the id (an agent writes it)
+        self.assertEqual("other", report.kind_of("single", routing))
         self.assertEqual("other", report.kind_of("-x", ()))
         self.assertEqual("unassigned", report.kind_of(None, routing))
         self.assertEqual("unassigned", report.kind_of("", routing))
@@ -106,6 +106,18 @@ class PoolTest(unittest.TestCase):
         t = self.table([row(MON, "claude-x", 700)], pools=(Pool("claude", 1000, ("claude-",)),))["claude"]   # 175 a day: 1.7 days
         self.assertEqual("2026-12-18", t["projected_end"])
 
+    def test_a_tiny_use_of_a_huge_pool_makes_no_date_and_does_not_overflow(self):
+        for today, used, budget in ((TODAY, 15, 50000000), (MON, 15, 50000000), (TODAY, 1, 10 ** 10), (MON, 1, 10 ** 10),
+                                    (TODAY, 1, 10 ** 10 - 1)):
+            pools = (Pool("claude", budget, ("claude-",)),)
+            totals = {(today.isoformat(), "laptop", "a", "acme", "fix-x", "claude-x"): [used, 0, 0, 0]}
+            t = report.pools_table(totals, today, cfg(pools=pools))[0]
+            self.assertIsNone(t["projected_end"], (today, used, budget))
+            self.assertEqual(used, t["used"])
+            # and the whole report and the board's row still come out
+            u = usage_of(totals)._replace(pools=(t,))
+            json.dumps(report.build(u, totals, today, cfg(pools=pools), datetime(2026, 12, 17, tzinfo=timezone.utc)))
+
     def test_projects_in_the_pool_and_what_their_budgets_add_up_to(self):
         rows = [row(TODAY, "claude-x", 60, project="acme"), row(TODAY, "claude-x", 40, project="orbit"),
                 row(TODAY, "claude-x", 5, project=None), row(TODAY, "gpt-5", 7, project="acme")]
@@ -138,6 +150,9 @@ def usage_of(totals, **kw):
     return board.Usage(100, 50, this_week, used, {}, series, {}, frozenset(), **kw)
 
 
+POOLS_MINE = (Pool("mine", 1000, ("mine-",)),)
+
+
 class BuildTest(unittest.TestCase):
     NOW = datetime(2026, 12, 17, 9, 30, tzinfo=timezone(timedelta(hours=8)))
 
@@ -166,7 +181,7 @@ class BuildTest(unittest.TestCase):
 
     def test_kinds_models_and_the_cross_table_agree_and_leave_last_week_out(self):
         r = self.build(self.ROWS)
-        self.assertEqual([{"kind": "fix", "used": 560, "cards": 2}, {"kind": "docs", "used": 95, "cards": 2},
+        self.assertEqual([{"kind": "fix", "used": 560, "cards": 2}, {"kind": "other", "used": 95, "cards": 2},
                           {"kind": "unassigned", "used": 50, "cards": 0}], r["by_kind"])
         self.assertEqual(705, sum(k["used"] for k in r["by_kind"]))
         self.assertEqual([("claude-opus-5-5", 455), ("claude-haiku-5-5", 160), ("gpt-5", 90)], [(m["model"], m["used"]) for m in r["by_model"]])
@@ -186,13 +201,35 @@ class BuildTest(unittest.TestCase):
         acme = r["projects"][0]
         self.assertEqual(("stop", "2026-12-16"), (acme["level"], acme["over_day"]))
 
-    def test_no_text_no_path_and_a_model_that_is_not_a_plain_name_is_unknown(self):
-        rows = self.ROWS + [row(TODAY, "claude x/\n" + SECRET, 3), row(TODAY, "gpt-5", 2, feature="Bad Id " + SECRET)]
-        text = json.dumps(self.build(rows))
+    def test_no_text_no_path_and_only_known_model_names_are_shown(self):
+        evil = ["claude x/\n" + SECRET, "/" + "Users/demo/" + SECRET, "../" + SECRET, "rm-rf-" + SECRET, "claude-" + "a" * 70, "o1x", 7, None]
+        rows = self.ROWS + [row(TODAY, m, 3) for m in evil] + [row(TODAY, "gpt-5", 2, feature="Bad Id " + SECRET)]
+        r = self.build(rows)
+        text = json.dumps(r)
         self.assertNotIn(SECRET, text)
         self.assertNotIn("demo-dev", text)   # no agent is named: the review is about kinds and AIs
-        self.assertIn('"unknown"', text)
         self.assertNotIn("/Users", text)
+        self.assertEqual({"claude-opus-5-5", "claude-haiku-5-5", "gpt-5", "other"}, {m["model"] for m in r["by_model"]})
+        self.assertEqual(24, next(m["used"] for m in r["by_model"] if m["model"] == "other"))
+        for name in ("o1", "o3-mini", "gemini-4-neon", "codex-mini"):  # the well-known families keep their own name
+            self.assertEqual(name, report.shown_model(name, ()))
+        self.assertEqual("mine-1", report.shown_model("mine-1", POOLS_MINE))  # and so does a pool's own prefix
+        self.assertEqual("other", report.shown_model("mine-1", ()))
+
+    def test_every_list_has_at_most_50_entries_and_the_sums_stay(self):
+        rows = [row(TODAY, "claude-m%d" % i, 10, project="p%03d" % i, feature="fix-%d" % i) for i in range(120)]
+        rows += [row(TODAY, "claude-opus-5-5", 1, project="p%03d" % i, feature="z%d" % i) for i in range(60)]
+        r = self.build(rows)
+        total = 120 * 10 + 60
+        for name in ("by_kind", "by_model", "by_kind_model", "projects"):
+            self.assertLessEqual(len(r[name]), 50, name)
+        self.assertEqual(total, sum(m["used"] for m in r["by_model"]))
+        self.assertEqual(total, sum(m["used"] for m in r["by_kind_model"]))
+        self.assertEqual(total, sum(m["used"] for m in r["projects"]))
+        self.assertEqual(total, sum(k["used"] for k in r["by_kind"]))
+        self.assertEqual(1, sum(m["model"] == "other" for m in r["by_model"]))
+        self.assertEqual(1, sum(p["name"] == "other" for p in r["projects"]))
+        self.assertEqual(sum(d["used"] for p in r["projects"] for d in p["days"]), total)
 
     def test_empty_data_is_all_zeros_and_no_division_by_zero(self):
         r = self.build([])
@@ -319,6 +356,15 @@ class CommandTest(Case):
         self.assertEqual([("acme", 35)], [(p["name"], p["used"]) for p in r["projects"] if p["used"]])
         self.assertNotIn(SECRET, out)
         self.assertNotIn(self.home, out)
+
+    def test_a_failure_while_making_the_report_gives_a_fixed_message_and_no_json(self):
+        from unittest import mock
+        with mock.patch.object(report, "build", side_effect=OverflowError(self.home + "/" + SECRET)):
+            code, out, err = self.run_cli("report", "--week", "--json")
+        self.assertEqual((1, ""), (code, out))
+        self.assertIn("OverflowError", err)
+        self.assertNotIn(SECRET, err)
+        self.assertNotIn(self.home, err)
 
     def test_the_guards_file_is_not_written_by_a_report(self):
         path = os.path.join(self.home, ".cache/caimander/guard-limits.json")
