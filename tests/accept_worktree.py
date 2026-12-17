@@ -127,6 +127,11 @@ class World:
         check(code == 0, "report: %r" % err[:200])
         return {p["name"]: p["used"] for p in json.loads(out)["projects"]}
 
+    def quality(self, *command):
+        code, out, err = sub(CLI + list(command), 90, b"", cwd=ROOT, env=self.env)
+        check(code == 0, "%s: %r" % (" ".join(command), err[:200]))
+        return json.loads(out)["quality"]
+
     def listed(self):
         with open(self.limits_path) as f:
             return json.load(f)["paths"]
@@ -173,6 +178,8 @@ def outside_and_inside():
         paths = w.listed()
         check(len(paths) == 3, "paths: acme, other and the worktree outside (the two inside a project folder are decided by that folder): %r" % (paths,))
         w.judge({repo: "acme", out: "acme", inside: "other", under: "acme", out + "/": "acme"}, "worktrees")
+        for command in (("report", "--week", "--json"), ("board", "--json")):
+            check(w.quality(*command).get("worktrees_truncated") == 0, "%s: worktrees_truncated is not 0 when all fit" % command[0])
         # below a worktree, a folder not made yet, and a link to it: the same project
         os.makedirs(out + "/src/deep")
         os.symlink(out, w.home + "/link-to-wt")
@@ -430,6 +437,15 @@ def cap_per_project():
         check(len(w.listed()) == 102, "100 worktrees of the project and its two directories: %d" % len(w.listed()))
         held = [w.hook(t)[0] == "deny" for t in tops]
         check(sum(held) == 100, "worktrees held: %d of 102" % sum(held))
+        for command in (("report", "--week", "--json"), ("board", "--json")):
+            check(w.quality(*command).get("worktrees_truncated") == 2, "%s: worktrees_truncated is %r, wanted 2" % (command[0], w.quality(*command).get("worktrees_truncated")))
+        code, html, err = sub(CLI + ["render"], 90, b"", cwd=ROOT, env=w.env)
+        check("2 git worktrees were not listed" in html, "the board has no note about the 2 worktrees that did not fit")
+        # four fewer: 98 are left, no note and the count is back to 0
+        for top in tops[:4]:
+            w.git(one, "worktree", "remove", "--force", top)
+        w.scan()
+        check(w.quality("report", "--week", "--json").get("worktrees_truncated") == 0, "after 4 worktrees are gone, 98 are left: worktrees_truncated is not 0")
     finally:
         w.close()
 
@@ -450,9 +466,36 @@ def repos_among_many_folders():
         w.close()
 
 
+def top_is_home_or_above():
+    # a worktree whose top is HOME or a folder above a project directory would make every folder in it that project
+    for name, top_of in (("home", lambda w: w.home), ("above", lambda w: w.home + "/work"), ("root", lambda w: "/")):
+        w = World()
+        try:
+            repo = w.repo(w.acme + "/repo")
+            top = top_of(w)
+            if top == "/":
+                continue                                              # not made: the scan reads no file at the root
+            admin = repo + "/.git/worktrees/big"
+            put(admin + "/gitdir", (top + "/.git\n").encode())
+            put(admin + "/commondir", b"../..\n")
+            put(top + "/.git", ("gitdir: " + admin + "\n").encode())
+            os.makedirs(w.home + "/work/misc", exist_ok=True)
+            os.makedirs(w.home + "/misc", exist_ok=True)
+            w.session(repo)
+            w.session(w.home + "/misc")
+            w.session(w.home + "/work/misc")
+            w.session(w.other)
+            w.scan()
+            w.judge({repo: "acme", w.home + "/misc": None, w.home + "/work/misc": None, w.other: "other"}, "a worktree at %s" % name)
+            check(len(w.listed()) == 2, "a worktree whose top is %s is listed: %r" % (name, w.listed()))
+        finally:
+            w.close()
+
+
 def run_all():
     for test in (outside_and_inside, same_folder_as_repo, git_file_gone, pruned, new_worktree, forged_and_foreign, many, two_projects_one_repo_each,
-                 git_above_and_home, cap_per_project, repos_among_many_folders):
+                 git_above_and_home, cap_per_project, repos_among_many_folders,
+                 top_is_home_or_above):
         try:
             test()
         except Exception as error:  # a test that breaks is a failure, not the end of the others
