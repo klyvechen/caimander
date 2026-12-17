@@ -4,6 +4,7 @@ python3 -B tests/accept_guard.py [repo root]. Temporary HOME, made-up names only
 Not covered here (another review): whether a refusal leaks anything, and whether the allow/install commands can be dodged.
 """
 import base64
+import glob
 import json
 import threading
 import os
@@ -2320,6 +2321,294 @@ def codex_install_bad_files():
         w.close()
 
 
+# ---------------------------------------------------------------- Codex use in the ledger (codex-usage): placed by folder
+
+def cu_id(n):
+    return "00000000-0000-0000-0000-%012d" % n
+
+
+class CU:
+    """A world with a fake ~/.codex/sessions: sessions are numbered; each has a model of its own (m<n>), so its own row."""
+
+    def __init__(self, projects=None, budget=100000):
+        self.w = w = World()
+        self.home, self.n = w.home, 0
+        self.main = w.home + "/work/main"
+        os.makedirs(self.main + "/.git")
+        os.makedirs(w.home + "/lab/r/.git")
+        self.cfg(projects or {"acme": {"paths": [w.home + "/work"]}}, budget)
+
+    def cfg(self, projects, budget=100000):
+        self.w.cfg({"projects": projects, "budgets": {p: {"weekly_tokens": budget} for p in projects}})
+
+    def worktree(self, name, main=None, under=None, relative=False, text=None):
+        """A worktree of main (default: the project's main repository), a folder with a .git file; its folder is under or home."""
+        main = main or self.main
+        top = (under or self.home) + "/" + name
+        os.makedirs(top, exist_ok=True)
+        admin = main + "/.git/worktrees/" + name
+        os.makedirs(admin, exist_ok=True)
+        put(admin + "/commondir", b"../..\n")
+        target = os.path.relpath(admin, top) if relative else admin
+        put(top + "/.git", (text if text is not None else "gitdir: %s\n" % target).encode())
+        return top
+
+    def session(self, cwd, tokens=100, parent=None, id=None, day="2026/12/11", first=None, model=None):
+        self.n += 1
+        id = id or cu_id(self.n)
+        payload = dict({"id": id, "cwd": cwd, "base_instructions": PLANTED}, **({"parent_thread_id": parent} if parent is not None else {}))
+        lines = [first if first is not None else {"type": "session_meta", "timestamp": iso(self.w.now - 120), "payload": payload},
+                 {"type": "turn_context", "payload": {"model": model or "m%d" % self.n}},
+                 {"type": "event_msg", "timestamp": iso(self.w.now - 60), "payload": {"type": "token_count", "info": {
+                     "last_token_usage": {"input_tokens": tokens, "cached_input_tokens": 0, "output_tokens": 0},
+                     "total_token_usage": {"input_tokens": tokens + self.n}}}}]
+        path = "%s/.codex/sessions/%s/rollout-t-%s.jsonl" % (self.home, day, id)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            for line in lines:
+                f.write((line if isinstance(line, bytes) else json.dumps(line, separators=(",", ":")).encode()) + b"\n")
+        return id
+
+    def rows(self):
+        code, out, err = self.w.run("usage", "--json", timeout=60)
+        check(code == 0 and "Traceback" not in err, "usage --json failed: %r" % err[-200:])
+        return json.loads(out)["rows"]
+
+    def projects(self, rows=None):
+        """{n: project} for the sessions (their rows are told apart by model)."""
+        return {int(r["model"][1:]): r["project"] for r in (rows if rows is not None else self.rows()) if r["agent"] == "codex" and r["model"][:1] == "m"}
+
+    def close(self):
+        self.w.close()
+
+
+def cu_worktrees():
+    c = CU({"acme": {"paths": [None]}})  # filled below: needs the home
+    w, home = c.w, c.home
+    try:
+        c.cfg({"acme": {"paths": [home + "/work"]}, "other": {"paths": [home + "/lab"]}}, 1000)
+        wt = c.worktree("wt-a")
+        wt_rel = c.worktree("wt-rel", relative=True)
+        wt_in = c.worktree("wt-inner", main=home + "/lab/r", under=home + "/work")   # in acme's folder, but a worktree of a repository of other
+        wt_other = c.worktree("wt-b", main=home + "/lab/r")
+        wt_gone_main = c.worktree("wt-orphan")
+        shutil.rmtree(c.main + "/.git/worktrees/wt-orphan")                              # its admin folder is gone
+        wt_bare = c.worktree("wt-bare")
+        os.makedirs(home + "/bare.git")
+        put(c.main + "/.git/worktrees/wt-bare/commondir", b"../../../../bare.git\n")     # the common dir is not a ".git"
+        wt_bad = [c.worktree("wt-bad%d" % i, text=t) for i, t in enumerate(("", "gitdir:", "nonsense", "gitdir: /nonexistent/x", "gitdir: " + "x" * 9000))]
+        wt_crlf = c.worktree("wt-crlf", text="gitdir: %s/.git/worktrees/wt-crlf\r\n" % c.main)
+        os.symlink(wt, home + "/link-to-wt")
+        os.makedirs(wt + "/src")
+        cases = (("the main repository", c.main, "acme"), ("a folder in it", c.main, "acme"), ("a worktree", wt, "acme"), ("a folder in the worktree", wt + "/src", "acme"),
+                 ("a folder in the worktree that is not made", wt + "/not/made/yet", "acme"), ("a worktree with a relative gitdir", wt_rel, "acme"),
+                 ("a worktree with CRLF in its .git file", wt_crlf, "acme"), ("the worktree through a symlink", home + "/link-to-wt/src", "acme"),
+                 ("a worktree inside acme's folder of a repository of other", wt_in, "other"), ("a worktree of other's repository", wt_other, "other"),
+                 ("a worktree whose admin folder is gone", wt_gone_main, None), ("a worktree whose common dir is no .git", wt_bare, None),
+                 ("a deleted worktree under acme's folder (matched as text)", home + "/work/gone-wt", "acme"),
+                 ("a deleted worktree outside every folder", home + "/gone-wt/x", None), ("a folder of no project", home + "/elsewhere", None))
+        cases += tuple(("a .git file that is %r" % open(t + "/.git").read()[:10], t, None) for t in wt_bad)
+        for path in (home + "/elsewhere",):
+            os.makedirs(path, exist_ok=True)
+        for _, cwd, _ in cases:
+            c.session(cwd, tokens=300)
+        got = c.projects()
+        for n, (name, cwd, want) in enumerate(cases, 1):
+            check(got.get(n) == want, "codex-usage: %s: the ledger says %r, wanted %r" % (name, got.get(n), want))
+        # the numbers are the log's, counted once
+        rows = [r for r in c.rows() if r["agent"] == "codex"]
+        check(sum(r["input"] for r in rows) == 300 * len(cases) and len(rows) == len(cases), "codex-usage: numbers changed: %d rows, %d tokens" % (len(rows), sum(r["input"] for r in rows)))
+        # the guard finds the same project for the same folders: acme is over its 1000, other is not
+        w.scan()
+        doc = w.limits()
+        used = {p: v["used"] for p, v in doc["projects"].items()}
+        expect = {"acme": 300 * sum(1 for _, _, p in cases if p == "acme"), "other": 300 * sum(1 for _, _, p in cases if p == "other")}
+        check(used.get("acme") == expect["acme"] and used.get("other") == expect["other"], "codex-usage: the guard's project use %r, wanted %r" % (used, expect))
+        for name, cwd, want in cases:
+            # a folder only the text knows (deleted worktree under a configured path) is held by the guard through the folder above it
+            held = verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(cwd)).encode(), timeout=25)) == "deny"
+            check(held == (want == "acme"), "codex-usage: %s: the guard holds=%s, the ledger says %r" % (name, held, want))
+    finally:
+        c.close()
+
+
+def cu_parents():
+    c = CU({"acme": {"paths": [None]}})
+    w, home = c.w, c.home
+    try:
+        c.cfg({"acme": {"paths": [home + "/work"]}, "other": {"paths": [home + "/lab"]}}, 1000)
+        free = home + "/free"
+        os.makedirs(free)
+        root = c.session(c.main)                                        # 1: in acme
+        review = c.session(free, parent=root)                           # 2: a review started elsewhere
+        sub = c.session(free + "/2", parent=review)                     # 3: a session started from that
+        c.session(home + "/lab/x", parent=root)                         # 4: its own folder is other's, the root's is acme's: the root wins
+        os.makedirs(home + "/lab/x")
+        a, b = cu_id(901), cu_id(902)
+        c.session(free, parent=b, id=a)                                 # 5: a loop: a <-> b
+        c.session(free, parent=a, id=b)                                 # 6
+        c.session(free, parent=cu_id(999))                              # 7: a parent that is not there
+        c.session(free, parent=root, day="2026/12/10")                  # 8: a parent in another day's folder
+        for i, bad in enumerate((5, ["x"], {"a": 1}, "", None, "not-an-id", cu_id(7) + "x", root.replace("0", "O"))):
+            c.session(free, parent=bad)                                 # 9..16: a parent field of any other kind
+        c.session(free, parent=root, first=b'{"nonsense')                # 17: its own first line is not readable: no cwd, no parent
+        garbage = c.session(c.main, first=b"not json at all")           # 18: its own first line is not readable: no folder, no project
+        c.session(free, parent=garbage)                                 # 19: stays where it is
+        nocwd = c.session("", id=None)                                  # 20: a parent with no cwd
+        c.session(free, parent=nocwd)                                   # 21
+        ring = [cu_id(950), cu_id(951), cu_id(952)]                      # a ring of three: the first one's folder is acme's
+        ring_first = c.n + 1
+        c.session(c.main, parent=ring[1], id=ring[0])
+        c.session(free, parent=ring[2], id=ring[1])
+        c.session(free + "/2", parent=ring[0], id=ring[2])
+        # chains: ids 1000.. ; the root (in acme) is at the top; a session reaches at most 8 parents up
+        chain = [cu_id(1000 + i) for i in range(12)]
+        first_chain = c.n + 1
+        for i, id in enumerate(chain):
+            c.session(c.main if i == 11 else free, parent=chain[i + 1] if i < 11 else None, id=id)
+        got = c.projects()
+        want = {1: "acme", 2: "acme", 3: "acme", 4: "acme", 5: None, 6: None, 7: None, 8: "acme"}
+        for n in range(9, 17):
+            want[n] = None
+        want.update({17: None, 18: None, 19: None, 20: None, 21: None})
+        for n, project in want.items():
+            check(got.get(n) == project, "codex-usage: parent chain, session %d: %r, wanted %r" % (n, got.get(n), project))
+        for n, project in ((ring_first, "acme"), (ring_first + 1, None), (ring_first + 2, None)):
+            check(got.get(n) == project, "codex-usage: a ring of three, session %d: %r, wanted %r" % (n - ring_first, got.get(n), project))
+        for i in range(12):
+            n = first_chain + i
+            check(got.get(n) == ("acme" if 11 - i <= 8 else None), "codex-usage: a chain of 12: session %d (%d steps below the root): %r" % (i, 11 - i, got.get(n)))
+        # only the first line of each file is read: nothing of the conversation reaches the ledger
+        check(PLANTED not in open(home + "/.cache/caimander/usage.json").read(), "codex-usage: base instructions reached usage.json")
+        w.scan()
+        # the guard follows the folder only: a child started elsewhere is not held by the project its ledger row is in
+        w.write_limits(dict(w.limits(), projects={"acme": {"used": 5000, "budget": 1000}, "other": {"used": 0, "budget": 1000}}))
+        check(verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(free)).encode(), timeout=25)) == "allow", "codex-usage: the guard held a folder of no project")
+        note("a session started from another counts in the root's project in the ledger, but the guard holds it by its own folder only (a review in a free folder is not stopped)")
+    finally:
+        c.close()
+
+
+def cu_backfill():
+    c = CU({"acme": {"paths": [None]}})
+    w, home = c.w, c.home
+    try:
+        c.cfg({"nothing": {"paths": [home + "/nowhere"]}}, 100000)
+        os.makedirs(home + "/nowhere")
+        c.session(c.main, tokens=111)
+        c.session(c.worktree("wt-a") + "", tokens=222)
+        c.session(home + "/nowhere/x", tokens=333)
+        w.tokens("s1", "demo-dev", 444)
+        before = c.rows()
+        check(all(r["project"] in (None, "nothing") for r in before if r["agent"] == "codex"), "codex-usage: placed before the folder was known: %r" % [r["project"] for r in before])
+        cx_before = {r["model"]: r for r in before if r["agent"] == "codex"}
+        # the folder joins the config: the rows that had no project get one, nothing else about them moves
+        c.cfg({"acme": {"paths": [home + "/work"]}, "nothing": {"paths": [home + "/nowhere"]}}, 100000)
+        after = c.rows()
+        cx_after = {r["model"]: r for r in after if r["agent"] == "codex"}
+        check(c.projects(after) == {1: "acme", 2: "acme", 3: "nothing"}, "codex-usage: backfill: %r" % c.projects(after))
+        strip = lambda rows: {m: {k: v for k, v in r.items() if k != "project"} for m, r in rows.items()}
+        check(strip(cx_before) == strip(cx_after), "codex-usage: the backfill changed more than the project: %r vs %r" % (strip(cx_before), strip(cx_after)))
+        check(sum(r["input"] + r["output"] for r in after) == sum(r["input"] + r["output"] for r in before), "codex-usage: the total changed with the backfill")
+        claude_rows = lambda rows: sorted((r["agent"], r["model"], r["input"], r["output"]) for r in rows if r["agent"] != "codex")
+        check(claude_rows(before) == claude_rows(after) and claude_rows(after), "codex-usage: Claude's rows changed: %r" % claude_rows(after))
+        # a row that has a project keeps it when the config renames the folder; a new session gets the new name
+        c.cfg({"renamed": {"paths": [home + "/work"]}, "nothing": {"paths": [home + "/nowhere"]}}, 100000)
+        c.session(c.main, tokens=555)
+        moved = c.projects()
+        check(moved == {1: "acme", 2: "acme", 3: "nothing", 4: "renamed"}, "codex-usage: after a rename: %r" % moved)
+        check(sum(r["input"] for r in c.rows() if r["agent"] == "codex") == 111 + 222 + 333 + 555, "codex-usage: the numbers changed after a rename")
+        # the model of a row is the one it had; a model that appears later in the log does not rewrite it
+        with open(glob.glob(home + "/.codex/sessions/*/*/*/rollout-t-%s.jsonl" % cu_id(1))[0], "ab") as f:
+            f.write(json.dumps({"type": "turn_context", "payload": {"model": "m-later"}}).encode() + b"\n")
+        check(c.projects() == moved and "m-later" not in json.dumps(c.rows()), "codex-usage: a model line later in the log changed an old row")
+        # the guard and the ledger agree after a backfill
+        c.cfg({"acme": {"paths": [home + "/work"]}}, 100)
+        w.scan()
+        check(w.limits()["projects"]["acme"]["used"] == 111 + 222, "codex-usage: the guard's use of acme after a backfill (the renamed row stays out): %r" % w.limits()["projects"])
+    finally:
+        c.close()
+
+
+def cu_places_once():
+    c = CU({"acme": {"paths": [None]}})
+    w, home = c.w, c.home
+    try:
+        c.cfg({"acme": {"paths": [home + "/work"]}}, 100000)
+        late = home + "/late-wt"
+        c.session(late, tokens=100)                       # 1: a folder that does not exist yet
+        c.session(home + "/work2/x", tokens=200)          # 2: a folder the config will gain
+        check(c.projects() == {1: None, 2: None}, "codex-usage: placed too early: %r" % c.projects())
+        c.worktree("late-wt")                             # the folder becomes a worktree of the main repository: the config is the same
+        check(c.projects() == {1: None, 2: None}, "codex-usage: the logs were read again with the config unchanged: %r" % c.projects())
+        check(c.projects() == {1: None, 2: None}, "codex-usage: and again")
+        os.makedirs(home + "/work2/x")
+        c.cfg({"acme": {"paths": [home + "/work", home + "/work2"]}}, 100000)   # the folders in the config change: read once more
+        check(c.projects() == {1: "acme", 2: "acme"}, "codex-usage: not read again after the config changed: %r" % c.projects())
+        total = sum(r["input"] for r in c.rows() if r["agent"] == "codex")
+        check(total == 300, "codex-usage: counted twice after the re-read: %d" % total)
+        # once: with the config unchanged again, a session that has no folder stays as it was even if the disk now would place it
+        c.session(home + "/late2", tokens=50)
+        check(c.projects()[3] is None, "codex-usage: 3 placed")
+        c.worktree("late2")
+        check(c.projects()[3] is None, "codex-usage: the re-read happens once per change of folders, not on every scan")
+        c.cfg({"acme": {"paths": [home + "/work", home + "/work2"]}, "other": {"paths": [home + "/lab"]}}, 100000)  # a project name added, same folders
+        note("a project added to the config with the same paths for acme: session 3 is %r after the config changed in another place" % c.projects().get(3))
+        c.cfg({"acme": {"paths": [home + "/work"]}}, 100000)  # a folder leaves the config: rows that have a project keep it
+        after = c.projects()
+        check(after[1] == "acme" and after[2] == "acme", "codex-usage: a project was taken away from a row when a folder left the config: %r" % after)
+        check(sum(r["input"] for r in c.rows() if r["agent"] == "codex") == 350, "codex-usage: the total after the folder left")
+    finally:
+        c.close()
+
+
+def cu_handoff_and_board():
+    c = CU({"acme": {"paths": [None]}})
+    w, home = c.w, c.home
+    try:
+        c.cfg({"acme": {"paths": [home + "/work"]}}, 100000)
+        # a ChatGPT hand-off conversation lives under ~/Documents/Codex: no project, whatever else is configured
+        hand = home + "/Documents/Codex/2026-12-11/some-chat"
+        os.makedirs(hand)
+        for cwd in (hand, home + "/Documents/Codex", home + "/work-notes", home + "/lab"):
+            c.session(cwd, tokens=1000)
+        os.makedirs(home + "/work-notes", exist_ok=True)
+        check(c.projects() == {1: None, 2: None, 3: None, 4: None}, "codex-usage: a folder of no project got one: %r" % c.projects())
+        w.cfg({"projects": {"acme": {"paths": [home + "/work"]}}, "budgets": {"acme": {"weekly_tokens": 1000}}, "guard": {"enabled": True}})
+        w.scan()
+        check(w.limits()["projects"]["acme"]["used"] == 0, "codex-usage: hand-off use counted in acme: %r" % w.limits()["projects"])
+        # and a Codex hook in that folder is not held either
+        w.write_limits(dict(w.limits(), projects={"acme": {"used": 5000, "budget": 1000}}))
+        check(verdict(w.run("guard", "codex", stdin=json.dumps(cx_tool(hand)).encode(), timeout=25)) == "allow", "codex-usage: the hook held a hand-off folder")
+        # adding the path to a project's paths counts it
+        c.cfg({"acme": {"paths": [home + "/work", home + "/Documents/Codex"]}}, 100000)
+        check(c.projects() == {1: "acme", 2: "acme", 3: None, 4: None}, "codex-usage: the hand-off path added to a project: %r" % c.projects())
+    finally:
+        c.close()
+    # the project's use on the board, in usage --json and in the guard's file all go up with Codex's sessions
+    c = CU({"acme": {"paths": [None]}})
+    w, home = c.w, c.home
+    try:
+        c.cfg({"acme": {"paths": [home + "/work"]}}, 100000)
+        w.status(tasks=(("c1", "doing", 50000),))
+        w.tokens("s1", "demo-dev", 2000)
+        def acme_used():
+            rows = c.rows()
+            w.scan()
+            html = w.run("render")[1]
+            return (sum(r["input"] + r["output"] for r in rows if r["project"] == "acme"), w.limits()["projects"]["acme"]["used"], html)
+        a_rows, a_guard, a_html = acme_used()
+        check(a_rows == a_guard == 2000, "codex-usage: before: ledger %d, guard %d" % (a_rows, a_guard))
+        c.session(c.main, tokens=10000)
+        c.session(c.worktree("wt-a"), tokens=5000)
+        b_rows, b_guard, b_html = acme_used()
+        check(b_rows == b_guard == 17000, "codex-usage: after: ledger %d, guard %d, wanted 17000" % (b_rows, b_guard))
+        check("17.0k" in b_html and "17.0k" not in a_html, "codex-usage: the board does not show the project's use going up to 17.0k")
+        check("2.0k" in a_html, "codex-usage: the board before shows 2.0k")
+    finally:
+        c.close()
+
+
 def install_bad_files():
     cases = [("not JSON", b"{ nope"), ("empty", b""), ("array", b"[]"), ("string", b'"x"'), ("null", b"null"),
              ("hooks a list", b'{"hooks": []}'), ("hooks a string", b'{"hooks": "x"}'),
@@ -2420,7 +2709,7 @@ def install_bad_files():
 ZONE_CASES = (install_writes, install_replaces_the_old_form, uninstall_takes_both_forms, merged_commands_are_not_touched,
               selftest_runs_only_what_install_writes, guard_off_releases_at_once, data_age, overrides, never_lowered,
               sessions_cap, week_and_zone, week_sequence, agent_expiry)
-CASES = ZONE_CASES + (codex_hook_cases, codex_scan, codex_install, codex_install_bad_files, wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
+CASES = ZONE_CASES + (cu_worktrees, cu_parents, cu_backfill, cu_places_once, cu_handoff_and_board, codex_hook_cases, codex_scan, codex_install, codex_install_bad_files, wrapup, stalled_data, stalled_missing, stalled_retry, stalled_off, stalled_future, stalled_future_zh,
                       stalled_exit_code, subjects, levels, limits_files, hook_input, status_files, many, allow_command,
                       install, install_bad_files)
 
