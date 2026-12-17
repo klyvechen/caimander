@@ -168,7 +168,7 @@ class World:
     def tty(self, *args, stdin_tty=True):
         """caimander guard ... with a terminal on stdin and stdout (an agent's shell has none)."""
         if not stdin_tty:
-            return self.run("guard", *args, stdin=b"", timeout=15)
+            return self.run("guard", *args, stdin=b"", timeout=45)  # status runs the written hook, which may take 10 s each
         master, slave = pty.openpty()
         proc = subprocess.Popen(CLI + ["guard"] + list(args), cwd=ROOT, env=self.env, stdin=slave, stdout=slave,
                                 stderr=subprocess.PIPE)
@@ -176,7 +176,7 @@ class World:
         errors = []
         reader = threading.Thread(target=lambda: errors.append(proc.stderr.read()))
         reader.start()
-        out, deadline = b"", time.time() + 15
+        out, deadline = b"", time.time() + 45  # status runs the written hooks (10 s each) on a full machine
         while time.time() < deadline:  # the terminal's buffer is small: read it while the program runs
             if select.select([master], [], [], 0.2)[0]:
                 try:
