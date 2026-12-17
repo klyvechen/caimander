@@ -14,7 +14,7 @@ from unittest import mock
 from datetime import datetime, timedelta
 
 from caimander import board, config, i18n, notify, server, spec, usage
-from caimander.guard import Verdict, claude, cli, core, install, judge, limits
+from caimander.guard import Verdict, claude, cli, codex, core, install, judge, limits
 
 from .test_usage import NOW, Case, snap
 
@@ -329,34 +329,36 @@ SETTINGS = {"model": "x", "hooks": {
 
 
 class SettingsTest(unittest.TestCase):
+    tool = claude
+
     def test_add_keeps_everything_and_is_idempotent(self):
-        once = claude.add(SETTINGS)
+        once = self.tool.add(SETTINGS)
         self.assertEqual(SETTINGS["hooks"]["Stop"], once["hooks"]["Stop"])
         self.assertEqual(SETTINGS["hooks"]["PreToolUse"][0], once["hooks"]["PreToolUse"][0])
         self.assertEqual(2, len(once["hooks"]["PreToolUse"]))
-        self.assertEqual(once, claude.add(once))
+        self.assertEqual(once, self.tool.add(once))
         self.assertEqual(SETTINGS["hooks"]["PreToolUse"][:1], SETTINGS["hooks"]["PreToolUse"])  # input not changed
-        self.assertEqual((True, True), claude.side_by_side(once))
-        self.assertEqual((False, True), claude.side_by_side(SETTINGS))
+        self.assertEqual((True, True), self.tool.side_by_side(once))
+        self.assertEqual((False, True), self.tool.side_by_side(SETTINGS))
 
     def test_remove_takes_only_ours_and_not_by_position(self):
-        once = claude.add(SETTINGS)
-        self.assertEqual(SETTINGS, claude.remove(once))
+        once = self.tool.add(SETTINGS)
+        self.assertEqual(SETTINGS, self.tool.remove(once))
         once["hooks"]["PreToolUse"].reverse()
-        self.assertEqual(SETTINGS, claude.remove(once))
+        self.assertEqual(SETTINGS, self.tool.remove(once))
         shared = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
-            {"type": "command", "command": "gate.sh"}, {"type": "command", "command": claude.MARK}]}]}}
+            {"type": "command", "command": "gate.sh"}, {"type": "command", "command": self.tool.MARK}]}]}}
         self.assertEqual({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
-            {"type": "command", "command": "gate.sh"}]}]}}, claude.remove(shared))
-        self.assertEqual({}, claude.remove(claude.add({})))
-        self.assertEqual({"hooks": {"Empty": []}}, claude.remove({"hooks": {"Empty": []}}))
+            {"type": "command", "command": "gate.sh"}]}]}}, self.tool.remove(shared))
+        self.assertEqual({}, self.tool.remove(self.tool.add({})))
+        self.assertEqual({"hooks": {"Empty": []}}, self.tool.remove({"hooks": {"Empty": []}}))
 
     def test_a_shape_it_does_not_know_is_an_error(self):
         for bad in ([], {"hooks": []}, {"hooks": {"PreToolUse": {}}}, {"hooks": {"PreToolUse": ["x"]}}):
             with self.assertRaises(ValueError):
-                claude.add(bad)
+                self.tool.add(bad)
             with self.assertRaises(ValueError):
-                claude.remove(bad)
+                self.tool.remove(bad)
 
     def test_both_forms_are_ours_the_old_one_is_upgraded_in_place_and_removed(self):
         old = claude.add(SETTINGS)  # "caimander guard claude": what older versions wrote
@@ -385,7 +387,8 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(["/opt/my python/bin/python3", "-m", "caimander", "guard", "claude"], shlex.split(command))
 
     def test_the_snippet_is_what_install_adds(self):
-        self.assertEqual(claude.add({}), json.loads(claude.install_snippet()))
+        self.assertIn(self.tool.MARK, self.tool.install_snippet())
+        self.assertEqual(self.tool.add({}), json.loads(self.tool.install_snippet()))
 
 
 def terminal(value=True):
@@ -397,10 +400,12 @@ class InstallTest(Case):
 
     def setUp(self):
         super().setUp()
+        self.name = os.path.basename(os.path.expanduser(self.tool.SETTINGS))
         patch = terminal()
         patch.start()
         self.addCleanup(patch.stop)
-        self.path = os.path.join(self.home, ".claude", "settings.json")
+        self.path = os.path.expanduser(self.tool.SETTINGS)  # under the temporary HOME
+        self.assertTrue(self.path.startswith(self.home))  # never the real ~/.codex or ~/.claude
         os.makedirs(os.path.dirname(self.path))
         self.when = datetime(2026, 12, 17, 9, 30, 5)
         env = mock.patch.dict(os.environ, LANG="en_US.UTF-8")
@@ -419,35 +424,35 @@ class InstallTest(Case):
     def test_dry_run_writes_nothing_and_shows_the_diff(self):
         self.write(SETTINGS)
         before = self.text()
-        r = install.change(claude, self.path, False, False, self.when)
+        r = install.change(self.tool, self.path, False, False, self.when)
         self.assertEqual((True, True, False), (r["ok"], r["changed"], r["applied"]))
         self.assertIn("+", r["diff"])
-        self.assertIn(claude.MARK, r["diff"])
+        self.assertIn(self.tool.MARK, r["diff"])
         self.assertEqual(before, self.text())
-        self.assertEqual(["settings.json"], os.listdir(os.path.dirname(self.path)))
+        self.assertEqual([self.name], os.listdir(os.path.dirname(self.path)))
 
     def test_apply_backs_up_keeps_mode_and_is_idempotent(self):
         self.write(SETTINGS, 0o640)
         original = self.text()
-        r = install.change(claude, self.path, False, True, self.when)
+        r = install.change(self.tool, self.path, False, True, self.when)
         self.assertTrue(r["applied"])
-        self.assertEqual("settings.json.20261217-093005.bak", r["backup"])
+        self.assertEqual(self.name + ".20261217-093005.bak", r["backup"])
         backup = os.path.join(os.path.dirname(self.path), r["backup"])
         with open(backup) as f:
             self.assertEqual(original, f.read())
         self.assertEqual(0o640, stat.S_IMODE(os.stat(self.path).st_mode))
-        self.assertEqual(claude.add(SETTINGS, install.command_for("claude")), json.loads(self.text()))
-        self.assertEqual(sorted(["settings.json", r["backup"]]), sorted(os.listdir(os.path.dirname(self.path))))
-        again = install.change(claude, self.path, False, True, self.when + timedelta(seconds=1))
+        self.assertEqual(self.tool.add(SETTINGS, install.command_for(self.tool.NAME)), json.loads(self.text()))
+        self.assertEqual(sorted([self.name, r["backup"]]), sorted(os.listdir(os.path.dirname(self.path))))
+        again = install.change(self.tool, self.path, False, True, self.when + timedelta(seconds=1))
         self.assertEqual((False, False, "guard.already"), (again["changed"], again["applied"], again["code"]))
         self.assertEqual(2, len(os.listdir(os.path.dirname(self.path))))  # no second backup
 
     def test_uninstall_removes_only_ours(self):
-        self.write(claude.add(SETTINGS))
-        r = install.change(claude, self.path, True, True, self.when)
+        self.write(self.tool.add(SETTINGS))
+        r = install.change(self.tool, self.path, True, True, self.when)
         self.assertTrue(r["applied"])
         self.assertEqual(SETTINGS, json.loads(self.text()))
-        self.assertEqual("guard.nothing_to_remove", install.change(claude, self.path, True, True, self.when)["code"])
+        self.assertEqual("guard.nothing_to_remove", install.change(self.tool, self.path, True, True, self.when)["code"])
 
     def selftest_env(self):
         """The hook runs in a child process: it finds this code through PYTHONPATH, never through caimander on PATH."""
@@ -605,20 +610,20 @@ class InstallTest(Case):
                 os.remove(self.path) if os.path.exists(self.path) else None
                 continue
             self.write(content)
-            r = install.change(claude, self.path, False, True, self.when)
+            r = install.change(self.tool, self.path, False, True, self.when)
             self.assertFalse(r["ok"])
             self.assertNotIn("SECRET-TEXT", json.dumps(r))
             self.assertEqual(content, self.text())
-            self.assertEqual(["settings.json"], os.listdir(os.path.dirname(self.path)))
+            self.assertEqual([self.name], os.listdir(os.path.dirname(self.path)))
 
     def test_no_file_yet_makes_one_with_private_mode(self):
-        r = install.change(claude, self.path, False, True, self.when)
+        r = install.change(self.tool, self.path, False, True, self.when)
         self.assertTrue(r["applied"] and r["backup"] is None)
         self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
 
     def test_a_symlink_is_not_followed(self):
         os.symlink("/etc/hosts", self.path)
-        self.assertFalse(install.change(claude, self.path, False, True, self.when)["ok"])
+        self.assertFalse(install.change(self.tool, self.path, False, True, self.when)["ok"])
 
     def test_the_command_line_works_on_the_temporary_home_only(self):
         self.selftest_env()
@@ -626,23 +631,57 @@ class InstallTest(Case):
         out, err = io.StringIO(), io.StringIO()
         run = lambda *a, **k: cli.main(list(a), out=out, err=err, now=1000)
         with terminal(False):  # an agent's shell has no terminal
-            self.assertEqual(1, run("install", "claude"))
+            self.assertEqual(1, run("install", self.tool.NAME))
             self.assertEqual(SETTINGS, json.loads(self.text()))
-            self.assertEqual(1, run("install", "claude", "--apply"))
+            self.assertEqual(1, run("install", self.tool.NAME, "--apply"))
             self.assertEqual(SETTINGS, json.loads(self.text()))
-        self.assertEqual(0, run("install", "claude"))
+        self.assertEqual(0, run("install", self.tool.NAME))
         self.assertIn("Dry run", out.getvalue())
         self.assertEqual(SETTINGS, json.loads(self.text()))
-        self.assertEqual(0, run("install", "claude", "--apply"))
-        self.assertEqual(claude.add(SETTINGS, install.command_for("claude")), json.loads(self.text()))
+        self.assertEqual(0, run("install", self.tool.NAME, "--apply"))
+        self.assertEqual(self.tool.add(SETTINGS, install.command_for(self.tool.NAME)), json.loads(self.text()))
         out.seek(0), out.truncate()
         with terminal(False):
             self.assertEqual(0, run("status", "--json"))
         info = json.loads(out.getvalue())
         self.assertEqual({"installed": True, "alongside": True, "error": None, "effective": True, "mismatch": False, "mismatch_commands": []},
-                         {k: v for k, v in info["tools"]["claude"].items() if k != "slow_seconds"})
+                         {k: v for k, v in info["tools"][self.tool.NAME].items() if k != "slow_seconds"})
         self.assertEqual(2, run("install", "nothing"))
-        self.assertEqual(2, run("install", "claude", "--force"))
+        self.assertEqual(2, run("install", self.tool.NAME, "--force"))
+
+
+class CodexSettingsTest(SettingsTest):
+    tool = codex
+
+
+class CodexInstallTest(InstallTest):
+    tool = codex
+
+    def test_both_tools_side_by_side_do_not_see_each_other(self):
+        both = claude.add(codex.add(SETTINGS))
+        self.assertEqual((True, True), (claude.side_by_side(both)[0], codex.side_by_side(both)[0]))
+        self.assertEqual(SETTINGS, claude.remove(codex.remove(both)))
+        self.assertEqual((False, True), claude.side_by_side(codex.add(SETTINGS)))
+
+    def test_the_hook_speaks_codex_json_and_the_same_judgement(self):
+        limits_path, override = os.path.join(self.home, "l.json"), os.path.join(self.home, "o.json")
+        with open(limits_path, "w") as f:
+            json.dump(doc(used=130), f)
+        out = io.StringIO()
+        raw = hook_json("UserPromptSubmit", prompt="x", session_id="s1", cwd="/w", turn_id="u")
+        self.assertEqual(0, cli.main(["codex"], stdin=io.BytesIO(raw), out=out, now=1000,
+                                     limits_path=limits_path, override_path=override))
+        self.assertEqual("block", json.loads(out.getvalue())["decision"])
+        raw = hook_json("PreToolUse", tool_name="apply_patch", session_id="s1", tool_use_id="c1",
+                        tool_input={"command": "*** Begin Patch\n*** Update File: x\n*** End Patch"})
+        out.seek(0), out.truncate()
+        cli.main(["codex"], stdin=io.BytesIO(raw), out=out, now=1000, limits_path=limits_path, override_path=override)
+        self.assertEqual("deny", json.loads(out.getvalue())["hookSpecificOutput"]["permissionDecision"])
+        out.seek(0), out.truncate()
+        self.assertEqual(0, cli.main(["codex", "--snippet"], out=out))
+        self.assertIn("caimander guard codex", out.getvalue())
+
+
 
 
 class AllowTest(Case):

@@ -9,9 +9,9 @@ from datetime import datetime
 from .. import i18n
 from ..files import write_atomic
 from ..i18n import t
-from . import claude, core, install, judge, limits
+from . import claude, codex, core, install, judge, limits
 
-TOOLS = {"claude": claude}  # the next tool is one more entry (and its own module)
+TOOLS = {"claude": claude, "codex": codex}  # the next tool is one more entry (and its own module)
 
 
 READ_LIMIT = 32 << 20  # a hook's input is read up to this much; bigger is read as far as this
@@ -148,9 +148,9 @@ def main(argv, stdin=None, out=None, err=None, now=None,
         argv.remove("--json")
     command, rest = (argv[0], argv[1:]) if argv else ("", [])
     tool = TOOLS.get(rest[0]) if rest else None
-    if command == "claude" and not rest:
+    if command in TOOLS and not rest:
         try:
-            answer = hook(claude, (stdin or sys.stdin.buffer).read(READ_LIMIT), now, limits_path, override_path)
+            answer = hook(TOOLS[command], (stdin or sys.stdin.buffer).read(READ_LIMIT), now, limits_path, override_path)
         except Exception:  # never a reason to stop the tool
             return 0
         if answer.out:
@@ -158,8 +158,8 @@ def main(argv, stdin=None, out=None, err=None, now=None,
         if answer.err:
             print(answer.err, file=err)
         return answer.code
-    if command == "claude" and rest == ["--snippet"]:
-        print(claude.install_snippet(), file=out)
+    if command in TOOLS and rest == ["--snippet"]:
+        print(TOOLS[command].install_snippet(), file=out)
         return 0
     if command == "status" and not rest:
         info = status(now, limits_path)
