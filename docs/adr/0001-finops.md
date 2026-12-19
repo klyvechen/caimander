@@ -18,26 +18,26 @@
 - No billing, invoicing or chargeback. Money here is an estimate at list price. It is not what a provider charges (a flat subscription has no per-token price at all).
 - No conversation text, prompts, diffs or file contents are collected, exported or stored. Only what SPEC sections 7 and 9 already allow: counts, times, model names, ids that passed the name rules.
 - No user directory, single sign-on, roles or permissions inside caimander. Who may read a folder is the operating system's job.
-- No promise against a person or agent set on getting round it. Like the guard (SPEC section 10), this is for slips and for tidy separation, not a security boundary inside one operating-system user (section 6).
+- No promise against a person or agent set on getting round it. Like the guard (SPEC section 11), this is for slips and for tidy separation, not a security boundary inside one operating-system user (section 6).
 
 ## 2. Accounts and workspaces
 
 **Account.** One login at one provider that has its own allowance: for example one Claude login, one Codex (ChatGPT) login. It is not a machine and not a person: one machine can hold several logins (separate config or log folders), and one login can be used on several machines (`laptop` and a remote one).
 
-**Workspace is the unit of isolation. An account is only a label.** A workspace is one config plus the state it owns (section 3). Several accounts may sit in one workspace; they are then **not** isolated from each other: they see each other's cards, usage and budgets, and the account is only a column to count by. Whoever wants two accounts kept apart puts them in two workspaces. `--account <name>` only chooses which workspace's files a command opens; it never filters rows of a workspace that holds several accounts.
+**Workspace is the unit of isolation. An account is only a label.** A workspace is one config plus the state it owns (section 3). Several accounts may sit in one workspace; they are then **not** isolated from each other: they see each other's cards, usage and budgets, and the account is only a column to count by. Whoever wants two accounts kept apart puts them in two workspaces. A workspace has a name of its own, and its config lists the accounts it holds. `--workspace <name>` chooses which workspace's files a command opens; it never filters rows of a workspace that holds several accounts, and there is no `--account` flag (an account name is only looked up to find the workspace it sits in).
 
-**Which account a row belongs to.** It is decided by where the row was read from (its log folder in the workspace's list, section 3), never by anything written in the log:
+**Which account a row belongs to.** It is decided by where the row was read from (its log folder, which the mapping file of section 3 gives to one workspace and one account), never by anything written in the log:
 
 - a reader ignores an `account` inside a log line or usage record (the format does not have one);
 - for a remote machine, the account is the one the local config gives that remote; an account named in the remote's reply is not used, and a reply that names a different one is rejected;
-- a folder is listed under exactly one account; a config that lists one twice is refused.
+- a folder is listed in the mapping file under exactly one workspace and one account; a mapping that lists one twice is refused.
 
 **Two logins that share one config folder are not supported**: their usage cannot be told apart. The docs say so; a setup that does it gets one account.
 
 **Budgets.**
 
 - A weekly allowance (pool) belongs to an account. Its total may cross workspaces, because it is one number (section 4).
-- A project budget (SPEC section 10) is held by the workspace that runs the project. By default each workspace holds its own budget for a project, counted from its own usage. Summing a project over accounts of different workspaces is not done by default; section 4 says what it would need.
+- A project budget (SPEC section 11) is held by the workspace that runs the project. By default each workspace holds its own budget for a project, counted from its own usage. Summing a project over accounts of different workspaces is not done by default; section 4 says what it would need.
 - A card budget stays a reminder.
 
 **One card done by several accounts.** Inside one workspace the card's tokens are summed over accounts and also shown per account. Across workspaces nothing is joined by default. If the user declares a project as shared (`shared_projects`), the roll-up may add, per card id of that project, the numbers of every account (section 4).
@@ -50,16 +50,20 @@
 
 **What a workspace owns** (nothing in this list is read, written or shown by another workspace):
 
-- its config, and the list of folders it reads: log folders (today `~/.claude*/projects`, `~/.codex/sessions`) and status folders (today `~/.caimander/status`). Today these are fixed and shared; with workspaces they are listed per workspace, and a workspace never reads a folder it does not list. The `default` workspace is no exception: it does not read every account's folders; once any other workspace exists its folders are listed like the rest;
+- its config (which does not list folders or agents: the mapping file below is the only place that does). The folders it reads are log folders (today `~/.claude*/projects`, `~/.codex/sessions`) and status folders (today `~/.caimander/status`). Today these are fixed and shared; with workspaces the mapping file gives each folder to one workspace, and a workspace never reads a folder the mapping does not give it. The `default` workspace is no exception: it does not read every account's folders; once any other workspace exists, its folders are in the mapping like the rest;
 - its state folder: `state.db` (ledger, memo, doing history, known cards), `usage.json`, the caches of remote machines, the scan markers;
 - the guard's limits file and override file; the chef-watch state file and its lock; the hook's root for reading a session's own log;
 - its web page port and its token file. With `local_no_token` a separate port is not isolation (any local process can open it), and the docs must say so;
 - the contents of its system notifications (only its own data);
 - its export files (section 4).
 
-**One mapping decides who owns what.** A single file, written only by the user and read by every workspace, lists folder → workspace and agent name → workspace. It is protected like the config file (the guard refuses an agent touching it). Folders are compared by real path **and** by device and inode, so symlinks, case and Unicode forms of a path do not matter. A folder listed for two workspaces, a folder inside another listed folder (nesting), or a folder that cannot be resolved makes the config refused.
+**One mapping decides who owns what, and it is the only source.** A single file, written only by the user and read by every workspace, lists folder → workspace and account, and agent name → workspace. The workspace configs do not repeat it. It is protected like the config file (the guard refuses an agent touching it). Folders are compared by real path **and** by device and inode, so symlinks, case and Unicode forms of a path do not matter.
 
-**herdr is one per machine, shared by every workspace.** A workspace keeps only the agents its config names and drops the rest: not shown, not counted. An agent name belongs to one workspace on a machine; the same name (`dev` in both) in two workspaces is refused when the config is checked. The chef (read-only agent) may only read and prompt names of its own workspace. The allow-list of commands has no argument that picks a workspace: the workspace is the one the chef was started in.
+- A mistake that can be seen in the file itself (a folder listed twice, a folder inside another listed folder, an agent name listed for two workspaces) makes the mapping refused when it is checked.
+- What only shows at run time (a folder that has gone, two folders that resolve to the same one) skips that folder alone and marks it on the board; every other folder and workspace carries on. Otherwise an agent that moves or re-links a folder would stop every workspace's scan, and a limits file gone stale lets everything through (SPEC section 11).
+- **The mapping is the one necessary exception to "never crosses"**, because every workspace has to read it. So a process never prints an entry that is not its own, and that includes the error text of a refused config or mapping: it never repeats another workspace's path or agent name.
+
+**herdr is one per machine, shared by every workspace.** A workspace keeps only the agents the mapping gives it and drops the rest: not shown, not counted. An agent name belongs to one workspace on a machine; the same name (`dev` in both) for two workspaces is refused when the mapping is checked. Two panes on one machine with the same name are unknown: neither is accepted. The chef (read-only agent) may only read and prompt names of its own workspace. The allow-list of commands has no argument that picks a workspace: the workspace is the one the chef was started in.
 
 **What is never allowed to cross workspaces** (not in a file, not in a roll-up, not in a log line):
 
@@ -68,7 +72,7 @@
 - agent names and session ids, paths, the config, keys and tokens;
 - usage broken down by agent or by card of another workspace, other than the shared-project cards of section 4.
 
-**Board and report.** `board`, `usage`, `report` and `guard status` run in one workspace (`--account` picks which, see section 2) and every JSON output says its `account`. No command prints several workspaces' private data together. A page served for one workspace never links to another's.
+**Board and report.** `board`, `usage`, `report` and `guard status` run in one workspace (`--workspace` picks which, see section 2) and every JSON output says its `workspace`. No command prints several workspaces' private data together. A page served for one workspace never links to another's.
 
 ## 4. Export and roll-up
 
@@ -88,19 +92,22 @@
 
 - Fixed fields only; a field it does not know is dropped and never printed.
 - Limits on every number and on the count of rows and files; model names pass the allow-list of SPEC section 12; a file is opened as a regular file only (no link, no pipe), with a size cap.
-- The account of a row is decided by where the file was read from, never by the file's content.
+- The workspace of a row is decided by where the file was read from, never by the file's content. The `account` in a row must be one of the accounts the roll-up's own config lists for that workspace; otherwise the row (the file) is rejected.
 - Where exports are written and read, and their mode (a 0700 folder, 0600 files), are written in `SPEC.md`.
 
 ## 5. Guard and hooks with several workspaces
 
 - The hook picks its workspace at install time: the choice is written into that login's own hook setting (the command names that workspace). At run time nothing else selects it: no environment variable, no working directory. Where it cannot be selected, the hook follows the single-workspace rules (it refuses what it cannot check for a session it knows is limited, as SPEC section 11 says).
 - The guard's self-protection (the files and commands an agent may not touch or run) covers every workspace's config, limits and override file and the mapping file.
-- `guard allow --account <name>` still requires a terminal.
+- `guard allow --workspace <name>` still requires a terminal.
+- A hook installed before the upgrade names no workspace. It reads the `default` workspace's limits file, the one it read before. `guard status` lists every login whose hook names no workspace or names one that does not exist, so the user can see which ones are not yet set.
 - Acceptance (section 7, step 3): after accounts are added, no session is less restricted than it was with one workspace.
 
 ## 6. What this does not protect (said plainly)
 
 All workspaces of one operating-system user can read each other's files. Folder modes (0700) and separate ports stop slips and accidental mixing, not an agent or person who means to read a neighbour. For a real boundary the user runs each account under its own operating-system user, container or machine, and the roll-up takes exports only. Docs and the board must say this wherever they speak of isolation.
+
+An agent name is not an identity either: herdr names can be changed by the agent itself, so the name → workspace mapping is for tidy separation and cannot stop an agent that renames itself.
 
 ## 7. First step: the order of three things, and acceptance
 
@@ -108,11 +115,16 @@ The order is chosen so that each step is small, measurable and does not change a
 
 **Step 1. Versioned usage export with a price table.**
 
-- `caimander usage --export` (JSON, `export_version` 1). The closed field list: `export_version`, `account`, `price_version`, `day`, `model`, `kind`, `input`, `output`, `cache_write`, `cache_read`, `cost`, `currency`, and, for shared projects only, `project` and `card`. Nothing else.
+- `caimander usage --export` (JSON, `export_version` 1). The closed field list, in three kinds of row:
+  - usage rows: `export_version`, `account`, `price_version`, `day`, `model`, `kind`, `input`, `output`, `cache_write`, `cache_read`, `cost`, `currency`, and, for shared projects only, `project` and `card`;
+  - quality rows (from step 2), per day and account, whole numbers only: `tied_branch`, `tied_doing`, `tied_commit`, `unclassified` (tokens tied by each rule of SPEC section 7, and not tied). The split per project or per agent stays inside the workspace and is not exported;
+  - pool rows, per week and account: `pool` (a name that passed the name rule), `pool_budget`, `pool_used`, whole numbers (`pool_used` is `null` for a pool that is not measured). This is what "who is about to run out" needs.
+
+  Nothing else. `day` is a local calendar date `YYYY-MM-DD`; `price_version` is 1 to 32 characters of `a-z 0-9 . _ -`.
 - A price table (`prices`: model prefix, price per million tokens for input, output, cache write and cache read, currency, a date it applies from, a version). Cost is computed in one place only; the board, report and export all read it.
 - A model with no price has cost `null`, never 0. The export says which prices were used so two exports can be compared.
 - `account` exists from version 1 (`default` when none is configured) so step 3 does not change the format.
-- Accept: the only text fields are `account`, `model`, `kind`, `project`, `card`, `currency` and `price_version`, and a test shows each passes its rule (the name rule, the model allow-list, the fixed kind list, the currency code pattern); sums equal `report --week --json`; unknown model gives `null`; an old reader ignores new fields; all of it is in `SPEC.md` before code.
+- Accept: the only text fields are `account`, `model`, `kind`, `project`, `card`, `pool`, `currency`, `day` and `price_version`, and a test shows each passes its rule (the name rule, the model allow-list, the fixed kind list, the currency code pattern, the date and version patterns above); sums equal `report --week --json`; unknown model gives `null`; an old reader ignores new fields; all of it is in `SPEC.md` before code.
 
 **Step 2. Measure how well usage is tied to cards.**
 
@@ -122,21 +134,21 @@ The order is chosen so that each step is small, measurable and does not change a
 
 **Step 3. Several workspaces and isolation (sections 2 to 5).**
 
-- Config for accounts and workspaces, the mapping file, `--account`, the hook choice, the roll-up over exports.
-- Accept: with two fake workspaces, a test starts both, writes distinct cards, budgets, agents and folders, and checks that no output of A (board, report, export, notifications, error text) holds anything of B; a folder mapped twice, nested or reached through a link is refused; the same agent name in two workspaces is refused; a roll-up of two exports equals the sums of the parts and never prints a title, agent name or path, and drops an unknown field and a hand-made file with a wrong account; no session is less restricted than with one workspace.
+- Config for accounts and workspaces, the mapping file, `--workspace`, the hook choice, the roll-up over exports.
+- Accept: with two fake workspaces, a test starts both, writes distinct cards, budgets, agents and folders, and checks that no output of A (board, report, export, notifications, error text) holds anything of B; a folder mapped twice or nested, and the same agent name for two workspaces, make the mapping refused; a folder that goes away or is re-linked while running only skips that folder, the other workspace's scan goes on and its limits file stays fresh; neither the error text of a refused mapping nor any other output of A holds a path or agent name of B; a roll-up of two exports equals the sums of the parts and never prints a title, agent name or path, and drops an unknown field and a hand-made file with a wrong account; no session is less restricted than with one workspace.
 
 Steps 1 and 2 can run in parallel; step 3 starts after the export format of step 1 is in `SPEC.md`.
 
 ## 8. To write in `SPEC.md` before building
 
 1. The closed export field list, the fixed kind list, and the rules for each text field (section 4, section 7 step 1).
-2. How a hook chooses its workspace, what it does when it cannot, which files the guard protects, and that `guard allow --account` needs a terminal (section 5).
+2. How a hook chooses its workspace, what it does when it cannot, which files the guard protects, that `guard allow --workspace` needs a terminal, what a hook that names no workspace reads, and that `guard status` lists such logins (section 5).
 3. That `account` is never read from a log line or a remote reply; how a remote's account is set and what is rejected (section 2).
 4. That two logins sharing one config folder are unsupported (section 2).
 5. Everything a workspace owns (section 3), including web port and token file, the `local_no_token` caveat, notifications, chef-watch state and lock, scan markers, the hook's transcript root and `state.db`.
 6. How the roll-up reads exports: untrusted input, limits, regular files, where files are and their mode (section 4).
 7. The sentence about a single agent or card (section 4).
-8. The folder / agent → workspace mapping file, how it is compared (real path, device and inode), and what is refused (section 3).
+8. The folder / agent → workspace mapping file, how it is compared (real path, device and inode), what makes it refused (what the file shows) and what only skips a folder (what shows at run time), that it is the one necessary exception to "never crosses", and that no output prints an entry that is not its own (section 3).
 
 ## 9. Consequences
 
