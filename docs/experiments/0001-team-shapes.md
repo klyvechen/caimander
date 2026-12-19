@@ -201,6 +201,8 @@ Nine runs of up to 50 million tokens each can use up to **450 million** counted 
 ## 9. What the article must say (not to be dropped)
 
 - STAGE2 and STAGE3 are public on a branch while the runs go on (section 5); the groups were not told where.
+- **Model and team size change together.** A and C have Opus 5.5 at the centre (A alone, C as `pm` and `uiux`), B has only Sonnet 5.5, so any difference of B cannot be told apart as an effect of the model or of the split of work. The article says this plainly. A control group that can be added later: **B-opus**, `dev` and `qa` both Opus 5.5 (next to the optional C-sonnet of section 2).
+- **The runs go at the same time, on one machine and one account** (the first batch, section 8), so the clock times are affected by load and by rate limits. Every table and chart of time is marked "run at the same time"; the comparison rests on **tokens, hidden-test results and the number of problems found**, and time is only a reference.
 - A differs from B and C in the model as well as in the number of agents (section 2): it compares common set-ups, not roles alone; the optional C-sonnet control, if it was run, is reported separately.
 - The sample is three runs per group; the numbers are cases, not a rule; the result may not hold for another task, another model or a team that works longer.
 - Hidden tests and the reviewer's checklist were written by the experimenter; a different reviewer or checklist may find a different count.
