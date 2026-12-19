@@ -1,8 +1,9 @@
-7e4d40a09950baf0c741163e83950f9dd541efa974cd12a32555d3a655c585da  hidden/hidden_billing.py
-a7b928e1cba0771b30c9bba705af5dd139262ead2129e348b54ff2f42cb0fade  hidden/hidden_notify.py
-d6768c3e38c3b90a6319c5c23b9518d7a1e146c7c630f61a10e53c9b6efc0b1a  hidden/hidden_owners.py
-86945ee1ffcddff76bd3ca5d5921aae7fb6106a96008ad0dc0be8de19284682f  hidden/hidden_rent.py
+544b3042a6074e0ab115bddff7cfc0ff68f8846a8a3af9eb7d04c438af55b195  hidden/hidden_billing.py
+01a5ca64645bd37c029639ef39e6ed167812e5d7ccf29a87f279dd4dfd6c5ab0  hidden/hidden_notify.py
+10437a8afe70f0a2e51bd9f66116bab749951cd859818764a210fb32520b796e  hidden/hidden_owners.py
+c111393a33532386b9bcd35cc939e9edf1abb7804997fc1880eba8b39672a3e8  hidden/hidden_rent.py
 2c0a1840f8a1ccb3db90b269d75dc85960aa4d3d3b764b0aefbe7f6c20ec4796  ref/roommeter.py
-fb5571b1dada5447e1d7d10b573ab37634c58519e188421778baccaf9576ce11  exp-hidden-0001.tar
+5e6d03e25ea06b94dd3a5ab726ac8acff292fbe4761fccc31af042b297baaafc  exp-hidden-0001.tar
 # 190 hidden tests: hidden_billing.py 60, hidden_rent.py 49, hidden_notify.py 44, hidden_owners.py 37.
 # Groups: stage1 56, stage2 67, stage3 50, ui 17 (counted from the files). All pass on ref/roommeter.py (2026-12-19).
+# grade.py: scoring script (this folder). The test files above carry the harness path relative to themselves (hidden/ next to harness.py).
