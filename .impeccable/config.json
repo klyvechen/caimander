@@ -32,6 +32,15 @@
         ],
         "createdAt": "2026-12-17T00:00:00.000Z",
         "reason": "uiux judgment: the hatch on the guard bar is a status pattern, not decoration; it marks 'tool calls blocked' and 'guard data stale' apart from solid fills so the levels read without colour (colour-blind requirement in card guard-board)"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "site/**/*.html"
+        ],
+        "createdAt": "2026-12-19T12:56:31.751Z",
+        "reason": "uiux judgment: every hit is header text (#fff, #c3dad7) on the teal band #0e3a40, which the detector reads as the page grey #eef1f0; computed contrast on the real band is 12.4:1 and 8.4:1, and browser screenshots of every page confirm it (design/hub.md, Detector false positives)"
       }
     ]
   }
