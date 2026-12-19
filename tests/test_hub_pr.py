@@ -358,3 +358,99 @@ class WorkflowFileTest(unittest.TestCase):
         head = self.text.split("\nname: hub")[0]
         self.assertIn(".github/", head)
         self.assertIn("Require approval for all outside collaborators", head)
+
+
+class AppTest(GitCase):
+    """The hub's GitHub App (ADR 0002): recognised by its numeric id only; one file and its hash decide."""
+    APP = 424242
+
+    def setUp(self):
+        super().setUp()
+        outside = tempfile.TemporaryDirectory()      # not in the repository under test: it would be part of the pull request
+        self.addCleanup(outside.cleanup)
+        self.app_file = os.path.join(outside.name, "app.json")
+        self.set_app(self.APP)
+
+    def set_app(self, value):
+        with open(self.app_file, "w") as f:
+            f.write(json.dumps({"app_id": value}))
+
+    def sha(self, path):
+        import hashlib
+        with open(os.path.join(self.dir, path), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+    def run_pr(self, sender_id=None, body=None, login="hub-bot[bot]", file="workflows/one/workflow.json"):
+        head = self.git("rev-parse", "HEAD")
+        body = "Approved by a maintainer.\nContent-SHA256: %s\n" % self.sha(file) if body is None else body
+        env = {"PR_BASE": self.base, "PR_HEAD": head, "PR_AUTHOR": login, "PR_OWNER": "the-owner",
+               "PR_AUTHOR_ID": str(self.APP if sender_id is None else sender_id), "PR_BODY": body}
+        return pr.run_from_env(env, app_file=self.app_file)
+
+    def test_the_app_with_one_file_and_the_right_hash_passes_whatever_the_file_says_about_its_author(self):
+        self.flow("one", "someone-the-app-does-not-know")
+        self.commit("add")
+        self.assertEqual(([], None), self.run_pr())
+
+    def test_wrong_or_missing_or_doubled_hash_fails(self):
+        self.flow("one", "x")
+        self.commit("add")
+        self.assertEqual("hub.pr_hash_differs", self.run_pr(body="Content-SHA256: " + "0" * 64)[0][0][1])
+        self.assertEqual("hub.pr_hash_missing", self.run_pr(body="no hash here")[0][0][1])
+        good = self.sha("workflows/one/workflow.json")
+        self.assertEqual("hub.pr_hash_missing", self.run_pr(body="Content-SHA256: %s\nContent-SHA256: %s" % (good, good))[0][0][1])
+        self.assertEqual("hub.pr_hash_missing", self.run_pr(body="see Content-SHA256: " + good)[0][0][1])   # not at the start of a line
+        self.assertEqual([], self.run_pr(body="Content-SHA256: " + good.upper())[0])
+
+    def test_a_second_file_another_path_or_a_deleted_file_fails(self):
+        self.flow("one", "x")
+        self.flow("two", "x")
+        self.commit("two files")
+        self.assertEqual([("(pull request)", "hub.pr_app_one")], self.run_pr(file="workflows/one/workflow.json")[0])
+        self.git("reset", "-q", "--hard", self.base)
+        self.write("notes/readme.md", "x")
+        self.commit("other path")
+        self.assertEqual("hub.pr_app_path", self.run_pr(body="Content-SHA256: " + "0" * 64, file="notes/readme.md")[0][0][1])
+        self.git("reset", "-q", "--hard", self.base)
+        self.flow("old", "x")
+        self.base = self.commit("old exists")
+        os.remove(os.path.join(self.dir, "workflows/old/workflow.json"))
+        self.commit("delete it")
+        self.assertEqual("hub.pr_app_path", self.run_pr(body="Content-SHA256: " + "0" * 64)[0][0][1])
+
+    def test_a_file_too_big_for_a_workflow_is_unreadable_even_with_a_hash(self):
+        self.write("workflows/one/workflow.json", "x" * (pr.MAX_BYTES + 1))
+        self.commit("big")
+        self.assertEqual([("workflows/one/workflow.json", "hub.pr_unreadable")], self.run_pr()[0])
+
+    def test_a_user_whose_login_is_the_apps_but_whose_id_differs_gets_the_ordinary_rules(self):
+        self.flow("one", "somebody-else")
+        self.commit("add")
+        found, error = self.run_pr(sender_id=7, login="hub-bot[bot]")
+        self.assertEqual((None, [("workflows/one/workflow.json", "hub.pr_author")]), (error, found))   # the author rule, not the App path
+
+    def test_with_no_id_configured_there_is_no_app(self):
+        self.set_app(None)
+        self.flow("one", "somebody-else")
+        self.commit("add")
+        self.assertEqual([("workflows/one/workflow.json", "hub.pr_author")], self.run_pr()[0])
+        os.remove(self.app_file)
+        self.assertEqual([("workflows/one/workflow.json", "hub.pr_author")], self.run_pr()[0])
+
+    def test_a_broken_app_file_stops_the_check(self):
+        self.flow("one", "x")
+        self.commit("add")
+        for bad in ("{", '{"app_id": "424242"}', '{"app_id": true}', '{"app_id": 0}', '{"app_id": -3}', '{"app_id": 1.5}', "[]", "{}"):
+            with open(self.app_file, "w") as f:
+                f.write(bad)
+            self.assertEqual(([], "hub.pr_app_file"), self.run_pr(), bad)
+
+    def test_a_sender_id_that_is_not_a_number_is_not_the_app(self):
+        self.flow("one", "somebody-else")
+        self.commit("add")
+        for sender in ("", "abc", "424242 ", "0x67932", "424242.0"):
+            self.assertEqual([("workflows/one/workflow.json", "hub.pr_author")], self.run_pr(sender_id=sender)[0], sender)
+
+    def test_the_repository_file_is_blank_and_valid(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.assertIsNone(pr.app_id(os.path.join(here, "hub", "app.json")))
