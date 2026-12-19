@@ -422,3 +422,13 @@ Written at **2026-12-19T22:06:54+08:00**.
 > Not done, not checked: the tests' code was not read, so C8 is split in two cases; the "goes beyond" of C2, C5 and C10 is judged from the described assertion, and if the real assertion is narrower the conclusion changes with it. `public_tests.py` and `roles/` were not read, so any other agreement given to the groups was not seen.
 
 Summary of Fable's judgment: ambiguous 6 (C1, C3, C6, C7, C8, C9); the test goes beyond the text 4 (C2, C4, C5, C10); not ambiguous 0. For C5 and C8 only a half stands (see the items).
+
+## 15. The blind-review pack
+
+One pack per run, made by `blind_pack.py` and read by the scorer with the fixed instruction `GRADER.md` (both in `0001-team-shapes/`).
+
+- **Code:** the work folder at the first commit that holds `DONE3`, taken with `git archive` (no history, no author, no commit message). Removed: `CLAUDE.md` and other agent files, work lists, role files, `.claude` and similar folders, the copies of `STAGE*.md`, `harness.py`, `public_tests.py`, the `DONE` files, databases. The names of the files and the style of the code stay (they cannot be hidden); a scan lists the lines that still look like a trace of the group (agent or role names, tool names), and the experimenter reads that list before the pack is given out. That list is kept **next to** the pack, never in it.
+- **Code name:** a random code (for example `R7`), different for every pack. The table code to run is kept only in a `0700` folder of the main account.
+- **Screenshots:** the program of the pack is started with a made-up house (two suites, two tenants, a common meter, settled and draft periods, an invoice with a partial payment, notifications) and the main pages are shot at **390 px** and **1440 px** wide as the owner, as the tenant and as a visitor who is not logged in. `PAGES.md` lists every page, the role and the HTTP status (a page that does not exist is shown as 404 or 403, which is a finding).
+- **The reviewer (Fable 5.2)** gets `GRADER.md`, the three `STAGE` files and the pack, and nothing else. It lists problems in five categories (correctness risks, security, data consistency, maintainability, interface) with a place, a reason and a severity (high 3, medium 2, low 1), and answers the fixed checklist of `GRADER.md` (17 items; section 3 lists 16. The weighted problem list is the primary measure of section 13; the checklist answers are reported next to it, not as the problem count). Its answer is one JSON object. **A reviewer's answer is not given back to anybody before all packs of the batch are in.**
+- **Before the first real use**, the instruction was tried once on the reference program, to see that the table can be filled in; that answer is not part of the data.
