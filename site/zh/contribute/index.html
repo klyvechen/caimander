@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>貢獻一個工作流程給 caimander</title>
+<meta name="description" content="分享你的 AI agent 團隊怎麼分工：用 pull request 加一個工作流程檔。內容採 CC BY 4.0，每份都會經過自動檢查和維護者審查。">
+<link rel="canonical" href="https://klyvechen.github.io/caimander/zh/contribute/">
+<link rel="alternate" hreflang="en" href="https://klyvechen.github.io/caimander/contribute/">
+<link rel="alternate" hreflang="zh-Hant" href="https://klyvechen.github.io/caimander/zh/contribute/">
+<link rel="alternate" hreflang="x-default" href="https://klyvechen.github.io/caimander/contribute/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="貢獻一個工作流程給 caimander">
+<meta property="og:description" content="分享你的 AI agent 團隊怎麼分工：用 pull request 加一個工作流程檔。內容採 CC BY 4.0，每份都會經過自動檢查和維護者審查。">
+<meta property="og:url" content="https://klyvechen.github.io/caimander/zh/contribute/">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://klyvechen.github.io/caimander/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: see what every AI agent is doing, and what is waiting on you.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
+<a class="mark" href="../../zh/"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="../../contribute/" hreflang="en" lang="en">English</a>
+<nav aria-label="主選單"><ul>
+<li><a href="../../zh/install/">安裝</a></li>
+<li><a href="../../zh/workflows/">工作流程</a></li>
+<li><a href="../../zh/contribute/" aria-current="page">貢獻</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+</ul></nav>
+</header></div><main id="main"><div class="band"><div class="wrap phead"><h1>貢獻一個工作流程</h1><p>把團隊分工寫下來，下一個人就能省下一個下午。用 pull request 送過來就好。</p></div></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>本頁內容</summary><ol>
+<li><a href="#what">工作流程裡有什麼</a></li><li><a href="#how">怎麼投稿</a></li><li><a href="#review">送出之後</a></li><li><a href="#safe">可以公開分享</a></li><li><a href="#licence">授權</a></li></ol></details>
+<h2 id="what">工作流程裡有什麼</h2>
+<ul>
+<li>要開幾個 agent，以及每個角色做什麼，依交接順序排列。</li>
+<li>每次交接一句話：誰把什麼交給誰。</li>
+<li>需要的角色各附一張建議卡，用純文字寫，讓人直接複製。</li>
+</ul>
+<h2 id="how">怎麼投稿</h2>
+<ol>
+<li>先讀 <a href="https://github.com/klyvechen/caimander/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>，裡面有完整的檔案格式和下面這些規則。</li>
+<li>在你 fork 的 repo 裡加上 <code>workflows/&lt;id&gt;/workflow.json</code>。</li>
+<li>開一個 pull request。</li>
+</ol>
+<h2 id="review">送出之後</h2>
+<ol>
+<li><b>自動檢查：</b>每個 pull request 都會檢查格式、長度和 CONTRIBUTING.md 裡的規則。</li>
+<li><b>維護者審查：</b>每一份合併前都有維護者看過。審查看維護者的時間，不保證多久會處理。</li>
+</ol>
+<h2 id="safe">寫成可以公開分享的樣子</h2>
+<ul>
+<li>用 <code>demo-pm</code>、<code>acme-web</code> 這類虛構名稱。不要寫真實的專案、客戶或機器名稱，也不要放私人連結、金鑰或個人資料。</li>
+<li>建議卡會被貼進別人的 agent。不要要求 agent 略過權限、下載並執行東西，或把資料送到別處。</li>
+</ul>
+<h2 id="licence">授權</h2>
+<p>工作流程內容以 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a> 發布：任何人都可以複製和改寫，但要標明作者。投稿就代表你同意這個授權。caimander 的程式碼仍採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>。</p>
+<h2 id="ask">還不確定？</h2>
+<p>先到 <a href="https://github.com/klyvechen/caimander/discussions">GitHub Discussions</a> 開個討論，描述你的團隊。</p>
+</article>
+<nav class="toc" aria-label="本頁內容"><b>本頁內容</b><ol>
+<li><a href="#what">工作流程裡有什麼</a></li><li><a href="#how">怎麼投稿</a></li><li><a href="#review">送出之後</a></li><li><a href="#safe">可以公開分享</a></li><li><a href="#licence">授權</a></li></ol></nav>
+</div></main>
+<footer class="foot"><div class="wrap">
+<div><p>caimander 是開源軟體。程式碼採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>；工作流程內容採 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站沒有 cookie、追蹤或任何腳本。範例裡的名稱都是虛構的。</p></div>
+<p><a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div></footer>
+</body>
+</html>

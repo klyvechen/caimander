@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caimander: one board for all your AI coding agents</title>
+<meta name="description" content="Each AI agent writes a small status file. caimander shows what every agent is doing, what waits on your decision, and where the tokens went.">
+<link rel="canonical" href="https://klyvechen.github.io/caimander/">
+<link rel="alternate" hreflang="en" href="https://klyvechen.github.io/caimander/">
+<link rel="alternate" hreflang="zh-Hant" href="https://klyvechen.github.io/caimander/zh/">
+<link rel="alternate" hreflang="x-default" href="https://klyvechen.github.io/caimander/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="caimander: one board for all your AI coding agents">
+<meta property="og:description" content="Each AI agent writes a small status file. caimander shows what every agent is doing, what waits on your decision, and where the tokens went.">
+<meta property="og:url" content="https://klyvechen.github.io/caimander/">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:image" content="https://klyvechen.github.io/caimander/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: see what every AI agent is doing, and what is waiting on you.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "caimander", "description": "Each AI agent writes a small status file. caimander shows what every agent is doing, what waits on your decision, and where the tokens went.", "url": "https://klyvechen.github.io/caimander/", "inLanguage": "en", "applicationCategory": "DeveloperApplication", "softwareRequirements": "Python 3.9+", "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/klyvechen/caimander"}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
+<a class="mark" href=""><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="zh/" hreflang="zh-Hant" lang="zh-Hant">中文</a>
+<nav aria-label="Main"><ul>
+<li><a href="install/">Install</a></li>
+<li><a href="workflows/">Workflows</a></li>
+<li><a href="contribute/">Contribute</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+</ul></nav>
+</header></div>
+<main id="main"><div class="band"><div class="wrap hero">
+<div>
+<h1>See what every AI agent is doing, and what is waiting on you.</h1>
+<p class="lede">Each agent writes a small JSON status file. caimander reads those files across projects and machines and shows one read-only board, with the token use beside it.</p>
+<p class="acts"><a class="btn pri" href="install/">Install</a><a class="btn ghost" href="workflows/software-team/">See a workflow</a></p>
+<ul class="facts"><li>Open source, MIT</li><li>Runs on your own machine</li><li>No account, no API key</li><li>Python 3.9+, no dependencies</li></ul>
+</div>
+<figure class="demo">
+<pre class="file"><b>~/.caimander/status/demo-pm.json</b>{
+  <span class="k">"csf"</span>: 0,
+  <span class="k">"agent"</span>: "demo-pm",
+  <span class="k">"project"</span>: "acme-web",
+  <span class="k">"updated"</span>: "2026-12-11T22:30:00+08:00",
+  <span class="k">"tasks"</span>: [
+    {<span class="k">"id"</span>: "pricing",
+     <span class="k">"title"</span>: "Two or three pricing tiers?",
+     <span class="k">"status"</span>: <span class="w">"waiting"</span>},
+    {<span class="k">"id"</span>: "login-page",
+     <span class="k">"title"</span>: "Redesign the login page",
+     <span class="k">"status"</span>: "doing"}
+  ]
+}</pre>
+<div class="via">caimander reads it</div>
+<div class="col">
+<div class="colh"><strong>acme-web</strong><span class="ctr"><span>Waiting</span><b>1</b></span></div>
+<div class="sh w">Waiting on you</div>
+<div class="card w">Two or three pricing tiers?<small>Reply to demo-pm on mac-mini</small></div>
+<div class="sh d">Doing</div>
+<div class="card d">Redesign the login page<small>demo-dev · working</small></div>
+</div>
+<figcaption>Sample data. Names are made up.</figcaption>
+</figure>
+</div>
+</div>
+<section class="wrap sec" aria-labelledby="parts">
+<h2 id="parts">Four parts, one small file</h2>
+<p>The format is the product: anything that can write a file can report to the board.</p>
+<ul class="parts">
+<li><h3>The status file</h3><p>One JSON file per agent: what it is doing, and what only you can decide. The format, CSF v0, is written down in <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">SPEC.md</a>.</p><div class="smp mono">~/.caimander/status/&lt;agent&gt;.json</div></li>
+<li><h3>The board</h3><p>One column per project, with waiting work first. Read-only: no forms, no scripts. A stale, broken or missing file is named in its column, never hidden.</p><div class="smp keys"><span class="sh w">Waiting</span><span class="sh d">Doing</span><span class="sh t">To do</span><span class="sh f">Done</span></div></li>
+<li><h3>The token ledger</h3><p>Token counts come from Claude Code and Codex logs, as numbers only. Branch names tie them to a task; what cannot be placed shows as unclassified.</p><div class="smp"><table class="tok"><thead><tr><th scope="col">Task</th><th scope="col">Tokens</th></tr></thead>
+<tbody><tr><td>login-page</td><td>412.0k</td></tr><tr><td>pricing</td><td>96.4k</td></tr><tr><td>Unclassified</td><td>38.1k</td></tr></tbody>
+<tfoot><tr><td>Total</td><td>546.5k</td></tr></tfoot></table><div class="cap">Sample numbers</div></div></li>
+<li><h3>The usage guard</h3><p>Optional hooks for Claude Code, Codex and agy. At 80% of a weekly budget it warns, at 100% it pauses new work, at 110% it stops tool calls.</p><div class="smp bud"><div class="bt"><span>Running low</span><span>85%</span></div><div class="bar"><i></i></div><div class="cap">1.70M / 2.00M · Sample numbers</div></div></li>
+</ul>
+<div class="gloss"><h3>Words used on this page</h3><dl><div><dt>CSF</dt><dd>Caimander Status Format: the small JSON file each agent writes. v0 is its current version.</dd></div><div><dt>hook</dt><dd>A command your AI tool runs before each step. The usage guard installs one; you can remove it again.</dd></div><div><dt>pipx</dt><dd>A tool that installs Python command-line apps in their own environment, so they do not clash with other Python packages.</dd></div><div><dt>agy</dt><dd>Antigravity CLI, one of the AI coding tools the guard supports, next to Claude Code and Codex.</dd></div></dl></div>
+</section>
+<section class="wrap sec" aria-labelledby="nots">
+<h2 id="nots">What it leaves alone</h2>
+<ul class="nots"><li><b>It does not call any model.</b><span>No API key and no prompts sent anywhere. Agents report; caimander only reads.</span></li><li><b>It does not need an account.</b><span>Install it, run it, open the private link it prints.</span></li><li><b>It does not put your board online.</b><span>It listens on 127.0.0.1. Reaching it from your phone is your own tunnel's job.</span></li><li><b>It is not a lock.</b><span>The guard catches honest slips. An agent running as your user could get round it, so keep your normal permissions.</span></li></ul>
+</section>
+<section class="wrap sec" aria-labelledby="team">
+<h2 id="team">Borrow a team</h2>
+<p>Workflows are written-down team setups: which agents to open, who hands what to whom, and the card text that starts each one.</p>
+<div class="team">
+<ol class="flow" aria-label="demo-pm, demo-uiux, demo-dev, demo-qa, reviewer"><li><span>demo-pm</span></li><li><span>demo-uiux</span></li><li><span>demo-dev</span></li><li><span>demo-qa</span></li><li><span>reviewer</span></li></ol>
+<p><a href="workflows/software-team/">Read the five-agent software team</a> · <a href="workflows/">All workflows</a></p>
+</div>
+</section>
+<section class="close" aria-labelledby="close"><div class="wrap">
+<div><h2 id="close">Install in three steps</h2><p>Teach your agents the format, install with pipx, open the board.</p></div>
+<a class="btn pri" href="install/">Install caimander</a>
+</div></section>
+</main>
+<footer class="foot"><div class="wrap">
+<div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no scripts. Examples use made-up names.</p></div>
+<p><a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
+</div></footer>
+</body>
+</html>
