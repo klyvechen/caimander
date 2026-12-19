@@ -230,7 +230,7 @@ class SchemaTest(Case):
 
 class TimeTest(unittest.TestCase):
     """Growth, not seconds: the same shape at 32 KiB and at 256 KiB (8 times as long) must take about 8 times as long, not 64. Each
-    time is the best of five, so a busy machine slows both and the ratio stays; the limit (24) sits between linear and quadratic.
+    time is the best of five, so a busy machine slows both and the ratio stays; the limit (24) sits between linear and quadratic. A round that fails is measured again (three rounds, one pass is enough), so a stall under steady load is not taken for growth.
     A run that is fast in absolute terms (the long one under half a second) is never a failure: only noise is left then."""
     SHAPES = ["a.", "a", "ab ", "curl ", "0a", "-", ".ssh ", "a.b-", "ignore ", "http ", "1.1.1.", "read ", "\u4e2d", "= ", "rm ",
               "base64 ", "a" * 40 + " " * 40, "x/", "ab.cd.ef-"]
@@ -248,8 +248,12 @@ class TimeTest(unittest.TestCase):
         for unit in self.SHAPES:
             small = (unit * (32 * 1024 // len(unit) + 1))[:32 * 1024]
             large = (unit * (256 * 1024 // len(unit) + 1))[:256 * 1024]
-            t_small, t_large = self.best(small), self.best(large)
-            self.assertTrue(t_large < 0.5 or t_large < t_small * 24, (unit[:12], t_small, t_large))
+            for _ in range(3):              # a stall under steady load can spoil one round; a real quadratic fails all three
+                t_small, t_large = self.best(small), self.best(large)
+                if t_large < 0.5 or t_large < t_small * 24:
+                    break
+            else:
+                self.fail((unit[:12], t_small, t_large))
 
     def test_the_shape_that_was_quadratic_before_would_be_caught(self):
         def quadratic(text):

@@ -416,6 +416,36 @@ class WorkerHardeningTest(RolesBase):
         self.assertEqual(15, worker.DEADLINE)
 
 
+    def test_fetches_that_hang_past_the_deadline_never_pile_up_past_three(self):
+        release, started = threading.Event(), []
+        self.threads_before = threading.active_count()
+
+        def hang(url, timeout):
+            started.append(1)
+            release.wait(10)
+            return b"{}"
+        real = worker._get
+        worker._get = hang
+        self.addCleanup(setattr, worker, "_get", real)
+        self.addCleanup(release.set)
+        for _ in range(worker.MAX_STUCK):
+            with self.assertRaises(worker.SyncError):
+                worker.fetch("https://example.org/MAINTAINERS.json", deadline=0.05)
+        self.assertEqual(worker.MAX_STUCK, len(started))
+        for _ in range(5):                                       # retries while all three still hang: no new thread at all
+            with self.assertRaises(worker.SyncError):
+                worker.fetch("https://example.org/MAINTAINERS.json", deadline=0.05)
+        self.assertEqual(worker.MAX_STUCK, len(started))
+        self.assertEqual(worker.MAX_STUCK, threading.active_count() - self.threads_before)
+        release.set()                                            # the old ones end, and a fetch is allowed again
+        for t in list(worker._stuck):
+            t.join(5)
+        with self.assertRaises(worker.SyncError):                # (the fake answers `{}`, which is not a good file: still a SyncError, but it ran)
+            worker.fetch("https://example.org/MAINTAINERS.json", deadline=2)
+        self.assertEqual(worker.MAX_STUCK + 1, len(started))
+        self.assertEqual(0, worker._still_stuck())
+
+
 class NoOutgoingTest(RolesBase):
     """The web process connects to GitHub for sign-in and to nobody else; the maintainers file is the worker's alone."""
 

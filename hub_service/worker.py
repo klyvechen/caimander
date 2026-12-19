@@ -26,6 +26,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 DEADLINE = 15           # seconds for one fetch from start to end, whatever the other side does
+MAX_STUCK = 3           # fetches past their deadline that are still reading; at this number no new fetch starts
+_stuck = []
+
+
+def _still_stuck():
+    _stuck[:] = [t for t in _stuck if t.is_alive()]
+    return len(_stuck)
 
 
 def _get(url, timeout):
@@ -41,6 +48,8 @@ def _get(url, timeout):
 def fetch(url, timeout=10, deadline=DEADLINE):
     """The parsed and validated maintainers file at `url`. At most 64 KiB is read, the whole call ends within `deadline`
     seconds (a server that sends a byte at a time cannot hold the worker), and any problem is SyncError."""
+    if _still_stuck() >= MAX_STUCK:                 # the other side is hanging on to old fetches: wait for them, pile up nothing
+        raise SyncError()
     box = {}
 
     def work():
@@ -51,7 +60,10 @@ def fetch(url, timeout=10, deadline=DEADLINE):
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
     thread.join(deadline)
-    if thread.is_alive() or "raw" not in box:
+    if thread.is_alive():
+        _stuck.append(thread)
+        raise SyncError()
+    if "raw" not in box:
         raise SyncError()
     raw = box["raw"]
     if len(raw) > maintainers.MAX_BYTES:
