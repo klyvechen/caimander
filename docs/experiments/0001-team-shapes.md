@@ -160,7 +160,7 @@ Neither block says anything about taste in colour or style.
 **Agents do:**
 
 1. (before the first run) delete the plaintext hidden-test copies and helper-agent folders after the tests are verified and check that they are gone; write the **runner** (card `exp-runner`: it starts every `claude -p` process, stamps the times, sends the next part at each `DONE` file, takes the status snapshots, exports the ledger, makes the screenshots) (window times, status snapshots every 30 seconds, ledger export, raw-log cross-check), the sweep, the anonymiser for the blind review, and the scoring script; test each with made-up data.
-2. (each run) the group builds; the wrapper records; the experimenter agent runs the scoring and the sweep, and starts the reviewer on the anonymised copy.
+2. (each run) the group builds; the runner records; the experimenter agent runs the scoring and the sweep, and starts the blind scorer on the anonymised copy.
 3. (after all runs) the experimenter agent makes the tables and the draft of the article with the numbers as they are.
 
 **Order of the runs.** A1, B1, C1 first (the trial, section 7); then, after the user has looked at the results and the cost, A2, B2, C2, A3, B3, C3. Within a round the order is fixed in advance by drawing lots, and the draw is written down.
@@ -205,7 +205,7 @@ Nine runs of up to 50 million tokens each can use up to **450 million** counted 
 - **The runs go at the same time, on one machine and one account** (the first batch, section 8), so the clock times are affected by load and by rate limits. Every table and chart of time is marked "run at the same time"; the comparison rests on **tokens, hidden-test results and the number of problems found**, and time is only a reference.
 - A differs from B and C in the model as well as in the number of agents (section 2): it compares common set-ups, not roles alone; the optional C-sonnet control, if it was run, is reported separately.
 - The sample is three runs per group; the numbers are cases, not a rule; the result may not hold for another task, another model or a team that works longer.
-- Hidden tests and the reviewer's checklist were written by the experimenter; a different reviewer or checklist may find a different count.
+- Hidden tests and the scorer's checklist were written by the experimenter; a different scorer or checklist may find a different count.
 - The tests check behaviour, not taste; a group may do better on what is not tested.
 - What the cap did to each run, and which runs stopped by the cap or the clock.
 - All of the data (ledger exports, status snapshots, final trees, public and hidden results, the checklist answers) and the method, so that a reader can look.
