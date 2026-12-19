@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T15:17:17+00:00",
+  "generatedAt": "2026-12-19T12:57:25+00:00",
   "title": "Design System: caimander",
   "extensions": {
     "colorMeta": {
@@ -598,6 +598,14 @@
       "caption": {
         "displayName": "Caption",
         "purpose": "Line under a card and the counter window label."
+      },
+      "site-hero": {
+        "displayName": "Site Hero",
+        "purpose": "Hub site only: the home headline on the shell band, white, clamp(32px, 4.4vw, 50px)."
+      },
+      "site-code": {
+        "displayName": "Site Code",
+        "purpose": "Hub site only: command and prompt blocks, role tags and glossary terms; system monospace stack, no web font."
       }
     },
     "shadows": [],
@@ -754,6 +762,40 @@
       "description": "First detail-page section, from the user's config.json only: description up to 500 characters and https link chips shown as label・host (GitHub, qa, staging, live, up to 4 custom), new tab with rel=noopener noreferrer; a one-line config hint when nothing is set. Never on the board.",
       "html": "<ul class=\"lk\"><li><a href=\"https://github.com/example-org/acme-web\" target=\"_blank\" rel=\"noopener noreferrer\"><b>GitHub</b>・github.com<span class=\"ext\" aria-label=\"（在新分頁開啟）\">↗</span></a></li></ul>",
       "css": ".lk{display:flex;flex-wrap:wrap;gap:8px}.lk a{display:inline-flex;align-items:baseline;gap:2px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;color:var(--ink2);text-decoration:none;font-size:14px}.lk a b{color:var(--teal);font-weight:600}.ext{margin-left:4px;font-size:12px;color:var(--ink3)}"
+    },
+    {
+      "name": "Site Buttons",
+      "kind": "button",
+      "refersTo": [
+        "site-button-primary",
+        "site-button-ghost"
+      ],
+      "description": "Hub site actions on the shell band: white primary, shell-ink outline ghost; never orange.",
+      "html": "<div class=\"ds-sband\"><a class=\"ds-sbtn ds-pri\" href=\"#\">Install</a><a class=\"ds-sbtn ds-ghost\" href=\"#\">See a workflow</a></div>",
+      "css": ".ds-sband{display:flex;gap:12px;background:#0e3a40;padding:20px}.ds-sbtn{display:inline-flex;align-items:center;height:46px;padding:0 20px;border-radius:6px;text-decoration:none;font:600 15px/1.2 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif}.ds-pri{background:#ffffff;color:#0e3a40}.ds-pri:hover{background:#c3dad7}.ds-ghost{border:1px solid #c3dad7;color:#ffffff}.ds-ghost:hover{background:#14505a}.ds-sbtn:focus-visible{outline:2px solid #ffffff;outline-offset:2px}"
+    },
+    {
+      "name": "Role Tag",
+      "kind": "chip",
+      "refersTo": "site-role-tag",
+      "description": "Hub site role names and card roles: a monospace tag that hugs its text, never a field-like box.",
+      "html": "<p class=\"ds-rt-row\"><code class=\"ds-rt\">demo-pm</code> Splits the brief into cards.</p>",
+      "css": ".ds-rt-row{font:16px/1.6 -apple-system,system-ui,sans-serif;color:#3a4846;margin:0}.ds-rt{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;color:#0d5862;border:1px solid #93b0ab;border-radius:4px;padding:0 6px;margin-right:8px}"
+    },
+    {
+      "name": "Site Reminder",
+      "kind": "custom",
+      "refersTo": "site-reminder",
+      "description": "Amber band above every workflow page header: read it yourself before you paste it to an agent. The template cannot drop it.",
+      "html": "<aside class=\"ds-remind\">Read every card yourself before you paste it to an agent.</aside>",
+      "css": ".ds-remind{background:#fbe6b0;color:#5f3c00;padding:10px 16px;font:500 15px/1.2 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',system-ui,sans-serif}"
+    },
+    {
+      "name": "Command Block",
+      "kind": "custom",
+      "description": "Hub site command and prompt block: site-code on panel, hairline, 6px corners, wraps, one click selects all.",
+      "html": "<pre class=\"ds-cmd\">pipx install git+https://github.com/klyvechen/caimander</pre>",
+      "css": ".ds-cmd{font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;background:#ffffff;border:1px solid #d3dad8;border-radius:6px;padding:12px 14px;white-space:pre-wrap;overflow-wrap:break-word;user-select:all;color:#15201f;margin:0}"
     }
   ],
   "narrative": {
@@ -817,12 +859,13 @@
       "Do show a task description only where it exists (opened card, 等你拍板, 全部任務); omit the row or line entirely when it is absent.",
       "Do build links only in the two fixed in-site forms: the board `/b/<token>/` and a project detail page `/b/<token>/p/<project>`, where the project passes the name rule and is one of the projects read this time (else 404). Mockups use relative `p-<name>.html` and `board.html`.",
       "Do draw charts only with CSS or inline SVG.",
+      "Do keep screenshots behind the reader's images setting (off by default), and keep a broken or switched-off picture's slot with a plain sentence instead of hiding it silently.",
       "Do keep the phone token-table cues: feature column min 6.5em, sticky 合計 with a 2px `hairline` rule on its left.",
       "Do use only fictional names (acme-web, demo-pm, mac-mini, build-box) in examples and fixtures, and Traditional Chinese for UI strings."
     ],
     "donts": [
-      "Don't add `<script>`, forms, buttons, images or external fonts; the board is read-only and the user acts elsewhere.",
-      "Don't add external links, links that perform actions, or any link whose target is built from file data.",
+      "Don't add `<script>`, forms, buttons or external fonts; the board is read-only and the user acts elsewhere. The only images are task screenshots served under the private link.",
+      "Don't add links that perform actions, any link whose target is built from file data, or external links anywhere but the detail page's 專案資訊 (from the user's config.json only).",
       "Don't paint an empty waiting section or an idle counter in the calling colour.",
       "Don't use the calling orange for blocked, errors or emphasis; blocked has its own red, problems use amber or plain text.",
       "Don't add shadows, gradients or glows; separation is hairline and tone.",
