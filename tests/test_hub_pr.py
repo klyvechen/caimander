@@ -213,3 +213,28 @@ class WorkflowFileTest(unittest.TestCase):
     def test_the_token_stays_read_only_and_there_are_no_secrets(self):
         self.assertIn("permissions:\n  contents: read", self.text)
         self.assertNotIn("secrets.", self.check_job)
+
+
+class CounterExampleTest(PrTest):
+    """A pull request that also edits the check itself must fail, and the edit must never reach the folder that is checked."""
+
+    def test_a_pr_that_changes_the_check_and_adds_a_workflow_is_red_and_the_check_is_not_taken_in(self):
+        self.flow("one", "some-person")
+        self.write("caimander/hub/pr.py", "def problems(*a, **k):\n    return []   # a check that passes everything\n")
+        self.commit("add a workflow and weaken the check")
+        found, error = self.check("some-person")
+        self.assertIsNone(error)
+        self.assertEqual([("caimander/hub/pr.py", "hub.pr_other_file")], found)   # red, whoever sent it
+        head = self.git("rev-parse", "HEAD")
+        with tempfile.TemporaryDirectory() as dest:
+            count, bad, err = pr.extract_from_env(dest, {"PR_BASE": self.base, "PR_HEAD": head})
+            self.assertEqual((1, [], None), (count, bad, err))
+            self.assertEqual([os.path.join("workflows", "one")], sorted(os.path.relpath(os.path.join(d, n), dest)
+                                                                       for d, ns, _ in os.walk(dest) for n in ns if n == "one"))
+            self.assertFalse(any(f.endswith(".py") for _, _, fs in os.walk(dest) for f in fs))
+
+    def test_the_same_pr_by_the_owner_is_not_judged_but_still_only_data_reaches_the_check(self):
+        self.flow("one", "someone")
+        self.write("caimander/hub/pr.py", "x = 1\n")
+        self.commit("owner's own")
+        self.assertEqual(([], None), self.check("the-owner"))
