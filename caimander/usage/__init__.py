@@ -318,9 +318,9 @@ def _remember_tasks(state, agents, known, machine, oldest):
         history = state["doing"].setdefault(a.agent, [])
         when = a.updated.timestamp()
         # shortcut: changes between two reads are missed; read more often to catch them.
-        if not history or (history[-1][1] != doing and when > history[-1][0]):
-            history.append([when, doing])
-        cut = [i for i, (t, _) in enumerate(history) if date.fromtimestamp(t) < oldest]
+        if not history or (history[-1][1:] != [doing, a.project] and when > history[-1][0]):
+            history.append([when, doing, a.project])  # older entries have no project: they count for any
+        cut = [i for i, entry in enumerate(history) if date.fromtimestamp(entry[0]) < oldest]
         del history[:max(cut, default=0)]  # keep the last one before the cut: it still applies
 
 
@@ -331,11 +331,13 @@ def _feature(state, project, event):
         if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(task_id), branch):
             return task_id
     doing = None
-    for when, ids in state["doing"].get(event.agent, []):
+    for when, ids, *scope in state["doing"].get(event.agent, []):
         if when > event.when.timestamp():
             break
-        doing = ids
-    return doing[0] if doing and len(doing) == 1 and doing[0] else None
+        doing = ids if not scope or scope[0] == project else None  # the card of another project is not this work
+    if doing and len(doing) == 1 and doing[0] in state["features"].get(project, []):
+        return doing[0]
+    return None
 
 
 def _summary(totals, today, known, shared, machines_read):

@@ -115,6 +115,13 @@ class ClaudeTest(Case):
         self.assertEqual({"login-page": {"demo-dev": 16}, "oauth": {"demo-dev": 17},
                           None: {"demo-dev": 18 + 19}}, u.tables["acme"])
 
+    def test_doing_card_of_the_agents_earlier_project_is_not_this_projects_feature(self):
+        self.run_usage(snap("demo-dev", "other", "oauth", hours_ago=48))
+        self.append(self.LOG, {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
+                    self.assistant("old-place", 1, hours_ago=40))
+        _, u = self.run_usage(snap("demo-dev", "acme", hours_ago=30))
+        self.assertEqual({None: {"demo-dev": 16}}, u.tables["acme"])
+
 
 class CodexTest(Case):
     def test_sums_last_usage_once(self):

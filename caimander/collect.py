@@ -34,7 +34,11 @@ def collect(config):
         except Unavailable:
             problems.append(t("source.unreachable", machine=machine))
             continue
-        machines += 1
+        if isinstance(files, FilesSource) and files.failed_dirs:
+            problems.append(t("source.dirs_unreadable", machine=machine, n=files.failed_dirs))
+            machines += int(files.read_dirs > 0)
+        else:
+            machines += 1
         if herdr:
             try:
                 found = merge(found, herdr.collect(), config.status_required)
