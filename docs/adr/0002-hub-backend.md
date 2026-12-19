@@ -13,7 +13,7 @@
 - **Accounts**: sign in with GitHub (OAuth). No passwords are stored, ever.
 - **A review queue**: maintainers approve or return a submission, with a reason the contributor can read.
 - **Likes and favourites**, and **search** over the published workflows.
-- Later, an **enterprise edition** (ADR 0001: several accounts, token reconciliation). It shares only the account table with the public hub (section 11); its data and its permissions are separate.
+- Later, an **enterprise edition** (ADR 0001: several accounts, token reconciliation). It shares only the GitHub identity (the numeric id) with the public hub (section 11); its data and its permissions are separate.
 
 **Not.**
 
@@ -45,7 +45,7 @@ contributor --(form or API)--> backend: size limits, hub check, rate limit
                    returned + reason                   approved: the hash is fixed
                    (contributor sees it,                   |
                     may edit and resubmit)       worker (own system user) writes the file
-                                                 to the App's own fork and opens a PR
+                                                 to the bot account's fork and opens a PR
                                                  from the fork to this repository
                                                          |
                        CI treats it as an untrusted fork: hub check, pr-check,
@@ -54,7 +54,7 @@ contributor --(form or API)--> backend: size limits, hub check, rate limit
                                       main branch -> static pages, llms files, sitemap
 ```
 
-- **The service opens a pull request from its own fork; it never pushes to this repository.** There is no "direct commit" option: the human merge, branch protection and CI stay the only way into `main`. Section 8 says what permissions the GitHub App has.
+- **The service opens a pull request from a fork; it never pushes to this repository.** A GitHub App cannot own a fork, so the fork belongs to a **dedicated bot account or organisation** (never a person's own account) and the App is installed on it and on this repository. There is no "direct commit" option: the human merge, branch protection and CI stay the only way into `main`. Section 8 says what permissions the App and the bot account have.
 - **Who is the author.** The `author` in the written file is set by the backend from the signed-in session's GitHub login. Whatever the submitted text says there is replaced (the form does not offer the field). `contributors` may list only the submitter's own login; any other login is listed only after a maintainer has confirmed, in the queue, that this person agreed. The licence statement (CC BY 4.0, the box of the PR template) is made by the submitter in the form and stored with the submission.
 - **Approval is bound to the content.** The queue shows the exact bytes that will become `workflow.json` and their SHA-256. Approval stores that hash. The worker hashes the file again before it opens the pull request, and the PR text carries the hash; CI recomputes it from the file and fails the check if they differ. Any edit after approval makes the submission `pending` again.
 - **A maintainer cannot approve their own submission.** Another maintainer must. With one maintainer only, their own workflows go through an ordinary pull request as today.
@@ -65,7 +65,7 @@ contributor --(form or API)--> backend: size limits, hub check, rate limit
   - An id is reserved when the first draft is saved, for that user only; a reservation unused for 30 days is released. An id that exists in git or is reserved or pending is refused to anyone else. A maintainer can release a reservation or mark an id as reserved (names that would pass as official ones, for example the project's own name).
   - First come, first served at the draft stage; once published, the owner row stays until a maintainer reassigns it.
 - **States**: `draft` → `pending` → `returned` (with a reason; back to `draft`) or `approved` → `pr_open` → `published`. Also `scan_failed` (the check at approval failed with the current rules: back to the maintainer and the contributor with the rule messages), `closed` (the pull request was closed without merging: the maintainer's reason is copied from the PR; the contributor may resubmit; nothing is reopened automatically) and `withdrawn`. Only `published` is public, and "public" means "merged into git".
-- **Opening the pull request is publication.** A pull request, and the App's fork it comes from, is public the moment it is opened and cannot be recalled (GitHub keeps what was public, and other people may have copied it). So approval in the queue is the point of no return, and the form and the privacy notice say so before submission (section 9).
+- **Opening the pull request is publication.** A pull request, and the bot account's fork it comes from, is public the moment it is opened and cannot be recalled (GitHub keeps what was public, and other people may have copied it). So approval in the queue is the point of no return, and the form and the privacy notice say so before submission (section 9).
 
 ## 4. Parts and data
 
@@ -75,12 +75,12 @@ contributor --(form or API)--> backend: size limits, hub check, rate limit
 | App (web process) | At `app.hub.example.org` (a separate address). It serves its own pages and the JSON API: sign-in, submissions, queue, likes, favourites, search, account page. It has no GitHub key. |
 | Database | One SQLite file (WAL). Users, sessions, submissions, reviews, likes, favourites; a search index over published workflows. |
 | Worker | A separate process under a separate system user, the only one that can read the GitHub App's private key. It takes approved submissions from the database, opens pull requests, and polls GitHub for their state. It makes outgoing calls only. |
-| GitHub App | Opens pull requests from its own fork; read access to pull requests for the status poll. |
+| GitHub App and bot account | The bot account owns the fork; the App is installed on it and on this repository, writes the file to the fork and opens the cross-repository pull request; read access to pull requests for the status poll. |
 | GitHub OAuth app | Sign-in only. A different registration from the App, with different secrets. |
 
 **Why two addresses.** The static site has no cookie and no script, and keeps saying so. The sign-in cookie is set by the app address only (host-only, no `Domain`). This also keeps a bug in the app away from the pages that AI crawlers and readers see.
 
-**Likes.** The app counts them; the static pages show no like counts in this version (a count would need either a script or a rebuild per like). If the user wants counts on static pages later, the build may read a public `likes.json` the app publishes once an hour. Likes are never used to rank or sort anything (section 8).
+**Likes.** The app counts them; the static pages show no like counts in this version (a count would need either a script or a rebuild per like). If the user wants counts on static pages later, the build may read a public `likes.json` the app publishes once an hour. Reading it at build time changes SPEC 15's rule that the build uses no network (see section 13, item 12). Likes are never used to rank or sort anything (section 8).
 
 **Search** runs over the published workflows only (title, summary, role names, industry), built from the same files as the pages, on the app address. With SQLite it is an FTS5 table rebuilt after each publish. Every query is split into words and each word is passed to FTS5 as a quoted literal phrase: no query operators, no column filters, no wildcards a user can type. A length limit applies. Results show titles as data (escaped), never as markup.
 
@@ -96,6 +96,7 @@ contributor --(form or API)--> backend: size limits, hub check, rate limit
   - **A removal takes effect at once**: at the next refresh the user's role drops and **all their sessions are deleted**, so an open queue page of theirs is refused on its next action. Every maintainer action also checks the role cache's age and refuses if it is older than 15 minutes (fail closed). An admin can force a refresh from the admin interface.
   - **Nobody approves their own submission** (checked on the numeric id).
 - **Maintainer sessions are young**: an action in the queue needs a session younger than 12 hours, else the user signs in again.
+- **Who reads the file.** The worker (not the web process) fetches `MAINTAINERS.json` from the main branch of the public repository over HTTPS and writes the role cache; the web process only reads the cache.
 - **Enterprise later.** See section 11. The public hub's data stays outside every workspace.
 
 ## 6. Options for where it runs
@@ -132,7 +133,7 @@ If the user would rather have no machine to look after, **(b) is the second choi
 | Attack or outage | the operator on duty, with the repository owner as second; the admin interface is reached over the tailnet | acknowledge within the target time the user sets (section 13) |
 | Contact | one published address (security and privacy, `SECURITY.md` and the privacy notice) read by the operator | answered within 30 days at the latest; security reports acknowledged in 3 days |
 
-**If the server is down, the static site still works.** Workflow pages, articles, `llms.txt`, the sitemap and everything a reader or a crawler uses are plain files that do not call the backend. What pauses is only signing in, submitting, likes and favourites, search and the queue. Nothing is lost on the way: drafts are in the database, and the worker retries opening pull requests when it is back.
+**If the server is down, the static site still works.** Workflow pages, articles, `llms.txt`, the sitemap and everything a reader or a crawler uses are plain files that do not call the backend. What pauses is only signing in, submitting, likes and favourites, search and the queue. **An outage loses nothing**: drafts are in the database, and the worker retries opening pull requests when it is back. **A restore from backup loses at most one day**: what was written since the last daily backup (a draft, a like, a new submission) is gone; the records that leave the machine at the moment they happen (approvals, deletions and blocks, section 8) are not.
 
 **Monthly cost ceiling.** The user sets a number (section 13). The design must fit under it with one machine, backups and a domain; nothing in it scales its cost with traffic. If a bill nears the ceiling, the operator tells the user before anything is changed.
 
@@ -145,7 +146,7 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 **What faces the internet.**
 - **Only port 443.** The firewall drops everything else. Certificates are obtained with a method that needs only 443 (TLS-ALPN-01 or DNS-01), so port 80 stays closed.
 - **SSH is not on the internet**: it listens only on the tailnet (or on a local address reached by a console), with keys only; no password login, no root login. If the user cannot use a tailnet, SSH is limited to listed addresses and keys only.
-- **The admin interface is not public.** It listens on the tailnet or on localhost only and is not reachable from the app address.
+- **The admin interface is not public, and is not open to everyone on the network either.** It listens on the tailnet or on localhost only, not reachable from the app address. The tailnet's access rules (ACL) let only the operators' devices reach it, and it asks who is calling (the tailnet identity, or a separate sign-in) and allows only listed operators. **Every action records the operator** in the audit log. The protection of the tailnet account itself is a decision in section 13.
 - The services run as unprivileged users with the code directory read-only; only the data directory is writable. The worker and the web process are different system users.
 - **Host hardening list** (done once, then monitored): automatic security updates; the firewall rule above; the SSH settings above; no other listening port (checked by a monthly scan from outside, and an alert on any change); time sync; disk and memory alerts; an uptime check of the static site and of the app address from outside; an alert on failed-login bursts; a minimal set of installed packages; the proxy and `sshd` log settings of the Logs paragraph below.
 
@@ -167,7 +168,7 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 - **Rate limits** per account and per address (sliding window) on sign-in, submissions, likes and search, stricter for new accounts. A cap on open drafts and pending submissions per account (for example 5 and 3).
 - **A cap on pending submissions for the whole queue** (for example 50), after which new submissions are refused with a fixed code and a message that the queue is full. **A pause switch** (admin interface only) stops intake at once, for an attack or a flood; sign-in, reading and the maintainers' work continue.
 - **Limits** on every input: 128 KiB per body, the format's own sizes (SPEC 15.1), a ceiling on search query length, 20 search requests a minute, no regular expression built from user input.
-- **Spam and abuse**: the GitHub account must be a few days old to submit (decision in section 13); the same text returned twice is refused; maintainers can block an account (the block is in the audit log and kept as a keyed hash of the numeric id).
+- **Spam and abuse**: the GitHub account must be a few days old to submit (decision in section 13); a submission that was returned and is sent again unchanged is refused; maintainers can block an account (the block is in the audit log and kept as a keyed hash of the numeric id).
 - **Likes** need a signed-in user and an id that exists among the published workflows (anything else is refused). They are never used to rank, sort or recommend.
 - Nothing a contributor sends is public **before approval**: the queue, the drafts and the reasons are visible only to their author and to maintainers.
 
@@ -178,15 +179,16 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 - No part of a submission is ever put into a prompt, a command line, a shell, a file path or an SQL string. SQL uses bound parameters only; file names come from the id (a checked name, `[a-z0-9-]`), never from the text.
 
 **The GitHub App.**
-- **Least permission.** The App writes only to **its own fork** of this repository (contents write on the fork), and on this repository it has only **pull requests: write** (to open the cross-repository pull request and read its state) and metadata read. It has **no `workflows` permission**, no administration, no contents write on this repository, no secrets.
-- Its pull requests are **untrusted forks to CI**: the workflow runs with the `pull_request` event and a read-only token, never with secrets, and runs the repository's own code against the one changed file, never scripts from the fork.
+- **Least permission.** The bot account's fork is where the file is written (contents write on the fork only). The App has on this repository only **pull requests: write** (to open the cross-repository pull request and read its state) and metadata read. It has **no `workflows` permission**, no administration, no contents write on this repository, no secrets. The pull requests are opened with **"allow edits by maintainers" off**.
+- Its pull requests are **untrusted forks to CI**: the workflow must run with the `pull_request` event and a read-only token, never with secrets, take its own code from the base branch only, and read from the pull request only the one file `workflows/<id>/workflow.json`, as data. **This is a requirement of step 1 in section 12 and is not true of today's `hub-workflow.yml` until that step is done.**
 - **The private key** is readable only by the worker's system user (file mode 0400, not in the repository, not in the web process's environment). The web process cannot open pull requests; it can only write rows.
-- **If the key leaks**: an attacker could open spam pull requests and write to the App's fork. They cannot merge, cannot push to this repository, cannot change `MAINTAINERS.json` and cannot touch Actions (no `workflows` permission), and every merge still needs the owner. Response: revoke the key in the App's settings and create a new one (minutes), pause intake, rotate, then check: list every pull request and commit by the App on GitHub and compare with the `audit` table; any that has no approved submission with a matching hash is closed and examined; the owner also reads the diff of everything merged since the last known good day.
+- **If the private key leaks, or the web process is broken into (so the database can be written)**: an attacker can open a pull request that looks approved, **with any content and any author name**. The hash check in CI guards against accidents only, because the attacker writes both sides. They still cannot merge, cannot push to this repository, cannot change `MAINTAINERS.json` and cannot touch Actions (no `workflows` permission). So **before merging, the owner checks in the admin interface that the hash in the pull request was approved by a named maintainer**, against the append-only record of approvals that left the machine when each approval happened (an intruder on the server cannot rewrite it). Response: revoke the key in the App's settings and create a new one (minutes), pause intake, rotate, then check: list every pull request and commit by the App on GitHub and compare with that record; any with no approved submission and matching hash is closed and examined; the owner reads the diff of everything merged since the last known good day.
+- **If the bot account is taken over** (password, token or its second step stolen): the attacker can write to the fork and open pull requests the same way, with the same limits and the same check before merge. Response: reset the account's credentials, remove the App's installation and install it again, check the fork's commits, and do the same listing as above. The bot account uses two-step sign-in and is held by the owner (decision in section 13).
 - **The worker is repeatable.** Opening a pull request is keyed by submission id and hash: before creating a branch or a pull request it looks for an existing one, so a retry, a crash or a restored backup cannot open a second.
 - **PR state is polled** by the worker (outgoing calls only, every few minutes); there is no webhook and no inbound endpoint for GitHub.
 
 **Secrets.**
-- OAuth client secret, App private key, backup keys and the keyed-hash key live in the host's secret store or in files readable only by the service user that needs them, **never in the repository** (the pre-push check already refuses secret-shaped strings). Rotated on a schedule and at once on any suspicion.
+- OAuth client secret, App private key, backup keys and the key of the keyed hashes live in the host's secret store or in files readable only by the service user that needs them, **never in the repository** (the pre-push check already refuses secret-shaped strings). Rotated on a schedule and at once on any suspicion, **except the keyed-hash key**: rotating it would make the old block and deletion hashes unmatchable, so it is not rotated; if it leaks, those hashes could be matched against known numeric ids (they are small numbers), which the notice treats as a limit of pseudonymisation (section 9). If it must be replaced, the old lists are recomputed from the off-machine copies only while the old key is still held.
 
 **Backups and recovery.**
 - A consistent copy of the database **every day** (SQLite online backup), encrypted before it leaves the machine, stored **off the machine under a different account**, 30 days of history.
@@ -194,7 +196,7 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 - **The backup credential can only write, not delete or overwrite** (or the bucket keeps versions or an object lock), so an intruder on the server cannot destroy the backups.
 - **A failed or missing backup raises an alert** (a heartbeat the operator watches, not a silent log line).
 - **A restore is tried once a month** on a scratch machine: open the newest backup, start the app against it, check the row counts and one known submission. The steps are written down.
-- **After any restore**: delete **all sessions**, re-apply the deletion ledger (accounts deleted since the backup, from the `deletions` hashes kept with the monitoring copy, so deleted people do not come back), and let the worker's idempotent check reconcile open pull requests.
+- **After any restore**: delete **all sessions**, re-apply the deletion and block lists (accounts deleted or blocked since the backup, from the **append-only copy that leaves the machine at the time of each deletion or block**, so deleted people do not come back and blocked ones stay blocked), and let the worker's idempotent check reconcile open pull requests. Approvals are sent off the machine the same way, append-only.
 - The git repository is itself a complete copy of everything public. The service can be rebuilt from git plus a backup plus the secrets; the runbook says how.
 
 **Logs.**
@@ -214,6 +216,10 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 | GitHub login | shown as the author; matched against `author` in the file | until the account is deleted (the author line in a published workflow stays in git, see below) |
 | GitHub account creation date | the minimum-age check | until the account is deleted |
 | Hub account created, last sign-in, role cache | housekeeping and permissions | as above; last sign-in rounded to the day |
+| Workflow owners (workflow id, owner numeric id) | who may edit or remove a workflow | until the workflow is removed; when the owner's account is deleted the row becomes "no owner" (maintainers only) |
+| Id reservations (id, user, expiry) | stop id squatting | released after 30 days unused, or when the account is deleted |
+| Reviews (submission, maintainer numeric id, decision, approved hash, time) | accountability | 2 years; the maintainer is shown as the internal id |
+| Licence statement (CC BY 4.0, time) | the submitter's declaration | with the submission; for a published one it is also in the pull request in git |
 | Consent record (notice version, time) | proof that the person accepted the notice | until the account is deleted |
 | Session token hash, expiry | sign-in | until expiry or sign-out |
 | Submissions, scan results, maintainers' reasons | the work itself | drafts: until deleted by the user or 90 days after the last edit; returned ones 90 days; published: in git |
@@ -230,6 +236,8 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 **Inactive accounts are deleted automatically** after 24 months without a sign-in. The privacy notice says so; there is no email to warn them, so the period is long and stated.
 
 **Deleting and exporting.** A page and an API call (`DELETE /api/me`) delete the user's row, sessions, likes, favourites, drafts and returned submissions at once, anonymise the audit entries, and add the keyed hash to the deletion ledger. `GET /api/me/export` returns the person's own fields and submissions as JSON. **What is already in git cannot be erased from there**: a published workflow is licensed CC BY 4.0 and carries the author's login in `workflow.json`. The notice says so before the first submission, and offers the choice: on request a maintainer replaces the login in the current file with a placeholder and notes the change; the history keeps the old commit, which is a limit of git that the notice states plainly. **A pull request already opened, and the fork it came from, are public and cannot be recalled** (section 3); the notice says that too, and the form says it before the person presses submit. The service never promises erasure of public history.
+
+**Deleting an account with submissions in progress.** Drafts, pending, returned and approved-but-not-yet-opened submissions are deleted at once (nothing of them is public). If a pull request is already open, the worker closes it and the submission becomes `withdrawn`, but **what was public stays public** (the closed pull request and the fork's commits remain visible on GitHub), and the deletion page says so before it asks for confirmation. A published workflow stays in git as described above.
 
 **The privacy notice** (a page, in both languages, linked from every form and from the footer) must state:
 
@@ -262,7 +270,7 @@ Each state-changing route needs the session and the CSRF token of section 8.
 
 An earlier draft of this ADR said the enterprise edition would share "the same accounts and permissions". That promised too much. What is promised now:
 
-- **Shared: only the account table** (the GitHub identity and the sign-in). A person signs in once.
+- **Shared: only the identity** (the GitHub numeric id). The enterprise edition has **its own sessions, its own address and its own OAuth registration**; a person signs in to each separately, and a session of one is never valid for the other.
 - **Not shared: data and permissions.** A workspace (ADR 0001) keeps its data **in its own database file at least, and better in its own process or on its own host**, so that a flaw in the public hub's code or a leak of the public database does not reach it. The public hub's database holds no workspace data.
 - **Separate role names.** Hub roles are `hub_user`, `hub_maintainer`, `hub_admin`. Workspace roles are `ws_member` and `ws_admin`, named and stored apart. **A hub admin has no power over any workspace**, and a workspace admin has none over the hub.
 - Token reconciliation (ADR 0001) arrives as signed exports from each workspace's own caimander; a workspace receives numbers only (SPEC 9 fields), never text.
@@ -270,11 +278,11 @@ An earlier draft of this ADR said the enterprise edition would share "the same a
 
 ## 12. Steps, each starting with SPEC
 
-1. **Change SPEC 15's `pr-check` first** (before any backend code): it learns to recognise the GitHub App **by its numeric id only** (a value in a repository file only the owner can change; the login is never trusted). For a pull request from the App, the check that the PR's author is the workflow's author is not applied, because the backend is responsible for `author` (section 3); instead the check requires exactly one changed file, `workflows/<id>/workflow.json`, and compares the SHA-256 in the PR text with the file's. Any other author keeps today's rules.
+1. **Change SPEC 15 first** (before any backend code). (a) `pr-check` learns to recognise the GitHub App **by its numeric id only** (a value in a repository file only the owner can change; the login is never trusted). For a pull request from the App, the check that the PR's author is the workflow's author is not applied, because the backend is responsible for `author` (section 3); instead the check requires exactly one changed file, `workflows/<id>/workflow.json`, and compares the SHA-256 in the PR text with the file's. Any other author keeps today's rules. (b) `hub-workflow.yml` is changed so that its code is checked out from the **base branch** only; from the pull request it takes only `workflows/<id>/workflow.json`, read as data; the list of changed files comes from `git diff` against the base, never from the pull request's own files. Until (b) is done, nothing in this ADR may be described as already true of CI.
 2. SPEC section 16 (API and states), the privacy notice text, the host runbook (deploy, backup, restore, rotate keys, incident steps, the monthly restore trial), `MAINTAINERS.json` with its CODEOWNERS and branch-protection rules.
 3. Sign-in, sessions, CSRF, rate limits, audit, the maintainer-file sync; no feature yet. Review focused on section 8.
 4. Submissions: form and API, `hub check` on arrival, the queue with the framed view, ownership and id reservation, return reasons.
-5. The GitHub App and the worker: fork, cross-repository pull request, hash, polling, states `closed` and `scan_failed`.
+5. The GitHub App and the worker: fork under the bot account, cross-repository pull request, hash, polling, states `closed` and `scan_failed`. **Before building it, test the whole path by hand with the real accounts**: the fork owned by the bot account, the App's installation on both, the pull request from the fork, "allow edits" off, and what CI does with it.
 6. Likes, favourites, search.
 7. Launch checklist: restore test, key-rotation test, key-leak drill (revoke, list the App's pull requests, compare), privacy notice reviewed, a security contact, a load test within the limits above, a test that the static site works with the app switched off.
 8. Enterprise work, as its own ADR and steps.
@@ -285,11 +293,11 @@ An earlier draft of this ADR said the enterprise edition would share "the same a
 2. **Domain and addresses**: the registered domain, and the two names (the static site and the app, for example `hub.example.org` and `app.hub.example.org`). A domain costs about $10 to $20 a year.
 3. **Monthly cost ceiling** for the first year, and who pays. Rough: $10 to $20 a month for (a) with backups, $10 to $30 for (b). The design must stay under the number the user sets.
 4. **Who operates it**: the person (or people) for the duties of section 7, the second person for incidents, the target time to acknowledge an outage or attack, and the published contact address.
-5. **Who the maintainers are**: the repository owner as admin, the first maintainers (by GitHub account; the file will hold their numeric ids), and how many are needed so that a review does not wait on one person and nobody approves their own work, with the target answer time.
+5. **Who the maintainers are**: the repository owner as admin, the first maintainers (by GitHub account; the file will hold their numeric ids), how many are needed so that a review does not wait on one person and nobody approves their own work, the target answer time, and **who merges** the pull requests (the owner alone, or the maintainers too; the maintainer file is always owner-only).
 6. **Minimum GitHub account age** to submit (recommended: 7 days) and the per-account and whole-queue caps.
 7. **The operator in the privacy notice**: a person or an organisation, the contact address, who answers deletion requests.
 8. **Legal read-through** of the privacy notice and the terms before launch, by whom.
 9. **Security contact**: an address and a policy for reports (recommended: a `SECURITY.md` and a monitored address).
 10. **Data location and retention**: confirm the retention times in section 9 (including 24 months of inactivity before automatic deletion), or change them.
-11. **Who holds the offline backup key**, and where the second copy of it is kept.
-12. **Likes on the static pages**: not shown in this version (recommended), or shown through an hourly public `likes.json` read at build time.
+11. **Who holds the offline backup key**, and where the second copy of it is kept. Also **which account owns the fork** (a bot account or organisation) and who keeps its credentials, with two-step sign-in. And **the tailnet account**: who is its administrator, that it uses two-step sign-in, and which devices the access rules allow to reach the admin interface.
+12. **Likes on the static pages**: not shown in this version (recommended), or shown through an hourly public `likes.json`. The second needs a change to SPEC 15's rule that the build uses no network: CI would fetch the file before the build and hand it in, and the build itself would still read only local files.
