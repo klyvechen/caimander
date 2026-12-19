@@ -373,6 +373,7 @@ Read from environment variables only; no secret and no host name is in the repos
 | `HUB_ADDRESS_KEY` | the secret of the daily address hash (16.10) | required, at least 32 characters |
 | `HUB_ID_HASH_KEY` | the secret of the hash of a GitHub numeric id, used for blocks and the deletion list (16.12). **It is never rotated** (a new one would unblock everybody), so it is not the address key and may not equal it | required with the sign-in settings, at least 32 characters |
 | `HUB_APPENDER_SOCKET` | the local socket of the appender (16.13), an absolute path | optional; without it a block or an approval cannot be made (fail closed) |
+| `HUB_ADMIN_PORT`, `HUB_ADMIN_HEADER`, `HUB_ADMIN_OPERATORS` | the admin program only (16.14): its port (1024 to 65535, not `HUB_PORT`), the header the tailnet proxy sets, and the list `identity:number,...` | all three needed for the admin program; it also needs `HUB_ID_HASH_KEY` |
 | `HUB_HOST` | where to listen | default `127.0.0.1`; only this machine (`127.0.0.1`, any `127.x.x.x`, `localhost`) is accepted until the launch checklist of the plan is done: **the service binds no public address**. IPv6 (`::1`) is refused because the local server speaks IPv4 only |
 | `HUB_OAUTH_CLIENT_ID`, `HUB_OAUTH_CLIENT_SECRET`, `HUB_OAUTH_REDIRECT` | the GitHub OAuth app of ADR 0002 (not the GitHub App) and the **one fixed address** GitHub sends the person back to, for example `https://app.hub.example.org/auth/github/callback` | all three or none; without them the sign-in routes answer `not_configured`. The redirect is written the way a browser writes an origin: the host is made lower case, a default port (80, 443) is dropped, and an address with a user name, a query or a fragment is refused. Plain `http` is accepted only for this machine (the local demo); its scheme and host are the `Origin` the service accepts (16.8) |
 | `HUB_GITHUB_URL`, `HUB_GITHUB_API_URL` | where GitHub is, so a test can point at a fake one | optional; default `https://github.com` and `https://api.github.com`; written in the same plain form; `http` only for this machine, so a test can point at a fake one |
@@ -506,3 +507,23 @@ Anything else (a key more or fewer, a wrong type, a number written as text, a `t
 **The web process** sends a line with `record.send` and **fails closed**: no answer, a refusal or no socket is `record_unavailable` and the action is not done. This file is allowed to import `socket` for the local socket only (a source test says so). **The off-machine copy** (a remote append target or a shipped log) is host work in S14; this version writes the local file and nothing leaves the machine yet. After any restore the deletion and block lists are re-applied from that copy (ADR 0002 section 8).
 
 **Leftover risk** (plan, section 5 item 6): a web process that is broken into can ask the appender for a **false** approval from then on; it cannot remove or change a line already there.
+
+### 16.14 The admin program
+
+`python3 -m hub_service.admin` is a **separate program with its own port** (`HUB_ADMIN_PORT`, default 8766, never the same as `HUB_PORT`), bound to this machine's IPv4 loopback like the public one. It has **no public route** (a test: `/api/health`, `/api/me` and the sign-in routes are 404 there, and no `/admin` route exists on the public listener). The proxy of the host (a tailnet gate, plan S14) is the only thing that reaches it; the public proxy must never forward to this port.
+
+**Who is calling.** The tailnet proxy puts the caller's identity in one header, named by `HUB_ADMIN_HEADER`. `HUB_ADMIN_OPERATORS` lists `identity:number` pairs (for example `demo-op:7,demo-two:8`; identities of letters, digits, `.`, `_`, `@`, `-`; every identity and every number different). A request whose header is missing or is not exactly a listed identity is `401 unauthorized` on **every** route, before anything is read or done. The number is the operator in the audit log (`admin:<n>`). A `POST` must be `application/json` with an object body (`{}` when it has no fields), which a browser form or a cross-site page cannot send without a preflight that this listener never answers. **Honest limit:** the header is only as good as the network in front of it: anyone who can reach the port directly can write it, so the port is reachable by the proxy alone (loopback, and the host's rules in S14); a person with a shell on the machine is already trusted with the database.
+
+| Route | Does | Audit row |
+|---|---|---|
+| `GET /admin/state` | `{"paused": bool}` | none (a read) |
+| `POST /admin/pause`, `/admin/resume` | the switch of 16.12, at once | `pause` / `resume` |
+| `POST /admin/block` `{"github_id", "reason"}` | a block as in 16.12 (the record first; `record_unavailable` and nothing done if it cannot) | `block` |
+| `POST /admin/unblock` `{"github_id"}` | the reverse | `unblock` |
+| `POST /admin/refresh-roles` | the worker syncs at its next look (16.11) | `refresh_roles` |
+| `GET /admin/audit?limit=n` | the newest rows first (1 to 200, default 50): id, time, actor, action, target | none |
+| `GET /admin/approval?hash=<64 hex>` | who approved this content hash | `lookup` |
+
+A body with a field more or less than listed, a number written as text or as `true`, or a reason outside `spam`, `abuse`, `other` is `400 bad_json`. No route lists, reads or returns a submission's text; the audit holds only what 16.12 says.
+
+**The approval lookup answers from the off-machine record only.** The program asks the appender (16.13) with one read-only question `{"find": "<64 hex>"}`; the appender reads its own file and answers with each approval line for that hash: the approving maintainer's numeric id, the submission number, the workflow slug and the time. **The database is never consulted**, so a database edited by hand to say `approved` does not make a hash approved: no line, `404 not_found`. If the appender does not answer, it is `503 record_unavailable`, never "not found". The owner uses this before merging a pull request (SPEC 15.8). It proves a line was written, not that a person made the approval after a break-in of the web process (plan section 5, item 6).

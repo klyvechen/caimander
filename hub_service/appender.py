@@ -81,6 +81,7 @@ class Appender:
     def __init__(self, path, clock_now):
         # Append-only at the system level: O_APPEND puts every write at the end, whatever the offset asked for.
         self.fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        self.path = path
         self.seq, self.prev = tail(path)
         self.now = clock_now
 
@@ -102,13 +103,42 @@ class Appender:
         return True
 
 
+def asked(line):
+    """The content hash of a well-formed question `{"find": "<64 hex>"}`, else None. A question never writes."""
+    try:
+        record = json.loads(line.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return None
+    if isinstance(record, dict) and set(record) == {"find"} and _text(record["find"], HEX):
+        return record["find"]
+    return None
+
+
+def find(path, content_hash, limit=20):
+    """The approvals in the file for one content hash: [{maintainer, submission, workflow, at}], oldest first."""
+    found = []
+    try:
+        with open(path, "rb") as f:
+            for raw in f:
+                record = json.loads(raw)
+                if record.get("kind") == "approval" and record["content_hash"] == content_hash and len(found) < limit:
+                    found.append({k: record[k] for k in ("maintainer", "submission", "workflow", "at")})
+    except FileNotFoundError:
+        pass
+    return found
+
+
 def serve_one(server, appender):
     conn, _ = server.accept()
     with conn:
         conn.settimeout(2)
         try:
             line = conn.makefile("rb").readline(MAX_LINE + 2)
-            conn.sendall(b"ok\n" if line.endswith(b"\n") and appender.add(line.rstrip(b"\n")) else b"refused\n")
+            wanted = asked(line.rstrip(b"\n")) if line.endswith(b"\n") else None
+            if wanted:
+                conn.sendall(json.dumps({"found": find(appender.path, wanted)}, separators=(",", ":")).encode() + b"\n")
+            else:
+                conn.sendall(b"ok\n" if line.endswith(b"\n") and appender.add(line.rstrip(b"\n")) else b"refused\n")
         except OSError:
             pass
 

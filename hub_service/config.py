@@ -143,3 +143,34 @@ def load_appender(env):
             raise ConfigError("svc.config_path", name)
         values.append(value)
     return AppenderConfig(*values)
+
+
+OPERATOR = re.compile(r"[A-Za-z0-9._@-]{1,64}")
+
+
+class AdminConfig(Config):
+    """The settings of the admin program (SPEC 16.14): the ordinary ones plus its own port, the name of the header the tailnet
+    proxy puts the caller's identity in, and the list of operators (identity to a number for the audit log)."""
+    def __init__(self, base, port, header, operators):
+        self.__dict__.update(base.__dict__)
+        self.port, self.admin_header, self.operators = port, header, operators
+
+
+def load_admin(env):
+    base = load(env)
+    if not base.id_hash_key:
+        raise ConfigError("svc.config_key", "HUB_ID_HASH_KEY")           # blocks need it
+    port = env.get("HUB_ADMIN_PORT", "8766")
+    if not port.isascii() or not port.isdigit() or not 1024 <= int(port) <= 65535 or int(port) == base.port:
+        raise ConfigError("svc.config_port", "HUB_ADMIN_PORT")
+    header = env.get("HUB_ADMIN_HEADER", "")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,63}", header):
+        raise ConfigError("svc.config_header", "HUB_ADMIN_HEADER")
+    operators = {}
+    for item in env.get("HUB_ADMIN_OPERATORS", "").split(","):
+        who, _, number = item.partition(":")
+        if (not OPERATOR.fullmatch(who) or not number.isascii() or not number.isdigit() or not 0 < int(number) < 10 ** 15
+                or who in operators or int(number) in operators.values()):
+            raise ConfigError("svc.config_operators", "HUB_ADMIN_OPERATORS")
+        operators[who] = int(number)
+    return AdminConfig(base, int(port), header, operators)

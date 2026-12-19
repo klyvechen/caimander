@@ -181,9 +181,12 @@ def _guard(ctx, method):
         raise Reject("bad_csrf")
 
 
-def make_app(config, routes=None, clock=time.time):
-    """The WSGI callable. `routes` adds to the defaults (tests register their own); `clock` gives seconds (a fake one in tests)."""
-    table = _compile({**_routes(), **(routes or {})})
+def make_app(config, routes=None, clock=time.time, guard=None):
+    """The WSGI callable. `routes` adds to the defaults (tests register their own); `clock` gives seconds (a fake one in tests).
+    With a `guard` (the admin program) the routes given are the **only** routes, so no public route is on that listener, and the
+    guard replaces the session check."""
+    table = _compile(dict(routes or {}) if guard else {**_routes(), **(routes or {})})
+    check = guard or _guard
 
     def respond(start_response, status, payload, request_id, extra=()):
         if isinstance(payload, Raw):
@@ -216,7 +219,7 @@ def make_app(config, routes=None, clock=time.time):
                 ctx = Context(config, request_id, None, environ, int(clock()))
                 try:
                     if protected:
-                        _guard(ctx, method)
+                        check(ctx, method)
                     ctx.json, code = _body(environ, protected and method not in SAFE_METHODS)
                     if code:
                         raise Reject(code)

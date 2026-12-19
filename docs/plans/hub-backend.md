@@ -92,6 +92,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **Tests**: not reachable from the public listener; a request with no identity, or an unlisted one, is refused; each action leaves an audit row with the operator; it never lists a submission's text.
 - **Hash lookup for the owner's pre-merge check**: the admin interface takes a content hash and answers **from the off-machine record only**: the approving maintainer's numeric id and the time, or "not found". It never answers from the database.
 - **Test**: the database is edited by hand to say "approved" for a hash that the off-machine record does not hold, and the lookup says not found; a hash that is in the record returns the right maintainer and time; a malformed hash is refused.
+- **Decisions taken in S7**: the admin interface is its own program and port (not a second listener inside the public process), so nothing public can reach it by a routing mistake; the identity header is the only way in and only listed operators pass; the lookup asks the appender (the only reader of the record) with a question that writes nothing, and an unreachable record is an error, never "not found"; the lookup itself is audited; SPEC 16.14. The tailnet gate, the ACL and the proxy rule that keeps this port off the public address are S14.
 - **Depends on**: S5, S6.
 
 ### S8: Submissions API and ownership (ADR step 4, part). Size L
