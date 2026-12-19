@@ -122,6 +122,13 @@ class ClaudeTest(Case):
         _, u = self.run_usage(snap("demo-dev", "acme", hours_ago=30))
         self.assertEqual({None: {"demo-dev": 16}}, u.tables["acme"])
 
+    def test_agent_mapped_to_another_project_than_its_status_file_keeps_its_doing_card(self):
+        self.config = self.config._replace(agent_projects={"demo-dev": "acme"})
+        self.append(self.LOG, {"type": "agent-name", "sessionId": "s1", "agentName": "demo-dev"},
+                    self.assistant("mapped", 1))
+        _, u = self.run_usage(snap("demo-dev", "other", "oauth", hours_ago=48))
+        self.assertEqual({"oauth": {"demo-dev": 16}}, u.tables["acme"])
+
 
 class CodexTest(Case):
     def test_sums_last_usage_once(self):
