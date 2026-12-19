@@ -76,6 +76,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **Tests**: a user added to the file becomes maintainer after a sync, and not before; removed, they lose the role and all sessions at the next sync; a cache older than 15 minutes refuses a maintainer action (fail closed); the database edited by hand to say `hub_admin` changes nothing (the file decides); no API route changes a role; a fake file server that is down leaves existing roles until the limit, then refuses.
 - **This slice creates the worker process** (a separate system user in the deploy notes), without the GitHub private key, which arrives in S10. The maintainer sync is its first job.
 - **Test that the web process makes no outgoing connection** except the sign-in calls to GitHub: with the network stubbed to fail on any other host or address, every route of the web app (and its start-up) still works; only the worker's code path may open the fetch of `MAINTAINERS.json`.
+- **Decisions taken in S5**: the copy is the table `role_cache` plus the time of the last good sync, and decisions never read `users.role`; any downgrade (not only a removal) ends the person's sessions; a maintainer action also needs a session younger than 12 hours (ADR section 5); the worker looks every 5 seconds so a requested refresh does not wait for the interval; SPEC 16.11.
 - **Depends on**: S2, S4.
 
 ### S6: Limits, pause, audit and the off-machine records (ADR step 3). Size M

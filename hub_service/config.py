@@ -91,3 +91,25 @@ def load(env):
     if "HUB_OAUTH_REDIRECT" in urls:
         oauth[2] = urls["HUB_OAUTH_REDIRECT"]
     return Config(path, host, int(port), key, header or None, tuple(v or None for v in oauth), urls["HUB_GITHUB_URL"], urls["HUB_GITHUB_API_URL"])
+
+
+class WorkerConfig:
+    def __init__(self, db_path, maintainers_url, interval):
+        self.db_path, self.maintainers_url, self.interval = db_path, maintainers_url, interval
+
+
+def load_worker(env):
+    """The worker's settings: the database, where the maintainers file is, how often to look. No key of any kind."""
+    path = env.get("HUB_DB_PATH", "")
+    if not path:
+        raise ConfigError("svc.config_missing", "HUB_DB_PATH")
+    url = env.get("HUB_MAINTAINERS_URL", "")
+    if not url:
+        raise ConfigError("svc.config_missing", "HUB_MAINTAINERS_URL")
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment or url != url.strip():
+        raise ConfigError("svc.config_url", "HUB_MAINTAINERS_URL")
+    every = env.get("HUB_SYNC_SECONDS", "300")
+    if not every.isascii() or not every.isdigit() or not 30 <= int(every) <= 3600:
+        raise ConfigError("svc.config_seconds", "HUB_SYNC_SECONDS")
+    return WorkerConfig(path, url, int(every))

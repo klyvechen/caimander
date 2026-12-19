@@ -1,5 +1,5 @@
 """Sign-in, who am I, sign-out (SPEC 16.5)."""
-from . import auth, clock, github
+from . import auth, clock, github, roles
 from .app import Raw, Reject, Route
 
 
@@ -57,8 +57,8 @@ def callback(ctx):
 
 
 def me(ctx):
-    row = ctx.db.execute("SELECT id, login, role FROM users WHERE id = ?", (ctx.user_id,)).fetchone()
-    return 200, {"id": row["id"], "login": row["login"], "role": row["role"],
+    row = ctx.db.execute("SELECT id, login, github_id FROM users WHERE id = ?", (ctx.user_id,)).fetchone()
+    return 200, {"id": row["id"], "login": row["login"], "role": roles.effective(ctx.db, row["github_id"], ctx.now),
                  "csrf_token": auth.csrf_token(ctx.config.address_key, ctx.session_token)}
 
 

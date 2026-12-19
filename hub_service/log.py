@@ -12,8 +12,9 @@ logger.addHandler(logging.NullHandler())      # until `setup`, nothing is printe
 
 class _Only(logging.Filter):
     def filter(self, record):
-        if hasattr(record, "hub_fields"):
+        if hasattr(record, "hub_fields") or hasattr(record, "hub_scrubbed"):       # a second handler sees the first one's work
             return True
+        record.hub_scrubbed = True
         kind = record.exc_info[0].__name__ if record.exc_info and record.exc_info[0] else None
         record.msg, record.args, record.exc_info, record.exc_text, record.stack_info = (
             "unlogged text (%s)" % kind if kind else "unlogged text", (), None, None, None)

@@ -81,14 +81,14 @@ class MigrationTest(Base):
 
     def test_from_empty_creates_every_table_of_the_adr_and_again_changes_nothing(self):
         conn = db.connect(self.env["HUB_DB_PATH"])
-        self.assertEqual([1, 2], db.migrate(conn))
+        self.assertEqual([1, 2, 3], db.migrate(conn))
         first = self.tables(conn)
         for name in ("users", "sessions", "oauth_attempts", "consents", "submissions", "reviews", "workflow_owners", "reservations",
                      "likes", "favourites", "blocks", "deletions", "audit", "schema_migrations"):
             self.assertIn(name, first)
         self.assertEqual([], db.migrate(conn))
         self.assertEqual(first, self.tables(conn))
-        self.assertEqual(2, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
+        self.assertEqual(3, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
         self.assertEqual("wal", conn.execute("PRAGMA journal_mode").fetchone()[0])
         self.assertEqual(1, conn.execute("PRAGMA foreign_keys").fetchone()[0])
 
@@ -272,6 +272,18 @@ class LogTest(Base):
             self.assertNotIn(word, text)
         self.assertIn("unlogged text (ValueError)", text)
 
+    def test_two_handlers_on_the_logger_both_see_only_the_class_of_an_exception(self):
+        second = io.StringIO()
+        other = log.setup(second)
+        self.addCleanup(log.logger.removeHandler, other)
+        try:
+            raise ValueError("SECRET-BODY demo-login")
+        except ValueError:
+            log.logger.exception("failed")
+        for text in (self.stream.getvalue(), second.getvalue()):
+            self.assertIn("unlogged text (ValueError)", text)
+            self.assertNotIn("SECRET", text)
+
     def test_the_address_hash_is_keyed_and_changes_every_day(self):
         a = log.address_hash(KEY, "203.0.113.9", "2030-01-01")
         self.assertEqual(a, log.address_hash(KEY, "203.0.113.9", "2030-01-01"))
@@ -385,9 +397,9 @@ class MigrationRaceTest(Base):
         for t in threads:
             t.join()
         self.assertEqual([], errors)
-        self.assertEqual([1, 2], sorted(v for applied in results for v in applied))      # each exactly once, by whoever got there
+        self.assertEqual([1, 2, 3], sorted(v for applied in results for v in applied))      # each exactly once, by whoever got there
         conn = db.connect(self.env["HUB_DB_PATH"])
-        self.assertEqual(2, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
+        self.assertEqual(3, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
 
 
 class BodyRulesTest(Base):

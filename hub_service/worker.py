@@ -1,0 +1,91 @@
+"""The worker process (SPEC 16.11): a separate program under its own system user. It makes outgoing calls only and has no
+listening port. Its first job is the maintainer sync; later parts add the GitHub App's jobs. It has **no GitHub private
+key**: that arrives with the pull-request job, and only this process will ever read it. The web process opens no
+connection of its own except the sign-in calls to GitHub (SPEC 16.6)."""
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+from caimander import i18n
+from caimander.hub import maintainers
+from caimander.i18n import t
+
+from . import config, db, log, roles
+
+
+class SyncError(Exception):
+    """The file could not be fetched or is not valid. Carries no text of it."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None                 # the address is fixed in the settings; an answer that points elsewhere is a failure
+
+
+def fetch(url, timeout=10):
+    """The parsed and validated maintainers file at `url`. At most 64 KiB is read; any problem is SyncError."""
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(url, timeout=timeout) as answer:
+            if answer.status != 200:
+                raise SyncError()
+            raw = answer.read(maintainers.MAX_BYTES + 1)
+    except (urllib.error.URLError, OSError, ValueError):
+        raise SyncError()
+    if len(raw) > maintainers.MAX_BYTES:
+        raise SyncError()
+    data, problems = maintainers._parse(raw)
+    if problems or maintainers.validate(data):
+        raise SyncError()
+    return data
+
+
+def sync_once(conn, cfg, now, get=fetch):
+    """Fetch and apply. A failure changes nothing: the roles stay as they were until they are too old to be believed."""
+    try:
+        roles.apply(conn, get(cfg.maintainers_url), now)
+    except SyncError:
+        log.request("worker:maintainers", 502, "-")
+        return False
+    log.request("worker:maintainers", 200, "-")
+    return True
+
+
+def run_if_due(conn, cfg, now, get=fetch):
+    if roles.due(conn, now, cfg.interval):
+        return sync_once(conn, cfg, now, get)
+    return None
+
+
+def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
+    env = os.environ if env is None else env
+    if env.get("CAIMANDER_LANG") in i18n.LANGS:
+        i18n.set_lang(env["CAIMANDER_LANG"])
+    try:
+        cfg = config.load_worker(env)
+    except config.ConfigError as error:
+        print(t(error.key, name=error.name), file=sys.stderr)
+        return 2
+    handler = log.setup(sys.stderr)
+    conn = db.connect(cfg.db_path)
+    try:
+        db.migrate(conn)
+        count = 0
+        while rounds is None or count < rounds:
+            try:
+                run_if_due(conn, cfg, int(clock()))
+            except Exception as error:               # the loop goes on; only the class name is kept
+                log.logger.error("failure", exc_info=(type(error), None, None))
+            count += 1
+            sleep(5)                                 # looks every 5 seconds: a requested refresh does not wait for the interval
+    except KeyboardInterrupt:
+        pass
+    finally:
+        conn.close()
+        log.logger.removeHandler(handler)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

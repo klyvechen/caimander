@@ -15,7 +15,7 @@ MAX_BODY = 128 * 1024
 # The error codes and their statuses. A message never carries text from the request.
 ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_origin": 403, "bad_csrf": 403, "not_found": 404,
           "method_not_allowed": 405, "length_required": 411, "too_large": 413, "unsupported_media_type": 415, "internal": 500,
-          "not_configured": 503}
+          "not_configured": 503, "roles_stale": 503, "forbidden": 403, "reauth_required": 401}
 SAFE_METHODS = ("GET", "HEAD")
 # No inline script, no third-party origin; the pages of later parts load everything from their own address.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -47,7 +47,7 @@ class Route:
 class Context:
     def __init__(self, config, request_id, body, environ, now):
         self.config, self.request_id, self.json, self.environ, self.now = config, request_id, body, environ, now
-        self.user_id, self.session_token, self.headers, self._db = None, None, [], None
+        self.user_id, self.session_token, self.session_hash, self.headers, self._db = None, None, None, [], None
 
     @property
     def db(self):
@@ -66,6 +66,11 @@ class Context:
         if any(len(v) != 1 or len(v[0]) > 2048 for v in parsed.values()):
             return {}
         return {k: v[0] for k, v in parsed.items()}
+
+    def require_role(self, role):
+        """For a route that needs `maintainer` or `admin` (SPEC 16.11). Returns the person's GitHub numeric id."""
+        from . import roles
+        return roles.require(self, role)
 
     def address_hash(self):
         day = datetime.datetime.utcnow().strftime("%Y-%m-%d")
@@ -144,7 +149,7 @@ def _guard(ctx, method):
     row = auth.find_session(ctx.db, token, ctx.now) if token else None
     if row is None:
         raise Reject("unauthorized")
-    ctx.user_id, ctx.session_token = row["user_id"], token
+    ctx.user_id, ctx.session_token, ctx.session_hash = row["user_id"], token, row["token_hash"]
     if method in SAFE_METHODS:
         return
     origin = ctx.environ.get("HTTP_ORIGIN")

@@ -41,7 +41,13 @@ CREATE TABLE deletions (id_hash TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT);
 """ % {"roles": ROLES, "states": STATES}),
     # The sign-in attempt is bound to the browser that started it by a handle in a short-lived cookie (only its hash is kept).
-    (2, "ALTER TABLE oauth_attempts ADD COLUMN handle_hash TEXT NOT NULL DEFAULT '';\nCREATE INDEX oauth_attempts_expires ON oauth_attempts(expires);")]
+    (2, "ALTER TABLE oauth_attempts ADD COLUMN handle_hash TEXT NOT NULL DEFAULT '';\nCREATE INDEX oauth_attempts_expires ON oauth_attempts(expires);"),
+    # The maintainers file as the worker last copied it, and when. Decisions read only this, never `users.role`.
+    (3, """
+CREATE TABLE role_cache (github_id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('maintainer', 'admin')));
+CREATE TABLE maintainer_sync (id INTEGER PRIMARY KEY CHECK (id = 1), synced_at TEXT, refresh_requested INTEGER NOT NULL DEFAULT 0);
+INSERT INTO maintainer_sync (id) VALUES (1);
+""")]
 
 
 class TooNew(Exception):
