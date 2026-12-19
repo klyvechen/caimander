@@ -22,7 +22,7 @@ This file is about sending a **workflow** to the hub (`workflows/`). For code ch
 - Format: every field, size and pattern of SPEC section 15.1; a folder holds only `workflow.json`.
 - Scan: refuses text that points outside, reads secrets, skips confirmations or permissions, runs what it downloads, hides what it does, contains HTML, tells the agent to ignore its rules, or hides characters. Details: SPEC section 15.3.
 - **Repository setting (the owner does it once):** Settings > Actions > General > "Fork pull request workflows from outside collaborators" > "Require approval for all outside collaborators". Without it a stranger's pull request runs its own workflow file before anyone has read it.
-- **Branch protection (the owner does it once, and replaces `OWNER-LOGIN` in `CODEOWNERS`):** for `main`, require a pull request and a review from the code owner, do not allow bypassing, no force pushes. `CODEOWNERS` gives the owner alone `hub/app.json`, `MAINTAINERS.json`, `.github/`, `docs/hub-workflow.yml` and `CODEOWNERS` itself: who may approve, which GitHub App is trusted and which CI file runs. No test can see GitHub's settings, so look at the settings page.
+- **Branch protection (the owner does it once):** for `main`, require a pull request and a review from the code owner, do not allow bypassing, no force pushes. `CODEOWNERS` gives the owner alone `hub/app.json`, `MAINTAINERS.json`, `.github/`, `docs/hub-workflow.yml` and `CODEOWNERS` itself: who may approve, which GitHub App is trusted and which CI file runs. No test can see GitHub's settings, so look at the settings page.
 - It is a net with holes. Someone who knows the rules can write around them. **Passing the check is not a review.**
 
 ## Review checklist for maintainers

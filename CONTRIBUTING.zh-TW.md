@@ -22,7 +22,7 @@
 - 格式：SPEC 第 15.1 節的每個欄位、長度和格式；資料夾裡只能有 `workflow.json`。
 - 掃描：擋下指向外部、讀取密鑰、跳過確認或權限、執行剛下載的東西、把做的事藏起來、含 HTML、叫 agent 忽略規則、或藏有隱形字元的文字。細節見 SPEC 第 15.3 節。
 - **儲存庫設定（擁有者做一次）：** Settings > Actions > General > 「Fork pull request workflows from outside collaborators」> 「Require approval for all outside collaborators」。沒有這個設定，陌生人的 pull request 會在還沒人讀過之前就先跑它自己的 workflow 檔。
-- **分支保護（擁有者做一次，並把 `CODEOWNERS` 裡的 `OWNER-LOGIN` 換成自己的帳號）：** 對 `main` 要求 pull request 和程式碼擁有者的審查、不允許繞過、不允許強制推送。`CODEOWNERS` 把 `hub/app.json`、`MAINTAINERS.json`、`.github/`、`docs/hub-workflow.yml` 和 `CODEOWNERS` 本身都只交給擁有者：誰能核准、信任哪個 GitHub App、跑哪個 CI 檔。沒有任何測試看得到 GitHub 的設定，請直接看設定頁。
+- **分支保護（擁有者做一次）：** 對 `main` 要求 pull request 和程式碼擁有者的審查、不允許繞過、不允許強制推送。`CODEOWNERS` 把 `hub/app.json`、`MAINTAINERS.json`、`.github/`、`docs/hub-workflow.yml` 和 `CODEOWNERS` 本身都只交給擁有者：誰能核准、信任哪個 GitHub App、跑哪個 CI 檔。沒有任何測試看得到 GitHub 的設定，請直接看設定頁。
 - 它是有洞的網。懂規則的人可以寫得繞過去。**通過檢查不等於審過。**
 
 ## 維護者的審查清單
