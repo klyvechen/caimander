@@ -21,9 +21,14 @@ def authorize_url(cfg, state, challenge):
     return "%s/login/oauth/authorize?%s" % (cfg.github_url, query)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None             # a 3xx is a failure: the access token and the client password are never sent anywhere else
+
+
 def _call(request):
     try:
-        with urllib.request.urlopen(request, timeout=10) as answer:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=10) as answer:
             if answer.status != 200:
                 raise Upstream()
             data = json.loads(answer.read(65536).decode("utf-8"))

@@ -25,6 +25,7 @@ class FakeGitHub:
 
     def __init__(self):
         self.grants, self.tokens, self.exchanges, self.counter = {}, {}, [], 0
+        self.redirect_token = self.redirect_user = None
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -39,7 +40,15 @@ class FakeGitHub:
                 self.end_headers()
                 self.wfile.write(raw)
 
+            def redirect(self, where):
+                self.send_response(302)
+                self.send_header("Location", where)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
             def do_POST(self):
+                if fake.redirect_token:
+                    return self.redirect(fake.redirect_token)
                 form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
                 fake.exchanges.append(form)
                 grant = fake.grants.pop(form.get("code"), None)
@@ -53,6 +62,8 @@ class FakeGitHub:
                 self.send(200, {"access_token": token, "token_type": "bearer"})
 
             def do_GET(self):
+                if fake.redirect_user:
+                    return self.redirect(fake.redirect_user)
                 user = fake.tokens.get(self.headers.get("Authorization", "")[7:])
                 if self.path != "/user" or user is None:
                     return self.send(401, {})
@@ -65,6 +76,36 @@ class FakeGitHub:
 
     def grant(self, code, challenge, user):
         self.grants[code] = (challenge, user)
+
+    def stop(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+
+class Recorder:
+    """A server that only writes down what reaches it: a redirect must never lead anything here."""
+
+    def __init__(self):
+        self.seen = []
+        rec = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def handle_any(self):
+                rec.seen.append((self.path, self.headers.get("Authorization"), self.headers.get("Content-Length")))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+            do_GET = do_POST = handle_any
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = "http://127.0.0.1:%d/elsewhere" % self.server.server_port
+        self.thread = threading.Thread(target=self.server.serve_forever)
+        self.thread.start()
 
     def stop(self):
         self.server.shutdown()
@@ -180,7 +221,7 @@ class SignInTest(Base):
         token, reply = self.sign_in()
         self.assertEqual(["/"], reply.header("Location"))
         cookies = reply.cookies()
-        self.assertRegex(cookies[auth.SESSION_COOKIE], r"^__Host-hub_session=[A-Za-z0-9_-]{40,}; Max-Age=1209600; Path=/; Secure; HttpOnly; SameSite=Lax$")
+        self.assertRegex(cookies[auth.SESSION_COOKIE], r"^__Host-hub_session=[A-Za-z0-9_-]{40,}; Max-Age=2592000; Path=/; Secure; HttpOnly; SameSite=Lax$")
         self.assertEqual("__Host-hub_oauth=deleted; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax", cookies[auth.STATE_COOKIE])
         me = self.me(token).json["data"]
         self.assertEqual(("demo-user", "user"), (me["login"], me["role"]))
@@ -294,6 +335,91 @@ class SignInTest(Base):
         for word in (state, handle, code, "demo-user", "203.0.113.9"):
             self.assertNotIn(word, text)
         self.assertIn("/auth/github/callback 302", text)
+
+
+class HardeningTest(Base):
+    def test_the_cookie_lives_30_days_and_a_request_on_day_20_still_has_a_good_cookie(self):
+        token, reply = self.sign_in()
+        self.assertIn("Max-Age=2592000", reply.cookies()[auth.SESSION_COOKIE])
+        self.now[0] = BASE + 10 * DAY
+        self.assertEqual(200, self.me(token).status)
+        self.now[0] = BASE + 20 * DAY
+        self.assertEqual(200, self.me(token).status)               # the browser still holds the cookie, and the server still knows it
+
+    def test_too_many_query_fields_is_a_failed_sign_in_and_not_an_error(self):
+        state, handle, code = self.begin()
+        query = urllib.parse.urlencode({"code": code, "state": state, **{"f%d" % n: "x" for n in range(19)}})        # 21 fields
+        reply = self.call("GET", "/auth/github/callback", cookies={auth.STATE_COOKIE: handle}, query=query)
+        self.assertEqual((400, {"code": "sign_in_failed"}), (reply.status, reply.json["error"]))
+        self.assertEqual(200, self.call("GET", "/api/health", query="&".join("a%d=1" % n for n in range(500))).status)
+
+    def test_the_attempts_are_indexed_by_expiry(self):
+        conn = db.connect(self.config.db_path)
+        names = {r["name"] for r in conn.execute("PRAGMA index_list(oauth_attempts)")}
+        conn.close()
+        self.assertIn("oauth_attempts_expires", names)
+
+    def test_github_answering_with_a_redirect_is_a_failure_and_nothing_is_sent_on(self):
+        elsewhere = Recorder()
+        self.addCleanup(elsewhere.stop)
+        self.github.redirect_token = elsewhere.url                  # the code exchange (it carries the client password)
+        state, handle, code = self.begin()
+        self.assertEqual(400, self.finish(state, handle, code).status)
+        self.github.redirect_token = None
+        self.github.redirect_user = elsewhere.url                   # the profile call (it carries the access token)
+        state, handle, code = self.begin()
+        self.assertEqual(400, self.finish(state, handle, code).status)
+        self.assertEqual([], elsewhere.seen)
+        self.assertEqual([], self.rows("sessions"))
+
+    def test_a_route_nobody_marked_needs_a_session(self):
+        marked = {("GET", "/api/test/new"): lambda ctx: (200, {"ok": 1}), ("POST", "/api/test/new"): lambda ctx: (200, {}),
+                  ("GET", "/api/test/public"): Route(lambda ctx: (200, {}), False)}
+        self.app = app.make_app(self.config, marked, clock=lambda: self.now[0])
+        self.assertEqual(401, self.call("GET", "/api/test/new").status)
+        self.assertEqual(401, self.call("POST", "/api/test/new").status)
+        self.assertEqual(200, self.call("GET", "/api/test/public").status)
+        token, _ = self.sign_in()
+        self.assertEqual(200, self.call("GET", "/api/test/new", cookies=self.session(token)).status)
+        self.assertEqual(403, self.call("POST", "/api/test/new", cookies=self.session(token)).status)         # and a POST still needs the rest
+
+    def test_the_routes_of_the_service_that_are_open_are_exactly_these(self):
+        from hub_service import routes
+        open_ones = sorted(path for (method, path), route in {**routes.ROUTES, **app._routes()}.items() if route.protected is False)
+        self.assertEqual(["/api/health", "/auth/github", "/auth/github/callback"], open_ones)
+
+
+class AddressConfigTest(unittest.TestCase):
+    ENV = {"HUB_DB_PATH": "x.db", "HUB_ADDRESS_KEY": "k" * 32, "HUB_OAUTH_CLIENT_ID": "demo-client", "HUB_OAUTH_CLIENT_SECRET": CLIENT_PASS}
+
+    def load(self, **more):
+        return config.load(dict(self.ENV, **more))
+
+    def test_the_redirect_is_written_the_way_a_browser_writes_an_origin(self):
+        cfg = self.load(HUB_OAUTH_REDIRECT="https://App.Hub.Example.ORG:443/auth/github/callback")
+        self.assertEqual("https://app.hub.example.org/auth/github/callback", cfg.oauth_redirect)
+        self.assertEqual("https://app.hub.example.org", cfg.origin)
+        self.assertEqual("http://127.0.0.1:8765", self.load(HUB_OAUTH_REDIRECT="http://127.0.0.1:8765/cb").origin)
+        self.assertEqual("http://localhost", self.load(HUB_OAUTH_REDIRECT="http://LOCALHOST:80/cb").origin)
+        self.assertEqual("https://app.example.org:8443", self.load(HUB_OAUTH_REDIRECT="https://app.example.org:8443/cb").origin)
+
+    def test_a_redirect_with_a_user_name_a_query_or_plain_http_to_another_host_is_refused(self):
+        for value in ("https://user@app.example.org/cb", "https://user:pass@app.example.org/cb", "https://app.example.org/cb?a=b",
+                      "https://app.example.org/cb#x", "http://app.example.org/cb", "ftp://app.example.org/cb", "https://app.example.org:99999/cb",
+                      " https://app.example.org/cb", "https://app.example.org/cb ", "https://app.exämple.org/cb"):
+            with self.assertRaises(config.ConfigError, msg=value) as caught:
+                self.load(HUB_OAUTH_REDIRECT=value)
+            self.assertEqual("HUB_OAUTH_REDIRECT", caught.exception.name)
+
+    def test_github_is_https_unless_it_is_this_machine(self):
+        redirect = "https://app.example.org/cb"
+        self.assertEqual("http://127.0.0.1:9", self.load(HUB_OAUTH_REDIRECT=redirect, HUB_GITHUB_URL="http://127.0.0.1:9/").github_url)
+        self.assertEqual("https://git.example.org", self.load(HUB_OAUTH_REDIRECT=redirect, HUB_GITHUB_URL="https://Git.Example.org:443").github_url)
+        for name in ("HUB_GITHUB_URL", "HUB_GITHUB_API_URL"):
+            for value in ("http://github.com", "http://api.github.com", "http://10.0.0.5", "https://user@git.example.org"):
+                with self.assertRaises(config.ConfigError, msg=value) as caught:
+                    self.load(HUB_OAUTH_REDIRECT=redirect, **{name: value})
+                self.assertEqual(name, caught.exception.name)
 
 
 class CsrfTest(Base):

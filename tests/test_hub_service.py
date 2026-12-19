@@ -161,7 +161,7 @@ class AnswersTest(Base):
         db.migrate(conn)
         conn.close()
         self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): Route(echo, False), ("POST", "/api/test/boom"): Route(boom, False),
-                                                                    ("GET", "/api/test/item/{id}"): lambda ctx: (200, {})}))
+                                                                    ("GET", "/api/test/item/{id}"): Route(lambda ctx: (200, {}), False)}))
 
     def error(self, response, status, code):
         got_status, payload, headers = response
@@ -240,7 +240,7 @@ class LogTest(Base):
         self.handler = log.setup(self.stream)
         self.addCleanup(log.logger.removeHandler, self.handler)
         self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): Route(echo, False), ("POST", "/api/test/boom"): Route(boom, False),
-                                                                    ("GET", "/api/users/{name}"): lambda ctx: (200, {})}))
+                                                                    ("GET", "/api/users/{name}"): Route(lambda ctx: (200, {}), False)}))
 
     def test_a_set_of_requests_leaves_no_body_token_address_or_name_in_the_log(self):
         secrets_ = ["SECRET-BODY", "SECRETTOKEN", "203.0.113.9", "2001:db8::77", "demo-login", "SECRET-QUERY", "SECRET-COOKIE"]
@@ -421,6 +421,13 @@ class ClientAddressTest(unittest.TestCase):
         self.assertEqual("203.0.113.9", app.client_address(env, "X-Forwarded-For"))
         self.assertEqual("unknown", app.client_address({"REMOTE_ADDR": "10.0.0.1"}, "X-Forwarded-For"))        # the header is missing
         self.assertEqual("unknown", app.client_address(dict(env, HTTP_X_FORWARDED_FOR="not an address"), "X-Forwarded-For"))
+
+    def test_an_ipv4_mapped_ipv6_address_is_the_ipv4_address_and_two_of_them_are_two_buckets(self):
+        one = app.client_address({"REMOTE_ADDR": "::ffff:203.0.113.9"})
+        two = app.client_address({"REMOTE_ADDR": "::ffff:203.0.113.10"})
+        self.assertEqual("203.0.113.9", one)
+        self.assertNotEqual(one, two)
+        self.assertEqual(app.client_address({"REMOTE_ADDR": "203.0.113.9"}), one)
 
     def test_an_ipv6_address_becomes_its_64_network(self):
         one = app.client_address({"REMOTE_ADDR": "2001:db8:1:2:aaaa:bbbb:cccc:dddd"})

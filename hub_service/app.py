@@ -38,8 +38,9 @@ class Raw:
 
 
 class Route:
-    """`protected` None means: every method but GET and HEAD needs the session, the CSRF token and the right Origin."""
-    def __init__(self, handler, protected=None):
+    """A route is **protected unless it is registered with `protected=False`**: it needs a live session, and every method but
+    GET and HEAD also needs the CSRF token and the right Origin. Forgetting to say anything is the safe case."""
+    def __init__(self, handler, protected=True):
         self.handler, self.protected = handler, protected
 
 
@@ -58,7 +59,10 @@ class Context:
     def query(self):
         """The query as {name: value}; a name given twice, or a value that is long, makes the whole query empty."""
         from urllib.parse import parse_qs
-        parsed = parse_qs(self.environ.get("QUERY_STRING", ""), keep_blank_values=True, max_num_fields=20)
+        try:
+            parsed = parse_qs(self.environ.get("QUERY_STRING", ""), keep_blank_values=True, max_num_fields=20)
+        except ValueError:                 # more than 20 fields
+            return {}
         if any(len(v) != 1 or len(v[0]) > 2048 for v in parsed.values()):
             return {}
         return {k: v[0] for k, v in parsed.items()}
@@ -84,6 +88,8 @@ def client_address(environ, proxy_header=None):
         address = ipaddress.ip_address(value)
     except ValueError:
         return "unknown"
+    if address.version == 6 and address.ipv4_mapped:         # ::ffff:203.0.113.9 is the IPv4 address, not a /64 of its own
+        address = address.ipv4_mapped
     if address.version == 6:
         return str(ipaddress.ip_network("%s/64" % address, strict=False))
     return str(address)
@@ -180,7 +186,7 @@ def make_app(config, routes=None, clock=time.time):
                 extra = [("Allow", ", ".join(sorted(set(allowed))))] if allowed else []
                 status, payload = failure(code, request_id)
             else:
-                protected = chosen.protected if chosen.protected is not None else method not in SAFE_METHODS
+                protected = chosen.protected is not False       # a route is open only when it says so
                 ctx = Context(config, request_id, None, environ, int(clock()))
                 try:
                     if protected:

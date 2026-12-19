@@ -39,6 +39,28 @@ def _loopback(host):
     return host if address.version == 4 and address.is_loopback else None      # the local server speaks IPv4 only
 
 
+def _address(name, value):
+    """An http or https address in its one plain form: lower-case host, no default port, no user name, no query or fragment.
+    The redirect address must match the browser's `Origin` letter for letter, so it is written the way a browser writes it.
+    Plain http is only for this machine (a test, the local demo): GitHub itself is always https."""
+    parts = urllib.parse.urlsplit(value)
+    try:
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        raise ConfigError("svc.config_url", name)
+    if (parts.scheme not in ("http", "https") or not host or "@" in parts.netloc or parts.query or parts.fragment
+            or value != value.strip() or not value.isascii()):
+        raise ConfigError("svc.config_url", name)
+    if parts.scheme == "http" and _loopback(host) is None:
+        raise ConfigError("svc.config_url", name)
+    if ":" in host:
+        host = "[%s]" % host
+    if port is not None and port != {"http": 80, "https": 443}[parts.scheme]:
+        host = "%s:%d" % (host, port)
+    path = parts.path if name == "HUB_OAUTH_REDIRECT" else parts.path.rstrip("/")
+    return "%s://%s%s" % (parts.scheme, host, path)
+
+
 def load(env):
     path = env.get("HUB_DB_PATH", "")
     if not path:
@@ -65,8 +87,7 @@ def load(env):
     for name, default in (("HUB_OAUTH_REDIRECT", None), ("HUB_GITHUB_URL", "https://github.com"), ("HUB_GITHUB_API_URL", "https://api.github.com")):
         value = env.get(name) or default
         if value is not None:
-            parts = urllib.parse.urlsplit(value)
-            if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment or value != value.strip():
-                raise ConfigError("svc.config_url", name)
-            urls[name] = value if name == "HUB_OAUTH_REDIRECT" else value.rstrip("/")
+            urls[name] = _address(name, value)
+    if "HUB_OAUTH_REDIRECT" in urls:
+        oauth[2] = urls["HUB_OAUTH_REDIRECT"]
     return Config(path, host, int(port), key, header or None, tuple(v or None for v in oauth), urls["HUB_GITHUB_URL"], urls["HUB_GITHUB_API_URL"])

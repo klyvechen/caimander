@@ -53,7 +53,7 @@ def callback(ctx):
         auth.end_session(ctx.db, old)                           # a new session id after sign-in: nothing carries over
     session = auth.create_session(ctx.db, user, ctx.now)
     ctx.user_id = user
-    return Raw(302, [("Location", "/"), auth.cookie(auth.SESSION_COOKIE, session, auth.IDLE), _clear(auth.STATE_COOKIE)])
+    return Raw(302, [("Location", "/"), auth.cookie(auth.SESSION_COOKIE, session, auth.HARD), _clear(auth.STATE_COOKIE)])
 
 
 def me(ctx):
@@ -77,7 +77,7 @@ def logout_all(ctx):
 ROUTES = {
     ("GET", "/auth/github"): Route(start, False),
     ("GET", "/auth/github/callback"): Route(callback, False),
-    ("GET", "/api/me"): Route(me, True),
-    ("POST", "/api/logout"): Route(logout, True),
-    ("POST", "/api/logout-all"): Route(logout_all, True),
+    ("GET", "/api/me"): Route(me),
+    ("POST", "/api/logout"): Route(logout),
+    ("POST", "/api/logout-all"): Route(logout_all),
 }
