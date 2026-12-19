@@ -18,17 +18,28 @@ The experiment folder (`--exp`, default the `exp/` folder next to the script; in
 | B | claude-sonnet-5-5 (dev) | qa (sonnet) |
 | C | claude-opus-5-5 (pm, writes no code) | uiux (opus), dev (sonnet), qa (sonnet), reviewer (fable) |
 
-Limits per run: 50 million tokens (input + output + cache write, counted from the run's own transcripts once a minute; cache reads are not counted) ends it as `CAPPED`; 6 hours ends it as `WALL_LIMIT`. The first batch is one run of each group; the second batch (the other six) starts only when all three of the first ended without a harness error. Results: `~/runs/<group>-<n>.run.json` (group, number, models, start and end, tokens, end reason, and per stage the time it was sent, the time of its `DONE` and the token total) and `~/runs/summary.json`. No transcript text is read or kept. Exit code 0 all done, 2 a harness error or missing input, 3 stopped by `STOP`.
+Limits per run: 50 million tokens (input + output + cache write, counted from the run's own transcripts once a minute; cache reads are not counted) ends it as `OVER_TOKEN`; 6 hours ends it as `OVER_TIME` (both count the whole run: every resume and every background sub-agent). The first batch is one run of each group; the second batch (the other six) starts only when all three of the first ended without a harness error. Results: `~/runs/<group>-<n>.run.json` (group, number, models, start and end, tokens, end reason, and per stage the time it was sent, the time of its `DONE` and the token total) and `~/runs/summary.json`. No transcript text is read or kept. Exit code 0 all done, 2 a harness error or missing input, 3 stopped by `STOP`.
 
 ## Low memory: slots, gate, second batch alone
 
 - `--max-parallel N`: at most N runs at the same time, the first batch included (0 = no limit).
 - Before every new run it reads free swap (`sysctl -n vm.swapusage`) and the memory pressure level
-  (`kern.memorystatus_vm_pressure_level`: normal / warn / critical). Free swap below `--swap-min` (300 MB) or a level other than
-  normal holds the start back and checks again every `--gate-interval` (120 s). Runs that are going are never stopped.
+  (`kern.memorystatus_vm_pressure_level`: normal / warn / critical). Free swap below `--swap-min` (300 MB) or level critical: no new
+  run. Level warn: at most one run at a time, whatever `--max-parallel` says. Normal: as `--max-parallel` says. A held start is
+  checked again every `--gate-interval` (120 s). Runs that are going are never stopped.
   Each hold is one line on stdout and one entry in `summary.json` under `_waits` (time, run, free swap in MB, level; no other text).
   `--start-gap` (10 s) is the pause after each start. Where the values cannot be read (not macOS) nothing is held back.
 - A file `STOP-<run name>` (for example `STOP-C-2`) in the control folder stops only that run (STOPPED); the others go on. `STOP` still stops everything.
 - `--first-run K` numbers the runs from K (`A-K` to `A-<runs-per-group>`); with `--only-runs` all of them are one batch, so the
   second batch can start alone: `run-all.sh --first-run 2 --only-runs`. An existing `summary.json` is kept and added to. An empty
   run folder left by an earlier failed start is reused; a folder with files in it is still refused.
+
+## A part that ends without its DONE file, one run only, version
+
+- Every `claude` is started with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` (wait for background sub-agents as long as it takes).
+- When `claude` ends and the part has no `DONEn` (and no limit was hit), the runner resumes the same session with one fixed sentence
+  ("Continue and finish the current part. When it is finished, create the empty file DONEn."), up to 3 times, the same for every group.
+  The count is `continues` in run.json. The token cap and the 6 hours cover the whole run, resumes and background sub-agents included
+  (`OVER_TOKEN`, `OVER_TIME`).
+- `--only C-4 [A-5,B-6 ...]` starts just those runs (new numbers do not touch old folders).
+- run.json has `runner_version` (the short commit of the runner, or `unknown` in a copy); run.json and summary.json are 0644.

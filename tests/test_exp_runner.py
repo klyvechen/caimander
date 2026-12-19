@@ -104,14 +104,14 @@ class StopTest(Base):
         self.go("--runs-per-group", "1", "--groups", "A", "--cap", "50000000",
                 env={"EXP_FAKE_TOKENS": "60000000", "EXP_FAKE_SLEEP": "20"})
         r = self.record("A-1")
-        self.assertEqual("CAPPED", r["end_reason"])
+        self.assertEqual("OVER_TOKEN", r["end_reason"])
         self.assertEqual({"1"}, set(r["stages"]))
         self.assertNotIn("done_at", r["stages"]["1"])
         self.assertGreater(r["tokens"], 50000000)
 
     def test_wall_clock_limit(self):
         self.go("--runs-per-group", "1", "--groups", "A", "--wall", "1", env={"EXP_FAKE_SLEEP": "20"})
-        self.assertEqual("WALL_LIMIT", self.record("A-1")["end_reason"])
+        self.assertEqual("OVER_TIME", self.record("A-1")["end_reason"])
 
     def test_stop_file_ends_running_runs_and_starts_no_new_ones(self):
         def later():
@@ -219,7 +219,7 @@ class LoadTest(Base):
         self.assertEqual(9, len([n for n in os.listdir(self.runs) if n.endswith(".run.json")]))
 
     def test_low_swap_or_pressure_holds_a_start_back_and_logs_numbers_only(self):
-        self.resources = [(120.0, "normal"), (900.0, "warn"), (900.0, "critical"), (900.0, "normal")]
+        self.resources = [(120.0, "normal"), (900.0, "critical"), (900.0, "critical"), (900.0, "normal")]
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(0, self.go("--runs-per-group", "1", "--groups", "A"))
@@ -232,6 +232,52 @@ class LoadTest(Base):
         self.assertEqual(3, len(summary["_waits"]))
         self.assertEqual({"at", "run", "swap_free_mb", "pressure"}, set(summary["_waits"][0]))
         self.assertEqual("COMPLETE", summary["A-1"]["end_reason"])
+
+    def _peak(self, *extra):
+        peak, going, lock = [0], [0], threading.Lock()
+        real = runner.run_one
+
+        def counting(control, group, number, results):
+            with lock:
+                going[0] += 1
+                peak[0] = max(peak[0], going[0])
+            try:
+                time.sleep(0.2)
+                real(control, group, number, results)
+            finally:
+                with lock:
+                    going[0] -= 1
+        with mock.patch.object(runner, "run_one", counting), contextlib.redirect_stdout(io.StringIO()):
+            self.go("--runs-per-group", "1", *extra)
+        return peak[0]
+
+    def test_pressure_warn_allows_one_run_at_a_time_whatever_max_parallel_says(self):
+        self.resources = [(5000.0, "warn")]
+        self.assertEqual(1, self._peak("--max-parallel", "3"))
+        self.assertEqual(3, len([n for n in os.listdir(self.runs) if n.endswith(".run.json")]))
+
+    def test_pressure_normal_follows_max_parallel(self):
+        self.resources = [(5000.0, "normal")]
+        self.assertEqual(3, self._peak("--max-parallel", "3"))
+
+    def test_critical_holds_every_new_start_but_does_not_touch_a_run_that_is_going(self):
+        calls = []
+        real = runner.gate_wait
+
+        def gate(control, group, number):
+            if (group, number) == ("A", 1):
+                return real(control, group, number)
+            self.resources = [(5000.0, "critical")]  # turns critical once A-1 is going
+            threading.Timer(0.6, lambda: setattr(self, "resources", [(5000.0, "normal")])).start()
+            started = time.time()
+            ok = real(control, group, number)
+            calls.append(time.time() - started)
+            return ok
+        with mock.patch.object(runner, "gate_wait", gate), contextlib.redirect_stdout(io.StringIO()):
+            self.go("--runs-per-group", "1", "--groups", "AB")
+        self.assertEqual("COMPLETE", self.record("A-1")["end_reason"])
+        self.assertEqual("COMPLETE", self.record("B-1")["end_reason"])
+        self.assertGreater(calls[0], 0.4)
 
     def test_stop_while_waiting_starts_nothing(self):
         self.resources = [(10.0, "critical")]
@@ -272,6 +318,80 @@ class OneRunStopTest(Base):
         self.go("--runs-per-group", "1")
         self.assertEqual("STOPPED", self.record("B-1")["end_reason"])
         self.assertEqual("COMPLETE", self.record("A-1")["end_reason"])
+
+
+class ContinueTest(Base):
+    def test_a_part_that_ends_without_done_is_resumed_and_counted(self):
+        self.go("--runs-per-group", "1", env={"EXP_FAKE_STOP_FIRST": "1"})
+        for group in "ABC":
+            r = self.record(group + "-1")
+            self.assertEqual(("COMPLETE", 1), (r["end_reason"], r["continues"]), group)
+            self.assertIn("done_at", r["stages"]["1"])
+
+    def test_the_resume_is_asked_in_the_same_session_with_the_fixed_sentence(self):
+        log = os.path.join(self.tmp, "calls.txt")
+        real = runner.command
+        seen = []
+
+        def spy(base, group, session, resume, prompt, exp="."):
+            seen.append((resume, prompt))
+            return real(base, group, session, resume, prompt, exp)
+        with mock.patch.object(runner, "command", spy):
+            self.go("--runs-per-group", "1", "--groups", "A", env={"EXP_FAKE_STOP_FIRST": "1"})
+        self.assertEqual((False, runner.PROMPTS[1]), seen[0])
+        self.assertEqual((True, runner.CONTINUE % 1), seen[1])
+        self.assertTrue(all(resume for resume, _ in seen[1:]))
+
+    def test_it_gives_up_after_three_resumes(self):
+        self.go("--runs-per-group", "1", "--groups", "A", env={"EXP_FAKE_NO_DONE": "1"})
+        r = self.record("A-1")
+        self.assertEqual(("NO_DONE1", runner.MAX_CONTINUES), (r["end_reason"], r["continues"]))
+
+    def test_the_background_wait_is_unlimited_for_every_group(self):
+        seen = set()
+        real = runner.subprocess.Popen
+
+        def spy(cmd, *a, **k):
+            if "-p" in cmd:
+                seen.add(k["env"].get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"))
+            return real(cmd, *a, **k)
+        with mock.patch.object(runner.subprocess, "Popen", spy):
+            self.go("--runs-per-group", "1")
+        self.assertEqual({"0"}, seen)
+
+    def test_the_token_cap_holds_during_a_resume(self):
+        self.go("--runs-per-group", "1", "--groups", "A", "--cap", "50000000", env={
+            "EXP_FAKE_STOP_FIRST": "1", "EXP_FAKE_TOKENS": "1000", "EXP_FAKE_CONT_TOKENS": "60000000", "EXP_FAKE_CONT_SLEEP": "20"})
+        r = self.record("A-1")
+        self.assertEqual(("OVER_TOKEN", 1), (r["end_reason"], r["continues"]))
+        self.assertGreater(r["tokens"], 50000000)
+
+    def test_the_time_limit_holds_during_a_resume(self):
+        self.go("--runs-per-group", "1", "--groups", "A", "--wall", "1", env={
+            "EXP_FAKE_STOP_FIRST": "1", "EXP_FAKE_CONT_SLEEP": "20"})
+        r = self.record("A-1")
+        self.assertEqual(("OVER_TIME", 1), (r["end_reason"], r["continues"]))
+
+    def test_run_json_names_the_runner_version(self):
+        self.go("--runs-per-group", "1", "--groups", "A")
+        self.assertRegex(self.record("A-1")["runner_version"], r"^([0-9a-f]{7,12}|unknown)$")
+
+
+class OnlyTest(Base):
+    def test_only_starts_just_the_named_runs_and_leaves_old_folders_alone(self):
+        os.makedirs(os.path.join(self.runs, "C-1"))
+        with open(os.path.join(self.runs, "C-1", "keep.txt"), "w") as f:
+            f.write("old")
+        self.assertEqual(0, self.go("--only", "C-4"))
+        names = sorted(n[:-9] for n in os.listdir(self.runs) if n.endswith(".run.json"))
+        self.assertEqual(["C-4"], names)
+        self.assertEqual(["keep.txt"], os.listdir(os.path.join(self.runs, "C-1")))
+        self.assertEqual("COMPLETE", self.record("C-4")["end_reason"])
+
+    def test_several_names_and_a_wrong_one(self):
+        self.assertEqual(0, self.go("--only", "C-4,A-5", "B-6"))
+        self.assertEqual(["A-5", "B-6", "C-4"], sorted(n[:-9] for n in os.listdir(self.runs) if n.endswith(".run.json")))
+        self.assertEqual(2, self.go("--only", "D-1"))
 
 
 class ModeTest(Base):

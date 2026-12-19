@@ -36,6 +36,8 @@ PROMPTS = {
     2: "Part 2 is in STAGE2.md; everything before still holds. Create DONE2 when finished.",
     3: "Part 3 is in STAGE3.md; everything before still holds. Create DONE3 when finished.",
 }
+CONTINUE = "Continue and finish the current part. When it is finished, create the empty file DONE%d."
+MAX_CONTINUES = 3  # how often a part that ended without its DONE file is resumed; the same for every group
 FILES = ("harness.py", "public_tests.py")
 
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "fable": "claude-fable-5-2"}
@@ -55,6 +57,17 @@ MAIN_MODEL = {"A": "claude-opus-5-5", "B": "claude-sonnet-5-5", "C": "claude-opu
 SUB_MODELS = {"A": {}, "B": {"qa": "claude-sonnet-5-5"}, "C": {"uiux": "claude-opus-5-5", "dev": "claude-sonnet-5-5",
                                                                  "qa": "claude-sonnet-5-5", "reviewer": "claude-fable-5-2"}}
 GROUPS = ("A", "B", "C")
+
+
+def runner_version():
+    """The short commit of the runner's own checkout; "unknown" when it is not in one (a copy). Lets an article tell the runs of
+    an older rule set from a newer one."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        out = subprocess.run(["git", "-C", here, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10)
+        return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
 
 
 def now():
@@ -125,7 +138,8 @@ def gate_wait(control, group, number):
     while True:
         swap, level = probe_resources()
         low = swap is not None and swap < args.swap_min
-        if not low and level in (None, "normal"):
+        # swap short or pressure critical: no new run. Pressure warn: one run at a time, whatever --max-parallel says.
+        if not low and level != "critical" and not (level == "warn" and control.active >= 1):
             return True
         line = {"at": now(), "run": "%s-%d" % (group, number), "swap_free_mb": None if swap is None else round(swap),
                 "pressure": level or "unknown"}
@@ -193,6 +207,7 @@ class Control:
         self.stop_file = os.path.join(args.control, "STOP")
         self.lock = threading.Lock()
         self.live = {}   # run name -> Popen
+        self.active = 0  # runs started and not yet ended (a start is counted before its thread runs)
         self.summary_path = os.path.join(args.runs, "summary.json")
         self.summary = {}
         try:  # what an earlier start left (its runs stay in the summary)
@@ -267,7 +282,7 @@ def run_one(control, group, number, results):
     args = control.args
     name = "%s-%d" % (group, number)
     record = {"group": group, "run": number, "model": MAIN_MODEL[group], "sub_models": SUB_MODELS[group],
-              "started": now(), "ended": None, "tokens": 0, "end_reason": None, "stages": {}, "models_seen": [],
+              "started": now(), "ended": None, "tokens": 0, "end_reason": None, "stages": {}, "models_seen": [], "continues": 0, "runner_version": runner_version(),
               "dry_run": bool(args.dry_run), "session": str(uuid.uuid4())}
     run_dir = None
     reason = "COMPLETE"
@@ -283,41 +298,54 @@ def run_one(control, group, number, results):
             if stage > 1:  # the next part is not in the folder before this moment
                 shutil.copy(os.path.join(args.exp, "STAGE%d.md" % stage), run_dir)
             record["stages"].setdefault(str(stage), {})["sent_at"] = now()
-            cmd = command(args.base_cmd, group, record["session"], stage > 1, PROMPTS[stage], args.exp)
-            env = dict(os.environ)
-            env["EXP_FAKE_PROJECTS"] = args.projects
-            err_path = os.path.join(args.runs, ".logs", "%s.stderr" % name)
-            os.makedirs(os.path.dirname(err_path), exist_ok=True)
-            with open(err_path, "ab") as err:
-                proc = subprocess.Popen(cmd, cwd=run_dir, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                        stderr=err, start_new_session=True)
-            with control.lock:
-                control.live[name] = proc
-            last_check, ended = 0.0, None
-            while proc.poll() is None:
-                time.sleep(args.tick)
-                if control.run_stopped(name):
-                    ended = "STOPPED"
-                elif time.time() - begun > args.wall:
-                    ended = "WALL_LIMIT"
-                elif time.time() - last_check >= args.poll:
-                    last_check = time.time()
-                    tokens, _ = count_tokens(args.projects, run_dir)
-                    if tokens > args.cap:
-                        ended = "CAPPED"
-                if ended:
-                    kill(proc)
-                    break
-            with control.lock:
-                control.live.pop(name, None)
-            tokens, seen = count_tokens(args.projects, run_dir)
-            record["tokens"], record["models_seen"] = tokens, seen
-            if ended:
-                reason = ended
-                break
             marker = os.path.join(run_dir, "DONE%d" % stage)
-            if proc.returncode != 0 and tokens == 0 and not os.path.exists(marker):
-                reason = "HARNESS_ERROR"  # claude did not run: not the group's doing
+            attempt, stage_end = 0, None
+            while True:
+                prompt = PROMPTS[stage] if attempt == 0 else CONTINUE % stage
+                cmd = command(args.base_cmd, group, record["session"], stage > 1 or attempt > 0, prompt, args.exp)
+                env = dict(os.environ)
+                env["EXP_FAKE_PROJECTS"] = args.projects
+                env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "0"  # -p waits for background sub-agents as long as it takes
+                env["EXP_FAKE_ATTEMPT"] = str(attempt)
+                err_path = os.path.join(args.runs, ".logs", "%s.stderr" % name)
+                os.makedirs(os.path.dirname(err_path), exist_ok=True)
+                with open(err_path, "ab") as err:
+                    proc = subprocess.Popen(cmd, cwd=run_dir, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                            stderr=err, start_new_session=True)
+                with control.lock:
+                    control.live[name] = proc
+                last_check, ended = 0.0, None
+                while proc.poll() is None:
+                    time.sleep(args.tick)
+                    if control.run_stopped(name):
+                        ended = "STOPPED"
+                    elif time.time() - begun > args.wall:
+                        ended = "OVER_TIME"
+                    elif time.time() - last_check >= args.poll:
+                        last_check = time.time()
+                        tokens, _ = count_tokens(args.projects, run_dir)
+                        if tokens > args.cap:
+                            ended = "OVER_TOKEN"
+                    if ended:
+                        kill(proc)
+                        break
+                with control.lock:
+                    control.live.pop(name, None)
+                tokens, seen = count_tokens(args.projects, run_dir)
+                record["tokens"], record["models_seen"] = tokens, seen
+                if ended:
+                    stage_end = ended
+                    break
+                if proc.returncode != 0 and tokens == 0 and not os.path.exists(marker):
+                    stage_end = "HARNESS_ERROR"  # claude did not run: not the group's doing
+                    break
+                if os.path.exists(marker) or attempt >= MAX_CONTINUES:
+                    break
+                attempt += 1  # it stopped without finishing the part, within the limits: ask it to go on
+                record["continues"] += 1
+                write_json(path, record)
+            if stage_end:
+                reason = stage_end
                 break
             if not os.path.exists(marker):
                 reason = "NO_DONE%d" % stage
@@ -349,6 +377,8 @@ def run_batch(control, items):
         try:
             run_one(control, group, number, results)
         finally:
+            with control.lock:
+                control.active -= 1
             slots.release()
     for group, number in items:
         while not slots.acquire(timeout=args.tick):
@@ -358,6 +388,8 @@ def run_batch(control, items):
             if control.stopped() or not gate_wait(control, group, number):
                 slots.release()
                 break
+            with control.lock:
+                control.active += 1
             t = threading.Thread(target=work, args=(group, number), daemon=True)
             t.start()
             threads.append(t)
@@ -407,6 +439,7 @@ def main(argv=None):
     p.add_argument("--gate-interval", type=float, default=120, help="seconds between two checks while a start is held back")
     p.add_argument("--start-gap", type=float, default=10, help="seconds to wait after a start before the next one")
     p.add_argument("--first-run", type=int, default=1, metavar="K", help="number the runs from K: A-K ... A-<runs-per-group>")
+    p.add_argument("--only", nargs="+", metavar="RUN", help="start just these runs, for example C-4 (new numbers do not touch old folders)")
     p.add_argument("--only-runs", action="store_true", help="start every selected run as one batch (do not hold the later ones back)")
     args = p.parse_args(argv)
     args.base_cmd = [sys.executable, os.path.abspath(__file__), "--fake-agent"] if args.dry_run else [args.claude]
@@ -421,7 +454,13 @@ def main(argv=None):
     groups = [g for g in args.groups if g in GROUPS]
     k = max(1, args.first_run)
     numbers = list(range(k, args.runs_per_group + 1))
-    if args.only_runs:
+    if args.only:
+        wanted = [r for item in args.only for r in item.split(",") if r]
+        if not all(re.fullmatch(r"[%s]-[1-9][0-9]{0,2}" % "".join(GROUPS), r) for r in wanted):
+            print("exp-runner: --only takes run names like C-4", file=sys.stderr)
+            return 2
+        batches = [[(r[0], int(r[2:])) for r in wanted]]
+    elif args.only_runs:
         batches = [[(g, n) for n in numbers for g in groups]]
     else:
         batches = [[(g, k) for g in groups if numbers], [(g, n) for n in numbers[1:] for g in groups]]
@@ -446,7 +485,8 @@ def fake_agent(argv):
     prompt = argv[argv.index("-p") + 1]
     session = argv[argv.index("--session-id") + 1] if "--session-id" in argv else argv[argv.index("--resume") + 1]
     stage = max(int(n) for n in re.findall(r"DONE(\d)", prompt))
-    tokens = int(os.environ.get("EXP_FAKE_TOKENS", "1000"))
+    again = os.environ.get("EXP_FAKE_ATTEMPT", "0") != "0"
+    tokens = int(os.environ.get("EXP_FAKE_CONT_TOKENS" if again and os.environ.get("EXP_FAKE_CONT_TOKENS") else "EXP_FAKE_TOKENS", "1000"))
     if os.environ.get("EXP_FAKE_FAIL") == "1":
         return 1
     if os.environ.get("EXP_FAKE_RECORD"):  # what the folder holds at the moment a part starts
@@ -459,7 +499,9 @@ def fake_agent(argv):
                                                        "cache_creation_input_tokens": 0, "cache_read_input_tokens": 99}}}
     with open(os.path.join(folder, session + ".jsonl"), "a") as f:
         f.write(json.dumps(line) + "\n")
-    time.sleep(float(os.environ.get("EXP_FAKE_SLEEP", "0")))
+    time.sleep(float(os.environ.get("EXP_FAKE_CONT_SLEEP" if again and os.environ.get("EXP_FAKE_CONT_SLEEP") else "EXP_FAKE_SLEEP", "0")))
+    if os.environ.get("EXP_FAKE_STOP_FIRST") == str(stage) and os.environ.get("EXP_FAKE_ATTEMPT") == "0":
+        return 0  # ends without its DONE file, like a claude that cut its own background work
     if os.environ.get("EXP_FAKE_NO_DONE") != str(stage):
         open("DONE%d" % stage, "w").close()
     return 0
