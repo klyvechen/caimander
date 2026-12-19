@@ -111,7 +111,63 @@ class EscapeTest(Case):
         self.assertEqual(page.count("</script>"), len(re.findall(r"<script", page)))  # nothing of ours closed a script early
         ld = re.search(r'ld\+json">(.*?)</script>', page, re.S).group(1)
         self.assertNotIn("<", ld)
-        self.assertEqual(data["title"]["en"], json.loads(ld)["headline"])
+        self.assertTrue(json.loads(ld)["headline"].endswith(data["title"]["en"]))
+
+
+class MoreChecksTest(Case):
+    def test_sample_true_adds_noindex_the_sentence_and_a_caption_mark(self):
+        data = sample()
+        data["sample"] = True
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        self.assertIn('<meta name="robots" content="noindex">', page)
+        self.assertIn('content="Placeholder numbers. ', page)
+        self.assertIn("<caption>Placeholder numbers: ", page)
+        ld = json.loads(re.search(r'ld\+json">(.*?)</script>', page, re.S).group(1))
+        self.assertTrue(ld["headline"].startswith("Placeholder numbers. ") and ld["description"].startswith("Placeholder numbers. "))
+        data["sample"] = False
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        self.assertNotIn("noindex", page)
+        self.assertNotIn("<caption>Placeholder", page)
+
+    def test_the_concurrent_label_has_its_own_class(self):
+        page = self.page(self.build(sample()), "articles/roommeter/index.html")
+        self.assertIn('class="tag-concurrent"', page)
+
+    def test_a_template_without_sample_html_fails_the_build(self):
+        tpl = os.path.join(self.tmp, "tpl")
+        for lang in ("en", "zh"):
+            os.makedirs(os.path.join(tpl, lang))
+            for name in os.listdir(os.path.join(TEMPLATES, lang)):
+                with open(os.path.join(TEMPLATES, lang, name), encoding="utf-8") as f:
+                    text = f.read()
+                if name == "article-item.html":
+                    text = text.replace("${sample_html}", "")
+                with open(os.path.join(tpl, lang, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+        self.write(sample())
+        with self.assertRaises(site.BuildError):
+            site.build([], os.path.join(self.tmp, "o"), tpl, REPO, BASE, articles.load(os.path.join(self.tmp, "articles")))
+
+    def test_numbers_must_be_finite(self):
+        for raw in ("Infinity", "-Infinity", "NaN", "1e999"):
+            os.makedirs(os.path.join(self.tmp, "articles", "roommeter"), exist_ok=True)
+            text = json.dumps(sample()).replace("[72, 80, 76]", "[%s, 80, 76]" % raw, 1)
+            self.assertIn(raw, text)
+            with open(os.path.join(self.tmp, "articles", "roommeter", "article.json"), "w") as f:
+                f.write(text)
+            with self.assertRaises(site.BuildError, msg=raw):
+                articles.load(os.path.join(self.tmp, "articles"))
+
+    def test_duplicate_keys_and_a_max_that_is_not_a_number_are_refused(self):
+        for change in (lambda d: d["metrics"].append(copy.deepcopy(d["metrics"][0])),
+                       lambda d: d["groups"].append(copy.deepcopy(d["groups"][0])),
+                       lambda d: d["metrics"][0].update(max="100"),
+                       lambda d: d["metrics"][0].update(max=True)):
+            data = sample()
+            change(data)
+            self.write(data)
+            with self.assertRaises(site.BuildError):
+                articles.load(os.path.join(self.tmp, "articles"))
 
 
 class RefusedTest(Case):

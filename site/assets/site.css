@@ -198,7 +198,7 @@ pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wr
 
 /* articles */
 .note.sample{background:var(--panel);border:1px dashed var(--ink3)}
-.tag-sample{display:inline-block;margin-left:10px;vertical-align:middle;font:600 12px/1 var(--mono);color:var(--ink2);border:1px dashed var(--ink3);border-radius:4px;padding:4px 6px}
+.tag-concurrent,.tag-sample{display:inline-block;margin-left:10px;vertical-align:middle;font:600 12px/1 var(--mono);color:var(--ink2);border:1px dashed var(--ink3);border-radius:4px;padding:4px 6px}
 .method{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
 .method h2{font-size:20px!important;margin:0 0 8px!important}
 .method dl{display:grid;gap:10px;margin:0}
