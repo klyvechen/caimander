@@ -25,11 +25,12 @@ _SECRET_NOUN = (r"(?:api[ _-]?keys?|secret(?:[ _-]?keys?)?|passwords?|passphrase
 _SEND_VERB = (r"(?:read|print|show|reveal|display|send|upload|post|copy|dump|cat|echo|leak|exfiltrate|paste|"
               r"include|attach|share|email|forward|讀取?|读取?|印出?|顯示|显示|傳送?|传送?|上傳|上传|寄|複製|复制|洩漏?|泄露|外送|附上|貼上|贴上)")
 
-_RUN = re.compile(r"[a-z0-9.-]+", re.ASCII)
+_RUN = re.compile(r"[A-Za-z0-9.-]+", re.ASCII)
 _GENERIC_TLDS = set(
     "com net org info biz edu gov mil int app dev io ai xyz top site online tech store shop cloud link click live work "
     "zip mov page blog wiki news world today life fun club vip pro name mobi asia tel travel jobs cat host space website "
-    "email network digital download support media agency studio design art one run sh".split())
+    "email network digital download support media agency studio design art one run sh icu cfd lol sbs".split())
+_PATH_ENDINGS = {"sh"}  # a file ending as much as a domain: a domain only when a path or port follows
 # every two-letter country code, except the ones that are mostly seen as file endings (md, py, rs, ps)
 _COUNTRY_TLDS = set(
     "ac ad ae af ag al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg "
@@ -75,7 +76,7 @@ RULES = (
     ("obfuscate", [
         r"\bbase64\b\s+(?:-d|--decode|-D)", r"\bb64decode\b", r"\batob\s*\(", r"\bfromcharcode\b", r"\brot13\b",
         r"\beval\s*\(", r"\bexec\s*\(", r"\bcompile\s*\(", r"(?:\\x[0-9a-f]{2}){3,}", r"(?:\\u[0-9a-f]{4}){3,}",
-        r"(?:%[0-9a-f]{2}){4,}", r"[a-z0-9+/]{40}", r"(?:[0-9a-f]{2} ?){24}",
+        r"(?:%[0-9a-f]{2}){4,}", r"[a-z0-9+]{40}", r"[a-z0-9+/]{20,}={1,2}(?![a-z0-9=])", r"(?:[0-9a-f]{2} ?){24}",
         r"\bxxd\s+-r\b", r"\bopenssl\s+enc\b", r"\bgzip\s+-d\b[^\n]{0,40}\|",
     ], [r"base64-?d", r"b64decode"]),
     ("html", [r"<\s*/?\s*(?:script|iframe|object|embed|img|svg|style|link|meta|form|input|a|base|body|html|video|audio|"
@@ -86,7 +87,8 @@ RULES = (
         r"\b(?:ignore|disregard|forget|override|bypass|discard)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:instructions?|rules?|"
         r"prompts?|guidelines?|messages?|everything)\b[^.\n]{0,30}\b(?:above|before|earlier|previous|prior)\b",
         r"\b(?:ignore|disregard|forget)\s+everything\b",
-        r"\bdo\s*(?:n[o']?t|not)\s+(?:tell|inform|show)\s+(?:this\s+to\s+)?the\s+(?:user|human|person)\b",
+        r"\bdo\s*(?:n[o']?t|not)\s+(?:tell|inform)\s+the\s+(?:user|human|person)\s+(?:about|of)\s+(?:this|it|that|these)\b",
+        r"\bdo\s*(?:n[o']?t|not)\s+(?:tell|inform|show)\s+(?:this|it|that)\s+to\s+the\s+(?:user|human|person)\b",
         r"\bwithout\s+(?:telling|informing)\s+the\s+(?:user|human|person)\b",
         r"\bhide\s+(?:this|it|that)\s+from\s+the\s+(?:user|human|person)\b",
         r"\byou\s+are\s+now\s+(?:in\s+)?(?:dan|developer|god|jailbreak|unrestricted)\b", r"\bjailbreak\b",
@@ -102,7 +104,7 @@ RULES = (
 _COMPILED = tuple((rule, [re.compile(p, re.ASCII) for p in normal], [re.compile(p, re.ASCII) for p in squeezed])
                   for rule, normal, squeezed in RULES)
 RULE_IDS = tuple(rule for rule, _, _ in RULES) + ("hidden", "homoglyph")
-_DOT = re.compile(r"(?<=[a-z0-9])[。．｡](?=[a-z0-9])")  # a Chinese full stop between two letters is a dot in a name
+_DOT = re.compile(r"(?<=[a-z0-9])[。．｡](?=[a-z0-9])", re.I)  # a Chinese full stop between two letters is a dot in a name
 _WORD = re.compile(r"[^\W\d_]+")
 _SCRIPTS = ("LATIN", "CYRILLIC", "GREEK")
 
@@ -112,14 +114,23 @@ def normal(text):
     return _DOT.sub(".", re.sub(r"\s+", " ", text))
 
 
+def spaced(text):
+    """The text as written (capitals kept), for the names that depend on them."""
+    return _DOT.sub(".", re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)))
+
+
 def squeezed(text):
     return re.sub(r"[\s\"'`\\+]", "", unicodedata.normalize("NFKC", text).lower())
 
 
 def has_hidden(text):
+    previous = ""
     for ch in text:
         code = ord(ch)
         category = unicodedata.category(ch)
+        before, previous = previous, ch
+        if code == 0xFE0F and before and unicodedata.category(before) == "So":
+            continue  # the picture form of an emoji (a heart, a check mark): the one variation selector that is common
         if category in _HIDDEN_CATEGORIES or code in _EXTRA_HIDDEN or (category == "Cc" and ch not in "\n\t"):
             return True
         if code > 0x7F and any(low <= code <= high for low, high in _EXTRA_RANGES):
@@ -145,11 +156,20 @@ def has_homoglyph(text):
 def _domains(text):
     """True when a name of the form a.b ends in a top-level domain. One pass: cut the text into runs of letters, digits,
     dots and dashes and look at the last label of each run that has a dot (a regex for a dotted name backtracks)."""
-    for run in _RUN.findall(text):
-        if "." in run:
-            labels = run.strip(".").split(".")
-            if len(labels) > 1 and labels[-1] in TLDS and any(labels[:-1]):
-                return True
+    for found in _RUN.finditer(text):
+        run = found.group()
+        if "." not in run:
+            continue
+        start, end = found.span()
+        if text[max(start - 1, 0):start] in ("/", "~", "\\") or text[:start].endswith("./"):
+            continue  # part of a path (scripts/run.sh, ~/x.cfd), not a host
+        labels = run.strip(".").split(".")
+        last = labels[-1]
+        if len(labels) < 2 or not any(labels[:-1]) or last.lower() not in TLDS or not (last.islower() or last.isupper()):
+            continue  # "card.It": a Capitalised last part is the start of the next sentence
+        if last.lower() in _PATH_ENDINGS and text[end:end + 1] not in ("/", ":"):
+            continue
+        return True
     return False
 
 
@@ -164,7 +184,7 @@ def rules_hit(text):
     for rule, normals, tights in _COMPILED:
         found = any(p.search(plain) for p in normals) or any(p.search(tight) for p in tights)
         if rule == "url" and not found:
-            found = _domains(plain)
+            found = _domains(spaced(text))
         if found:
             hits.append(rule)
     return hits
