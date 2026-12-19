@@ -128,7 +128,7 @@ def flow_page(data, key, lang, templates, repo, base):
     values.update({"l_" + k: _text(lang, "l_" + k) for k in LABELS})
     values["jsonld"] = _json({
         "@context": "https://schema.org", "@type": "HowTo", "name": data["title"][key],
-        "description": _text(lang, "data_note") + " " + data["summary"][key], "inLanguage": lang, "url": values["canonical"],
+        "description": _text("en", "data_note") + " " + _text("zh-Hant", "data_note") + " " + data["summary"][key], "inLanguage": lang, "url": values["canonical"],
         "step": [{"@type": "HowToStep", "position": i + 1, "name": "%s -> %s" % (st["from"], st["to"])}
                  for i, st in enumerate(data["handoff"])]})  # the text of a step is the contributor's: not here
     return _fill(templates["flow"], values)
