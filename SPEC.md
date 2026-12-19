@@ -299,6 +299,16 @@ A message names the place and the rule and never repeats text; a place or a name
 
 `caimander hub build --repo <owner/name> --base-url <https address>` checks, then writes `site/workflows/index.html`, `site/workflows/<id>/index.html`, the same under `site/zh/`, and `site/sitemap.xml` (every `.html` under `site/` except `site/templates/` and `404.html`, each with its other-language twin as `hreflang`). `site/workflows/` and `site/zh/workflows/` are made again on every build and belong to the builder. Pages come from `string.Template` files (`${field}`) in `site/templates/<en|zh>/` (else `site/templates/`, else the ones that ship with caimander): `flow.html`, `role.html`, `step.html`, `card.html`, `list.html`, `item.html`. A field a template uses that the builder does not give fails the build, and `flow.html` must hold `${reminder}`, `${discuss_url}` and `${license_footer}`. Text fields are HTML-escaped; fields ending in `_html` are pieces the builder made from escaped parts; `${jsonld}` is JSON with `<`, `>` and `&` written as `\u` escapes. The pages hold no script of their own, no tracker and no third-party file; the builder opens no network connection.
 
+### 15.6 Articles (informative)
+
+An article is `articles/<id>/article.json`, written by the maintainers; it is not a contribution and is not scanned for dangerous intent, but every field that reaches a page is escaped, and the ones that reach a class, an id or an address are checked first (the build stops with one sentence when one is wrong). The folder name is the `id` (`[a-z0-9-]`, up to 48 characters). Fields:
+
+- `id`, `sample` (true while the numbers are placeholders: the pages then say so in a note, in every chart and in the list), `published` and `updated` (`YYYY-MM-DD`), `author`, `author_url` and `data_url` (`https://`).
+- `title`, `summary`, `question`, `task`, `measures`, `fixed`: objects with `en` and `zh`; `findings` and `limits`: `{"en": [..], "zh": [..]}`.
+- `stages`: a list of `{"en", "zh"}` names. `groups`: a list of `{key, agents, model, model_short, roles, code_url}` where `key` is `A`, `B` or `C`. `metrics`: a list of `{key, unit, max, title, note, concurrent, runs}`, where `runs` is `{group key: [one list of numbers per stage]}` and a stage can be `null` (does not apply).
+
+`caimander hub build` (`--articles <folder>`, default `articles`; no folder is fine) writes `site/articles/index.html`, `site/articles/<id>/index.html` and the same under `site/zh/`, with the charts as static SVG and a table of every run under each chart (`design/articles.md` has the design). The pages and the two lists are in `sitemap.xml` with the other language, and carry JSON-LD `Article` and `ItemList`. The templates are `article.html`, `articles.html` and `article-item.html` in `site/templates/<en|zh>/`.
+
 ### 15.5 Not covered
 
 No one-click install, no ratings, no accounts. A workflow is not a CSF file (sections 1 to 6) and is not read by the board.

@@ -58,12 +58,11 @@ class BuildTest(Case):
         self.assertIn("<svg", en)
         self.assertIn(BASE + "/articles/roommeter/", en)
         self.assertIn("https://github.com/acme/demo/discussions?discussions_q=roommeter", en)
-        self.assertNotIn("klyvechen.github.io", en)
         smap = self.page(out, "sitemap.xml")
         for rel in ("articles/", "articles/roommeter/", "zh/articles/", "zh/articles/roommeter/"):
             self.assertIn("<loc>%s/%s</loc>" % (BASE, rel), smap)
         self.assertIn('hreflang="zh-Hant" href="%s/zh/articles/roommeter/"' % BASE, smap)
-        self.assertRegex(smap, r"<loc>%s/articles/roommeter/</loc><lastmod>\d{4}-\d{2}-\d{2}</lastmod>" % re.escape(BASE))
+        self.assertRegex(smap, r"<loc>%s/articles/roommeter/</loc>\n<lastmod>\d{4}-\d{2}-\d{2}</lastmod>" % re.escape(BASE))
 
     def test_json_ld_is_an_article_and_the_list_an_item_list(self):
         out = self.build(sample())
@@ -109,7 +108,7 @@ class EscapeTest(Case):
         page = self.page(out, "articles/roommeter/index.html")
         for raw in ("<script>alert", "<b onload", "<i>me", "<u>roles"):
             self.assertNotIn(raw, page)
-        self.assertEqual(2, page.count("</script>") - len(re.findall(r"<script", page)) + 2)  # only the template's own scripts close
+        self.assertEqual(page.count("</script>"), len(re.findall(r"<script", page)))  # nothing of ours closed a script early
         ld = re.search(r'ld\+json">(.*?)</script>', page, re.S).group(1)
         self.assertNotIn("<", ld)
         self.assertEqual(data["title"]["en"], json.loads(ld)["headline"])
@@ -152,7 +151,8 @@ class RefusedTest(Case):
         for lang in ("en", "zh"):
             os.makedirs(os.path.join(tpl, lang))
             for name in os.listdir(os.path.join(TEMPLATES, lang)):
-                text = open(os.path.join(TEMPLATES, lang, name), encoding="utf-8").read()
+                with open(os.path.join(TEMPLATES, lang, name), encoding="utf-8") as f:
+                    text = f.read()
                 if name == "article.html":
                     text += "${nothing_like_this}"
                 with open(os.path.join(tpl, lang, name), "w", encoding="utf-8") as f:

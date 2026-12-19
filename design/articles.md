@@ -9,8 +9,8 @@ Card hub-articles. An "Articles" section on the hub site: a list page and an art
 | `site/templates/{en,zh}/article.html` | Article page. `string.Template` fields, same rules as the workflow templates. |
 | `site/templates/{en,zh}/articles.html` | List page. |
 | `site/templates/{en,zh}/article-item.html` | One list entry. |
-| `design/articles/<id>.json` | One article's data. Text fields are `{"en": .., "zh": ..}`. |
-| `design/render_article.py` | Builds the SVG charts and tables and fills the templates: `python3 design/render_article.py <out>`. Standard library only. The hub generator can import `build_page()` and `build_list()`, or run it as it is. |
+| `articles/<id>/article.json` | One article's data (format: SPEC section 15.6). Text fields are `{"en": .., "zh": ..}`. |
+| `caimander/hub/articles.py` | Builds the SVG charts and tables and fills the templates, from `caimander hub build`. Standard library only. |
 
 Generated pages go to `<out>/articles/` and `<out>/zh/articles/`. Like the workflow pages, they are build output and are not committed.
 
@@ -49,7 +49,8 @@ Article JSON-LD is `Article` with headline, description, language, datePublished
 
 ## Not done
 
-- The generator does not build articles yet. `render_article.py` is the reference; dev decides whether to fold it into `caimander/hub`, and whether articles join the sitemap.
+- The generator builds articles: `caimander hub build` (`caimander/hub/articles.py`, which took over `render_article.py`); the pages and lists are in the sitemap.
+- The og:image address in the templates is fixed to one host; a build for another base URL should use `${root}assets/og.png` or a field.
 - The findings wait for the real runs.
 - In the legend, setup C reads "mixed models"; the full split (Opus 5.5 pm and uiux, Sonnet 5.5 dev and qa, Fable 5.2 reviewer) is in the setups table, so the legend stays one line on desktop.
 - The code and data links point to `experiments/roommeter/...` paths that do not exist yet.
