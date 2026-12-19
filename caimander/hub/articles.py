@@ -4,6 +4,7 @@ that reaches a page is escaped or checked first. The charts and tables come from
 Standard library only."""
 import html
 import json
+import math
 import os
 import re
 import string
@@ -111,7 +112,7 @@ def chart(m, stages, groups, L, uid, sample):
     return "".join(out), means
 
 
-def table(m, stages, groups, means, L, caveat=""):
+def table(m, stages, groups, means, L, caveat="", sample=False):
     t = L10N[L]
     runs = len(next(r for r in m["runs"][groups[0]] if r))
     rl = (lambda i: f"{t['run']} {i}") if L == "en" else (lambda i: f"第 {i} 次")
@@ -122,6 +123,8 @@ def table(m, stages, groups, means, L, caveat=""):
             cells = "".join(f"<td>{e(fmt(v, m['unit']))}</td>" for v in (m["runs"][g][si] or [None] * runs))
             rows.append(f'<tr><th scope="row">{e(txt(st, L))} · {g}</th>{cells}<td><b>{e(fmt(means[g][si], m["unit"]))}</b></td></tr>')
     cap = t["table_caption"].format(m=txt(m["title"], L)) + ((" " if L == "en" else "") + caveat if caveat else "") + (f' ({t["concurrent"]})' if L == "en" and m.get("concurrent") else f'（{t["concurrent"]}）' if m.get("concurrent") else "")
+    if sample:
+        cap = t["sample_tag"] + ": " + cap
     return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["stage"])} · {e(t["setup"])}</th>{head}'
             f'<th scope="col">{e(t["mean"])}</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
@@ -141,6 +144,7 @@ ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 URL = re.compile(r"https://[^\s\"'<>]{1,300}")
 KEY = re.compile(r"[a-z][a-z0-9-]{0,30}")
+REQUIRED = {"article": ("sample_html",), "article-item": ("sample_html",)}  # a template cannot drop the placeholder marking
 NAMES = {"article": {"lang", "root", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
                      "updated", "author", "author_url", "sample_html", "question", "task", "measures", "fixed", "groups_html",
                      "charts_html", "findings_html", "limits_html", "links_html", "discuss_url"},
@@ -160,6 +164,9 @@ def _templates(folder, key):
         bad = sorted(used - allowed) or (["$"] if any(m.group("invalid") is not None for m in template.pattern.finditer(template.template)) else [])
         if bad:
             raise BuildError(i18n.t("hub.template_field", name=name + ".html", field=bad[0]))
+        for field in REQUIRED.get(name, ()):
+            if field not in used:
+                raise BuildError(i18n.t("hub.template_must", name=name + ".html", field=field))
         out[name] = template
     return out
 
@@ -172,12 +179,35 @@ def _check(d, folder):
           and isinstance(d.get("sample"), bool) and isinstance(d.get("author"), str)
           and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
           and isinstance(d.get("groups"), list) and d["groups"] and isinstance(d.get("metrics"), list)
+          and len({g.get("key") for g in d["groups"] if isinstance(g, dict)}) == len(d["groups"])
+          and len({m.get("key") for m in d["metrics"] if isinstance(m, dict)}) == len(d["metrics"])
+          and all(_number(m.get("max", 1)) for m in d["metrics"] if isinstance(m, dict))
+          and all(_numbers(m.get("runs")) for m in d["metrics"] if isinstance(m, dict))
           and all(isinstance(g, dict) and isinstance(g.get("key"), str) and len(g["key"]) == 1 and g["key"] in COLOR
                   and isinstance(g.get("code_url"), str) and URL.fullmatch(g["code_url"]) and isinstance(g.get("agents"), int)
                   for g in d["groups"])
           and all(isinstance(m, dict) and isinstance(m.get("key"), str) and KEY.fullmatch(m["key"]) for m in d["metrics"]))
     if not ok:
         raise BuildError(i18n.t("hub.article_bad", name=_safe(folder)))
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _numbers(value):
+    """Every leaf of the runs of a metric is a finite number (or None for a stage that does not apply)."""
+    if value is None:
+        return True
+    if isinstance(value, dict):
+        return all(_numbers(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_numbers(v) for v in value)
+    return _number(value)
+
+
+def _refuse_constant(name):
+    raise ValueError(name)  # Infinity, -Infinity, NaN
 
 
 def _safe(text):
@@ -194,7 +224,7 @@ def load(folder):
         if not os.path.isdir(os.path.join(folder, name)):
             continue
         try:
-            data = json.loads(read_regular(path, 512 * 1024).decode("utf-8"))
+            data = json.loads(read_regular(path, 512 * 1024).decode("utf-8"), parse_constant=_refuse_constant)
         except (OSError, ValueError):
             raise BuildError(i18n.t("hub.article_bad", name=_safe(name)))
         _check(data, name)
@@ -211,13 +241,13 @@ def build_page(d, L, templates, repo, base):
     for m in d["metrics"]:
         uid = "%s-%s" % (d["id"], m["key"])
         svg, means = chart(m, d["stages"], groups, L, uid, d["sample"])
-        ctag = f' <span class="tag-sample">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
+        ctag = f' <span class="tag-concurrent">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
         # the limits come first, beside the numbers, not only at the end of the article
         sp = "" if L == "zh" else " "
         cap = f'<b class="caveat">{e(txt(d["caveat"], L))}</b>' if d.get("caveat") else ""
         cap += sp + e(t["chart_note"]) + ((sp + e(txt(m["note"], L))) if m.get("note") else "")
         figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
-                    f'{legend(d, L)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, txt(d["caveat"], L) if d.get("caveat") else "")}</figure>')
+                    f'{legend(d, L)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, txt(d["caveat"], L) if d.get("caveat") else "", d["sample"])}</figure>')
     grows = "".join(f'<tr><th scope="row"><span class="sw sw-{g["key"]}" aria-hidden="true"></span>{g["key"]}</th><td>{g["agents"]}</td>'
                     f'<td>{e(txt(g["model"], L))}</td><td>{e(txt(g["roles"], L))}</td><td><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></td></tr>'
                     for g in d["groups"])
@@ -226,13 +256,14 @@ def build_page(d, L, templates, repo, base):
     links = (f'<li><a href="{e(d["data_url"])}">{e(t["data_link"])}</a></li>' +
              "".join(f'<li><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></li>' for g in d["groups"]))
     canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
-    ld = {"@context": "https://schema.org", "@type": "Article", "headline": txt(d["title"], L), "description": txt(d["summary"], L),
+    mark = t["sample_tag"] + ". " if d["sample"] else ""  # the same sentence in the meta description, the headline and the table captions
+    ld = {"@context": "https://schema.org", "@type": "Article", "headline": mark + txt(d["title"], L), "description": mark + txt(d["summary"], L),
           "inLanguage": t["lang"], "datePublished": d["published"], "dateModified": d["updated"],
           "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},
           "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
     stagekey = "".join(f"<li><b>{e(short(st, L))}</b> {e(txt(st, L).replace('：', ': ').partition(': ')[2])}</li>" for st in d["stages"])
     fields = dict(
-        lang=t["lang"], root="../" * (3 if prefix else 2), title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)),
+        lang=t["lang"], root="../" * (3 if prefix else 2), title=e(txt(d["title"], L)), summary=e(mark + txt(d["summary"], L)),
         canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]), alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]],
         jsonld=_json(ld), published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
         sample_html=SAMPLE[L] if d["sample"] else "", question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
@@ -242,7 +273,10 @@ def build_page(d, L, templates, repo, base):
         findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]),
         limits_html="".join(f"<li>{e(x)}</li>" for x in d.get("limits", {}).get(L, [])), links_html=links,
         discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
-    return templates["article"].substitute(fields)
+    page = templates["article"].substitute(fields)
+    if d["sample"]:  # numbers made up for the layout are not for a search engine
+        page = page.replace("</head>", '<meta name="robots" content="noindex">\n</head>', 1)
+    return page
 
 
 def build_list(arts, L, templates, base):
