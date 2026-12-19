@@ -29,15 +29,15 @@
 <body>
 <a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
 <a class="mark" href="../zh/"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="../" hreflang="en" lang="en">English</a>
 <nav aria-label="主選單"><ul>
 <li><a href="../zh/install/">安裝</a></li>
 <li><a href="../zh/workflows/">工作流程</a></li>
 <li><a href="../zh/contribute/">貢獻</a></li>
 <li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
-<li><a class="lang" href="../" hreflang="en" lang="en">English</a></li>
 </ul></nav>
-</header>
-<div class="wrap hero">
+</header></div>
+<main id="main"><div class="band"><div class="wrap hero">
 <div>
 <h1>每個 AI agent 在做什麼、哪些事在等你，一眼看清楚。</h1>
 <p class="lede">每個 agent 寫一個小小的 JSON 進度檔。caimander 跨專案、跨機器讀進這些檔案，整理成一個唯讀看板，旁邊附上 token 用量。</p>
@@ -51,9 +51,11 @@
   <span class="k">"project"</span>: "acme-web",
   <span class="k">"updated"</span>: "2026-12-11T22:30:00+08:00",
   <span class="k">"tasks"</span>: [
-    {<span class="k">"id"</span>: "pricing", <span class="k">"title"</span>: "定價要分兩級還是三級？",
+    {<span class="k">"id"</span>: "pricing",
+     <span class="k">"title"</span>: "定價要分兩級還是三級？",
      <span class="k">"status"</span>: <span class="w">"waiting"</span>},
-    {<span class="k">"id"</span>: "login-page", <span class="k">"title"</span>: "重新設計登入頁",
+    {<span class="k">"id"</span>: "login-page",
+     <span class="k">"title"</span>: "重新設計登入頁",
      <span class="k">"status"</span>: "doing"}
   ]
 }</pre>
@@ -69,7 +71,6 @@
 </figure>
 </div>
 </div>
-<main id="main">
 <section class="wrap sec" aria-labelledby="parts">
 <h2 id="parts">四個部分，一個小檔案</h2>
 <p>格式本身就是產品：只要能寫檔案，就能回報到看板上。</p>

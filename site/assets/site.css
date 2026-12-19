@@ -28,15 +28,18 @@ code,pre,kbd{font-family:var(--mono);font-size:.9em}
 
 /* shell band and nav */
 .band{background:var(--shell);color:#fff}
-.nav{display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;min-height:64px;padding-top:8px;padding-bottom:8px}
-.mark{display:inline-flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-size:22px;font-weight:700;letter-spacing:-.01em;margin-right:auto}
+
+.nav{display:flex;align-items:center;flex-wrap:wrap;gap:0 24px;min-height:64px;padding-top:6px;padding-bottom:6px}
+.mark{order:1;display:inline-flex;align-items:center;gap:10px;min-height:44px;color:#fff;text-decoration:none;font-size:22px;font-weight:700;letter-spacing:-.01em;margin-right:auto}
 .mark svg{flex:none}
-.nav ul{display:flex;flex-wrap:wrap;gap:4px 20px;list-style:none;padding:0}
-.nav a:not(.mark){color:var(--shell-ink);text-decoration:none;font-size:15px;font-weight:600;padding:6px 0;border-bottom:2px solid transparent}
+.nav nav{order:2}
+.nav ul{display:flex;flex-wrap:wrap;gap:0 20px;list-style:none;padding:0}
+.nav a:not(.mark){display:inline-flex;align-items:center;min-height:44px;color:var(--shell-ink);text-decoration:none;font-size:15px;font-weight:600;border-bottom:2px solid transparent;border-top:2px solid transparent}
 .nav a:not(.mark):hover{color:#fff;border-bottom-color:var(--shell-ink)}
 .nav a[aria-current="page"]{color:#fff;border-bottom-color:#fff}
-.nav .lang{border:1px solid var(--shell2);border-radius:4px;padding:4px 10px!important}
+.nav .lang{order:3;border:1px solid rgba(195,218,215,.45);border-radius:5px;padding:0 14px}
 .nav .lang:hover{border-color:var(--shell-ink)}
+@media (max-width:600px){.nav .lang{order:2}.nav nav{order:3;flex-basis:100%}.nav ul{gap:0 18px}}
 
 /* home hero */
 .hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center;padding-top:56px;padding-bottom:72px}
@@ -52,7 +55,7 @@ code,pre,kbd{font-family:var(--mono);font-size:.9em}
 
 /* the demo: a status file becomes a card */
 .demo{margin:0;display:grid;gap:12px}
-.file{background:var(--disp);border-radius:8px;padding:14px 16px 16px;color:#e7eeec;font-size:13.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;border:0}
+.file{background:var(--disp);border-radius:8px;padding:14px 16px 16px;color:#e7eeec;font-size:13.5px;line-height:1.6;white-space:pre;overflow-x:auto;border:0}
 .file b{display:block;font:600 12px/1.4 var(--sans);color:var(--shell-ink);margin-bottom:8px}
 .file .k{color:var(--shell-ink)}
 .file .w{color:var(--lit)}
@@ -142,7 +145,7 @@ main{display:block}
 .steps>li>h2{margin-top:2px!important;font-size:26px}
 .steps>li>*+*{margin-top:12px}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;overflow:auto;font-size:14px;line-height:1.55;white-space:pre}
-pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wrap:anywhere}
+pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wrap:break-word}
 .phead a{color:#fff}
 .note{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:12px 14px}
 .note b{display:block;margin-bottom:2px}
@@ -181,7 +184,9 @@ pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wr
 .foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 32px;padding-top:24px;padding-bottom:40px}
 .foot p+p{margin-top:4px}
 .foot a{color:var(--ink2)}
-.close+.foot{margin-top:0;border-top:0}
+main:has(>.close:last-child)+.foot{margin-top:0;border-top:0}
+.more{margin-top:32px}
+.doc article>.note:first-child{margin-top:0}
 
 @media (max-width:900px){
   :root{--pad:16px}
@@ -197,8 +202,10 @@ pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wr
 @media (max-width:420px){
   .lede{font-size:17px}
   .btn{flex:1 1 auto;justify-content:center}
-  .steps>li{padding-left:0}
-  .steps>li::before{position:static;margin-bottom:10px}
+  .steps>li{padding-left:40px}
+  .steps>li::before{width:28px;height:28px;font-size:15px}
+  .file{font-size:12px}
+  pre.cmd{font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 @media print{.band,.remind{background:none;color:#000}.nav ul,.close{display:none}}

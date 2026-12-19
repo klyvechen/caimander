@@ -29,15 +29,15 @@
 <body>
 <a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
 <a class="mark" href=""><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="zh/" hreflang="zh-Hant" lang="zh-Hant">中文</a>
 <nav aria-label="Main"><ul>
 <li><a href="install/">Install</a></li>
 <li><a href="workflows/">Workflows</a></li>
 <li><a href="contribute/">Contribute</a></li>
 <li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
-<li><a class="lang" href="zh/" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
 </ul></nav>
-</header>
-<div class="wrap hero">
+</header></div>
+<main id="main"><div class="band"><div class="wrap hero">
 <div>
 <h1>See what every AI agent is doing, and what is waiting on you.</h1>
 <p class="lede">Each agent writes a small JSON status file. caimander reads those files across projects and machines and shows one read-only board, with the token use beside it.</p>
@@ -51,9 +51,11 @@
   <span class="k">"project"</span>: "acme-web",
   <span class="k">"updated"</span>: "2026-12-11T22:30:00+08:00",
   <span class="k">"tasks"</span>: [
-    {<span class="k">"id"</span>: "pricing", <span class="k">"title"</span>: "Two or three pricing tiers?",
+    {<span class="k">"id"</span>: "pricing",
+     <span class="k">"title"</span>: "Two or three pricing tiers?",
      <span class="k">"status"</span>: <span class="w">"waiting"</span>},
-    {<span class="k">"id"</span>: "login-page", <span class="k">"title"</span>: "Redesign the login page",
+    {<span class="k">"id"</span>: "login-page",
+     <span class="k">"title"</span>: "Redesign the login page",
      <span class="k">"status"</span>: "doing"}
   ]
 }</pre>
@@ -69,7 +71,6 @@
 </figure>
 </div>
 </div>
-<main id="main">
 <section class="wrap sec" aria-labelledby="parts">
 <h2 id="parts">Four parts, one small file</h2>
 <p>The format is the product: anything that can write a file can report to the board.</p>

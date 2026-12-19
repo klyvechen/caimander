@@ -29,15 +29,15 @@
 <body>
 <a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
 <a class="mark" href="../"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="../zh/install/" hreflang="zh-Hant" lang="zh-Hant">中文</a>
 <nav aria-label="Main"><ul>
 <li><a href="../install/" aria-current="page">Install</a></li>
 <li><a href="../workflows/">Workflows</a></li>
 <li><a href="../contribute/">Contribute</a></li>
 <li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
-<li><a class="lang" href="../zh/install/" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
 </ul></nav>
-</header><div class="wrap phead"><h1>Install caimander</h1><p>Three steps to a board, then an optional guard. Everything here comes from the <a href="https://github.com/klyvechen/caimander#readme">README</a>; if they ever differ, the README is right.</p></div></div>
-<main id="main" class="wrap doc">
+</header></div><main id="main"><div class="band"><div class="wrap phead"><h1>Install caimander</h1><p>Three steps to a board, then an optional guard. Everything here comes from the <a href="https://github.com/klyvechen/caimander#readme">README</a>; if they ever differ, the README is right.</p></div></div>
+<div class="wrap doc">
 <article>
 <h2 id="before">Before you start</h2>
 <ul>
@@ -58,11 +58,11 @@
 <h3>Codex, Gemini CLI, Cursor and others</h3>
 <p>Paste <a href="https://github.com/klyvechen/caimander/blob/main/docs/agents-snippet.md">docs/agents-snippet.md</a> into <code>AGENTS.md</code>, <code>GEMINI.md</code> or your rules file.</p>
 <h3>Any AI</h3>
-<pre class="cmd">Write your progress to ~/.caimander/status/&lt;agent&gt;.json following https://raw.githubusercontent.com/klyvechen/caimander/main/SPEC.md</pre>
+<pre class="cmd">Write your progress to ~/.caimander/status/&lt;agent&gt;.json following https://raw.githubusercontent.com/<wbr>klyvechen/<wbr>caimander/<wbr>main/<wbr>SPEC.md</pre>
 </li>
 <li id="step-2"><h2>Install and check</h2>
-<pre class="cmd">pipx install git+https://github.com/klyvechen/caimander</pre>
-<p>No pipx yet? <code>brew install pipx</code>, or use <code>python3 -m pip install --user git+https://github.com/klyvechen/caimander</code>. If <code>caimander</code> is then not found, add the <code>bin</code> folder under the path that <code>python3 -m site --user-base</code> prints to your <code>PATH</code>.</p>
+<pre class="cmd">pipx install git+https://github.com/<wbr>klyvechen/<wbr>caimander</pre>
+<p>No pipx yet? <code>brew install pipx</code>, or use <code>python3 -m pip install --user git+https://github.com/<wbr>klyvechen/<wbr>caimander</code>. If <code>caimander</code> is then not found, add the <code>bin</code> folder under the path that <code>python3 -m site --user-base</code> prints to your <code>PATH</code>.</p>
 <p>Check a status file once an agent has written one:</p>
 <pre class="cmd">caimander check ~/.caimander/status/&lt;agent&gt;.json</pre>
 <p><code>OK</code> means the board can read it; anything else names the field to fix.</p>
@@ -102,7 +102,7 @@
 </article>
 <nav class="toc" aria-label="On this page"><b>On this page</b><ol>
 <li><a href="#before">Before you start</a></li><li><a href="#step-1">1. Teach your agents</a></li><li><a href="#step-2">2. Install and check</a></li><li><a href="#step-3">3. Open the board</a></li><li><a href="#guard">Usage guard</a></li><li><a href="#more">Troubleshooting</a></li></ol></nav>
-</main>
+</div></main>
 <footer class="foot"><div class="wrap">
 <div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no scripts. Examples use made-up names.</p></div>
 <p><a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
