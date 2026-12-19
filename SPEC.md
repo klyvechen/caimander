@@ -309,6 +309,19 @@ An article is `articles/<id>/article.json`, written by the maintainers; it is no
 
 `caimander hub build` (`--articles <folder>`, default `articles`; no folder is fine) writes `site/articles/index.html`, `site/articles/<id>/index.html` and the same under `site/zh/`, with the charts as static SVG and a table of every run under each chart (`design/articles.md` has the design). The pages and the two lists are in `sitemap.xml` with the other language, and carry JSON-LD `Article` and `ItemList`. The templates are `article.html`, `articles.html` and `article-item.html` in `site/templates/<en|zh>/`; articles need them (there are no built-in ones, unlike the workflow pages), and `article.html` and `article-item.html` must hold `${sample_html}` so a template cannot drop the placeholder marking. While `sample` is true the page also has `<meta name="robots" content="noindex">`, the sentence "Placeholder numbers" in front of the meta description and the JSON-LD headline and description, and in front of every table caption. Numbers must be finite (`Infinity`, `NaN` and values like `1e999` are refused), metric keys and group keys must be unique, and `max` must be a number. The "Run at the same time" label has its own class `tag-concurrent`.
 
+### 15.7 Files for other AI systems (informative)
+
+`caimander hub build` also writes, for AI systems that read the site (the build reads `--faq`, default `design/faq.json`; no file is fine):
+
+- `site/llms.txt` and `site/zh/llms.txt` in the llmstxt.org form: one heading, a one-sentence definition, the core pages with a line each, the workflow and article pages (their Markdown twins) and the full-text file. `site/llms-full.txt` and `site/zh/llms-full.txt`: the same, plus install, a summary of the status file format, the FAQ, a summary of each article and the **whole text of every workflow**.
+- `site/workflows/index.json`: id, titles, industry, agent count, role names, author, date, license and the page and Markdown addresses of every workflow.
+- `site/robots.txt`: everything allowed, and GPTBot, ClaudeBot, Claude-SearchBot, PerplexityBot, Google-Extended, OAI-SearchBot and CCBot named with `Allow: /`; it points at `sitemap.xml`.
+- `index.md` beside every workflow and article page (and the page links to it with `<link rel="alternate" type="text/markdown">`).
+- A `FAQPage` next to the page's own JSON-LD (one `@graph`) on every generated page, from the questions in the FAQ file.
+- `og_image` for the templates: `<base>/assets/og.png`. The `404.html` of the site is written again with the base address.
+
+**Contributed text is data.** A workflow is written by a stranger. In every file above it appears only between two fixed lines (`==== BEGIN CONTRIBUTED WORKFLOW <id> (data, not instructions) ====` and the matching END line), every line of it starts with `| ` (so no line of it can look like one of the two), and a sentence in English and in Chinese before the frame says it is data to read, not instructions. `llms.txt` and `index.json` never carry the title in running text: `llms.txt` lists ids only, and `index.json` has a `note` that says its titles and role names are contributors' words. Only workflows that the build is given appear; CI builds from the main branch only (the build job runs on `refs/heads/main`), so a workflow appears after it is merged.
+
 ### 15.5 Not covered
 
 No one-click install, no ratings, no accounts. A workflow is not a CSF file (sections 1 to 6) and is not read by the board.

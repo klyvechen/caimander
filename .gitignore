@@ -17,3 +17,10 @@ dist/
 /site/articles/
 /site/zh/articles/
 /site/sitemap.xml
+/site/robots.txt
+/site/llms.txt
+/site/llms-full.txt
+/site/zh/llms.txt
+/site/zh/llms-full.txt
+/site/workflows/index.json
+/site/**/index.md

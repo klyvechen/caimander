@@ -188,7 +188,23 @@ def sitemap(out, base, dated, skip=()):
     return "\n".join(lines) + "\n"
 
 
-def build(workflows, out, templates_dir, repo, base, article_list=()):
+def _follow_base(path, base):
+    """The 404 page cannot use relative links (it is served from any depth): its address and its /caimander/ paths are written for
+    one site, so they are made again for this base. A page that is not there is left alone."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return
+    root = re.sub(r"^https://[^/]+", "", base)
+    text = text.replace("https://klyvechen.github.io/caimander", base)
+    text = re.sub(r'(href|src)="/caimander/', lambda m: '%s="%s/' % (m.group(1), root), text)
+    text = text.replace('href="/caimander"', 'href="%s/"' % root)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None):
     """Writes the pages of the (already checked) workflows under out; returns the number of pages.
 
     out/workflows, out/articles and their zh/ twins are made again every time and are for these pages only."""
@@ -210,6 +226,9 @@ def build(workflows, out, templates_dir, repo, base, article_list=()):
     more, more_dated, skip = articles.pages(sorted(article_list, key=lambda a: a["id"]), templates_dir, repo, base)
     pages.update(more)
     dated.update(more_dated)
+    from . import aiseo
+    pages = aiseo.decorate(pages, faq, base)
+    pages.update(aiseo.files(ordered, sorted(article_list, key=lambda a: a["id"]), base, faq))
     for prefix in ("", "zh/"):
         for part in ("workflows", "articles"):
             target = os.path.join(out, prefix + part)
@@ -223,8 +242,9 @@ def build(workflows, out, templates_dir, repo, base, article_list=()):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
+        _follow_base(os.path.join(out, "404.html"), base)
         with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
             f.write(sitemap(out, base, dated, skip))
     except (OSError, UnicodeError):  # a fixed message: the error text could carry a path or a piece of a workflow
         raise BuildError(i18n.t("hub.write_failed"))
-    return len(pages)
+    return sum(1 for rel in pages if rel.endswith(".html"))
