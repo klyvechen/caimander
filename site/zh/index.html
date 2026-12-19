@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caimander：一個看板看懂所有 AI agent</title>
+<meta name="description" content="每個 AI agent 寫一個小小的進度檔，caimander 讀進來，告訴你每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡。">
+<link rel="canonical" href="https://klyvechen.github.io/caimander/zh/">
+<link rel="alternate" hreflang="en" href="https://klyvechen.github.io/caimander/">
+<link rel="alternate" hreflang="zh-Hant" href="https://klyvechen.github.io/caimander/zh/">
+<link rel="alternate" hreflang="x-default" href="https://klyvechen.github.io/caimander/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="caimander：一個看板看懂所有 AI agent">
+<meta property="og:description" content="每個 AI agent 寫一個小小的進度檔，caimander 讀進來，告訴你每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡。">
+<meta property="og:url" content="https://klyvechen.github.io/caimander/zh/">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "caimander", "description": "每個 AI agent 寫一個小小的進度檔，caimander 讀進來，告訴你每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡。", "url": "https://klyvechen.github.io/caimander/zh/", "inLanguage": "zh-Hant", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux", "softwareRequirements": "Python 3.9+", "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/klyvechen/caimander"}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
+<a class="mark" href="../zh/"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<nav aria-label="主選單"><ul>
+<li><a href="../zh/install/">安裝</a></li>
+<li><a href="../zh/workflows/">工作流程</a></li>
+<li><a href="../zh/contribute/">貢獻</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+<li><a class="lang" href="../" hreflang="en" lang="en">English</a></li>
+</ul></nav>
+</header>
+<div class="wrap hero">
+<div>
+<h1>每個 AI agent 在做什麼、哪些事在等你，一眼看清楚。</h1>
+<p class="lede">每個 agent 寫一個小小的 JSON 進度檔。caimander 跨專案、跨機器讀進這些檔案，整理成一個唯讀看板，旁邊附上 token 用量。</p>
+<p class="acts"><a class="btn pri" href="../zh/install/">安裝</a><a class="btn ghost" href="../zh/workflows/software-team/">看工作流程</a></p>
+<ul class="facts"><li>開源，MIT 授權</li><li>在你自己的電腦上跑</li><li>不用帳號，不用 API key</li><li>Python 3.9 以上，不用裝其他套件</li></ul>
+</div>
+<figure class="demo">
+<pre class="file"><b>~/.caimander/status/demo-pm.json</b>{
+  <span class="k">"csf"</span>: 0,
+  <span class="k">"agent"</span>: "demo-pm",
+  <span class="k">"project"</span>: "acme-web",
+  <span class="k">"updated"</span>: "2026-12-11T22:30:00+08:00",
+  <span class="k">"tasks"</span>: [
+    {<span class="k">"id"</span>: "pricing", <span class="k">"title"</span>: "定價要分兩級還是三級？",
+     <span class="k">"status"</span>: <span class="w">"waiting"</span>},
+    {<span class="k">"id"</span>: "login-page", <span class="k">"title"</span>: "重新設計登入頁",
+     <span class="k">"status"</span>: "doing"}
+  ]
+}</pre>
+<div class="via">caimander 讀進來</div>
+<div class="col">
+<div class="colh"><strong>acme-web</strong><span class="ctr"><span>等你確認</span><b>1</b></span></div>
+<div class="sh w">等你確認</div>
+<div class="card w">定價要分兩級還是三級？<small>到 demo-pm @ mac-mini 回覆</small></div>
+<div class="sh d">進行中</div>
+<div class="card d">重新設計登入頁<small>demo-dev・工作中</small></div>
+</div>
+<figcaption>示範資料，名稱都是虛構的。</figcaption>
+</figure>
+</div>
+</div>
+<main id="main">
+<section class="wrap sec" aria-labelledby="parts">
+<h2 id="parts">四個部分，一個小檔案</h2>
+<p>格式本身就是產品：只要能寫檔案，就能回報到看板上。</p>
+<ul class="parts">
+<li><h3>進度檔</h3><p>每個 agent 一個 JSON 檔：正在做什麼、哪些事只有你能決定。格式 CSF v0 寫在 <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">SPEC.md</a>。</p><div class="smp mono">~/.caimander/status/&lt;agent&gt;.json</div></li>
+<li><h3>看板</h3><p>每個專案一欄，等你確認的事排最前面。唯讀：沒有表單，也沒有腳本。進度檔過期、格式錯誤或不見了，都會在那一欄寫出來，不會藏起來。</p><div class="smp keys"><span class="sh w">等你確認</span><span class="sh d">進行中</span><span class="sh t">待辦</span><span class="sh f">完成</span></div></li>
+<li><h3>token 帳本</h3><p>token 數字從 Claude Code 和 Codex 的記錄檔讀取，只讀數字。分支名對應到任務；對不到的顯示成「未分類」。</p><div class="smp"><table class="tok"><thead><tr><th scope="col">任務</th><th scope="col">token</th></tr></thead>
+<tbody><tr><td>login-page</td><td>412.0k</td></tr><tr><td>pricing</td><td>96.4k</td></tr><tr><td>未分類</td><td>38.1k</td></tr></tbody>
+<tfoot><tr><td>合計</td><td>546.5k</td></tr></tfoot></table><div class="cap">示範數字</div></div></li>
+<li><h3>用量守門</h3><p>選用的 hook，支援 Claude Code、Codex 和 agy。用到每週配額的 80% 會提醒，100% 暫停新工作，110% 連工具呼叫也停下。</p><div class="smp bud"><div class="bt"><span>配額快用完</span><span>85%</span></div><div class="bar"><i></i></div><div class="cap">1.70M / 2.00M · 示範數字</div></div></li>
+</ul>
+</section>
+<section class="wrap sec" aria-labelledby="nots">
+<h2 id="nots">它不做的事</h2>
+<ul class="nots"><li><b>不呼叫任何模型。</b><span>不用 API key，不送出任何提示詞。agent 負責回報，caimander 只負責讀。</span></li><li><b>不用帳號。</b><span>安裝、啟動，打開它印出來的私密連結就好。</span></li><li><b>不把看板放上網路。</b><span>它只聽 127.0.0.1。想用手機看，請自己接通道。</span></li><li><b>不是鎖。</b><span>守門是防手滑的提醒。以你的身分執行的 agent 還是繞得過去，原本的權限設定要照舊。</span></li></ul>
+</section>
+<section class="wrap sec" aria-labelledby="team">
+<h2 id="team">借一支團隊來用</h2>
+<p>工作流程是寫下來的團隊分工：要開哪些 agent、誰把什麼交給誰，以及讓每個 agent 開工的建議卡文字。</p>
+<div class="team">
+<ol class="flow" aria-label="demo-pm, demo-uiux, demo-dev, demo-qa, reviewer"><li><span>demo-pm</span></li><li><span>demo-uiux</span></li><li><span>demo-dev</span></li><li><span>demo-qa</span></li><li><span>reviewer</span></li></ol>
+<p><a href="../zh/workflows/software-team/">看五個 agent 的軟體開發小隊</a> · <a href="../zh/workflows/">所有工作流程</a></p>
+</div>
+</section>
+</main>
+<section class="close" aria-labelledby="close"><div class="wrap">
+<div><h2 id="close">三步驟安裝</h2><p>教 agent 寫進度檔、用 pipx 安裝、打開看板。</p></div>
+<a class="btn pri" href="../zh/install/">安裝 caimander</a>
+</div></section>
+<footer class="foot"><div class="wrap">
+<div><p>caimander 是開源軟體。程式碼採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>；工作流程內容採 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站沒有 cookie、追蹤或任何腳本。範例裡的名稱都是虛構的。</p></div>
+<p><a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div></footer>
+</body>
+</html>

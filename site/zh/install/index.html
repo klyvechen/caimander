@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>安裝 caimander：進度檔、看板和用量守門</title>
+<meta name="description" content="三個步驟裝好 caimander：教 agent 寫進度檔、用 pipx 安裝、打開唯讀看板。需要的話，再裝選用的用量守門。">
+<link rel="canonical" href="https://klyvechen.github.io/caimander/zh/install/">
+<link rel="alternate" hreflang="en" href="https://klyvechen.github.io/caimander/install/">
+<link rel="alternate" hreflang="zh-Hant" href="https://klyvechen.github.io/caimander/zh/install/">
+<link rel="alternate" hreflang="x-default" href="https://klyvechen.github.io/caimander/install/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="安裝 caimander：進度檔、看板和用量守門">
+<meta property="og:description" content="三個步驟裝好 caimander：教 agent 寫進度檔、用 pipx 安裝、打開唯讀看板。需要的話，再裝選用的用量守門。">
+<meta property="og:url" content="https://klyvechen.github.io/caimander/zh/install/">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "HowTo", "name": "安裝 caimander：進度檔、看板和用量守門", "description": "三個步驟裝好 caimander：教 agent 寫進度檔、用 pipx 安裝、打開唯讀看板。需要的話，再裝選用的用量守門。", "inLanguage": "zh-Hant", "tool": [{"@type": "HowToTool", "name": "Python 3.9+"}, {"@type": "HowToTool", "name": "pipx"}], "step": [{"@type": "HowToStep", "position": 1, "name": "教 agent 寫進度檔", "url": "https://klyvechen.github.io/caimander/zh/install/#step-1"}, {"@type": "HowToStep", "position": 2, "name": "安裝 caimander 並檢查進度檔", "url": "https://klyvechen.github.io/caimander/zh/install/#step-2"}, {"@type": "HowToStep", "position": 3, "name": "打開看板", "url": "https://klyvechen.github.io/caimander/zh/install/#step-3"}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
+<a class="mark" href="../../zh/"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<nav aria-label="主選單"><ul>
+<li><a href="../../zh/install/" aria-current="page">安裝</a></li>
+<li><a href="../../zh/workflows/">工作流程</a></li>
+<li><a href="../../zh/contribute/">貢獻</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+<li><a class="lang" href="../../install/" hreflang="en" lang="en">English</a></li>
+</ul></nav>
+</header><div class="wrap phead"><h1>安裝 caimander</h1><p>三個步驟就有看板，守門是選用的。這頁內容都來自 <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md">README</a>；兩邊有出入時，以 README 為準。</p></div></div>
+<main id="main" class="wrap doc">
+<article>
+<h2 id="before">開始前要知道的事</h2>
+<ul>
+<li><b>連結就是密碼。</b>拿到看板 <code>/b/&lt;token&gt;/</code> 連結的人都看得到看板，不要貼進聊天室或工單。</li>
+<li><b>看板只顯示 agent 寫的內容。</b>超過 2 小時沒更新的進度檔會標成「過期」。</li>
+<li><b>「等你確認」只留給你。</b>請 agent 只在真的需要你決定時，才把任務標成 <code>waiting</code>。</li>
+<li><b>名稱一律小寫。</b><code>agent</code>、<code>project</code> 和任務 <code>id</code> 只能用 <code>a-z 0-9 . _ -</code>。</li>
+</ul>
+<ol class="steps">
+<li id="step-1"><h2>教 agent 寫進度檔</h2>
+<p>三種方式擇一。</p>
+<h3>Claude Code</h3>
+<p>把 skill 當成 plugin 安裝：</p>
+<pre class="cmd">/plugin marketplace add klyvechen/caimander
+/plugin install caimander@caimander</pre>
+<p>然後在專案的 <code>CLAUDE.md</code> 加一行，避免 agent 做到一半忘記：</p>
+<pre class="cmd">When a task's status changes, update the caimander status file (caimander-status skill).</pre>
+<h3>Codex、Gemini CLI、Cursor 等其他工具</h3>
+<p>把 <a href="https://github.com/klyvechen/caimander/blob/main/docs/agents-snippet.md">docs/agents-snippet.md</a> 裡的段落貼進 <code>AGENTS.md</code>、<code>GEMINI.md</code> 或規則檔。</p>
+<h3>任何 AI</h3>
+<pre class="cmd">照 https://raw.githubusercontent.com/klyvechen/caimander/main/SPEC.md 把進度寫到 ~/.caimander/status/&lt;agent&gt;.json</pre>
+</li>
+<li id="step-2"><h2>安裝並檢查</h2>
+<pre class="cmd">pipx install git+https://github.com/klyvechen/caimander</pre>
+<p>還沒有 pipx？先 <code>brew install pipx</code>，或改用 <code>python3 -m pip install --user git+https://github.com/klyvechen/caimander</code>。裝完如果找不到 <code>caimander</code> 指令，先執行 <code>python3 -m site --user-base</code>，再把它印出的路徑底下的 <code>bin</code> 資料夾加進 <code>PATH</code>。</p>
+<p>agent 寫出進度檔後，檢查一次：</p>
+<pre class="cmd">caimander check ~/.caimander/status/&lt;agent&gt;.json</pre>
+<p>看到 <code>OK</code> 就表示看板讀得到；其他訊息會告訴你要改哪個欄位。</p>
+</li>
+<li id="step-3"><h2>打開看板</h2>
+<pre class="cmd">caimander serve</pre>
+<p>它會印出私密連結 <code>http://127.0.0.1:8787/b/&lt;token&gt;/</code>。token 在第一次啟動時存進 <code>~/.config/caimander/token</code>；要換連結，刪掉這個檔再重啟。埠被佔用了？改用 <code>caimander serve --port 8791</code>。</p>
+<p>caimander 只聽 127.0.0.1。想用手機看，請自己在前面接通道，例如 Tailscale Serve。也可以用 <code>caimander render &gt; board.html</code> 產生靜態頁。</p>
+<div class="note warn"><b>有接通道時，不要開 <code>local_no_token</code>。</b>通道或反向代理轉進來的請求也是從本機來的，看板會不用任何 token 就被看到。</div>
+</li>
+</ol>
+<h2 id="guard">選用：用量守門</h2>
+<p>守門在用到每週 token 配額的 80% 時提醒，100% 暫停新工作，110% 連工具呼叫也停下。它是防手滑的提醒，不防 agent 故意繞過。</p>
+<div class="note"><b>以下步驟請在你自己的終端機做，不要交給 agent。</b>守門指令沒有終端機就不會執行。</div>
+<ol>
+<li>在 <code>~/.config/caimander/config.json</code> 給專案每週配額，並打開守門：
+<pre class="cmd">"budgets": {"acme-web": {"weekly_tokens": 2000000}},
+"guard": {"enabled": true}</pre></li>
+<li>讓 <code>caimander serve</code> 保持執行。每次掃描都會寫出 hook 要讀的限額。</li>
+<li>先看會改什麼，這一步不寫入任何檔案：
+<pre class="cmd">caimander guard install claude</pre></li>
+<li>安裝。它會先備份 <code>~/.claude/settings.json</code>，再在你原有的 hook 旁邊加兩筆：
+<pre class="cmd">caimander guard install claude --apply</pre></li>
+<li>檢查。要看到 <code>claude: installed</code>，以及 <code>guard data: updated N min ago</code> 且 N 小於 10：
+<pre class="cmd">caimander guard status</pre></li>
+<li>看看板：每張有配額的卡片和專案都會顯示目前的級別。</li>
+</ol>
+<p>Codex 或 Antigravity CLI 就把 <code>claude</code> 換成 <code>codex</code> 或 <code>agy</code>。Codex 要先在它的 <code>/hooks</code> 畫面信任新的 hook 才會執行。要移除守門：<code>caimander guard uninstall claude --apply</code>。</p>
+<p>守門擋下 agent 時，可以提高 config 裡的配額，或在你的終端機替這一週加額度：</p>
+<pre class="cmd">caimander guard allow &lt;project&gt;/&lt;card&gt; --tokens 50000</pre>
+<h2 id="more">排錯與更多說明</h2>
+<ul>
+<li>README 裡的<a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#排錯">守門排錯表</a>。</li>
+<li><a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#設定">設定</a>：專案、用 ssh 讀其他機器、配額。</li>
+<li><a href="https://github.com/klyvechen/caimander/blob/main/docs/SPEC.zh-TW.md">SPEC 中文說明</a>：進度檔的每個欄位。</li>
+</ul>
+</article>
+<nav class="toc" aria-label="本頁內容"><b>本頁內容</b><ol>
+<li><a href="#before">開始前要知道的事</a></li><li><a href="#step-1">1. 教 agent 寫進度檔</a></li><li><a href="#step-2">2. 安裝並檢查</a></li><li><a href="#step-3">3. 打開看板</a></li><li><a href="#guard">用量守門</a></li><li><a href="#more">排錯</a></li></ol></nav>
+</main>
+<footer class="foot"><div class="wrap">
+<div><p>caimander 是開源軟體。程式碼採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>；工作流程內容採 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站沒有 cookie、追蹤或任何腳本。範例裡的名稱都是虛構的。</p></div>
+<p><a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div></footer>
+</body>
+</html>

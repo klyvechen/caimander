@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install caimander: status files, board and usage guard</title>
+<meta name="description" content="Install caimander in three steps: teach your agents the status format, install it with pipx, open the read-only board. Then set up the optional usage guard.">
+<link rel="canonical" href="https://klyvechen.github.io/caimander/install/">
+<link rel="alternate" hreflang="en" href="https://klyvechen.github.io/caimander/install/">
+<link rel="alternate" hreflang="zh-Hant" href="https://klyvechen.github.io/caimander/zh/install/">
+<link rel="alternate" hreflang="x-default" href="https://klyvechen.github.io/caimander/install/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="Install caimander: status files, board and usage guard">
+<meta property="og:description" content="Install caimander in three steps: teach your agents the status format, install it with pipx, open the read-only board. Then set up the optional usage guard.">
+<meta property="og:url" content="https://klyvechen.github.io/caimander/install/">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "HowTo", "name": "Install caimander: status files, board and usage guard", "description": "Install caimander in three steps: teach your agents the status format, install it with pipx, open the read-only board. Then set up the optional usage guard.", "inLanguage": "en", "tool": [{"@type": "HowToTool", "name": "Python 3.9+"}, {"@type": "HowToTool", "name": "pipx"}], "step": [{"@type": "HowToStep", "position": 1, "name": "Teach your agents the status format", "url": "https://klyvechen.github.io/caimander/install/#step-1"}, {"@type": "HowToStep", "position": 2, "name": "Install caimander and check a status file", "url": "https://klyvechen.github.io/caimander/install/#step-2"}, {"@type": "HowToStep", "position": 3, "name": "Open the board", "url": "https://klyvechen.github.io/caimander/install/#step-3"}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
+<a class="mark" href="../"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<nav aria-label="Main"><ul>
+<li><a href="../install/" aria-current="page">Install</a></li>
+<li><a href="../workflows/">Workflows</a></li>
+<li><a href="../contribute/">Contribute</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+<li><a class="lang" href="../zh/install/" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+</ul></nav>
+</header><div class="wrap phead"><h1>Install caimander</h1><p>Three steps to a board, then an optional guard. Everything here comes from the <a href="https://github.com/klyvechen/caimander#readme">README</a>; if they ever differ, the README is right.</p></div></div>
+<main id="main" class="wrap doc">
+<article>
+<h2 id="before">Before you start</h2>
+<ul>
+<li><b>The link is the password.</b> Anyone with the board's <code>/b/&lt;token&gt;/</code> link sees it. Do not paste it into chats or tickets.</li>
+<li><b>The board only shows what agents write.</b> A file not updated for 2 hours is marked stale.</li>
+<li><b>Waiting is for you only.</b> Ask agents to mark a task <code>waiting</code> only when you must decide.</li>
+<li><b>Names are lowercase.</b> <code>agent</code>, <code>project</code> and task <code>id</code> use <code>a-z 0-9 . _ -</code>.</li>
+</ul>
+<ol class="steps">
+<li id="step-1"><h2>Teach your agents the format</h2>
+<p>Pick one.</p>
+<h3>Claude Code</h3>
+<p>Install the skill as a plugin:</p>
+<pre class="cmd">/plugin marketplace add klyvechen/caimander
+/plugin install caimander@caimander</pre>
+<p>Then add one line to your project's <code>CLAUDE.md</code>, so the agent never forgets:</p>
+<pre class="cmd">When a task's status changes, update the caimander status file (caimander-status skill).</pre>
+<h3>Codex, Gemini CLI, Cursor and others</h3>
+<p>Paste <a href="https://github.com/klyvechen/caimander/blob/main/docs/agents-snippet.md">docs/agents-snippet.md</a> into <code>AGENTS.md</code>, <code>GEMINI.md</code> or your rules file.</p>
+<h3>Any AI</h3>
+<pre class="cmd">Write your progress to ~/.caimander/status/&lt;agent&gt;.json following https://raw.githubusercontent.com/klyvechen/caimander/main/SPEC.md</pre>
+</li>
+<li id="step-2"><h2>Install and check</h2>
+<pre class="cmd">pipx install git+https://github.com/klyvechen/caimander</pre>
+<p>No pipx yet? <code>brew install pipx</code>, or use <code>python3 -m pip install --user git+https://github.com/klyvechen/caimander</code>. If <code>caimander</code> is then not found, add the <code>bin</code> folder under the path that <code>python3 -m site --user-base</code> prints to your <code>PATH</code>.</p>
+<p>Check a status file once an agent has written one:</p>
+<pre class="cmd">caimander check ~/.caimander/status/&lt;agent&gt;.json</pre>
+<p><code>OK</code> means the board can read it; anything else names the field to fix.</p>
+</li>
+<li id="step-3"><h2>Open the board</h2>
+<pre class="cmd">caimander serve</pre>
+<p>It prints a private link, <code>http://127.0.0.1:8787/b/&lt;token&gt;/</code>. The token is created on first start in <code>~/.config/caimander/token</code>; delete that file and restart to change the link. Port in use? <code>caimander serve --port 8791</code>.</p>
+<p>caimander only listens on 127.0.0.1. To see the board from your phone, put your own tunnel in front of it, for example Tailscale Serve. <code>caimander render &gt; board.html</code> writes a static page instead.</p>
+<div class="note warn"><b>Leave <code>local_no_token</code> off behind a tunnel.</b> Requests through a tunnel or reverse proxy also arrive from this machine, so the board would be open with no token at all.</div>
+</li>
+</ol>
+<h2 id="guard">Optional: the usage guard</h2>
+<p>The guard warns at 80% of a weekly token budget, pauses new work at 100% and stops tool calls at 110%. It guards against slips and reminds; it is not a lock against an agent that tries to get round it.</p>
+<div class="note"><b>Do these in your own terminal, not through an agent.</b>The guard commands refuse to run without a terminal.</div>
+<ol>
+<li>Give a project a weekly budget and turn the guard on, in <code>~/.config/caimander/config.json</code>:
+<pre class="cmd">"budgets": {"acme-web": {"weekly_tokens": 2000000}},
+"guard": {"enabled": true}</pre></li>
+<li>Keep <code>caimander serve</code> running. Every scan writes the limits the hook reads.</li>
+<li>See what would change; this writes nothing:
+<pre class="cmd">caimander guard install claude</pre></li>
+<li>Install. It backs up <code>~/.claude/settings.json</code> first and adds two hook entries beside yours:
+<pre class="cmd">caimander guard install claude --apply</pre></li>
+<li>Check. You want <code>claude: installed</code> and <code>guard data: updated N min ago</code> with N under 10:
+<pre class="cmd">caimander guard status</pre></li>
+<li>Look at the board: each card and project with a budget shows its level.</li>
+</ol>
+<p>For Codex or Antigravity CLI, use <code>codex</code> or <code>agy</code> in place of <code>claude</code>. Codex runs a new hook only after you trust it on its <code>/hooks</code> screen. To remove the guard: <code>caimander guard uninstall claude --apply</code>.</p>
+<p>When the guard stops an agent, raise the budget in the config, or add tokens for this week from your terminal:</p>
+<pre class="cmd">caimander guard allow &lt;project&gt;/&lt;card&gt; --tokens 50000</pre>
+<h2 id="more">Troubleshooting and more</h2>
+<ul>
+<li><a href="https://github.com/klyvechen/caimander#troubleshooting">Guard troubleshooting table</a> in the README.</li>
+<li><a href="https://github.com/klyvechen/caimander#configuration">Configuration</a>: projects, other machines over ssh, budgets.</li>
+<li><a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">SPEC.md</a>: every field of the status file.</li>
+</ul>
+</article>
+<nav class="toc" aria-label="On this page"><b>On this page</b><ol>
+<li><a href="#before">Before you start</a></li><li><a href="#step-1">1. Teach your agents</a></li><li><a href="#step-2">2. Install and check</a></li><li><a href="#step-3">3. Open the board</a></li><li><a href="#guard">Usage guard</a></li><li><a href="#more">Troubleshooting</a></li></ol></nav>
+</main>
+<footer class="foot"><div class="wrap">
+<div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no scripts. Examples use made-up names.</p></div>
+<p><a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
+</div></footer>
+</body>
+</html>
