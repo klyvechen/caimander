@@ -479,5 +479,9 @@
       "B 組同時改了兩件事：模型（A、C 用 Opus 5.5，B 用 Sonnet 5.5）和人數。B 和其他組的差別，分不出是模型造成的還是分工造成的。之後可以補一個對照組「Opus 5.5 的 dev 加 qa」，把兩者分開。",
       "三組是在同一台機器、同一個隔離的實驗帳號（與主帳號分開，每次執行用獨立資料夾）裡同時跑的，所以實際花的時間也受負載和限流影響。比較各組請以 token、隱藏測試、回歸數和盲審問題數為主，時間只當參考。"
     ]
+  },
+  "caveat": {
+    "en": "3 runs per setup; setup B changes model and team size at once; all three ran at the same time.",
+    "zh": "每組只跑 3 次；B 組同時換了模型和人數；三組同時執行。"
   }
 }

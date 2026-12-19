@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caimander 常見問題</title>
+<meta name="description" content="開發者用 caimander 帶多個 AI 寫程式 agent 時常問的問題：怎麼同時看、怎麼限制每週 token、Codex 和 Claude Code 怎麼一起管、團隊怎麼分工。">
+<link rel="canonical" href="https://klyvechen.github.io/caimander/zh/faq/">
+<link rel="alternate" hreflang="en" href="https://klyvechen.github.io/caimander/faq/">
+<link rel="alternate" hreflang="zh-Hant" href="https://klyvechen.github.io/caimander/zh/faq/">
+<link rel="alternate" hreflang="x-default" href="https://klyvechen.github.io/caimander/faq/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="caimander 常見問題">
+<meta property="og:description" content="開發者用 caimander 帶多個 AI 寫程式 agent 時常問的問題：怎麼同時看、怎麼限制每週 token、Codex 和 Claude Code 怎麼一起管、團隊怎麼分工。">
+<meta property="og:url" content="https://klyvechen.github.io/caimander/zh/faq/">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://klyvechen.github.io/caimander/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: see what every AI agent is doing, and what is waiting on you.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "zh-Hant", "dateModified": "2026-12-19", "mainEntity": [{"@type": "Question", "name": "怎麼同時看多個 AI agent 在做什麼？", "acceptedAnswer": {"@type": "Answer", "text": "讓每個 agent 在 ~/.caimander/status/ 寫一個小 JSON 進度檔，再執行 caimander serve。看板每個專案一欄，等你決定的任務排最前面。超過 2 小時沒更新的檔案會標成過期。"}}, {"@type": "Question", "name": "怎麼限制 Claude Code 每週用的 token？", "acceptedAnswer": {"@type": "Answer", "text": "在 ~/.config/caimander/config.json 給專案設每週配額（budgets 的 weekly_tokens），看板就會顯示用了多少。要真的擋下，請在你自己的終端機執行 caimander guard install claude --apply，裝上選用的用量守門。預設 80% 提醒、100% 擋新的指令、110% 連工具呼叫也擋。它是防手滑的提醒，不是能擋住故意繞過的 agent 的鎖。"}}, {"@type": "Question", "name": "Codex 和 Claude Code 怎麼一起管？", "acceptedAnswer": {"@type": "Answer", "text": "兩者寫同一種進度檔格式：Claude Code 用 caimander-status skill，Codex 用貼進 AGENTS.md 的那段說明。caimander 會從這台機器上兩個工具的記錄檔讀 token 數，只讀數字。用量守門對三個工具各有安裝指令：claude、codex 和 agy（Antigravity CLI）。"}}, {"@type": "Question", "name": "多 agent 團隊怎麼分工？", "acceptedAnswer": {"@type": "Answer", "text": "caimander 不分派工作，只顯示每個 agent 回報的內容。本站的工作流程寫下了團隊的分工方式，例如五個角色（pm、uiux、dev、qa、reviewer）的軟體小隊，包括交接順序和每個角色的開頭卡片。進度檔格式要求每個 agent 同時最多一張 doing，waiting 只用在需要你決定的事。"}}, {"@type": "Question", "name": "caimander 會呼叫 AI 模型、需要 API key 嗎？", "acceptedAnswer": {"@type": "Answer", "text": "不會，也不需要。它只讀 agent 寫的進度檔和工具記錄檔裡的 token 數，再顯示在看板上。它用 Python 3.9 以上寫成，只用標準函式庫。"}}, {"@type": "Question", "name": "agent 要寫什麼？", "acceptedAnswer": {"@type": "Answer", "text": "每個 agent 一個 JSON 檔：~/.caimander/status/\u003cagent>.json，格式是 Caimander Status Format（CSF v0）。內容有 agent 和專案名稱、含時區的現在時間，以及任務清單，每個任務有 id、最多 80 字的標題，和 todo、doing、waiting、done 其中一種狀態。caimander check 會告訴你看板讀不讀得到。"}}, {"@type": "Question", "name": "一個看板能看其他機器上的 agent 嗎？", "acceptedAnswer": {"@type": "Answer", "text": "可以。在設定的 remotes 列出其他機器，caimander 會透過 ssh 唯讀地讀它們的進度檔目錄。那台機器要能免密碼 ssh 登入，也要有 python3。加上 \"usage\": true 還會算那台機器的 token，這需要那台也裝 caimander。"}}, {"@type": "Question", "name": "token 怎麼對到任務上？", "acceptedAnswer": {"@type": "Answer", "text": "把任務 id 放進 git 分支名稱（例如 feat/login-page），在那條分支上用掉的 token 就算在那個任務。分支沒有任務 id、而那個 agent 剛好只有一張 doing 卡時，算在那張卡。再不行，caimander 會看接下來的 commit：第一行開頭是 [任務id]、訊息最後有 Agent: \u003cagent 名稱>。對不到的 token 顯示為未分類，不會用猜的。"}}, {"@type": "Question", "name": "可以用手機看看板嗎？", "acceptedAnswer": {"@type": "Answer", "text": "caimander 只聽 127.0.0.1，而且要用帶 token 的私人連結才看得到，連結就是密碼。要從手機看，請自己在前面架一層通道，例如 Tailscale Serve；它也可以設定成讓你自己的 Tailscale 帳號免 token 進來。"}}, {"@type": "Question", "name": "哪些 AI 工具能用 caimander？", "acceptedAnswer": {"@type": "Answer", "text": "任何能寫檔案的工具都能回報。Claude Code 有附進度 skill 的 plugin；Codex、Gemini CLI、Cursor 等工具，把一段說明貼進 AGENTS.md、GEMINI.md 或規則檔就行。token 數從 Claude Code 和 Codex 的記錄檔讀；其他工具可以照 SPEC 第 9 節的格式自己寫用量紀錄。"}}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
+<a class="mark" href="../../zh/"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="../../faq/" hreflang="en" lang="en">English</a>
+<nav aria-label="主選單"><ul>
+<li><a href="../../zh/install/">安裝</a></li>
+<li><a href="../../zh/workflows/">工作流程</a></li>
+<li><a href="../../zh/articles/">文章</a></li>
+<li><a href="../../zh/contribute/">貢獻</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+</ul></nav>
+</header></div><main id="main"><div class="band"><div class="wrap phead"><h1>常見問題</h1><p>每個答案二到四句，並附上出自 README 或 SPEC 的哪一節。</p></div></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>本頁內容</summary><ol><li><a href="#see-many-agents">怎麼同時看多個 AI agent 在做什麼？</a></li><li><a href="#limit-claude-code-tokens">怎麼限制 Claude Code 每週用的 token？</a></li><li><a href="#codex-and-claude-code">Codex 和 Claude Code 怎麼一起管？</a></li><li><a href="#split-work">多 agent 團隊怎麼分工？</a></li><li><a href="#model-or-api-key">caimander 會呼叫 AI 模型、需要 API key 嗎？</a></li><li><a href="#what-agents-write">agent 要寫什麼？</a></li><li><a href="#other-machines">一個看板能看其他機器上的 agent 嗎？</a></li><li><a href="#tokens-per-task">token 怎麼對到任務上？</a></li><li><a href="#phone-access">可以用手機看看板嗎？</a></li><li><a href="#which-tools">哪些 AI 工具能用 caimander？</a></li></ol></details>
+<p class="checked">依 caimander 0.1.0（main 上的 README.md 和 SPEC.md）核對，日期 <time datetime="2026-12-19">2026-12-19</time>。如果和 README 不同，以 README 為準。</p>
+<section class="qa" aria-labelledby="see-many-agents"><h2 id="see-many-agents">怎麼同時看多個 AI agent 在做什麼？</h2>
+<p>讓每個 agent 在 <code>~/.caimander/status/</code> 寫一個小 JSON 進度檔，再執行 <code>caimander serve</code>。看板每個專案一欄，等你決定的任務排最前面。超過 2 小時沒更新的檔案會標成過期。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">README: Quick start</a> · <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#開始前要知道的事">README: Things to know</a></p></section>
+<section class="qa" aria-labelledby="limit-claude-code-tokens"><h2 id="limit-claude-code-tokens">怎麼限制 Claude Code 每週用的 token？</h2>
+<p>在 <code>~/.config/caimander/config.json</code> 給專案設每週配額（<code>budgets</code> 的 <code>weekly_tokens</code>），看板就會顯示用了多少。要真的擋下，請在你自己的終端機執行 <code>caimander guard install claude --apply</code>，裝上選用的用量守門。預設 80% 提醒、100% 擋新的指令、110% 連工具呼叫也擋。它是防手滑的提醒，不是能擋住故意繞過的 agent 的鎖。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用量守門">README: Usage guard</a> · <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#設定">README: Configuration (budgets, guard)</a></p></section>
+<section class="qa" aria-labelledby="codex-and-claude-code"><h2 id="codex-and-claude-code">Codex 和 Claude Code 怎麼一起管？</h2>
+<p>兩者寫同一種進度檔格式：Claude Code 用 caimander-status skill，Codex 用貼進 <code>AGENTS.md</code> 的那段說明。caimander 會從這台機器上兩個工具的記錄檔讀 token 數，只讀數字。用量守門對三個工具各有安裝指令：<code>claude</code>、<code>codex</code> 和 <code>agy</code>（Antigravity CLI）。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">README: Quick start</a> · <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#設定">README: Configuration</a></p></section>
+<section class="qa" aria-labelledby="split-work"><h2 id="split-work">多 agent 團隊怎麼分工？</h2>
+<p>caimander 不分派工作，只顯示每個 agent 回報的內容。本站的工作流程寫下了團隊的分工方式，例如五個角色（pm、uiux、dev、qa、reviewer）的軟體小隊，包括交接順序和每個角色的開頭卡片。進度檔格式要求每個 agent 同時最多一張 <code>doing</code>，<code>waiting</code> 只用在需要你決定的事。</p>
+<p class="src-line">出處: <a href="../../zh/workflows/">Workflows on this site</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#4-status-values">SPEC: 4. Status values</a></p></section>
+<section class="qa" aria-labelledby="model-or-api-key"><h2 id="model-or-api-key">caimander 會呼叫 AI 模型、需要 API key 嗎？</h2>
+<p>不會，也不需要。它只讀 agent 寫的進度檔和工具記錄檔裡的 token 數，再顯示在看板上。它用 Python 3.9 以上寫成，只用標準函式庫。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#caimander">README: introduction</a></p></section>
+<section class="qa" aria-labelledby="what-agents-write"><h2 id="what-agents-write">agent 要寫什麼？</h2>
+<p>每個 agent 一個 JSON 檔：<code>~/.caimander/status/&lt;agent&gt;.json</code>，格式是 Caimander Status Format（CSF v0）。內容有 agent 和專案名稱、含時區的現在時間，以及任務清單，每個任務有 id、最多 80 字的標題，和 <code>todo</code>、<code>doing</code>、<code>waiting</code>、<code>done</code> 其中一種狀態。<code>caimander check</code> 會告訴你看板讀不讀得到。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#3-fields">SPEC: 3. Fields</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#8-checking-a-file">SPEC: 8. Checking a file</a></p></section>
+<section class="qa" aria-labelledby="other-machines"><h2 id="other-machines">一個看板能看其他機器上的 agent 嗎？</h2>
+<p>可以。在設定的 <code>remotes</code> 列出其他機器，caimander 會透過 ssh 唯讀地讀它們的進度檔目錄。那台機器要能免密碼 ssh 登入，也要有 <code>python3</code>。加上 <code>"usage": true</code> 還會算那台機器的 token，這需要那台也裝 caimander。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#其他機器">README: Other machines</a></p></section>
+<section class="qa" aria-labelledby="tokens-per-task"><h2 id="tokens-per-task">token 怎麼對到任務上？</h2>
+<p>把任務 id 放進 git 分支名稱（例如 <code>feat/login-page</code>），在那條分支上用掉的 token 就算在那個任務。分支沒有任務 id、而那個 agent 剛好只有一張 <code>doing</code> 卡時，算在那張卡。再不行，caimander 會看接下來的 commit：第一行開頭是 <code>[任務id]</code>、訊息最後有 <code>Agent: &lt;agent 名稱&gt;</code>。對不到的 token 顯示為未分類，不會用猜的。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#7-matching-token-usage-to-tasks">SPEC: 7. Matching token usage to tasks</a> · <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用-commit-對-token">README: Tokens by commit</a></p></section>
+<section class="qa" aria-labelledby="phone-access"><h2 id="phone-access">可以用手機看看板嗎？</h2>
+<p>caimander 只聽 127.0.0.1，而且要用帶 token 的私人連結才看得到，連結就是密碼。要從手機看，請自己在前面架一層通道，例如 Tailscale Serve；它也可以設定成讓你自己的 Tailscale 帳號免 token 進來。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">README: Quick start, step 3</a> · <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用手機透過-tailscale-看">README: Phone over Tailscale</a></p></section>
+<section class="qa" aria-labelledby="which-tools"><h2 id="which-tools">哪些 AI 工具能用 caimander？</h2>
+<p>任何能寫檔案的工具都能回報。Claude Code 有附進度 skill 的 plugin；Codex、Gemini CLI、Cursor 等工具，把一段說明貼進 <code>AGENTS.md</code>、<code>GEMINI.md</code> 或規則檔就行。token 數從 Claude Code 和 Codex 的記錄檔讀；其他工具可以照 SPEC 第 9 節的格式自己寫用量紀錄。</p>
+<p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">README: Quick start</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#9-token-usage-records">SPEC: 9. Token usage records</a></p></section>
+
+</article>
+<nav class="toc" aria-label="本頁內容"><b>本頁內容</b><ol><li><a href="#see-many-agents">怎麼同時看多個 AI agent 在做什麼？</a></li><li><a href="#limit-claude-code-tokens">怎麼限制 Claude Code 每週用的 token？</a></li><li><a href="#codex-and-claude-code">Codex 和 Claude Code 怎麼一起管？</a></li><li><a href="#split-work">多 agent 團隊怎麼分工？</a></li><li><a href="#model-or-api-key">caimander 會呼叫 AI 模型、需要 API key 嗎？</a></li><li><a href="#what-agents-write">agent 要寫什麼？</a></li><li><a href="#other-machines">一個看板能看其他機器上的 agent 嗎？</a></li><li><a href="#tokens-per-task">token 怎麼對到任務上？</a></li><li><a href="#phone-access">可以用手機看看板嗎？</a></li><li><a href="#which-tools">哪些 AI 工具能用 caimander？</a></li></ol></nav>
+</div></main>
+<footer class="foot"><div class="wrap">
+<div><p>caimander 是開源軟體。程式碼採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>；工作流程內容採 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站沒有 cookie、追蹤或任何腳本。範例裡的名稱都是虛構的。</p></div>
+<p><a href="https://klyvechen.github.io/caimander/zh/what-is/">caimander 是什麼</a> · <a href="https://klyvechen.github.io/caimander/zh/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div></footer>
+</body>
+</html>

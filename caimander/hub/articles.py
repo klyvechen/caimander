@@ -111,7 +111,7 @@ def chart(m, stages, groups, L, uid, sample):
     return "".join(out), means
 
 
-def table(m, stages, groups, means, L):
+def table(m, stages, groups, means, L, caveat=""):
     t = L10N[L]
     runs = len(next(r for r in m["runs"][groups[0]] if r))
     rl = (lambda i: f"{t['run']} {i}") if L == "en" else (lambda i: f"第 {i} 次")
@@ -121,7 +121,7 @@ def table(m, stages, groups, means, L):
         for g in groups:
             cells = "".join(f"<td>{e(fmt(v, m['unit']))}</td>" for v in (m["runs"][g][si] or [None] * runs))
             rows.append(f'<tr><th scope="row">{e(txt(st, L))} · {g}</th>{cells}<td><b>{e(fmt(means[g][si], m["unit"]))}</b></td></tr>')
-    cap = t["table_caption"].format(m=txt(m["title"], L)) + (f' ({t["concurrent"]})' if L == "en" and m.get("concurrent") else f'（{t["concurrent"]}）' if m.get("concurrent") else "")
+    cap = t["table_caption"].format(m=txt(m["title"], L)) + ((" " if L == "en" else "") + caveat if caveat else "") + (f' ({t["concurrent"]})' if L == "en" and m.get("concurrent") else f'（{t["concurrent"]}）' if m.get("concurrent") else "")
     return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["stage"])} · {e(t["setup"])}</th>{head}'
             f'<th scope="col">{e(t["mean"])}</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
@@ -212,8 +212,12 @@ def build_page(d, L, templates, repo, base):
         uid = "%s-%s" % (d["id"], m["key"])
         svg, means = chart(m, d["stages"], groups, L, uid, d["sample"])
         ctag = f' <span class="tag-sample">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
+        # the limits come first, beside the numbers, not only at the end of the article
+        sp = "" if L == "zh" else " "
+        cap = f'<b class="caveat">{e(txt(d["caveat"], L))}</b>' if d.get("caveat") else ""
+        cap += sp + e(t["chart_note"]) + ((sp + e(txt(m["note"], L))) if m.get("note") else "")
         figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
-                    f'{legend(d, L)}{svg}<figcaption>{e(t["chart_note"])}{(("" if L == "zh" else " ") + e(txt(m["note"], L))) if m.get("note") else ""}</figcaption>{table(m, d["stages"], groups, means, L)}</figure>')
+                    f'{legend(d, L)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, txt(d["caveat"], L) if d.get("caveat") else "")}</figure>')
     grows = "".join(f'<tr><th scope="row"><span class="sw sw-{g["key"]}" aria-hidden="true"></span>{g["key"]}</th><td>{g["agents"]}</td>'
                     f'<td>{e(txt(g["model"], L))}</td><td>{e(txt(g["roles"], L))}</td><td><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></td></tr>'
                     for g in d["groups"])
