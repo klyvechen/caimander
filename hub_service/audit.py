@@ -5,8 +5,8 @@ import re
 from . import clock
 
 ACTIONS = ("block", "unblock", "pause", "resume", "approve", "return", "delete_account", "refresh_roles", "lookup")
-ACTOR = re.compile(r"(system|(user|maintainer|admin):[0-9]{1,15})")
-TARGET = re.compile(r"([a-z_]{1,20}:[0-9]{1,15}|[A-Za-z0-9._-]{1,64})?")
+ACTOR = re.compile(r"(system|(user|maintainer|admin|operator):[0-9]{1,15})")
+TARGET = re.compile(r"(((user|submission|maintainer|admin):[0-9]{1,15})|((idhash|hash):[0-9a-f]{12}))?")   # a kind and a number, or the first 12 characters of a hash: never a name or a text
 
 
 def write(conn, now, actor, action, target=""):

@@ -30,6 +30,11 @@ class Server(WSGIServer):
         log.logger.error("failure", exc_info=(kind, None, None) if kind else None)
 
 
+def notes(cfg):
+    """Reminders for the start-up: with sign-in on and no proxy header every visitor is the connection address."""
+    return [t("svc.no_proxy_header")] if cfg.sign_in and not cfg.proxy_header else []
+
+
 def main(env=None):
     env = os.environ if env is None else env
     if env.get("CAIMANDER_LANG") in i18n.LANGS:
@@ -48,6 +53,8 @@ def main(env=None):
     finally:
         conn.close()
     log.setup(sys.stderr)
+    for note in notes(cfg):
+        print(note, file=sys.stderr)
     with make_server(cfg.host, cfg.port, app.make_app(cfg), server_class=Server, handler_class=Quiet) as server:
         print(t("svc.listening", host=cfg.host, port=server.server_port), file=sys.stderr)
         try:

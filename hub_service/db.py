@@ -1,4 +1,5 @@
 """SQLite (WAL) and its migrations (SPEC 16.2). Time is UTC text `YYYY-MM-DDTHH:MM:SSZ`. Likes and favourites carry no time."""
+import contextlib
 import os
 import sqlite3
 import time
@@ -77,6 +78,19 @@ def connect(path):
             time.sleep(0.05)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+@contextlib.contextmanager
+def immediate(conn):
+    """One BEGIN IMMEDIATE ... COMMIT around a check and the write that depends on it (SPEC 16.12): the intake guard and the row
+    it allows must be in the same one, or twelve requests at once all pass a cap of three."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
 
 
 def migrate(conn):

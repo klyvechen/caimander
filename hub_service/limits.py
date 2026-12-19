@@ -3,19 +3,23 @@ keyed by the daily keyed hash of the address or by the account; they are stricte
 from . import blocks, clock
 
 # rule: (how many, in how many seconds, counted by "address" or "account")
-RULES = {"signin": (20, 600, "address"), "search": (20, 60, "account"), "like": (60, 60, "account"),
+RULES = {"draft": (30, 3600, "account"), "signin": (20, 600, "address"), "search": (20, 60, "account"), "like": (60, 60, "account"),
          "submit": (10, 3600, "account"), "submit_new": (3, 3600, "account")}
 NEW_ACCOUNT = 30 * 86400         # a GitHub account younger than this gets the stricter rule
 MIN_AGE = 7 * 86400              # ... and one younger than this may not submit at all (ADR section 13, item 6: to be decided)
 MAX_DRAFTS, MAX_PENDING, MAX_QUEUE = 5, 3, 50
-KEEP = 24 * 3600                 # counters are kept 24 hours
+KEEP = max(window for _, window, _ in RULES.values())     # a counter is kept as long as the longest window needs it, no longer
 
 
 def take(conn, rule, key, now):
-    """(True, 0) and the event is counted, or (False, seconds until it would pass). A refused try is not counted."""
+    """(True, 0) and the event is counted, or (False, seconds until it would pass). A refused try is not counted. Inside a
+    transaction the caller already opened (`db.immediate`) it joins that one and the caller commits; with none open it makes its
+    own."""
     count, window, _ = RULES[rule]
     start = now - window
-    conn.execute("BEGIN IMMEDIATE")
+    own = not conn.in_transaction
+    if own:
+        conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute("DELETE FROM rate_events WHERE rule = ? AND key = ? AND at <= ?", (rule, key, start))
         used, oldest = conn.execute("SELECT COUNT(*), MIN(at) FROM rate_events WHERE rule = ? AND key = ?", (rule, key)).fetchone()
@@ -24,10 +28,12 @@ def take(conn, rule, key, now):
         else:
             conn.execute("INSERT INTO rate_events (rule, key, at) VALUES (?, ?, ?)", (rule, key, now))
             result = (True, 0)
-        conn.execute("COMMIT")
+        if own:
+            conn.execute("COMMIT")
         return result
     except BaseException:
-        conn.execute("ROLLBACK")
+        if own:
+            conn.execute("ROLLBACK")
         raise
 
 
@@ -47,7 +53,8 @@ def set_paused(conn, value, now, actor):
 
 
 def intake(ctx, kind):
-    """The guard of every route that takes something in (`kind` is `draft` or `submit`). Refuses with one fixed code each:
+    """The guard of every route that takes something in (`kind` is `draft` to make one, `edit` to change one that exists, or
+    `submit`). **Call it and write the row inside one `db.immediate(conn)`**, or two requests at once both pass the cap. Refuses with one fixed code each:
     intake_paused, account_refused (a block, whatever the reason), account_too_new, too_many_drafts, too_many_pending,
     queue_full, rate_limited. Reading, signing in and the maintainers' work do not call it."""
     from .app import Reject
@@ -61,9 +68,11 @@ def intake(ctx, kind):
     if age < MIN_AGE:
         raise Reject("account_too_new")
     count = lambda sql, *a: conn.execute(sql, a).fetchone()[0]
-    if kind == "draft":
-        if count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state IN ('draft', 'returned')", ctx.user_id) >= MAX_DRAFTS:
+    if kind in ("draft", "edit"):
+        # The cap is on making a new one: changing a draft when the account already has 5 is not a new draft.
+        if kind == "draft" and count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state IN ('draft', 'returned')", ctx.user_id) >= MAX_DRAFTS:
             raise Reject("too_many_drafts")
+        ctx.limit("draft")
         return
     if count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state = 'pending'", ctx.user_id) >= MAX_PENDING:
         raise Reject("too_many_pending")

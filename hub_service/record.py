@@ -9,8 +9,9 @@ class Unavailable(Exception):
 
 
 def find(path, content_hash, timeout=2):
-    """The approvals the off-machine record holds for one content hash (a list, empty when there is none). Asked of the
-    appender, which reads its own file: the database is never consulted. Unavailable when it does not answer."""
+    """What the off-machine record holds for one content hash: {"approvals": newest first (at most 20), "total", "skipped" (lines
+    it could not read), "chain" (the file is whole)}. Asked of the appender, which reads its own file: the database is never
+    consulted. Unavailable when it does not answer or answers with anything else."""
     if not path:
         raise Unavailable()
     try:
@@ -19,12 +20,13 @@ def find(path, content_hash, timeout=2):
             sock.connect(path)
             sock.sendall(json.dumps({"find": content_hash}).encode() + b"\n")
             answer = json.loads(sock.makefile("rb").readline(65536))
-        found = answer["found"]
-    except (OSError, ValueError, KeyError, TypeError):
+        ok = (isinstance(answer, dict) and set(answer) == {"approvals", "total", "skipped", "chain"} and isinstance(answer["approvals"], list)
+              and type(answer["total"]) is int and type(answer["skipped"]) is int and type(answer["chain"]) is bool)
+    except (OSError, ValueError, TypeError):
         raise Unavailable()
-    if not isinstance(found, list):
+    if not ok:
         raise Unavailable()
-    return found
+    return answer
 
 
 def send(path, record, timeout=2):

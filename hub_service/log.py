@@ -27,7 +27,8 @@ class _Format(logging.Formatter):
         when = self.formatTime(record, "%Y-%m-%dT%H:%M:%SZ")
         if fields is None:
             return "%s - - - %s" % (when, record.getMessage())
-        return "%s %s %s %s user=%s" % ((when,) + tuple(fields))
+        line = "%s %s %s %s user=%s" % ((when,) + tuple(fields[:4]))
+        return line if len(fields) < 5 else "%s operator=%s" % (line, fields[4])
 
 
 def setup(stream, level=logging.INFO):
@@ -43,8 +44,9 @@ def setup(stream, level=logging.INFO):
     return handler
 
 
-def request(route, status, request_id, user_id=None):
-    logger.info("request", extra={"hub_fields": (route, status, request_id, "-" if user_id is None else int(user_id))})
+def request(route, status, request_id, user_id=None, operator=None):
+    fields = (route, status, request_id, "-" if user_id is None else int(user_id))
+    logger.info("request", extra={"hub_fields": fields if operator is None else fields + (int(operator),)})
 
 
 def address_hash(key, address, day):

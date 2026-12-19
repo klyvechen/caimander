@@ -127,9 +127,12 @@ def load_worker(env):
     return WorkerConfig(path, url, int(every))
 
 
+KINDS = ("approval", "deletion", "block", "unblock")
+
+
 class AppenderConfig:
-    def __init__(self, socket_path, file):
-        self.socket, self.file = socket_path, file
+    def __init__(self, socket_path, file, writers):
+        self.socket, self.file, self.writers = socket_path, file, writers
 
 
 def load_appender(env):
@@ -142,27 +145,71 @@ def load_appender(env):
         if not os.path.isabs(value):
             raise ConfigError("svc.config_path", name)
         values.append(value)
-    return AppenderConfig(*values)
+    return AppenderConfig(*values, parse_writers(env.get("HUB_APPENDER_WRITERS", "")))
+
+
+def parse_writers(text):
+    """`approval=1001;deletion=1001;block=1001,1002;unblock=1001,1002`: for every kind the system user numbers (not root) that may
+    write it. Every kind must be there: a kind nobody is listed for would be a kind anybody may write."""
+    writers = {}
+    for part in text.split(";"):
+        kind, _, users = part.partition("=")
+        numbers = users.split(",")
+        if (kind not in KINDS + ("find",) or kind in writers or not all(n.isascii() and n.isdigit() and 0 < int(n) < 2 ** 31 for n in numbers)):
+            raise ConfigError("svc.config_writers", "HUB_APPENDER_WRITERS")
+        writers[kind] = frozenset(int(n) for n in numbers)
+    if not set(KINDS) <= set(writers):                  # `find` (who may ask) is optional: left out, nobody may
+        raise ConfigError("svc.config_writers", "HUB_APPENDER_WRITERS")
+    return writers
+
+
 
 
 OPERATOR = re.compile(r"[A-Za-z0-9._@-]{1,64}")
+ADMIN_HOST = re.compile(r"[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?")
 
 
-class AdminConfig(Config):
-    """The settings of the admin program (SPEC 16.14): the ordinary ones plus its own port, the name of the header the tailnet
-    proxy puts the caller's identity in, and the list of operators (identity to a number for the audit log)."""
-    def __init__(self, base, port, header, operators):
-        self.__dict__.update(base.__dict__)
-        self.port, self.admin_header, self.operators = port, header, operators
+class AdminConfig:
+    """The settings of the admin program (SPEC 16.14), and only those: it reads no sign-in setting and no address key."""
+    host = origin = address_key = proxy_header = None
+
+    def __init__(self, db_path, id_hash_key, appender_socket, socket_path, group, admin_host, header, operators):
+        self.db_path, self.id_hash_key, self.appender_socket = db_path, id_hash_key, appender_socket
+        self.admin_socket, self.admin_group, self.admin_host, self.admin_header, self.operators = socket_path, group, admin_host, header, operators
+
+    @property
+    def origins(self):
+        """The `Origin` values that are the admin interface's own: https at its name, and plain http only for this machine."""
+        names = ["https://" + self.admin_host]
+        if self.admin_host.split(":")[0] in ("localhost", "127.0.0.1"):
+            names.append("http://" + self.admin_host)
+        return names
+
+
+def _need(env, name):
+    value = env.get(name, "")
+    if not value:
+        raise ConfigError("svc.config_missing", name)
+    return value
 
 
 def load_admin(env):
-    base = load(env)
-    if not base.id_hash_key:
+    path = _need(env, "HUB_DB_PATH")
+    id_key = env.get("HUB_ID_HASH_KEY", "")
+    if len(id_key) < MIN_KEY:
         raise ConfigError("svc.config_key", "HUB_ID_HASH_KEY")           # blocks need it
-    port = env.get("HUB_ADMIN_PORT", "8766")
-    if not port.isascii() or not port.isdigit() or not 1024 <= int(port) <= 65535 or int(port) == base.port:
-        raise ConfigError("svc.config_port", "HUB_ADMIN_PORT")
+    paths = []
+    for name in ("HUB_APPENDER_SOCKET", "HUB_ADMIN_SOCKET"):
+        value = _need(env, name)
+        if not os.path.isabs(value) or len(value) > 100:                  # a Unix socket path is short
+            raise ConfigError("svc.config_path", name)
+        paths.append(value)
+    group = env.get("HUB_ADMIN_GROUP", "")
+    if group and not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", group):
+        raise ConfigError("svc.config_group", "HUB_ADMIN_GROUP")
+    host = _need(env, "HUB_ADMIN_HOST")
+    if not ADMIN_HOST.fullmatch(host):
+        raise ConfigError("svc.config_url", "HUB_ADMIN_HOST")
     header = env.get("HUB_ADMIN_HEADER", "")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,63}", header):
         raise ConfigError("svc.config_header", "HUB_ADMIN_HEADER")
@@ -173,4 +220,4 @@ def load_admin(env):
                 or who in operators or int(number) in operators.values()):
             raise ConfigError("svc.config_operators", "HUB_ADMIN_OPERATORS")
         operators[who] = int(number)
-    return AdminConfig(base, int(port), header, operators)
+    return AdminConfig(path, id_key, paths[0], paths[1], group or None, host, header, operators)
