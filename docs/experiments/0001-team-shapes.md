@@ -209,3 +209,17 @@ Nine runs of up to 50 million tokens each can use up to **450 million** counted 
 - The tests check behaviour, not taste; a group may do better on what is not tested.
 - What the cap did to each run, and which runs stopped by the cap or the clock.
 - All of the data (ledger exports, status snapshots, final trees, public and hidden results, the checklist answers) and the method, so that a reader can look.
+
+## 10. Flaws of the task text
+
+The three STAGE files were written fast and are already in the groups' hands, so they cannot be changed. Where they contradict themselves or say nothing, the hidden tests **accept every reasonable answer** and no group is marked wrong for choosing one. Known points:
+
+- The administrator and `GET /api/audit`: the text says the administrator gets 403 on everything but owners, and also that the administrator sees all audit entries. Both 200 and 403 are accepted.
+- A tenant asking for another tenant's invoices (or deposit, receipt, statements) by id: 404 and 403 are accepted, and for a list an empty answer is accepted too.
+- A caretaker and `amend`: the text says "owner only" and also that a caretaker may do what an owner may. The tests do not use it.
+- The unit water meter: the request that must be refused is not named; the tests accept a 400 from either way of asking.
+- The shape of list answers (a bare list or an object holding it), the names of ids in invoices, the exact status of a validation error (400 or 422), 200 or 201 on a repeated generate, and the exact tick counters other than `created`: not asserted, or both forms accepted.
+- Whether `issued` and `correction` are held back in the quiet time: not tested.
+- Page controls are not specified, so the page checks use only the generic rules of STAGE1 (language, title, label, `aria-describedby` targets, no external origin).
+
+The full lists, one per test file, are published with the tests after the study.
