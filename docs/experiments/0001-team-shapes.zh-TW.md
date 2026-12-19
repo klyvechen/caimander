@@ -296,6 +296,10 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：讀數裡帶一個不存在的電錶 id → 必須 422 `unknown_meter`
 - v2 接受：不存在的電錶 id：422 `unknown_meter` 或 404；同屋主另一物件的電錶仍是 422
 - Fable 判定：題目含糊：兩條規則在「沒有人擁有的 id」上重疊
+- Fable 的理由（**原文**，未改動）：
+
+  > C1 含糊｜接受 422 `unknown_meter` 或 404｜STAGE1 §5 寫「a reading for a meter that is not in them: 422, `unknown_meter`」，照字面 999999 不在這個物件裡，是 422。但 §7 寫別人的物件要回 404「so that its existence does not leak, whatever id is guessed in the path, the query or the body (for instance a … `meter_id` … of another owner in a request body is 404 too)」。別人的 meter 回 404、不存在的回 422，就等於洩漏了哪些 id 存在；要達到 §7 說的目的，不存在的 id 也得回 404。兩段各支持一種。
+
 
 ### C2
 
@@ -303,6 +307,11 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：收據 HTML 不含任何 "<script"、"<img"、"<b>"，也沒有 script／img 元素
 - v2 接受：只斷言資料文字有跳脫、沒有 `on…` 屬性、沒有外部來源；頁面自己的同源 `<script>`、`<b>`、`<img>` 允許
 - Fable 判定：斷言超出題目
+- Fable 的理由（**原文**，未改動）：
+
+  > C2 測試斷言超出題目｜接受：頁面自己有 `<b>`、`<img>`（同源）、`<script>`（同源）都可以；只斷言「資料裡的文字沒有以未跳脫的形式出現」（例如名字裡的 `<b>記號` 不在原始 HTML，`&lt;b&gt;記號` 在）｜題目對頁面的規定是「no `on…` attributes; nothing loaded from another origin (no `http:`, `https:`, `//` in `src`, `href`, …); every name from the data is HTML-escaped」，沒有禁止頁面自己用這三種元素。CSP 只要求 `default-src 'self'`，同源的圖和腳本是允許的。
+
+- 對照實際的 v1 斷言：實際的 v1 斷言與描述相符：收據 HTML 不得含 `<script`、`<img`、`<b>`，且解析後的頁面不得有 `script` 或 `img` 元素（兩個檢查，都比題目嚴）。
 
 ### C3
 
@@ -310,6 +319,10 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：房客帶別的物件的 property_id → 必須 200 且空清單
 - v2 接受：404 或 200 空清單；兩者都不能洩漏任何期間
 - Fable 判定：題目含糊：清單規則與「查詢裡猜 id 回 404」互相衝突
+- Fable 的理由（**原文**，未改動）：
+
+  > C3 含糊｜接受 404 或 200 空清單（兩者都不能回出任何期間）｜§6 表寫「tenant: only periods he has a share in」，§7 寫「Lists never include objects out of the scope」，照這兩句是過濾後的空清單。但 §7 同一段也寫「Any object of another owner … is answered 404 … whatever id is guessed in the path, the query or the body」，query 裡帶別人的 `property_id` 照字面是 404。如果那個物件屬於別的屋主，404 反而更貼近原文。
+
 
 ### C4
 
@@ -317,6 +330,10 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：對草稿期間 `amend` → 必須 409 且代碼 `period_not_settled`
 - v2 接受：任何 4xx，不比對代碼；期間仍是 `draft`、revision 沒變
 - Fable 判定：斷言超出題目
+- Fable 的理由（**原文**，未改動）：
+
+  > C4 測試斷言超出題目｜接受任何 4xx 拒絕（409、422、400），錯誤代碼不限；另外確認期間仍是 draft、revision 沒變｜STAGE2 §2 只寫「`amend` (owner only, settled only, a non-empty `reason` is required, new readings are given)」，沒有給狀態碼，`period_not_settled` 這個代碼在三份題目裡都沒出現過。反方向的 `period_settled` 有寫 409，所以 409 是最自然的猜測，但題目沒規定。
+
 
 ### C5
 
@@ -324,6 +341,11 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：頁面上每個 `role="alert"` 都必須被某個欄位的 `aria-describedby` 指到
 - v2 接受：「表單裡沒有任何輸入欄位」的 alert 不要求 `aria-describedby`；有輸入欄位的照舊
 - Fable 判定：斷言超出題目（沒有欄位的表單沒有「它的欄位」）
+- Fable 的理由（**原文**，未改動）：
+
+  > C5 測試斷言超出題目（只限沒有欄位的表單）｜接受：表單裡沒有任何輸入欄位（只有按鈕）時，`role="alert"` 不必被 `aria-describedby` 指到；有欄位的表單照舊要求｜STAGE1 §6 寫「an error message is in an element with `role="alert"` and is tied to its field with `aria-describedby`」。這句的前提是錯誤有對應的欄位；結算按鈕、跑 tick 的按鈕這種表單沒有欄位可以綁，題目沒說這時要怎麼做。有欄位的情況不含糊，測試照舊。
+
+- 對照實際的 v1 斷言：實際的 v1 斷言與描述相符：頁面上（登入、物件列表、單一物件、讀數）每個 `role="alert"` 都必須出現在某個 `aria-describedby` 裡，沒有看那個 alert 所在的表單有沒有欄位。失敗的是登出表單和結算按鈕表單裡的 alert，兩者都沒有欄位。
 
 ### C6
 
@@ -331,6 +353,10 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：代管 `GET /api/notification-rules` → 必須 403
 - v2 接受：代管 `GET`：200 或 403；`PUT` 仍須 403
 - Fable 判定：題目含糊：依通則「owner」含代管，但規則表單寫「owner only」
+- Fable 的理由（**原文**，未改動）：
+
+  > C6 含糊｜代管 GET 接受 403 或 200｜STAGE3 §1 寫「Rules (`PUT /api/notification-rules`, `GET`, owner)」，沒有寫 owner only。STAGE1 §7 寫「"owner" means the owner of the property or a caretaker assigned to it, unless it says "owner only"」，STAGE2 需要排除代管的地方都明寫了（`amend (owner only…`、settings「owner only」），照這個慣例代管可以讀。但 STAGE1 那句的範圍是「In the table above」，而 STAGE3 §3 又寫「the rules form (owner only)」，暗示規則是屋主專屬。兩種都說得通。（PUT 我沒被問到；若要判，頁面那句比較支持 403。）
+
 
 ### C7
 
@@ -338,6 +364,10 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：`due_day: null` → 必須被拒絕（4xx）
 - v2 接受：`null`：任何 4xx，或接受並存成預設值 1；不可存成 null、不可 500、之後仍算得出到期日
 - Fable 判定：題目含糊：null 可能等於「沒給」
+- Fable 的理由（**原文**，未改動）：
+
+  > C7 含糊｜接受拒絕（任何 4xx），或接受並存成預設值 1；不接受存成 null、500，或之後算不出 `due_date`｜STAGE2 §2 只寫「`due_day` (1 to 28, default 1)」。null 不在 1 到 28 之內，拒絕合理；把 null 當成「沒給」而套用預設值也是常見的合理做法。題目在允許 null 的地方都有明寫（`move_out` (date or none)、`"upto": null`），這裡沒寫，但也沒說 null 要拒絕，更沒給狀態碼。
+
 
 ### C8
 
@@ -345,6 +375,13 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：安靜時段內（07:00 或 22:59）的第一次 tick 就必須產生前幾天的通知（`created == 2`）
 - v2 接受：安靜時段內的第一次 tick：前幾天的通知可以馬上產生，或安靜時段結束後才產生；當天 09:00 的通知在 07:00 不可產生
 - Fable 判定：題目含糊：「a time」可以指通知自己的時間，也可以指 tick 發生的時刻
+- Fable 的理由（**原文**，未改動）：
+
+  > C8 分兩種情況，請對照測試實際的時間：
+  > - 預期的是「當天 09:00」的那一筆（tick 在同一天 07:00 跑）：測試斷言和題目相反，應改測試｜接受：07:00 不產生，09:00 之後的 tick 才產生｜STAGE3 §1 寫 `due_today` 是「the due date at `send_time`」，tick 只做「that is due (its time has come)」的；07:00 時 09:00 還沒到。
+  > - 預期的是「前一天或更早 09:00」的那一筆（那時沒跑 tick，第一次 tick 落在今天 07:00）：含糊｜接受 07:00 就產生，或 07:00 不產生、08:00 之後的 tick 才產生｜原文是「a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then」。「a time」可以只指通知預定的時間（09:00 不在安靜時段，所以照做），也可以讀成安靜時段內什麼都不產生、不送（安靜時段的用意就是 07:00 不打擾人）。
+
+- 對照實際的 v1 斷言：對照實際的時間：三個測試（`overdue_latest_only_when_tick_is_late`、`overdue_every_days_custom`、`overdue_deferred_by_quiet_time`）都屬於情況 (2)，也就是安靜時段內（台北 07:00 或 22:59）的第一次 tick 要不要產生前幾天的通知。**沒有任何一個是情況 (1)。** 所以情況 (1)「斷言與題目相反」的那一半沒有需要改的測試。
 
 ### C9
 
@@ -352,6 +389,10 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：重新產生後，已送出的舊通知的 in-app 副本必須維持 `voided: false`
 - v2 接受：已送出者的 in-app `voided` 接受 true 或 false；未送出者仍須作廢且 in-app 為 true；已送出的 outbox 列維持 `sent`
 - Fable 判定：題目含糊：「the in-app ones」可指被作廢的那批，也可指舊版本全部
+- Fable 的理由（**原文**，未改動）：
+
+  > C9 含糊｜已送出的舊通知，in-app 的 `voided` 接受 false 或 true。不含糊、照舊要求的部分：還沒送出的那些要變 `voided` 且 in-app 是 true；已送出的 outbox 列維持 `sent`｜原文是「notifications of its older revision that are not yet sent (outbox `pending`) become `voided` …, the in-app ones are marked `voided: true`」。「the in-app ones」可以指前半句那一批（還沒送出的），也可以指舊版本所有的 in-app 通知：因為題目說 in-app 是「a row the tenant reads, at once」，本來就沒有「還沒送出」的狀態，而舊金額已經作廢。
+
 
 ### C10
 
@@ -359,4 +400,14 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - v1 斷言：直接取得的 HTML（不執行 script）必須含 "pending" 與 "issued"
 - v2 接受：用任何方式、任何語言標出每列的種類與狀態；若列由讀 `/api/notifications` 的同源 script 畫出，就改查 API 清單
 - Fable 判定：斷言超出題目
+- Fable 的理由（**原文**，未改動）：
 
+  > C10 測試斷言超出題目｜接受：頁面用任何方式標出每一列的種類和狀態（原始代碼、翻譯後的文字都算）；若頁面用同源腳本顯示，改成執行後再檢查，或改查 API｜STAGE3 §3 只寫房客頁顯示「kind, date, balance and lines」、屋主頁顯示「status, attempts and last error」，沒規定畫面上要出現 `pending`、`issued` 這兩個英文代碼（題目自己的警告訊息就是中文結尾，介面做成中文是合理的）。題目也沒規定內容必須在不執行腳本的 HTML 裡；這一點比較弱，若公開測試已經用同樣的抓法，可以維持，只放寬文字。
+
+- 對照實際的 v1 斷言：實際的 v1 斷言比描述**窄一點**：對屋主要求 HTML 裡同時有 "pending" 與 "issued"，對代管只要求 "pending"（描述寫的是兩者）。抓法如描述，不執行 script。
+
+### Fable 自己寫的「沒做、沒驗的」（原文）
+
+> 沒做、沒驗的：沒看隱藏測試的程式，所以 C8 分成兩種情況；C2、C5、C10 的「超出」是依描述的斷言判斷，若實際斷言較窄，結論要跟著改。沒看 public_tests.py 和 roles/ 裡有沒有另外給各組的約定。
+
+Fable 的總表：含糊 6 項（C1、C3、C6、C7、C8、C9）；測試斷言超出題目 4 項（C2、C4、C5、C10）；不含糊 0 項。C5、C8 各有一半成立（見各項）。

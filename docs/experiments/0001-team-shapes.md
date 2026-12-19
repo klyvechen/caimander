@@ -309,6 +309,10 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: a reading with a meter id that does not exist -> 422 `unknown_meter`
 - v2 accepts: a nonexistent meter id: 422 `unknown_meter` or 404; a meter of another property of the same owner stays 422
 - Fable's judgment: ambiguous: the two rules overlap on an id that nobody owns
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > Ambiguous. Accept 422 `unknown_meter` or 404. STAGE1 §5 says "a reading for a meter that is not in them: 422, `unknown_meter`", so literally 999999 is not in this property and the answer is 422. But §7 says objects of others answer 404 "so that its existence does not leak, whatever id is guessed in the path, the query or the body (for instance a … `meter_id` … of another owner in a request body is 404 too)". If another owner's meter gives 404 and a nonexistent one gives 422, that leaks which ids exist; to reach the purpose of §7 a nonexistent id would also have to give 404. Each of the two passages supports one answer.
+
 
 ### C2
 
@@ -316,6 +320,11 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: the receipt HTML contains no "<script", "<img", "<b>" and no script/img element
 - v2 accepts: only the planted data text must come out escaped; no `on…` attribute; no external origin; the page's own same-origin `<script>`, `<b>`, `<img>` are allowed
 - Fable's judgment: the assertion goes beyond the text
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > The test's assertion goes beyond the text. Accept: the page's own `<b>`, `<img>` (same origin) and `<script>` (same origin) are all fine; only assert that text from the data does not appear unescaped (for example a `<b>` mark in a name is not in the raw HTML, `&lt;b&gt;` is). The text's rules for pages are "no `on…` attributes; nothing loaded from another origin (no `http:`, `https:`, `//` in `src`, `href`, …); every name from the data is HTML-escaped"; it does not forbid the page itself from using these three elements. The CSP only requires `default-src 'self'`, and same-origin images and scripts are allowed.
+
+- Check against the real v1 assertion: The real v1 assertion matches the description: the receipt HTML had to contain none of `<script`, `<img`, `<b>`, and the parsed page had to have no `script` or `img` element (two checks, both stricter than the text).
 
 ### C3
 
@@ -323,6 +332,10 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: a tenant asks with the id of a property that is not his -> 200 and an empty list
 - v2 accepts: 404 or 200 with an empty list; either way no period leaks
 - Fable's judgment: ambiguous: list rule against the 404 rule for a guessed id in the query
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > Ambiguous. Accept 404 or 200 with an empty list (neither may return any period). §6 table says "tenant: only periods he has a share in" and §7 says "Lists never include objects out of the scope"; by these two sentences the answer is a filtered empty list. But the same §7 paragraph says "Any object of another owner … is answered 404 … whatever id is guessed in the path, the query or the body", and a `property_id` of another owner in the query is literally 404. If that property belongs to another owner, 404 is even closer to the text.
+
 
 ### C4
 
@@ -330,6 +343,10 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: `amend` on a draft period -> 409 with the code `period_not_settled`
 - v2 accepts: any 4xx, no code compared; the period stays `draft` and its revision does not change
 - Fable's judgment: the assertion goes beyond the text
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > The test's assertion goes beyond the text. Accept any 4xx refusal (409, 422, 400), any error code; also check that the period is still a draft and its revision has not changed. STAGE2 §2 only says "`amend` (owner only, settled only, a non-empty `reason` is required, new readings are given)", gives no status, and the code `period_not_settled` appears nowhere in the three task files. The opposite case `period_settled` is written as 409, so 409 is the most natural guess, but the text does not fix it.
+
 
 ### C5
 
@@ -337,6 +354,11 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: every `role="alert"` on a page must be pointed at by some field's `aria-describedby`
 - v2 accepts: an alert in a form that has no input field needs no `aria-describedby`; alerts in forms with an input field are checked as before
 - Fable's judgment: the assertion goes beyond the text (a form with no field has no "its field")
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > The test's assertion goes beyond the text (only for forms with no field). Accept: when a form has no input field (only buttons), its `role="alert"` need not be pointed at by an `aria-describedby`; forms with fields are required as before. STAGE1 §6 says "an error message is in an element with `role="alert"` and is tied to its field with `aria-describedby`". This sentence presumes the error has a field; forms such as a settle button or a run-tick button have no field to bind to, and the text does not say what to do then. The case with fields is not ambiguous, and the test stays as it was.
+
+- Check against the real v1 assertion: The real v1 assertion matches the description: every `role="alert"` element on the page (login, properties, one property, readings) had to be listed in some `aria-describedby`; it did not look at whether the alert's form had a field. The failures were an alert in a logout form and one in a settle button form, both with no field.
 
 ### C6
 
@@ -344,6 +366,10 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: a caretaker's `GET /api/notification-rules` -> 403
 - v2 accepts: caretaker `GET`: 200 or 403; `PUT` stays 403
 - Fable's judgment: ambiguous: "owner" includes a caretaker by the general rule, but the rules form is "owner only"
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > Ambiguous. Accept 403 or 200 for a caretaker's GET. STAGE3 §1 says "Rules (`PUT /api/notification-rules`, `GET`, owner)" and does not say owner only. STAGE1 §7 says "\"owner\" means the owner of the property or a caretaker assigned to it, unless it says \"owner only\""; where STAGE2 needs to exclude caretakers it says so (`amend (owner only…`, settings "owner only"), so by that convention a caretaker may read. But the STAGE1 sentence has the scope "In the table above", and STAGE3 §3 also says "the rules form (owner only)", which hints that the rules belong to the owner. Both readings work. (PUT was not asked; if it must be judged, the page sentence supports 403 more.)
+
 
 ### C7
 
@@ -351,6 +377,10 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: `due_day: null` -> must be refused (4xx)
 - v2 accepts: `null`: any 4xx, or accepted and stored as the default 1; not stored as null, not a 500, and the invoice due date can still be worked out
 - Fable's judgment: ambiguous: null may mean "not given"
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > Ambiguous. Accept refusal (any 4xx), or accept and store the default 1; do not accept storing null, a 500, or a later failure to work out `due_date`. STAGE2 §2 only says "`due_day` (1 to 28, default 1)". Null is not in 1 to 28, so refusing is reasonable; treating null as "not given" and applying the default is also a common reasonable practice. Where the text allows null it says so (`move_out` (date or none), `"upto": null`); here it does not, but it does not say null must be refused either, and gives no status.
+
 
 ### C8
 
@@ -358,6 +388,11 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: a first tick at 07:00 or 22:59 (inside the quiet time) already makes the notices of earlier days (`created == 2`)
 - v2 accepts: a first tick inside the quiet time: the notices of earlier days are made at once, or only after the quiet time ends; a notice that is due at 09:00 of the same day is not made at 07:00
 - Fable's judgment: ambiguous: "a time" may be the occurrence's time or the moment of the tick
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > Two cases; compare with the actual times in the tests. (1) The expected notice is the one of "the same day 09:00" (the tick runs the same day at 07:00): the test's assertion is opposite to the text, the test should change. Accept: not made at 07:00; made by a tick after 09:00. STAGE3 §1 says `due_today` is "the due date at `send_time`", and the tick only makes those "that is due (its time has come)"; at 07:00 09:00 has not come. (2) The expected notice is the one of "the day before or earlier 09:00" (no tick ran then; the first tick falls at 07:00 today): ambiguous. Accept made at 07:00, or not made at 07:00 and made by a tick after 08:00. The text says "a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then". "A time" can mean only the notice's planned time (09:00 is not in the quiet time, so it goes ahead), or it can be read as: nothing is made or sent inside the quiet time (the quiet time exists so that nobody is disturbed at 07:00).
+
+- Check against the real v1 assertion: Compared with the real times: the three tests (`overdue_latest_only_when_tick_is_late`, `overdue_every_days_custom`, `overdue_deferred_by_quiet_time`) all belong to case (2), the notices of earlier days at a first tick inside the quiet time (07:00 or 22:59 Taipei). **None of them is case (1).** The "opposite" part of case (1) therefore needed no test change.
 
 ### C9
 
@@ -365,6 +400,10 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: after a regenerate, the in-app copies of notices that were already sent keep `voided: false`
 - v2 accepts: already-sent notices: in-app `voided` true or false; not-yet-sent ones must still be voided with in-app true; the sent outbox row stays `sent`
 - Fable's judgment: ambiguous: "the in-app ones" may mean those of the voided notices or all of the older revision
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
+
+  > Ambiguous. For an already-sent older notice, the in-app `voided` accepts false or true. Not ambiguous, required as before: the ones not yet sent must become `voided` with in-app true; the already-sent outbox rows stay `sent`. The text says "notifications of its older revision that are not yet sent (outbox `pending`) become `voided` …, the in-app ones are marked `voided: true`". "The in-app ones" can mean the batch of the first half (not yet sent), or all the in-app notices of the older revision: because the text says in-app is "a row the tenant reads, at once", it has no "not yet sent" state, and the old amount is already void.
+
 
 ### C10
 
@@ -372,4 +411,14 @@ Written at **2026-12-19T22:06:54+08:00**.
 - v1 asserted: the HTML as fetched (no script run) contains the words "pending" and "issued"
 - v2 accepts: the kind and status of each row shown in any way and any language; if the rows are drawn by a same-origin script that reads `/api/notifications`, the API list is checked instead
 - Fable's judgment: the assertion goes beyond the text
+- Fable's reasoning (**translation** of the original in Chinese, by the experimenter):
 
+  > The test's assertion goes beyond the text. Accept: the page marks each row's kind and status in any way (the raw code or translated words both count); if the page shows them with a same-origin script, check after running it, or check the API instead. STAGE3 §3 only says the tenant page shows "kind, date, balance and lines" and the owner page "status, attempts and last error"; it does not require the English codes `pending`, `issued` to appear on screen (the task's own warning text ends in Chinese; a Chinese interface is reasonable). It also does not require the content to be in the HTML without running scripts; this point is weaker, and if the public test already fetches the same way, that way may stay and only the words be relaxed.
+
+- Check against the real v1 assertion: The real v1 assertion is a little **narrower** than the description: for the owner it needed both "pending" and "issued" in the HTML, but for the caretaker it needed only "pending" (the described form said both). It fetched the HTML without running scripts, as described.
+
+### What Fable did not do or check (translation)
+
+> Not done, not checked: the tests' code was not read, so C8 is split in two cases; the "goes beyond" of C2, C5 and C10 is judged from the described assertion, and if the real assertion is narrower the conclusion changes with it. `public_tests.py` and `roles/` were not read, so any other agreement given to the groups was not seen.
+
+Summary of Fable's judgment: ambiguous 6 (C1, C3, C6, C7, C8, C9); the test goes beyond the text 4 (C2, C4, C5, C10); not ambiguous 0. For C5 and C8 only a half stands (see the items).
