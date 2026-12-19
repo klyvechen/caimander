@@ -1,0 +1,49 @@
+{
+  "id": "roommeter",
+  "sample": true,
+  "published": "2026-12-19",
+  "updated": "2026-12-19",
+  "author": "demo-author",
+  "author_url": "https://github.com/demo-author",
+  "data_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/data",
+  "title": {"en": "One agent or a team? Three setups build the same app", "zh": "一個 agent 還是一支團隊？三種組合做同一個 app"},
+  "summary": {"en": "We built roommeter three times over with a single Opus agent, a Sonnet dev and QA pair, and a full squad, and compared hidden-test pass rates, tokens and time at each stage.",
+              "zh": "我們用三種組合各做 roommeter 三次：單人 Opus、Sonnet 的 dev 加 qa、完整小隊，比較每個階段的隱藏測試通過率、token 和時間。"},
+  "question": {"en": "Does splitting the work across roles buy better software, and what does it cost in tokens and time?",
+               "zh": "把工作拆給不同角色，做出來的軟體會比較好嗎？要多花多少 token 和時間？"},
+  "task": {"en": "roommeter, a small web app, built from the same written brief in three stages.",
+           "zh": "roommeter，一個小型 web app，三組都從同一份需求文件開始，分三個階段做。"},
+  "measures": {"en": "Hidden tests the agents never saw (pass rate), tokens from tool logs, and wall-clock minutes per stage.",
+               "zh": "agent 看不到的隱藏測試（通過率）、從工具記錄檔讀到的 token，以及每個階段實際花的分鐘數。"},
+  "fixed": {"en": "Same brief, same starting repository, same hidden tests, same machine. Runs: 3 per setup.",
+            "zh": "同一份需求、同一個起始 repo、同一套隱藏測試、同一台機器。每組跑 3 次。"},
+  "stages": [
+    {"en": "Stage 1: core features", "zh": "階段 1：核心功能"},
+    {"en": "Stage 2: change request", "zh": "階段 2：需求變更"},
+    {"en": "Stage 3: bug hunt", "zh": "階段 3：抓 bug"}
+  ],
+  "groups": [
+    {"key": "A", "agents": 1, "model": "Opus", "roles": {"en": "One agent does everything", "zh": "一個 agent 全包"}, "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-a"},
+    {"key": "B", "agents": 2, "model": "Sonnet", "roles": {"en": "dev and qa", "zh": "dev 和 qa"}, "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-b"},
+    {"key": "C", "agents": 5, "model": {"en": "to be filled in", "zh": "待填"}, "roles": {"en": "pm, uiux, dev, qa, reviewer", "zh": "pm、uiux、dev、qa、reviewer"}, "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-c"}
+  ],
+  "metrics": [
+    {"key": "pass", "unit": "%", "max": 100,
+     "title": {"en": "Hidden tests passed", "zh": "隱藏測試通過率"},
+     "runs": {"A": [[72, 80, 76], [55, 61, 49], [60, 66, 70]],
+              "B": [[78, 84, 81], [66, 70, 63], [74, 71, 79]],
+              "C": [[85, 82, 88], [74, 79, 71], [83, 86, 80]]}},
+    {"key": "tokens", "unit": "k",
+     "title": {"en": "Tokens used", "zh": "用掉的 token"},
+     "runs": {"A": [[410, 455, 432], [380, 402, 395], [290, 310, 301]],
+              "B": [[520, 548, 530], [470, 495, 488], [360, 372, 351]],
+              "C": [[910, 960, 935], [820, 870, 845], [640, 615, 660]]}},
+    {"key": "minutes", "unit": "min",
+     "title": {"en": "Wall-clock time", "zh": "實際花的時間"},
+     "runs": {"A": [[38, 42, 40], [31, 35, 33], [25, 28, 26]],
+              "B": [[46, 50, 47], [40, 43, 41], [30, 33, 31]],
+              "C": [[64, 70, 66], [55, 59, 57], [41, 44, 42]]}}
+  ],
+  "findings": {"en": ["Placeholder: the experiment has not finished. Findings will be written from the real numbers.", "Placeholder: what surprised us, and where the setups did not differ."],
+               "zh": ["示意：實驗還沒跑完，結論會依真實數字再寫。", "示意：哪裡出乎意料、哪些地方三組其實沒差。"]}
+}

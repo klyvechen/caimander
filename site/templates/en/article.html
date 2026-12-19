@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} · caimander</title>
+<meta name="description" content="${summary}">
+<link rel="canonical" href="${canonical}">
+<link rel="alternate" hreflang="${lang}" href="${canonical}">
+<link rel="alternate" hreflang="${alt_lang}" href="${alt_url}">
+<link rel="alternate" hreflang="x-default" href="${canonical}">
+<meta property="og:type" content="article">
+<meta property="article:published_time" content="${published}">
+<meta property="article:modified_time" content="${updated}">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${summary}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:image" content="https://klyvechen.github.io/caimander/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: see what every AI agent is doing, and what is waiting on you.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="${root}favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${root}assets/site.css">
+<script type="application/ld+json">${jsonld}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
+<a class="mark" href="${root}"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="${alt_url}" hreflang="${alt_lang}" lang="${alt_lang}">${alt_label}</a>
+<nav aria-label="Main"><ul>
+<li><a href="${root}install/">Install</a></li>
+<li><a href="${root}workflows/">Workflows</a></li>
+<li><a href="${root}articles/" aria-current="page">Articles</a></li>
+<li><a href="${root}contribute/">Contribute</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+</ul></nav>
+</header></div>
+<main id="main"><div class="band"><div class="wrap phead"><h1>${title}</h1><p>${summary}</p>
+<ul class="meta"><li>Published <b><time datetime="${published}">${published}</time></b></li><li>Updated <b><time datetime="${updated}">${updated}</time></b></li><li>By <a href="${author_url}">${author}</a></li></ul></div></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>On this page</summary><ol>
+<li><a href="#method">Method</a></li><li><a href="#setups">Setups</a></li><li><a href="#results">Results</a></li><li><a href="#findings">What we saw</a></li><li><a href="#sources">Data and code</a></li></ol></details>
+<p class="note warn"><b>Small sample.</b> A few runs of one task: read this as one case, not a conclusion.</p>
+${sample_html}
+<section class="method" aria-labelledby="method"><h2 id="method">Method in short</h2>
+<dl>
+<div><dt>Question</dt><dd>${question}</dd></div>
+<div><dt>Task</dt><dd>${task}</dd></div>
+<div><dt>Measured</dt><dd>${measures}</dd></div>
+<div><dt>Held fixed</dt><dd>${fixed}</dd></div>
+</dl></section>
+<h2 id="setups">The three setups</h2>
+${groups_html}
+<h2 id="results">Results by stage</h2>
+${charts_html}
+<h2 id="findings">What we saw</h2>
+<ul>${findings_html}</ul>
+<p class="note warn"><b>Small sample.</b> A few runs of one task: read this as one case, not a conclusion.</p>
+<h2 id="sources">Data and code</h2>
+<ul>${links_html}</ul>
+<h2 id="discuss">Discuss</h2>
+<div class="disc"><p>Ran something similar, or see a flaw in the method? Say so in the open.</p><a class="btn out" href="${discuss_url}">Discuss on GitHub</a></div>
+</article>
+<nav class="toc" aria-label="On this page"><b>On this page</b><ol>
+<li><a href="#method">Method</a></li><li><a href="#setups">Setups</a></li><li><a href="#results">Results</a></li><li><a href="#findings">What we saw</a></li><li><a href="#sources">Data and code</a></li></ol></nav>
+</div></main>
+<footer class="foot"><div class="wrap">
+<div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no scripts. Examples use made-up names.</p></div>
+<p><a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
+</div></footer>
+</body>
+</html>

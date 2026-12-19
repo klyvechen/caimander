@@ -39,7 +39,8 @@ code,pre,kbd{font-family:var(--mono);font-size:.9em}
 .nav a[aria-current="page"]{color:#fff;border-bottom-color:#fff}
 .nav .lang{order:3;border:1px solid rgba(195,218,215,.45);border-radius:5px;padding:0 14px}
 .nav .lang:hover{border-color:var(--shell-ink)}
-@media (max-width:600px){.nav .lang{order:2}.nav nav{order:3;flex-basis:100%}.nav ul{gap:0 18px}}
+/* phone: GitHub (always the last item) leaves the top nav so the rest fits one row; the footer still links it */
+@media (max-width:600px){.nav .lang{order:2}.nav nav{order:3;flex-basis:100%}.nav ul{gap:0 18px}.nav ul li:last-child{display:none}}
 
 /* home hero */
 .hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center;padding-top:56px;padding-bottom:72px}
@@ -195,6 +196,46 @@ pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wr
 .mtoc ol{padding:0 14px 10px 32px!important}
 .mtoc a{display:inline-block;padding:6px 0}
 
+/* articles */
+.note.sample{background:var(--panel);border:1px dashed var(--ink3)}
+.tag-sample{display:inline-block;margin-left:10px;vertical-align:middle;font:600 12px/1 var(--mono);color:var(--ink2);border:1px dashed var(--ink3);border-radius:4px;padding:4px 6px}
+.method{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.method h2{font-size:20px!important;margin:0 0 8px!important}
+.method dl{display:grid;gap:10px;margin:0}
+.method dl>div{display:grid;grid-template-columns:8em 1fr;gap:12px}
+.method dt{font-weight:600;color:var(--ink)}
+.method dd{margin:0;color:var(--ink2)}
+.tbl{overflow-x:auto}
+table.data{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+table.data caption{text-align:left;font-weight:600;color:var(--ink2);padding:0 0 6px}
+table.data th,table.data td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:right;white-space:nowrap}
+table.data th:first-child,table.data td:first-child{text-align:left}
+table.data thead th{color:var(--ink3);font-weight:600}
+table.cfg td:nth-child(4){white-space:normal;text-align:left;min-width:12em}
+table.cfg td,table.cfg th{text-align:left}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.sw-A{background:#257de0}
+.sw-B{background:repeating-linear-gradient(45deg,#00a19a 0 3px,#7fd0cc 3px 5px)}
+.sw-C{background:radial-gradient(circle,#c3b7f3 0 1.2px,#6a4ce2 1.4px) 0 0/5px 5px}
+.fig{margin:24px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.fig.is-sample{border-style:dashed;border-color:var(--ink3)}
+.fig h3{font-size:18px;margin:0}
+.legend{list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0 0!important;padding:0!important;font-size:14px;color:var(--ink2)}
+.legend b{color:var(--ink)}
+svg.chart{display:block;width:100%;max-width:560px;height:auto;margin-top:8px;font:13px var(--sans)}
+svg.chart .grid{stroke:var(--line);stroke-width:1}
+svg.chart .base{stroke:var(--ink3);stroke-width:1}
+svg.chart .yl{fill:var(--ink3);text-anchor:end;font-variant-numeric:tabular-nums}
+svg.chart .gl{fill:var(--ink);font-weight:700;text-anchor:middle}
+svg.chart .sl{fill:var(--ink2);text-anchor:middle}
+svg.chart .sn{font-weight:600;fill:var(--ink)}
+svg.chart .run{fill:#fff;stroke:var(--ink);stroke-width:1.5}
+svg.chart .smp{fill:var(--ink2);font-weight:600;font-size:12px}
+.fig figcaption{font-size:14px;color:var(--ink3);margin-top:6px}
+.numbers{margin-top:10px}
+.numbers summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--teal)}
+@media (max-width:600px){.method dl>div{grid-template-columns:1fr;gap:2px}.fig{padding:12px}svg.chart{font-size:16px}svg.chart .smp{font-size:14px}}
+
 /* footer */
 .foot{margin-top:80px;border-top:1px solid var(--line);font-size:14px;color:var(--ink3)}
 .foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 32px;padding-top:24px;padding-bottom:40px}
@@ -209,7 +250,7 @@ main:has(>.close:last-child)+.foot{margin-top:0;border-top:0}
   .hero{grid-template-columns:1fr;gap:36px;padding-top:32px;padding-bottom:48px}
   .parts>li{grid-template-columns:1fr;gap:8px}
   .nots{grid-template-columns:1fr}
-  .doc{grid-template-columns:1fr;gap:0;padding-top:28px}
+  .doc{grid-template-columns:minmax(0,1fr);gap:0;padding-top:28px}
   .toc{display:none}
   .mtoc{display:block}
   .gloss dl{grid-template-columns:1fr}
