@@ -34,9 +34,23 @@ Command and prompt blocks (`pre.cmd`) wrap instead of scrolling, so nothing is c
 ## Detector findings judged false positives
 
 - **Low contrast, white or `shell-ink` text on `#eef1f0`:** the text sits on the shell teal band (`.band`, `.close`); the detector resolves the page ground instead. Screenshots at 1440 and 390 show it on teal.
-- **Monospace not in DESIGN.md:** code, commands and agent names use the platform mono stack (`--mono`) because they are code. DESIGN.md describes the board, which has no code.
+- **Black `h1` and skip link outside DESIGN.md colours:** same cause; they inherit white from the band. On `404.html` the detector also cannot follow the `/caimander/` stylesheet path that Pages serves.
+- **Monospace not in DESIGN.md:** resolved; DESIGN.md now declares the hub's code font (`site-code`).
 - **Primary action not in the first viewport (1440×900):** the check picks the closing band's Install button lower on the page; the hero's Install button sits around y 575.
 
 ## Not decided here
 
 - Pages serves only `/` or `/docs` from a branch; publishing `site/` needs a Pages workflow (Actions). Turning Pages on is the user's job.
+
+## Impeccable audit (2026-12-19, after 2fb2f70)
+
+| # | Dimension | Score | Key finding |
+|---|-----------|-------|-------------|
+| 1 | Accessibility | 3 | Fixed: the closing Install band sat outside `<main>`, and the workflow reminder was an unlabelled `div` outside any landmark (now `<aside aria-label>`). Every text pair measured passes AA (lowest: `call-ink` on `call` 4.79:1; `ink-3` on the page ground 5.44:1). |
+| 2 | Performance | 4 | One 11 KB stylesheet, one SVG icon, no scripts, no web fonts. `og.png` (64 KB) is only fetched by link previews. |
+| 3 | Theming | 3 | Colours come from the board's tokens; a few hairline and note values are written out in the CSS (`#93b0ab`, `#e2c47a`, `#fdf6e3`), all of them DESIGN.md tokens. Light only, as DESIGN.md decides. |
+| 4 | Responsive | 3 | Checked at 1440 and 390. Nav wraps to two rows on a phone; nav and table-of-contents links are about 32–36px tall (above the 24px AA minimum, below 44px). |
+| 5 | Implementation integrity | 3 | Fixed: the primary button's hover used the calling peach, against The One Caller Rule; now `shell-ink`. Detector findings that remain are listed below as false positives. |
+| | **Total** | **16/20** | |
+
+Fixed earlier in this card: a class clash (`.sec` on a button) that stretched the secondary action; role names that looked like input fields (now `site-role-tag`); command and prompt lines cut at the box edge (now wrapping); a heading scale flatter than 1.25× per step.

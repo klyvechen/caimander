@@ -104,6 +104,17 @@ typography:
     fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.5
+  site-hero:
+    fontFamily: "-apple-system, BlinkMacSystemFont, PingFang TC, Noto Sans TC, Microsoft JhengHei, system-ui, sans-serif"
+    fontSize: "clamp(32px, 4.4vw, 50px)"
+    fontWeight: 700
+    lineHeight: 1.12
+    letterSpacing: "-0.02em"
+  site-code:
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.55
 rounded:
   badge: "3px"
   tag: "4px"
@@ -121,6 +132,27 @@ spacing:
   2xl: "16px"
   gutter: "24px"
 components:
+  site-button-primary:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.shell}"
+    rounded: "{rounded.tile}"
+    height: "46px"
+    padding: "0 20px"
+  site-button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.panel}"
+    rounded: "{rounded.tile}"
+    height: "46px"
+    padding: "0 20px"
+  site-role-tag:
+    backgroundColor: "transparent"
+    textColor: "{colors.teal}"
+    typography: "{typography.site-code}"
+    rounded: "{rounded.tag}"
+    padding: "0 6px"
+  site-reminder:
+    backgroundColor: "{colors.warn-bg}"
+    textColor: "{colors.warn}"
   master-display:
     backgroundColor: "{colors.display}"
     textColor: "{colors.lit}"
@@ -372,6 +404,7 @@ A cool, desaturated teal-grey field with exactly one warm voice, plus four small
 **Display Font:** system CJK sans (-apple-system, PingFang TC, Noto Sans TC, Microsoft JhengHei, system-ui)
 **Body Font:** the same stack
 **Label/Mono Font:** none; numbers use `font-variant-numeric: tabular-nums` on the body.
+**Code Font (hub site only):** the platform mono stack (ui-monospace, SF Mono, Menlo, Consolas), for commands, file paths, status-file samples, agent names and suggested card text. The board itself has no code and no mono.
 
 **Character:** One family, weight and size do the work. The system stack is a hard constraint (no external fonts under the CSP), and it renders Traditional Chinese and English titles together cleanly.
 
@@ -503,6 +536,18 @@ White panel, 1px `hairline`, 8px corners, 14px 16px padding, 10px gap, a 16px/70
 - **本週配額與每日用量:** placed before 全部任務 so an over-budget project is seen early. The budget bar at large size (14px label, 14px bar, no top margin), then a CSS bar list with one row per day of this week (weekday and date, 5.5em, no wrap; a 12px `teal` bar on a `hairline-soft` track scaled to the busiest day; value right-aligned 4.5em; 13px `ink-2`). Under it, 13px `ink-3`: 讀取快取另計 X，不算進配額. A project with no budget gets a line saying how to add one in config.json.
 - **依 feature 與 agent:** the token table at full feature names.
 - **截圖:** after the budget and token row, before 全部任務, only when a task has screenshots; see Screenshots.
+
+### Hub Site (site/)
+
+The public site wears the board's world turned outward: a full-bleed `shell` band holds the header (wordmark, Install, Workflows, Contribute, GitHub, a bordered language link) and each page's title; the body sits on `lobby-bg` with hairline rules, never shadows. Copy is set to a 68ch measure with a sticky "On this page" list from 900px up.
+
+- **Home first viewport:** headline (`site-hero`, white), one sentence in `shell-ink`, two actions, and beside them a status-file sample on `display` black turning into a board column. This sample is the only place the site uses the calling colours, and only on its waiting card and lit counter (The One Caller Rule still holds). It is captioned as sample data.
+- **Actions:** `site-button-primary` is white on the band, hover `shell-ink`; `site-button-ghost` is a 1px `shell-ink` outline; on light ground the outline is `teal`. Never orange.
+- **Steps:** a 32px `display` square with the white step number, then the step heading at 26px.
+- **Command and prompt blocks:** `site-code` on `panel`, 1px hairline, 6px corners, wrapping (pre-wrap), one click selects the whole block.
+- **Workflow pages:** an amber `site-reminder` band above the header on every page ("read it yourself before you paste it to an agent"); role names and card roles as `site-role-tag`, a tag that hugs its text, never a field-like box.
+- **Footer:** both licences (code MIT, workflow content CC BY 4.0) and the no-cookies, no-trackers, no-scripts line.
+- **Share image:** `site/assets/og.png`, 1200×630: `shell` field, the wordmark, the headline in both languages and an unlit-to-lit counter; no screenshots or real data.
 
 ## Do's and Don'ts
 
