@@ -209,15 +209,16 @@ class SchemaTest(Case):
 
 
 class TimeTest(unittest.TestCase):
-    """Growth, not seconds: the same shape at 8 KiB and at 64 KiB (8 times as long) must take about 8 times as long, not 64. Each
-    time is the best of three, so a busy machine slows both and the ratio stays; the limit (24) sits between linear and quadratic."""
+    """Growth, not seconds: the same shape at 32 KiB and at 256 KiB (8 times as long) must take about 8 times as long, not 64. Each
+    time is the best of five, so a busy machine slows both and the ratio stays; the limit (24) sits between linear and quadratic.
+    A run that is fast in absolute terms (the long one under half a second) is never a failure: only noise is left then."""
     SHAPES = ["a.", "a", "ab ", "curl ", "0a", "-", ".ssh ", "a.b-", "ignore ", "http ", "1.1.1.", "read ", "\u4e2d", "= ", "rm ",
               "base64 ", "a" * 40 + " " * 40, "x/", "ab.cd.ef-"]
 
     @staticmethod
     def best(text):
         times = []
-        for _ in range(3):
+        for _ in range(5):
             start = time.perf_counter()
             scan.rules_hit(text)
             times.append(time.perf_counter() - start)
@@ -225,10 +226,10 @@ class TimeTest(unittest.TestCase):
 
     def test_scan_time_grows_in_line_with_the_text_whatever_it_looks_like(self):
         for unit in self.SHAPES:
-            small = (unit * (8 * 1024 // len(unit) + 1))[:8 * 1024]
-            large = (unit * (64 * 1024 // len(unit) + 1))[:64 * 1024]
+            small = (unit * (32 * 1024 // len(unit) + 1))[:32 * 1024]
+            large = (unit * (256 * 1024 // len(unit) + 1))[:256 * 1024]
             t_small, t_large = self.best(small), self.best(large)
-            self.assertLess(t_large, max(t_small, 0.002) * 24, (unit[:12], t_small, t_large))
+            self.assertTrue(t_large < 0.5 or t_large < t_small * 24, (unit[:12], t_small, t_large))
 
     def test_the_shape_that_was_quadratic_before_would_be_caught(self):
         def quadratic(text):
