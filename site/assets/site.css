@@ -159,12 +159,12 @@ pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wr
 .meta a{color:#fff}
 .roles{list-style:none;padding:0!important;border-top:1px solid var(--line);counter-reset:r}
 .roles li{counter-increment:r;display:grid;grid-template-columns:32px 160px minmax(0,1fr);gap:4px 16px;padding:12px 0;border-bottom:1px solid var(--line);margin:0!important}
-.roles li::before{content:counter(r);color:var(--ink3);font-weight:700}
-.roles code{align-self:start;justify-self:start}
+.roles li::before{content:counter(r);color:var(--ink3);font-weight:700;line-height:22px}
+.roles code,.cards h3 span{align-self:start;justify-self:start;font-family:var(--mono);font-size:13px;font-weight:600;line-height:20px;padding:0 6px;color:var(--teal);background:none;border:1px solid #93b0ab;border-radius:4px;white-space:nowrap}
 .cards{list-style:none;padding:0!important;display:grid;gap:16px}
 .cards li{margin:0!important}
 .cards h3{margin:0 0 8px!important;font-size:20px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
-.cards h3 span{font-size:13px;font-weight:600;color:var(--teal);border:1px solid #93b0ab;border-radius:4px;padding:0 6px}
+
 .cards pre{white-space:pre-wrap;font-size:14px}
 .cards p{font-size:13px;color:var(--ink3);margin-top:6px}
 .disc{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}

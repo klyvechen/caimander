@@ -27,7 +27,15 @@ Templates use `string.Template.substitute`, so every field below must be supplie
 
 ## SEO
 
-Every page: its own `<title>` and description, canonical, hreflang en / zh-Hant / x-default (hand-made pages), Open Graph, one `<h1>`, landmarks (`header`, `nav`, `main`, `footer`), skip link. Home has SoftwareApplication JSON-LD, install has HowTo. There is no `og:image` yet (no images on the site).
+Every page: its own `<title>` and description, canonical, hreflang en / zh-Hant / x-default (hand-made pages), Open Graph, one `<h1>`, landmarks (`header`, `nav`, `main`, `footer`), skip link. Home has SoftwareApplication JSON-LD, install has HowTo. Every page, templates included, points `og:image` at `assets/og.png` (1200×630: shell teal, logo, the tagline; no screenshots or real data) with `twitter:card` `summary_large_image`. The image URL is absolute and names the Pages address; change it in the templates if the site moves.
+
+Command and prompt blocks (`pre.cmd`) wrap instead of scrolling, so nothing is cut at the box edge; one click selects the whole block for copying.
+
+## Detector findings judged false positives
+
+- **Low contrast, white or `shell-ink` text on `#eef1f0`:** the text sits on the shell teal band (`.band`, `.close`); the detector resolves the page ground instead. Screenshots at 1440 and 390 show it on teal.
+- **Monospace not in DESIGN.md:** code, commands and agent names use the platform mono stack (`--mono`) because they are code. DESIGN.md describes the board, which has no code.
+- **Primary action not in the first viewport (1440×900):** the check picks the closing band's Install button lower on the page; the hero's Install button sits around y 575.
 
 ## Not decided here
 
