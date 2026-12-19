@@ -188,10 +188,10 @@ def sitemap(out, base, dated):
     return "\n".join(lines) + "\n"
 
 
-def build(workflows, out, templates_dir, repo, base):
+def build(workflows, out, templates_dir, repo, base, article_list=()):
     """Writes the pages of the (already checked) workflows under out; returns the number of pages.
 
-    out/workflows and out/zh/workflows are made again every time and are for these pages only."""
+    out/workflows, out/articles and their zh/ twins are made again every time and are for these pages only."""
     if not REPO.fullmatch(repo):
         raise BuildError(i18n.t("hub.bad_repo"))
     if not BASE.fullmatch(base):
@@ -206,12 +206,17 @@ def build(workflows, out, templates_dir, repo, base):
             rel = "%sworkflows/%s/index.html" % (prefix, w["id"])
             pages[rel] = flow_page(w, key, lang, templates, repo, base)
             dated[rel] = w["updated"]
+    from . import articles  # here: articles imports names from this module
+    more, more_dated = articles.pages(sorted(article_list, key=lambda a: a["id"]), templates_dir, repo, base)
+    pages.update(more)
+    dated.update(more_dated)
     for prefix in ("", "zh/"):
-        target = os.path.join(out, prefix + "workflows")
-        if os.path.islink(target):
-            raise BuildError(i18n.t("hub.stray"))
-        if os.path.isdir(target):
-            shutil.rmtree(target)
+        for part in ("workflows", "articles"):
+            target = os.path.join(out, prefix + part)
+            if os.path.islink(target):
+                raise BuildError(i18n.t("hub.stray"))
+            if os.path.isdir(target):
+                shutil.rmtree(target)
     try:
         for rel, text in pages.items():
             path = os.path.join(out, rel)

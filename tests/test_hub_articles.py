@@ -1,0 +1,166 @@
+"""Hub articles: articles/<id>/article.json to pages, list pages, sitemap and JSON-LD; fields are escaped or refused."""
+import copy
+import json
+import os
+import re
+import tempfile
+import unittest
+
+from caimander import i18n
+from caimander.hub import articles, site
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEMPLATES = os.path.join(ROOT, "site", "templates")
+BASE, REPO = "https://pages.example/demo", "acme/demo"
+
+
+def sample():
+    with open(os.path.join(ROOT, "articles", "roommeter", "article.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("en")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+
+    def write(self, data, folder=None):
+        folder = folder or data["id"]
+        os.makedirs(os.path.join(self.tmp, "articles", folder), exist_ok=True)
+        with open(os.path.join(self.tmp, "articles", folder, "article.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+
+    def build(self, data=None):
+        if data is not None:
+            self.write(data)
+        arts = articles.load(os.path.join(self.tmp, "articles"))
+        out = os.path.join(self.tmp, "site")
+        site.build([], out, TEMPLATES, REPO, BASE, arts)
+        return out
+
+    def page(self, out, rel):
+        with open(os.path.join(out, rel), encoding="utf-8") as f:
+            return f.read()
+
+
+class BuildTest(Case):
+    def test_the_real_article_builds_in_both_languages_with_a_list_and_a_sitemap(self):
+        arts = articles.load(os.path.join(ROOT, "articles"))
+        self.assertEqual(["roommeter"], [a["id"] for a in arts])
+        out = os.path.join(self.tmp, "site")
+        site.build([], out, TEMPLATES, REPO, BASE, arts)
+        for rel in ("articles/index.html", "articles/roommeter/index.html", "zh/articles/index.html",
+                    "zh/articles/roommeter/index.html"):
+            self.assertTrue(os.path.exists(os.path.join(out, rel)), rel)
+        en = self.page(out, "articles/roommeter/index.html")
+        self.assertIn("<svg", en)
+        self.assertIn(BASE + "/articles/roommeter/", en)
+        self.assertIn("https://github.com/acme/demo/discussions?discussions_q=roommeter", en)
+        self.assertNotIn("klyvechen.github.io", en)
+        smap = self.page(out, "sitemap.xml")
+        for rel in ("articles/", "articles/roommeter/", "zh/articles/", "zh/articles/roommeter/"):
+            self.assertIn("<loc>%s/%s</loc>" % (BASE, rel), smap)
+        self.assertIn('hreflang="zh-Hant" href="%s/zh/articles/roommeter/"' % BASE, smap)
+        self.assertRegex(smap, r"<loc>%s/articles/roommeter/</loc><lastmod>\d{4}-\d{2}-\d{2}</lastmod>" % re.escape(BASE))
+
+    def test_json_ld_is_an_article_and_the_list_an_item_list(self):
+        out = self.build(sample())
+        ld = json.loads(re.search(r'ld\+json">(.*?)</script>', self.page(out, "articles/roommeter/index.html"), re.S).group(1))
+        self.assertEqual("Article", ld["@type"])
+        self.assertEqual(BASE + "/articles/roommeter/", ld["mainEntityOfPage"])
+        self.assertEqual(BASE + "/assets/og.png", ld["image"])
+        lst = json.loads(re.search(r'ld\+json">(.*?)</script>', self.page(out, "zh/articles/index.html"), re.S).group(1))
+        self.assertEqual("ItemList", lst["@type"])
+        self.assertEqual(BASE + "/zh/articles/roommeter/", lst["itemListElement"][0]["url"])
+
+    def test_sample_true_marks_the_page_and_false_does_not(self):
+        data = sample()
+        data["sample"] = True
+        out = self.build(data)
+        self.assertIn("Placeholder numbers", self.page(out, "articles/roommeter/index.html"))
+        self.assertIn("示意數字", self.page(out, "zh/articles/roommeter/index.html"))
+        self.assertIn("tag-sample", self.page(out, "articles/index.html"))
+        data["sample"] = False
+        out = self.build(data)
+        for rel in ("articles/roommeter/index.html", "zh/articles/roommeter/index.html", "articles/index.html"):
+            self.assertNotRegex(self.page(out, rel), r"Placeholder numbers|示意數字|tag-sample\">Placeholder")
+
+    def test_no_articles_folder_builds_no_article_pages_and_old_ones_are_removed(self):
+        out = self.build(sample())
+        self.assertTrue(os.path.isdir(os.path.join(out, "articles")))
+        shutil_target = os.path.join(self.tmp, "articles")
+        os.remove(os.path.join(shutil_target, "roommeter", "article.json"))
+        os.rmdir(os.path.join(shutil_target, "roommeter"))
+        site.build([], out, TEMPLATES, REPO, BASE, articles.load(shutil_target))
+        self.assertFalse(os.path.exists(os.path.join(out, "articles")))
+        self.assertFalse(os.path.exists(os.path.join(out, "zh", "articles")))
+
+
+class EscapeTest(Case):
+    def test_text_fields_are_escaped_and_json_ld_cannot_close_its_script(self):
+        data = sample()
+        data["title"]["en"] = 'Hot </script><b onload="x">&'
+        data["author"] = "<i>me</i>"
+        data["findings"]["en"] = ["<script>alert(1)</script>"]
+        data["groups"][0]["roles"]["en"] = "<u>roles</u>"
+        out = self.build(data)
+        page = self.page(out, "articles/roommeter/index.html")
+        for raw in ("<script>alert", "<b onload", "<i>me", "<u>roles"):
+            self.assertNotIn(raw, page)
+        self.assertEqual(2, page.count("</script>") - len(re.findall(r"<script", page)) + 2)  # only the template's own scripts close
+        ld = re.search(r'ld\+json">(.*?)</script>', page, re.S).group(1)
+        self.assertNotIn("<", ld)
+        self.assertEqual(data["title"]["en"], json.loads(ld)["headline"])
+
+
+class RefusedTest(Case):
+    def refused(self, mutate, folder=None):
+        data = sample()
+        mutate(data)
+        self.write(data, folder)
+        with self.assertRaises(site.BuildError) as caught:
+            self.build()
+        self.assertNotIn("\n", caught.exception.args[0])
+
+    def test_names_that_reach_a_class_an_id_or_a_url_are_refused(self):
+        self.refused(lambda d: d.update(id='x"><script>'), folder="x")
+        self.refused(lambda d: d.update(id="other"))  # the id is the folder name
+        self.refused(lambda d: d.update(updated="yesterday"))
+        self.refused(lambda d: d.update(author_url="javascript:alert(1)"))
+        self.refused(lambda d: d["groups"][0].update(code_url="http://example.org/x"))
+        self.refused(lambda d: d["groups"][0].update(key='A" onload="x'))
+        self.refused(lambda d: d["metrics"][0].update(key='a b"'))
+        self.refused(lambda d: d.update(sample="yes"))
+
+    def test_a_missing_part_or_a_wrong_number_is_one_sentence_not_a_traceback(self):
+        self.refused(lambda d: d.pop("findings"))
+        self.refused(lambda d: d["metrics"][0]["runs"].update(A="not numbers"))
+        self.refused(lambda d: d["metrics"][0].pop("title"))
+
+    def test_a_file_that_is_not_json_is_refused_and_the_name_is_made_safe(self):
+        os.makedirs(os.path.join(self.tmp, "articles", "bad\nname"))
+        with open(os.path.join(self.tmp, "articles", "bad\nname", "article.json"), "w") as f:
+            f.write("{not json")
+        with self.assertRaises(site.BuildError) as caught:
+            articles.load(os.path.join(self.tmp, "articles"))
+        self.assertNotIn("\n", caught.exception.args[0])
+
+    def test_a_template_with_an_unknown_field_fails_the_build(self):
+        tpl = os.path.join(self.tmp, "tpl")
+        for lang in ("en", "zh"):
+            os.makedirs(os.path.join(tpl, lang))
+            for name in os.listdir(os.path.join(TEMPLATES, lang)):
+                text = open(os.path.join(TEMPLATES, lang, name), encoding="utf-8").read()
+                if name == "article.html":
+                    text += "${nothing_like_this}"
+                with open(os.path.join(tpl, lang, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+        self.write(sample())
+        with self.assertRaises(site.BuildError):
+            site.build([], os.path.join(self.tmp, "o"), tpl, REPO, BASE, articles.load(os.path.join(self.tmp, "articles")))
+
+
+if __name__ == "__main__":
+    unittest.main()

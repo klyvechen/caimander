@@ -7,7 +7,7 @@ import sys
 
 from .. import i18n
 from ..i18n import t
-from . import pr, scan, schema, site
+from . import articles, pr, scan, schema, site
 
 
 _SAFE = re.compile(r"[^A-Za-z0-9._\-\[\]/]")
@@ -62,6 +62,7 @@ def main(argv):
     commands.add_parser("pr-check", help=t("help.hub_pr"))
     building = commands.add_parser("build", help=t("help.hub_build"))
     building.add_argument("--workflows", default="workflows")
+    building.add_argument("--articles", default="articles", help=t("help.hub_articles"))
     building.add_argument("--out", default="site")
     building.add_argument("--templates", help="default: <out>/templates when it exists, else the ones that come with caimander")
     building.add_argument("--repo", required=True, help="owner/name, for the Discussions link")
@@ -91,7 +92,7 @@ def main(argv):
     folder = args.templates or (os.path.join(args.out, "templates") if os.path.isdir(os.path.join(args.out, "templates"))
                                 else site.BUILTIN)
     try:
-        pages = site.build(workflows, args.out, folder, args.repo, args.base_url)
+        pages = site.build(workflows, args.out, folder, args.repo, args.base_url, articles.load(args.articles))
     except site.BuildError as error:
         print(error.args[0], file=sys.stderr)
         return 1

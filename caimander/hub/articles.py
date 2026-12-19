@@ -1,21 +1,16 @@
-"""Render hub articles from design/articles/<id>.json into site pages, with static SVG charts.
-
-    python3 design/render_article.py <out-dir>          # e.g. a preview folder, or site/
-
-Charts are plain SVG (no script): one chart per measure, stages on the x axis, a bar per
-setup (mean of its runs) with each run drawn as a dot. Setups are told apart by colour,
-texture and a letter under every bar; every chart has a data table under it.
-Standard library only. The hub-format generator can import build_page() or copy it.
-"""
+"""Articles of the hub (SPEC section 15.6): articles/<id>/article.json to pages with static SVG charts, in English and
+Traditional Chinese. Written by the maintainers and not scanned for dangerous intent like a contribution, but every field
+that reaches a page is escaped or checked first. The charts and tables come from the design in design/articles.md.
+Standard library only."""
 import html
 import json
 import os
-import sys
-from string import Template
+import re
+import string
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SITE = os.path.join(HERE, "..", "site")
-BASE = "https://klyvechen.github.io/caimander/"
+from ..files import read_regular
+from .site import ALT_LABEL, BuildError, _json, _read_template, MAX_TEMPLATE
+from .. import i18n
 
 # Checked with the dataviz palette validator (light surface): CVD and normal-vision separation pass.
 # Not the board's calling orange, which stays reserved for "waiting on you".
@@ -142,12 +137,79 @@ def legend(d, L):
     return '<ul class="legend">' + "".join(items) + "</ul>"
 
 
-def build_page(d, L, root):
+ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+URL = re.compile(r"https://[^\s\"'<>]{1,300}")
+KEY = re.compile(r"[a-z][a-z0-9-]{0,30}")
+NAMES = {"article": {"lang", "root", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
+                     "updated", "author", "author_url", "sample_html", "question", "task", "measures", "fixed", "groups_html",
+                     "charts_html", "findings_html", "limits_html", "links_html", "discuss_url"},
+         "articles": {"lang", "root", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "items_html", "jsonld"},
+         "article-item": {"href", "title", "summary", "published", "sample_html"}}
+SAMPLE = {"en": '<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>',
+          "zh": '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>'}
+LANGS = (("en", ""), ("zh", "zh/"))
+
+
+def _templates(folder, key):
+    out = {}
+    for name, allowed in NAMES.items():
+        template = string.Template(_read_template(folder, key, name).decode("utf-8"))
+        used = {m.group("named") or m.group("braced") for m in template.pattern.finditer(template.template)
+                if m.group("named") or m.group("braced")}
+        bad = sorted(used - allowed) or (["$"] if any(m.group("invalid") is not None for m in template.pattern.finditer(template.template)) else [])
+        if bad:
+            raise BuildError(i18n.t("hub.template_field", name=name + ".html", field=bad[0]))
+        out[name] = template
+    return out
+
+
+def _check(d, folder):
+    """The fields that reach a page without e() or in a class, an id or a URL; anything else that is wrong raises when the
+    page is made."""
+    ok = (isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]) and d["id"] == folder
+          and all(isinstance(d.get(k), str) and DATE.fullmatch(d[k]) for k in ("published", "updated"))
+          and isinstance(d.get("sample"), bool) and isinstance(d.get("author"), str)
+          and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
+          and isinstance(d.get("groups"), list) and d["groups"] and isinstance(d.get("metrics"), list)
+          and all(isinstance(g, dict) and isinstance(g.get("key"), str) and len(g["key"]) == 1 and g["key"] in COLOR
+                  and isinstance(g.get("code_url"), str) and URL.fullmatch(g["code_url"]) and isinstance(g.get("agents"), int)
+                  for g in d["groups"])
+          and all(isinstance(m, dict) and isinstance(m.get("key"), str) and KEY.fullmatch(m["key"]) for m in d["metrics"]))
+    if not ok:
+        raise BuildError(i18n.t("hub.article_bad", name=_safe(folder)))
+
+
+def _safe(text):
+    return re.sub(r"[^A-Za-z0-9._\-]", "?", str(text))[:60]
+
+
+def load(folder):
+    """[article dicts] from <folder>/<id>/article.json, in id order; [] when the folder is not there."""
+    if not os.path.isdir(folder):
+        return []
+    found = []
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name, "article.json")
+        if not os.path.isdir(os.path.join(folder, name)):
+            continue
+        try:
+            data = json.loads(read_regular(path, 512 * 1024).decode("utf-8"))
+        except (OSError, ValueError):
+            raise BuildError(i18n.t("hub.article_bad", name=_safe(name)))
+        _check(data, name)
+        found.append(data)
+    return found
+
+
+def build_page(d, L, templates, repo, base):
     t = L10N[L]
+    prefix = dict(LANGS)[L]
+    other = dict(LANGS)["zh" if L == "en" else "en"]
     groups = [g["key"] for g in d["groups"]]
     figs = []
     for m in d["metrics"]:
-        uid = f'{d["id"]}-{m["key"]}'
+        uid = "%s-%s" % (d["id"], m["key"])
         svg, means = chart(m, d["stages"], groups, L, uid, d["sample"])
         ctag = f' <span class="tag-sample">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
         figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
@@ -159,63 +221,55 @@ def build_page(d, L, root):
            else "<tr><th scope=\"col\">組別</th><th scope=\"col\">agent 數</th><th scope=\"col\">模型</th><th scope=\"col\">角色</th><th scope=\"col\">程式碼</th></tr>")
     links = (f'<li><a href="{e(d["data_url"])}">{e(t["data_link"])}</a></li>' +
              "".join(f'<li><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></li>' for g in d["groups"]))
-    canonical = BASE + t["pre"] + f'articles/{d["id"]}/'
+    canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
     ld = {"@context": "https://schema.org", "@type": "Article", "headline": txt(d["title"], L), "description": txt(d["summary"], L),
           "inLanguage": t["lang"], "datePublished": d["published"], "dateModified": d["updated"],
           "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},
-          "image": BASE + "assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
-    sample_html = ""
-    if d["sample"]:
-        sample_html = ('<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>'
-                       if L == "en" else
-                       '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>')
+          "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
+    stagekey = "".join(f"<li><b>{e(short(st, L))}</b> {e(txt(st, L).replace('：', ': ').partition(': ')[2])}</li>" for st in d["stages"])
     fields = dict(
-        lang=t["lang"], root=root, title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)),
-        canonical=canonical, alt_url=BASE + t["alt_pre"] + f'articles/{d["id"]}/', alt_lang=t["alt_lang"], alt_label=t["alt_label"],
-        jsonld=json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c"),
-        published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
-        sample_html=sample_html, question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
+        lang=t["lang"], root="../" * (3 if prefix else 2), title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)),
+        canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]), alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]],
+        jsonld=_json(ld), published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
+        sample_html=SAMPLE[L] if d["sample"] else "", question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
         measures=e(txt(d["measures"], L)), fixed=e(txt(d["fixed"], L)),
         groups_html=f'<div class="tbl"><table class="data cfg"><thead>{hdr}</thead><tbody>{grows}</tbody></table></div>',
-        charts_html='<ol class="stagekey">' + "".join(f"<li><b>{e(short(st, L))}</b> {e(txt(st, L).replace('：', ': ').partition(': ')[2])}</li>" for st in d["stages"]) + "</ol>" + "".join(figs), findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]),
+        charts_html='<ol class="stagekey">' + stagekey + "</ol>" + "".join(figs),
+        findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]),
         limits_html="".join(f"<li>{e(x)}</li>" for x in d.get("limits", {}).get(L, [])), links_html=links,
-        discuss_url=f'https://github.com/klyvechen/caimander/discussions?discussions_q={d["id"]}')
-    tpl = Template(open(os.path.join(SITE, "templates", L, "article.html"), encoding="utf-8").read())
-    return tpl.substitute(fields)
+        discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
+    return templates["article"].substitute(fields)
 
 
-def build_list(arts, L, root):
+def build_list(arts, L, templates, base):
     t = L10N[L]
-    item = Template(open(os.path.join(SITE, "templates", L, "article-item.html"), encoding="utf-8").read())
-    items = "".join(item.substitute(href=f'{d["id"]}/', title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)),
-                                    published=d["published"], sample_html=('<span class="tag-sample">' + e(t["sample_tag"]) + "</span>") if d["sample"] else "")
-                    for d in arts)
+    prefix = dict(LANGS)[L]
+    other = dict(LANGS)["zh" if L == "en" else "en"]
+    items = "".join(templates["article-item"].substitute(
+        href=d["id"] + "/", title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)), published=d["published"],
+        sample_html=('<span class="tag-sample">' + e(t["sample_tag"]) + "</span>") if d["sample"] else "") for d in arts)
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": t["list_title"],
-          "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": BASE + t["pre"] + f'articles/{d["id"]}/'} for i, d in enumerate(arts)]}
-    tpl = Template(open(os.path.join(SITE, "templates", L, "articles.html"), encoding="utf-8").read())
-    return tpl.substitute(lang=t["lang"], root=root, title=t["list_title"], summary=t["list_summary"],
-                          canonical=BASE + t["pre"] + "articles/", alt_url=BASE + t["alt_pre"] + "articles/",
-                          alt_lang=t["alt_lang"], alt_label=t["alt_label"], items_html=items,
-                          jsonld=json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c"))
+          "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": "%s/%sarticles/%s/" % (base, prefix, d["id"])}
+                              for i, d in enumerate(arts)]}
+    return templates["articles"].substitute(
+        lang=t["lang"], root="../" * (2 if prefix else 1), title=t["list_title"], summary=t["list_summary"],
+        canonical="%s/%sarticles/" % (base, prefix), alt_url="%s/%sarticles/" % (base, other), alt_lang=t["alt_lang"],
+        alt_label=ALT_LABEL[t["lang"]], items_html=items, jsonld=_json(ld))
 
 
-def main(out):
-    src = os.path.join(HERE, "articles")
-    arts = [json.load(open(os.path.join(src, f), encoding="utf-8")) for f in sorted(os.listdir(src)) if f.endswith(".json")]
-    for L in ("en", "zh"):
-        pre = L10N[L]["pre"]
-        depth = "../" if L == "en" else "../../"
-        os.makedirs(os.path.join(out, pre, "articles"), exist_ok=True)
-        open(os.path.join(out, pre, "articles", "index.html"), "w", encoding="utf-8").write(build_list(arts, L, depth))
-        for d in arts:
-            p = os.path.join(out, pre, "articles", d["id"])
-            os.makedirs(p, exist_ok=True)
-            open(os.path.join(p, "index.html"), "w", encoding="utf-8").write(build_page(d, L, depth + "../"))
-
-
-if __name__ == "__main__":
-    # self-check: the axis top covers the data, and a template field missing would raise in substitute()
-    assert fmt(None, "%") == "—" and fmt(4, "") == "4"
-    assert nice_max(960) == (1000, 250) and nice_max(70) == (80, 20)
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(SITE))
-    print("ok")
+def pages(arts, templates_dir, repo, base):
+    """({relative path: page text}, {relative path: date}) for every article and the two list pages."""
+    out, dated = {}, {}
+    if not arts:
+        return out, dated
+    for L, prefix in LANGS:
+        try:
+            templates = _templates(templates_dir, L)
+            out[prefix + "articles/index.html"] = build_list(arts, L, templates, base)
+            for d in arts:
+                rel = "%sarticles/%s/index.html" % (prefix, d["id"])
+                out[rel] = build_page(d, L, templates, repo, base)
+                dated[rel] = d["updated"]
+        except (KeyError, TypeError, ValueError, IndexError, AttributeError, ZeroDivisionError):
+            raise BuildError(i18n.t("hub.article_bad", name="*"))
+    return out, dated
