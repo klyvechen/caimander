@@ -13,9 +13,13 @@ def id_hash(key, github_id):
     return hmac.new(hmac.new(key.encode(), b"ids", hashlib.sha256).digest(), str(int(github_id)).encode(), hashlib.sha256).hexdigest()
 
 
+class NoKey(Exception):
+    """There is no id-hash key, so nobody can say who is blocked: an error, never "nobody is"."""
+
+
 def is_blocked(conn, key, github_id):
     if not key:
-        return False
+        raise NoKey()
     return conn.execute("SELECT 1 FROM blocks WHERE id_hash = ?", (id_hash(key, github_id),)).fetchone() is not None
 
 

@@ -1,5 +1,6 @@
 """Limits, caps, the pause switch, blocks, the audit log and the appender of the hub service (SPEC 16.12 and 16.13). Fake data only."""
 import errno
+import time
 import json
 import os
 import socket
@@ -20,6 +21,11 @@ def _draft(ctx):
     return 200, {"taken": True}
 
 
+def _edit(ctx):
+    ctx.intake("edit")
+    return 200, {"taken": True}
+
+
 def _submit(ctx):
     ctx.intake("submit")
     return 200, {"taken": True}
@@ -33,7 +39,7 @@ class Running:
         case.addCleanup(tmp.cleanup)
         self.socket, self.file = os.path.join(tmp.name, "a.sock"), os.path.join(tmp.name, "record.jsonl")
         self.clock = [BASE]
-        self.appender = appender.Appender(self.file, lambda: self.clock[0])
+        self.appender = appender.Appender(self.file, lambda: self.clock[0], {k: frozenset({os.getuid()}) for k in config.KINDS})
         self.server = appender.listen(self.socket)
         self.stop = False
         self.thread = threading.Thread(target=self.loop)
@@ -66,7 +72,7 @@ class LimitBase(Base):
         super().setUp()
         self.appender = Running(self)
         self.config = config.load(dict(self.env, HUB_APPENDER_SOCKET=self.appender.socket))
-        self.app = app.make_app(self.config, routes={("POST", "/api/draft"): Route(_draft), ("POST", "/api/submit"): Route(_submit)},
+        self.app = app.make_app(self.config, routes={("POST", "/api/draft"): Route(_draft), ("POST", "/api/edit"): Route(_edit), ("POST", "/api/submit"): Route(_submit)},
                                 clock=lambda: self.now[0])
 
     def user(self, number=1001, login="demo-user", age=3000 * DAY):
@@ -143,10 +149,19 @@ class RateLimitTest(LimitBase):
         rows = conn.execute("SELECT * FROM rate_events").fetchall()
         self.assertEqual(1, len(rows))
         self.assertNotIn("203.0.113.9", repr(tuple(rows[0])))
+        self.assertEqual(3600, limits.KEEP)                          # the longest window, not a day
         limits.prune(conn, self.now[0] + limits.KEEP - 1)
         self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM rate_events").fetchone()[0])
         limits.prune(conn, self.now[0] + limits.KEEP)
         self.assertEqual(0, conn.execute("SELECT COUNT(*) FROM rate_events").fetchone()[0])
+
+    def test_pruning_never_removes_what_the_longest_window_still_counts(self):
+        conn = self.conn()
+        for _ in range(10):
+            self.assertTrue(limits.take(conn, "submit", "u:1", self.now[0])[0])
+        self.now[0] += 3000
+        limits.prune(conn, self.now[0])
+        self.assertFalse(limits.take(conn, "submit", "u:1", self.now[0])[0])          # all ten are still counted
 
     def test_an_account_limit_counts_the_account_and_not_the_address(self):
         a, csrf_a = self.user(1001, "demo-user")
@@ -170,6 +185,62 @@ class RateLimitTest(LimitBase):
         self.assertEqual(200, self.call("GET", "/api/me", cookies=self.session(baby)).status)            # reading is not intake
 
 
+class DraftRateTest(LimitBase):
+    def test_30_drafts_or_edits_an_hour_per_account_then_the_rate_code(self):
+        token, csrf = self.user()
+        for n in range(30):
+            self.assertEqual(200, self.post("/api/edit" if n % 2 else "/api/draft", token, csrf).status)
+        for path in ("/api/draft", "/api/edit"):
+            self.assertEqual("rate_limited", self.code(self.post(path, token, csrf)))
+        self.now[0] += 3601
+        self.assertEqual(200, self.post("/api/edit", token, csrf).status)
+
+
+class ConcurrencyTest(LimitBase):
+    def test_twelve_at_once_with_the_check_and_the_row_in_one_transaction_let_exactly_three_in(self):
+        token, _ = self.user()
+        uid = self.me(token).json["data"]["id"]
+        outcome, gate = [], threading.Barrier(12)
+
+        def one():
+            ctx = app.Context(self.config, "t", None, {"REMOTE_ADDR": "203.0.113.9"}, self.now[0])
+            ctx.user_id = uid
+            try:
+                gate.wait()
+                with db.immediate(ctx.db):
+                    ctx.intake("submit")                                  # the check ...
+                    ctx.db.execute("INSERT INTO submissions (user_id, state, workflow, content_hash, created, updated) "
+                                   "VALUES (?, 'pending', ?, ?, 't', 't')", (uid, b"{}", HEX))       # ... and the row it allows
+                outcome.append("in")
+            except app.Reject as refused:
+                outcome.append(refused.code)
+            finally:
+                ctx.close()
+        threads = [threading.Thread(target=one) for _ in range(12)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(3, outcome.count("in"), outcome)
+        self.assertEqual(9, outcome.count("too_many_pending"), outcome)
+        self.assertEqual(3, self.conn().execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
+
+    def test_take_joins_a_transaction_that_is_open_and_leaves_the_commit_to_the_caller(self):
+        conn = self.conn()
+        with db.immediate(conn):
+            self.assertTrue(limits.take(conn, "submit", "u:9", self.now[0])[0])
+            self.assertTrue(conn.in_transaction)                          # take did not commit or roll back
+        self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM rate_events").fetchone()[0])
+        with self.assertRaises(ZeroDivisionError):
+            with db.immediate(conn):
+                limits.take(conn, "submit", "u:9", self.now[0])
+                1 / 0
+        self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM rate_events").fetchone()[0])          # the caller's rollback took it back
+        self.assertFalse(conn.in_transaction)
+        limits.take(conn, "submit", "u:9", self.now[0])                   # with none open it makes its own
+        self.assertFalse(conn.in_transaction)
+
+
 class CapsAndPauseTest(LimitBase):
     def setUp(self):
         super().setUp()
@@ -182,6 +253,7 @@ class CapsAndPauseTest(LimitBase):
         self.add_submissions(self.uid, "returned", 1)
         over = self.post("/api/draft", self.token, self.csrf)
         self.assertEqual((429, "too_many_drafts"), (over.status, self.code(over)))
+        self.assertEqual(200, self.post("/api/edit", self.token, self.csrf).status)        # changing a draft is not a new one
         self.add_submissions(self.uid, "pending", 2)
         self.assertEqual(200, self.post("/api/submit", self.token, self.csrf).status)
         self.add_submissions(self.uid, "pending", 1)
@@ -272,6 +344,11 @@ class BlockTest(LimitBase):
         self.assertEqual(0, self.conn_.execute("SELECT COUNT(*) FROM audit").fetchone()[0])
         self.assertEqual(200, self.me(self.token).status)
 
+    def test_without_the_id_key_nobody_can_say_who_is_blocked_so_it_is_an_error_and_not_a_pass(self):
+        for key in (None, ""):
+            with self.assertRaises(blocks.NoKey):
+                blocks.is_blocked(self.conn_, key, 1001)
+
     def test_a_reason_outside_the_list_is_refused_before_anything_is_sent(self):
         with self.assertRaises(ValueError):
             blocks.block(self.conn_, self.config, 1001, "he is rude", self.now[0], "admin:1")
@@ -283,7 +360,9 @@ class AuditTest(LimitBase):
         conn = self.conn()
         audit.write(conn, self.now[0], "admin:7", "pause")
         audit.write(conn, self.now[0], "maintainer:12", "approve", "submission:55")
-        for actor, action, target in (("admin:7", "pause", "a long piece of the workflow's own text"), ("someone", "pause", ""),
+        for actor, action, target in (("admin:7", "pause", "a long piece of the workflow's own text"), ("admin:7", "block", "demo-user"),
+                                      ("admin:7", "block", "user:demo"), ("admin:7", "block", "x" * 64), ("admin:7", "block", "user:1234567890123456"),
+                                      ("admin:7", "block", "login:5"), ("someone", "pause", ""),
                                       ("admin:7", "rename", ""), ("admin:7", "pause", "x" * 65), ("admin:7;DROP", "pause", "")):
             with self.assertRaises(ValueError, msg=(actor, action, target)):
                 audit.write(conn, self.now[0], actor, action, target)
@@ -369,6 +448,117 @@ class AppenderTest(LimitBase):
         self.assertIsNone(appender.verify(self.appender.file))
         self.assertEqual(2, appender.tail(self.appender.file)[0] - 1)
 
+    def test_a_half_written_last_line_is_kept_as_a_known_bad_line_with_a_newline_and_the_chain_goes_on(self):
+        record.send(self.appender.socket, self.GOOD)
+        good = open(self.appender.file, "rb").read()
+        with open(self.appender.file, "ab") as f:
+            f.write(b'{"at":"2027-01-15T08:00:00Z","kind":"appro')                      # a crash in the middle of a write
+        again = appender.Appender(self.appender.file, lambda: BASE)
+        text = open(self.appender.file, "rb").read()
+        self.assertTrue(text.startswith(good + b'{"at":"2027-01-15T08:00:00Z","kind":"appro\n'))
+        self.assertIsNone(appender.verify(self.appender.file))                            # known, named and chained over
+        self.assertTrue(again.add(json.dumps({"kind": "unblock", "id_hash": HEX}).encode()))
+        self.assertIsNone(appender.verify(self.appender.file))
+        lines = [json.loads(x) for x in text.split(b"\n")[:-1] if x.startswith(b'{"at":"2027-01-15T08:00:00Z","bad')]
+        self.assertEqual((2, appender._digest(b'{"at":"2027-01-15T08:00:00Z","kind":"appro')), (lines[0]["bad_line"], lines[0]["bad_hash"]))
+        # a bad line with no repair record after it, or a repair that names the wrong line, is still found
+        raw = open(self.appender.file, "rb").read().split(b"\n")
+        with open(self.appender.file, "wb") as f:
+            f.write(b"\n".join(raw[:1] + [b"garbage"] + raw[3:]))
+        self.assertEqual(2, appender.verify(self.appender.file))
+
+    def test_a_whole_last_line_that_only_lacks_its_newline_just_gets_one(self):
+        record.send(self.appender.socket, self.GOOD)
+        with open(self.appender.file, "rb+") as f:
+            f.seek(-1, os.SEEK_END)
+            f.truncate()
+        self.assertEqual(1, appender.verify(self.appender.file))                         # as it stands it is cut off
+        appender.Appender(self.appender.file, lambda: BASE)
+        self.assertIsNone(appender.verify(self.appender.file))
+        self.assertEqual(1, len(self.appender.lines()))
+
+    def test_a_short_write_is_finished_and_a_failed_one_is_refused_and_repaired_at_the_next_line(self):
+        calls, real = [], os.write
+
+        def short(fd, data):
+            calls.append(len(data))
+            return real(fd, bytes(data)[:7]) if len(calls) == 1 else real(fd, data)
+        original = appender.os.write
+        appender.os.write = short
+        self.addCleanup(setattr, appender.os, "write", original)
+        self.assertTrue(self.appender.appender.add(json.dumps({"kind": "unblock", "id_hash": HEX}).encode(), os.getuid()))
+        appender.os.write = original
+        self.assertGreater(len(calls), 1)                                                # the rest was written too
+        self.assertIsNone(appender.verify(self.appender.file))
+
+        def broken(fd, data):
+            real(fd, bytes(data)[:5])
+            raise OSError(errno.ENOSPC, "full")
+        appender.os.write = broken
+        self.assertFalse(self.appender.appender.add(json.dumps({"kind": "unblock", "id_hash": HEX}).encode(), os.getuid()))
+        appender.os.write = original
+        self.assertTrue(self.appender.appender.add(json.dumps({"kind": "unblock", "id_hash": "b" * 64}).encode(), os.getuid()))
+        self.assertIsNone(appender.verify(self.appender.file))                           # the torn five bytes are named and chained over
+        raw = open(self.appender.file, "rb").read()
+        self.assertEqual(2, raw.count(b'"kind":"unblock"'))                               # both whole lines are there
+        self.assertEqual(1, raw.count(b'"kind":"repair"'))                                # and the torn bytes are named once
+
+    def test_a_slow_sender_is_cut_off_after_two_seconds_and_does_not_make_a_normal_send_fail(self):
+        slow = socket.socket(socket.AF_UNIX)
+        slow.connect(self.appender.socket)
+        slow.sendall(b'{"kind":')                                                        # and then nothing, or one byte at a time
+        started = time.time()
+        record.send(self.appender.socket, self.GOOD)                                     # a normal one right behind it
+        self.assertLess(time.time() - started, 1)
+        slow.sendall(b" ")
+        time.sleep(2.3)
+        slow.settimeout(1)
+        try:
+            self.assertEqual(b"", slow.recv(16))                                         # it was hung up on, with no answer
+        except ConnectionError:
+            pass
+        slow.close()
+        self.assertEqual(1, len(self.appender.lines()))
+        started = time.time()
+        dribble = socket.socket(socket.AF_UNIX)
+        dribble.connect(self.appender.socket)
+        for _ in range(8):                                                               # a byte every 0.4 seconds never reaches the end
+            try:
+                dribble.sendall(b" ")
+            except OSError:
+                break
+            time.sleep(0.4)
+        self.assertLess(time.time() - started, 4)
+        dribble.close()
+
+    def test_each_kind_is_taken_only_from_the_users_listed_for_it_and_the_sender_is_written_on_the_line(self):
+        me = os.getuid()
+        picky = appender.Appender(self.appender.file + "2", lambda: BASE, {"approval": frozenset({me + 1}), "deletion": frozenset({me}),
+                                                                         "block": frozenset({me, me + 1}), "unblock": frozenset({me})})
+        for item, uid, expected in ((self.GOOD, me, False), (self.GOOD, me + 1, True), (self.GOOD, None, False),
+                                    ({"kind": "deletion", "id_hash": HEX}, me, True), ({"kind": "deletion", "id_hash": HEX}, me + 1, False),
+                                    ({"kind": "block", "id_hash": HEX, "reason": "spam"}, me, True)):
+            self.assertEqual(expected, picky.add(json.dumps(item).encode(), uid), (item["kind"], uid))
+        lines = [json.loads(x) for x in open(self.appender.file + "2", "rb")]
+        self.assertEqual([me + 1, me, me], [x["by"] for x in lines])
+        self.assertIsNone(appender.verify(self.appender.file + "2"))
+
+    def test_the_real_socket_reports_the_peer_user_and_a_user_not_listed_is_refused(self):
+        self.assertEqual(os.getuid(), appender.peer_uid(self._connected()))
+        record.send(self.appender.socket, self.GOOD)
+        self.assertEqual(os.getuid(), self.appender.lines()[0]["by"])
+        self.appender.appender.writers = {k: frozenset({os.getuid() + 1}) for k in config.KINDS}
+        with self.assertRaises(record.Unavailable):
+            record.send(self.appender.socket, self.GOOD)
+        self.assertEqual(1, len(self.appender.lines()))
+        self.appender.appender.writers = {k: frozenset({os.getuid()}) for k in config.KINDS}
+
+    def _connected(self):
+        a, b = socket.socketpair(socket.AF_UNIX)
+        self.addCleanup(a.close)
+        self.addCleanup(b.close)
+        return a
+
     def test_the_socket_is_for_its_owner_and_group_only(self):
         self.assertEqual(0o660, stat.S_IMODE(os.stat(self.appender.socket).st_mode))
         self.assertEqual(0o600, stat.S_IMODE(os.stat(self.appender.file).st_mode))
@@ -402,6 +592,15 @@ class AppenderTest(LimitBase):
 class SettingsTest(unittest.TestCase):
     ENV = {"HUB_DB_PATH": "x.db", "HUB_ADDRESS_KEY": "k" * 32}
 
+    def test_a_reminder_at_start_only_when_sign_in_is_on_and_no_proxy_header_is_set(self):
+        from hub_service import __main__ as entry
+        sign_in = {"HUB_OAUTH_CLIENT_ID": "demo-client", "HUB_OAUTH_CLIENT_SECRET": "s" * 30, "HUB_ID_HASH_KEY": "i" * 32,
+                   "HUB_OAUTH_REDIRECT": "http://127.0.0.1:8765/auth/github/callback"}
+        self.assertEqual([], entry.notes(config.load(self.ENV)))
+        self.assertEqual(1, len(entry.notes(config.load(dict(self.ENV, **sign_in)))))
+        self.assertIn("HUB_PROXY_HEADER", entry.notes(config.load(dict(self.ENV, **sign_in)))[0])
+        self.assertEqual([], entry.notes(config.load(dict(self.ENV, **sign_in, HUB_PROXY_HEADER="X-Forwarded-For"))))
+
     def test_with_sign_in_the_id_key_is_needed_long_enough_and_not_the_address_key(self):
         sign_in = {"HUB_OAUTH_CLIENT_ID": "demo-client", "HUB_OAUTH_CLIENT_SECRET": "s" * 30, "HUB_OAUTH_REDIRECT": "http://127.0.0.1:8765/auth/github/callback"}
         for extra in ({}, {"HUB_ID_HASH_KEY": "short"}, {"HUB_ID_HASH_KEY": "k" * 32}):
@@ -411,10 +610,18 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual("i" * 32, config.load(dict(self.ENV, **sign_in, HUB_ID_HASH_KEY="i" * 32)).id_hash_key)
 
     def test_the_appender_settings_are_two_absolute_paths_and_the_socket_of_the_web_process_too(self):
-        good = {"HUB_APPENDER_SOCKET": "/run/demo/a.sock", "HUB_APPENDER_FILE": "/var/demo/record.jsonl"}
+        good = {"HUB_APPENDER_SOCKET": "/run/demo/a.sock", "HUB_APPENDER_FILE": "/var/demo/record.jsonl",
+                "HUB_APPENDER_WRITERS": "approval=1001;deletion=1001;block=1001,1002;unblock=1001,1002"}
         loaded = config.load_appender(good)
         self.assertEqual(("/run/demo/a.sock", "/var/demo/record.jsonl"), (loaded.socket, loaded.file))
-        for name in good:
+        self.assertEqual({"approval": {1001}, "deletion": {1001}, "block": {1001, 1002}, "unblock": {1001, 1002}}, loaded.writers)
+        for bad in ("", "approval=1001", "approval=1001;deletion=1001;block=1001;unblock=", "approval=0;deletion=1;block=1;unblock=1",
+                    "approval=1;approval=2;deletion=1;block=1;unblock=1", "approval=x;deletion=1;block=1;unblock=1",
+                    "approval=1;deletion=1;block=1;unblock=1;other=1", "approval=-1;deletion=1;block=1;unblock=1"):
+            with self.assertRaises(config.ConfigError, msg=bad) as caught:
+                config.load_appender(dict(good, HUB_APPENDER_WRITERS=bad))
+            self.assertEqual("HUB_APPENDER_WRITERS", caught.exception.name)
+        for name in ("HUB_APPENDER_SOCKET", "HUB_APPENDER_FILE"):
             for value in ("", "relative/path"):
                 with self.assertRaises(config.ConfigError) as caught:
                     config.load_appender(dict(good, **{name: value}))

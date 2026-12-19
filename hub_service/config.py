@@ -127,9 +127,12 @@ def load_worker(env):
     return WorkerConfig(path, url, int(every))
 
 
+KINDS = ("approval", "deletion", "block", "unblock")
+
+
 class AppenderConfig:
-    def __init__(self, socket_path, file):
-        self.socket, self.file = socket_path, file
+    def __init__(self, socket_path, file, writers):
+        self.socket, self.file, self.writers = socket_path, file, writers
 
 
 def load_appender(env):
@@ -142,4 +145,19 @@ def load_appender(env):
         if not os.path.isabs(value):
             raise ConfigError("svc.config_path", name)
         values.append(value)
-    return AppenderConfig(*values)
+    return AppenderConfig(*values, parse_writers(env.get("HUB_APPENDER_WRITERS", "")))
+
+
+def parse_writers(text):
+    """`approval=1001;deletion=1001;block=1001,1002;unblock=1001,1002`: for every kind the system user numbers (not root) that may
+    write it. Every kind must be there: a kind nobody is listed for would be a kind anybody may write."""
+    writers = {}
+    for part in text.split(";"):
+        kind, _, users = part.partition("=")
+        numbers = users.split(",")
+        if (kind not in KINDS or kind in writers or not all(n.isascii() and n.isdigit() and 0 < int(n) < 2 ** 31 for n in numbers)):
+            raise ConfigError("svc.config_writers", "HUB_APPENDER_WRITERS")
+        writers[kind] = frozenset(int(n) for n in numbers)
+    if set(writers) != set(KINDS):
+        raise ConfigError("svc.config_writers", "HUB_APPENDER_WRITERS")
+    return writers
