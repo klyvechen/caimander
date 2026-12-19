@@ -145,6 +145,7 @@ def write_json(path, data):
     with os.fdopen(fd, "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
         f.write("\n")
+    os.chmod(temp, 0o644)  # numbers only; the main account reads and grades them (mkstemp makes 0600)
     os.replace(temp, path)
 
 

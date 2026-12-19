@@ -274,6 +274,13 @@ class OneRunStopTest(Base):
         self.assertEqual("COMPLETE", self.record("A-1")["end_reason"])
 
 
+class ModeTest(Base):
+    def test_run_json_and_summary_json_are_readable_by_others(self):
+        self.go("--runs-per-group", "1")
+        for name in ("A-1.run.json", "summary.json"):
+            self.assertEqual(0o644, os.stat(os.path.join(self.runs, name)).st_mode & 0o777, name)
+
+
 class ProbeTest(unittest.TestCase):
     def test_reads_free_swap_and_the_pressure_word(self):
         outs = iter(["total = 14336.00M  used = 13302.44M  free = 1.50G  (encrypted)\n", "4\n"])
