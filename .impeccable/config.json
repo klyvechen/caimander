@@ -41,6 +41,15 @@
         ],
         "createdAt": "2026-12-19T12:56:31.751Z",
         "reason": "uiux judgment: every hit is header text (#fff, #c3dad7) on the teal band #0e3a40, which the detector reads as the page grey #eef1f0; computed contrast on the real band is 12.4:1 and 8.4:1, and browser screenshots of every page confirm it (design/hub.md, Detector false positives)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "site/templates/**/*.html"
+        ],
+        "createdAt": "2026-12-19T13:21:30.213Z",
+        "reason": "uiux judgment: templates link their stylesheet as ${root}assets/site.css, which the detector cannot resolve, so it scores browser defaults; the rendered scale in site.css is h1 34-44px, h2 26px, h3 20px, body 16px (each step at least 1.25x), checked in screenshots of generated pages"
       }
     ]
   }
