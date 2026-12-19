@@ -26,7 +26,7 @@ LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
 LABELS = ("roles", "handoff", "cards", "agents", "industry", "author", "updated", "contributors", "license")
 FLOW_TEXT = {"lang", "id", "title", "summary", "agents", "industry", "industry_label", "updated", "author", "author_url",
              "canonical", "alt_url", "alt_lang", "alt_label", "discuss_url", "license", "license_url", "reminder",
-             "discuss_text", "review_note", "license_footer", "root", "jsonld"} | {"l_" + k for k in LABELS}
+             "discuss_text", "review_note", "license_footer", "root", "jsonld", "og_image"} | {"l_" + k for k in LABELS}
 FLOW_HTML = {"roles_html", "steps_html", "cards_html", "contributors_html"}
 FIELDS = {
     "flow": FLOW_TEXT | FLOW_HTML,
@@ -34,7 +34,7 @@ FIELDS = {
     "step": {"n", "text", "from", "to"},
     "card": {"n", "role", "title", "text"},
     "list": {"lang", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "license_footer", "root",
-                  "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld"},
+                  "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld", "og_image"},
     "item": {"id", "title", "summary", "agents", "industry", "industry_label", "href", "updated", "author", "l_agents"},
 }
 REQUIRED = {"flow": ("reminder", "discuss_url", "license_footer")}
@@ -123,13 +123,14 @@ def flow_page(data, key, lang, templates, repo, base):
         "reminder": _text(lang, "reminder"), "discuss_text": _text(lang, "discuss"),
         "review_note": _text(lang, "review_note"), "license_footer": _text(lang, "license_footer", author=data["author"]),
         "root": "../" * (3 if prefix else 2),
-        "roles_html": roles, "steps_html": steps, "cards_html": cards, "contributors_html": people,
+        "og_image": base + "/assets/og.png", "roles_html": roles, "steps_html": steps, "cards_html": cards, "contributors_html": people,
     }
     values.update({"l_" + k: _text(lang, "l_" + k) for k in LABELS})
     values["jsonld"] = _json({
         "@context": "https://schema.org", "@type": "HowTo", "name": data["title"][key],
-        "description": data["summary"][key], "inLanguage": lang, "url": values["canonical"],
-        "step": [{"@type": "HowToStep", "position": i + 1, "text": st["text"][key]} for i, st in enumerate(data["handoff"])]})
+        "description": _text(lang, "data_note") + " " + data["summary"][key], "inLanguage": lang, "url": values["canonical"],
+        "step": [{"@type": "HowToStep", "position": i + 1, "name": "%s -> %s" % (st["from"], st["to"])}
+                 for i, st in enumerate(data["handoff"])]})  # the text of a step is the contributor's: not here
     return _fill(templates["flow"], values)
 
 
@@ -145,7 +146,7 @@ def list_page(workflows, key, lang, templates, repo, base):
         "lang": lang, "title": _text(lang, "list_title"), "summary": _text(lang, "list_summary"),
         "canonical": "%s/%sworkflows/" % (base, prefix), "alt_url": "%s/%sworkflows/" % (base, other[2]),
         "alt_lang": other[1], "alt_label": ALT_LABEL[lang], "license_footer": _text(lang, "license_list"),
-        "root": "../" * (2 if prefix else 1), "items_html": items,
+        "root": "../" * (2 if prefix else 1), "items_html": items, "og_image": base + "/assets/og.png",
         "jsonld": _json({"@context": "https://schema.org", "@type": "ItemList", "inLanguage": lang,
                          "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": w["title"][key],
                                               "url": "%s/%sworkflows/%s/" % (base, prefix, w["id"])}
@@ -155,14 +156,14 @@ def list_page(workflows, key, lang, templates, repo, base):
     })
 
 
-def sitemap(out, base, dated):
+def sitemap(out, base, dated, skip=()):
     """sitemap.xml over every .html under out except the templates and 404.html, with the other language where it exists."""
     rels = []
     for root, dirs, files in os.walk(out):
         dirs[:] = [d for d in dirs if d != "templates" and not os.path.islink(os.path.join(root, d))]
         for name in files:
             rel = os.path.relpath(os.path.join(root, name), out).replace(os.sep, "/")
-            if name.endswith(".html") and rel != "404.html" and not os.path.islink(os.path.join(root, name)):
+            if name.endswith(".html") and rel != "404.html" and rel not in skip and not os.path.islink(os.path.join(root, name)):
                 rels.append(rel)
     rels = sorted(rels)
     have = set(rels)
@@ -188,10 +189,26 @@ def sitemap(out, base, dated):
     return "\n".join(lines) + "\n"
 
 
-def build(workflows, out, templates_dir, repo, base):
+def _follow_base(source, path, base):
+    """site/templates/404.html to <out>/404.html. The page cannot use relative links (it is served from any depth): its address and
+    its /caimander/ paths are written for one site, so they are made again for this base. No such template: no 404 page."""
+    try:
+        with open(source, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return
+    root = re.sub(r"^https://[^/]+", "", base)
+    text = text.replace("https://klyvechen.github.io/caimander", base)
+    text = re.sub(r'(href|src)="/caimander/', lambda m: '%s="%s/' % (m.group(1), root), text)
+    text = text.replace('href="/caimander"', 'href="%s/"' % root)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None):
     """Writes the pages of the (already checked) workflows under out; returns the number of pages.
 
-    out/workflows and out/zh/workflows are made again every time and are for these pages only."""
+    out/workflows, out/articles and their zh/ twins are made again every time and are for these pages only."""
     if not REPO.fullmatch(repo):
         raise BuildError(i18n.t("hub.bad_repo"))
     if not BASE.fullmatch(base):
@@ -206,20 +223,29 @@ def build(workflows, out, templates_dir, repo, base):
             rel = "%sworkflows/%s/index.html" % (prefix, w["id"])
             pages[rel] = flow_page(w, key, lang, templates, repo, base)
             dated[rel] = w["updated"]
+    from . import articles  # here: articles imports names from this module
+    more, more_dated, skip = articles.pages(sorted(article_list, key=lambda a: a["id"]), templates_dir, repo, base)
+    pages.update(more)
+    dated.update(more_dated)
+    from . import aiseo
+    pages = aiseo.decorate(pages, base)
+    pages.update(aiseo.files(ordered, sorted(article_list, key=lambda a: a["id"]), base, faq))
     for prefix in ("", "zh/"):
-        target = os.path.join(out, prefix + "workflows")
-        if os.path.islink(target):
-            raise BuildError(i18n.t("hub.stray"))
-        if os.path.isdir(target):
-            shutil.rmtree(target)
+        for part in ("workflows", "articles"):
+            target = os.path.join(out, prefix + part)
+            if os.path.islink(target):
+                raise BuildError(i18n.t("hub.stray"))
+            if os.path.isdir(target):
+                shutil.rmtree(target)
     try:
         for rel, text in pages.items():
             path = os.path.join(out, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
+        _follow_base(os.path.join(templates_dir, "404.html"), os.path.join(out, "404.html"), base)
         with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
-            f.write(sitemap(out, base, dated))
+            f.write(sitemap(out, base, dated, skip))
     except (OSError, UnicodeError):  # a fixed message: the error text could carry a path or a piece of a workflow
         raise BuildError(i18n.t("hub.write_failed"))
-    return len(pages)
+    return sum(1 for rel in pages if rel.endswith(".html"))

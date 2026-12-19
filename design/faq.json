@@ -1,0 +1,229 @@
+{
+  "checked": {
+    "version": "0.1.0",
+    "date": "2026-12-19",
+    "against": "README.md and SPEC.md on main"
+  },
+  "items": [
+    {
+      "id": "see-many-agents",
+      "q": {
+        "en": "How can I see what several AI agents are doing at once?",
+        "zh": "怎麼同時看多個 AI agent 在做什麼？"
+      },
+      "a": {
+        "en": "Have each agent write a small JSON status file in `~/.caimander/status/`, then run `caimander serve`. The board shows one column per project, with the tasks waiting for your decision first. A file not updated for 2 hours is marked stale.",
+        "zh": "讓每個 agent 在 `~/.caimander/status/` 寫一個小 JSON 進度檔，再執行 `caimander serve`。看板每個專案一欄，等你決定的任務排最前面。超過 2 小時沒更新的檔案會標成過期。"
+      },
+      "src": [
+        [
+          "README: Quick start",
+          "README.md#quick-start",
+          "README.zh-TW.md#快速開始"
+        ],
+        [
+          "README: Things to know",
+          "README.md#things-to-know-before-you-start",
+          "README.zh-TW.md#開始前要知道的事"
+        ]
+      ]
+    },
+    {
+      "id": "limit-claude-code-tokens",
+      "q": {
+        "en": "How do I limit Claude Code's weekly token use?",
+        "zh": "怎麼限制 Claude Code 每週用的 token？"
+      },
+      "a": {
+        "en": "Give the project a weekly budget in `~/.config/caimander/config.json` (`budgets`, `weekly_tokens`); the board then shows how much of it is used. To have it enforced, install the optional usage guard from your own terminal with `caimander guard install claude --apply`. By default it warns at 80%, refuses new prompts at 100% and refuses tool calls at 110%. It guards against slips; it is not a lock against an agent that tries to get round it.",
+        "zh": "在 `~/.config/caimander/config.json` 給專案設每週配額（`budgets` 的 `weekly_tokens`），看板就會顯示用了多少。要真的擋下，請在你自己的終端機執行 `caimander guard install claude --apply`，裝上選用的用量守門。預設 80% 提醒、100% 擋新的指令、110% 連工具呼叫也擋。它是防手滑的提醒，不是能擋住故意繞過的 agent 的鎖。"
+      },
+      "src": [
+        [
+          "README: Usage guard",
+          "README.md#usage-guard",
+          "README.zh-TW.md#用量守門"
+        ],
+        [
+          "README: Configuration (budgets, guard)",
+          "README.md#configuration",
+          "README.zh-TW.md#設定"
+        ]
+      ]
+    },
+    {
+      "id": "codex-and-claude-code",
+      "q": {
+        "en": "How do I manage Codex and Claude Code together?",
+        "zh": "Codex 和 Claude Code 怎麼一起管？"
+      },
+      "a": {
+        "en": "Both write the same status format: Claude Code through the caimander-status skill, Codex through the snippet you paste into `AGENTS.md`. caimander reads token counts from both tools' logs on this machine, numbers only. The usage guard has an install for each: `claude`, `codex` and `agy` (Antigravity CLI).",
+        "zh": "兩者寫同一種進度檔格式：Claude Code 用 caimander-status skill，Codex 用貼進 `AGENTS.md` 的那段說明。caimander 會從這台機器上兩個工具的記錄檔讀 token 數，只讀數字。用量守門對三個工具各有安裝指令：`claude`、`codex` 和 `agy`（Antigravity CLI）。"
+      },
+      "src": [
+        [
+          "README: Quick start",
+          "README.md#quick-start",
+          "README.zh-TW.md#快速開始"
+        ],
+        [
+          "README: Configuration",
+          "README.md#configuration",
+          "README.zh-TW.md#設定"
+        ]
+      ]
+    },
+    {
+      "id": "split-work",
+      "q": {
+        "en": "How should a team of AI agents split the work?",
+        "zh": "多 agent 團隊怎麼分工？"
+      },
+      "a": {
+        "en": "caimander does not assign work; it shows what each agent reports. The workflows on this site write down team setups, such as a five-role software team (pm, uiux, dev, qa, reviewer) with its handoff order and the card text that starts each role. The status format asks each agent to keep at most one task `doing` and to use `waiting` only for what you must decide.",
+        "zh": "caimander 不分派工作，只顯示每個 agent 回報的內容。本站的工作流程寫下了團隊的分工方式，例如五個角色（pm、uiux、dev、qa、reviewer）的軟體小隊，包括交接順序和每個角色的開頭卡片。進度檔格式要求每個 agent 同時最多一張 `doing`，`waiting` 只用在需要你決定的事。"
+      },
+      "src": [
+        [
+          "Workflows on this site",
+          "@workflows/",
+          "@zh/workflows/"
+        ],
+        [
+          "SPEC: 4. Status values",
+          "SPEC.md#4-status-values",
+          "SPEC.md#4-status-values"
+        ]
+      ]
+    },
+    {
+      "id": "model-or-api-key",
+      "q": {
+        "en": "Does caimander call an AI model or need an API key?",
+        "zh": "caimander 會呼叫 AI 模型、需要 API key 嗎？"
+      },
+      "a": {
+        "en": "No. It reads the status files agents write and the token counts in tool logs, and shows them on a board. It is Python 3.9+ with the standard library only.",
+        "zh": "不會，也不需要。它只讀 agent 寫的進度檔和工具記錄檔裡的 token 數，再顯示在看板上。它用 Python 3.9 以上寫成，只用標準函式庫。"
+      },
+      "src": [
+        [
+          "README: introduction",
+          "README.md#caimander",
+          "README.zh-TW.md#caimander"
+        ]
+      ]
+    },
+    {
+      "id": "what-agents-write",
+      "q": {
+        "en": "What does an agent have to write?",
+        "zh": "agent 要寫什麼？"
+      },
+      "a": {
+        "en": "One JSON file per agent, `~/.caimander/status/<agent>.json`, in the Caimander Status Format (CSF v0): the agent and project name, the current time with its time zone, and a list of tasks, each with an id, a title of at most 80 characters and a status of `todo`, `doing`, `waiting` or `done`. `caimander check` tells you whether the board can read it.",
+        "zh": "每個 agent 一個 JSON 檔：`~/.caimander/status/<agent>.json`，格式是 Caimander Status Format（CSF v0）。內容有 agent 和專案名稱、含時區的現在時間，以及任務清單，每個任務有 id、最多 80 字的標題，和 `todo`、`doing`、`waiting`、`done` 其中一種狀態。`caimander check` 會告訴你看板讀不讀得到。"
+      },
+      "src": [
+        [
+          "SPEC: 3. Fields",
+          "SPEC.md#3-fields",
+          "SPEC.md#3-fields"
+        ],
+        [
+          "SPEC: 8. Checking a file",
+          "SPEC.md#8-checking-a-file",
+          "SPEC.md#8-checking-a-file"
+        ]
+      ]
+    },
+    {
+      "id": "other-machines",
+      "q": {
+        "en": "Can one board show agents on other machines?",
+        "zh": "一個看板能看其他機器上的 agent 嗎？"
+      },
+      "a": {
+        "en": "Yes. List them under `remotes` in the config; caimander reads their status directories over ssh, read-only. The other machine needs ssh without a password prompt and `python3`. With `\"usage\": true` it also counts that machine's tokens, which needs caimander installed there.",
+        "zh": "可以。在設定的 `remotes` 列出其他機器，caimander 會透過 ssh 唯讀地讀它們的進度檔目錄。那台機器要能免密碼 ssh 登入，也要有 `python3`。加上 `\"usage\": true` 還會算那台機器的 token，這需要那台也裝 caimander。"
+      },
+      "src": [
+        [
+          "README: Other machines",
+          "README.md#other-machines",
+          "README.zh-TW.md#其他機器"
+        ]
+      ]
+    },
+    {
+      "id": "tokens-per-task",
+      "q": {
+        "en": "How are tokens matched to a task?",
+        "zh": "token 怎麼對到任務上？"
+      },
+      "a": {
+        "en": "Put the task id in the git branch name (for example `feat/login-page`), and the tokens used on that branch count for that task. If the branch does not name one and the agent had exactly one `doing` task, they go to that task. Otherwise caimander can use the next commit, if its first line starts with `[task-id]` and the message ends with `Agent: <agent name>`. Tokens nothing places are shown as unclassified, not guessed.",
+        "zh": "把任務 id 放進 git 分支名稱（例如 `feat/login-page`），在那條分支上用掉的 token 就算在那個任務。分支沒有任務 id、而那個 agent 剛好只有一張 `doing` 卡時，算在那張卡。再不行，caimander 會看接下來的 commit：第一行開頭是 `[任務id]`、訊息最後有 `Agent: <agent 名稱>`。對不到的 token 顯示為未分類，不會用猜的。"
+      },
+      "src": [
+        [
+          "SPEC: 7. Matching token usage to tasks",
+          "SPEC.md#7-matching-token-usage-to-tasks",
+          "SPEC.md#7-matching-token-usage-to-tasks"
+        ],
+        [
+          "README: Tokens by commit",
+          "README.md#tokens-by-commit",
+          "README.zh-TW.md#用-commit-對-token"
+        ]
+      ]
+    },
+    {
+      "id": "phone-access",
+      "q": {
+        "en": "Can I open the board from my phone?",
+        "zh": "可以用手機看看板嗎？"
+      },
+      "a": {
+        "en": "caimander only listens on 127.0.0.1, behind a private link with a token; the link is the password. To reach it from a phone, put your own tunnel in front of it, for example Tailscale Serve, which can also let your own Tailscale login in without the token.",
+        "zh": "caimander 只聽 127.0.0.1，而且要用帶 token 的私人連結才看得到，連結就是密碼。要從手機看，請自己在前面架一層通道，例如 Tailscale Serve；它也可以設定成讓你自己的 Tailscale 帳號免 token 進來。"
+      },
+      "src": [
+        [
+          "README: Quick start, step 3",
+          "README.md#quick-start",
+          "README.zh-TW.md#快速開始"
+        ],
+        [
+          "README: Phone over Tailscale",
+          "README.md#phone-over-tailscale",
+          "README.zh-TW.md#用手機透過-tailscale-看"
+        ]
+      ]
+    },
+    {
+      "id": "which-tools",
+      "q": {
+        "en": "Which AI tools work with caimander?",
+        "zh": "哪些 AI 工具能用 caimander？"
+      },
+      "a": {
+        "en": "Any tool that can write a file can report to it. Claude Code has a plugin with the status skill; Codex, Gemini CLI, Cursor and others get a snippet for `AGENTS.md`, `GEMINI.md` or their rules file. Token counts are read from Claude Code and Codex logs; other tools can append usage records in the format SPEC section 9 describes.",
+        "zh": "任何能寫檔案的工具都能回報。Claude Code 有附進度 skill 的 plugin；Codex、Gemini CLI、Cursor 等工具，把一段說明貼進 `AGENTS.md`、`GEMINI.md` 或規則檔就行。token 數從 Claude Code 和 Codex 的記錄檔讀；其他工具可以照 SPEC 第 9 節的格式自己寫用量紀錄。"
+      },
+      "src": [
+        [
+          "README: Quick start",
+          "README.md#quick-start",
+          "README.zh-TW.md#快速開始"
+        ],
+        [
+          "SPEC: 9. Token usage records",
+          "SPEC.md#9-token-usage-records",
+          "SPEC.md#9-token-usage-records"
+        ]
+      ]
+    }
+  ]
+}

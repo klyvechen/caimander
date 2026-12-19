@@ -26,6 +26,7 @@ TITLE, SUMMARY, DOES, STEP, CARD_TITLE, CARD_TEXT = 60, 160, 300, 200, 80, 2000
 MAX_ROLES, MAX_STEPS, MAX_CARDS, MAX_CONTRIBUTORS, MAX_AGENTS = 12, 24, 12, 20, 50
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 MAX_LINES = 60
+_LONG_GAP = re.compile(r"[^\S\n]{9,}")  # more than 8 spaces or tabs in a row
 
 
 class Problem(tuple):
@@ -129,6 +130,8 @@ def _text(out, where, value, limit, lines=False):
         out.append(Problem(where, "hub.bad_chars"))
     elif lines and (value.count("\n") >= MAX_LINES or _blank_run(value) > 2):
         out.append(Problem(where, "hub.blank_lines"))
+    elif _LONG_GAP.search(value):
+        out.append(Problem(where, "hub.long_gap"))
 
 
 def _lang_text(out, holder, key, limit, where=None, lines=False):

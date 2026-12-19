@@ -14,4 +14,14 @@ dist/
 # pages made by `caimander hub build` (CI builds them)
 /site/workflows/
 /site/zh/workflows/
+/site/articles/
+/site/zh/articles/
 /site/sitemap.xml
+/site/robots.txt
+/site/404.html
+/site/llms.txt
+/site/llms-full.txt
+/site/zh/llms.txt
+/site/zh/llms-full.txt
+/site/workflows/index.json
+/site/**/index.md

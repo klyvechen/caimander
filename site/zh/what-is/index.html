@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caimander 是什麼？ · caimander</title>
+<meta name="description" content="caimander 是一個開源、唯讀的看板，顯示你各個專案、各台機器上的每個 AI 寫程式 agent 正在做什麼、哪些任務在等你決定，以及每個任務用了多少 token。">
+<link rel="canonical" href="https://klyvechen.github.io/caimander/zh/what-is/">
+<link rel="alternate" hreflang="en" href="https://klyvechen.github.io/caimander/what-is/">
+<link rel="alternate" hreflang="zh-Hant" href="https://klyvechen.github.io/caimander/zh/what-is/">
+<link rel="alternate" hreflang="x-default" href="https://klyvechen.github.io/caimander/what-is/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="caimander 是什麼？ · caimander">
+<meta property="og:description" content="caimander 是一個開源、唯讀的看板，顯示你各個專案、各台機器上的每個 AI 寫程式 agent 正在做什麼、哪些任務在等你決定，以及每個任務用了多少 token。">
+<meta property="og:url" content="https://klyvechen.github.io/caimander/zh/what-is/">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://klyvechen.github.io/caimander/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: see what every AI agent is doing, and what is waiting on you.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0e3a40">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "caimander 是什麼？", "description": "caimander 是一個開源、唯讀的看板，顯示你各個專案、各台機器上的每個 AI 寫程式 agent 正在做什麼、哪些任務在等你決定，以及每個任務用了多少 token。", "inLanguage": "zh-Hant", "dateModified": "2026-12-19", "url": "https://klyvechen.github.io/caimander/zh/what-is/", "about": {"@type": "SoftwareApplication", "name": "caimander", "softwareVersion": "0.1.0", "applicationCategory": "DeveloperApplication", "license": "https://opensource.org/licenses/MIT", "codeRepository": "https://github.com/klyvechen/caimander", "url": "https://klyvechen.github.io/caimander/", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
+<a class="mark" href="../../zh/"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="lang" href="../../what-is/" hreflang="en" lang="en">English</a>
+<nav aria-label="主選單"><ul>
+<li><a href="../../zh/install/">安裝</a></li>
+<li><a href="../../zh/workflows/">工作流程</a></li>
+<li><a href="../../zh/articles/">文章</a></li>
+<li><a href="../../zh/contribute/">貢獻</a></li>
+<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
+</ul></nav>
+</header></div><main id="main"><div class="band"><div class="wrap phead"><h1>caimander 是什麼？</h1></div></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>本頁內容</summary><ol>
+<li><a href="#def">定義</a></li><li><a href="#points">三個重點</a></li><li><a href="#facts">基本資料</a></li><li><a href="#compare">差別</a></li></ol></details>
+<section class="defn" aria-labelledby="def"><h2 id="def">定義</h2>
+<p class="defline">caimander 是一個開源、唯讀的看板，顯示你各個專案、各台機器上的每個 AI 寫程式 agent 正在做什麼、哪些任務在等你決定，以及每個任務用了多少 token。</p>
+<p class="checked">依 caimander 0.1.0（main 上的 README.md 和 SPEC.md）核對，日期 <time datetime="2026-12-19">2026-12-19</time>。如果和 README 不同，以 README 為準。</p></section>
+<h2 id="points">三個重點</h2>
+<ol class="points"><li><b>一種格式。</b> Caimander Status Format（CSF v0）是每個 agent 一個的小 JSON 檔，任何 AI 工具或人都能寫：專案、時間，以及標成 <code>todo</code>、<code>doing</code>、<code>waiting</code> 或 <code>done</code> 的任務清單。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">SPEC.md</a></li><li><b>一個看板。</b> 用 Python 3.9 以上寫成、只用標準函式庫的工具，讀這些檔案和 Claude Code、Codex 記錄檔裡的 token 數，在 127.0.0.1 上用私人連結提供一個看板。它不呼叫任何 AI 模型，也不需要 API key。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">README：快速開始</a></li><li><b>選用的用量守門。</b> 每個專案的每週 token 配額；給 Claude Code、Codex 和 Antigravity CLI 的 hook 預設在 80% 提醒、100% 擋新的指令、110% 連工具呼叫也擋。它是防手滑的提醒，不是鎖。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用量守門">README：用量守門</a></li></ol>
+<h2 id="facts">基本資料</h2>
+<dl class="facts"><div><dt>授權</dt><dd>MIT（程式碼）；CC BY 4.0（本站的工作流程內容）</dd></div><div><dt>語言</dt><dd>Python 3.9 以上，只用標準函式庫</dd></div><div><dt>在哪裡跑</dt><dd>在你自己的機器上；只聽 127.0.0.1</dd></div><div><dt>讀什麼</dt><dd>進度檔，以及 Claude Code、Codex 記錄檔裡的 token 數（只讀數字）；其他機器透過 ssh 唯讀地讀</dd></div><div><dt>不做什麼</dt><dd>不呼叫 AI 模型、不需要帳號或 API key、不分派工作給 agent</dd></div><div><dt>本頁描述的版本</dt><dd>0.1.0，2026-12-19</dd></div></dl>
+<h2 id="compare">和單一 agent 工具內建畫面的差別</h2>
+<p>AI 寫程式工具自己的介面，顯示的是你正在用的那個 session。caimander 從另一頭出發：同時看很多 agent。以下差別都出自 caimander 自己的文件：</p>
+<div class="tbl"><table class="data cmp"><tbody><tr><th scope="row">範圍</th><td>一個看板看很多 agent、多個專案、多台機器（其他機器透過 ssh 讀）。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#其他機器">出處</a></td></tr><tr><th scope="row">工具</th><td>不綁定任何一種 AI 工具：能寫進度檔的都能回報，所以 Claude Code、Codex 和其他 agent 會並排出現。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">出處</a></td></tr><tr><th scope="row">你的決定</th><td>agent 沒有你就做不下去的任務標成 <code>waiting</code>，在所有 agent 之間排最前面。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#4-status-values">出處</a></td></tr><tr><th scope="row">Token</th><td>token 用量會對到任務（依分支名稱、agent 當時只有一張的 <code>doing</code> 卡，或 commit），也會對到專案的每週配額。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#7-matching-token-usage-to-tasks">出處</a></td></tr><tr><th scope="row">控制</th><td>看板是唯讀的：不會啟動、停止 agent，也不會傳訊息給 agent。選用的守門是另一個由你自己安裝的 hook。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用量守門">出處</a></td></tr></tbody></table></div>
+<p>如果你只在一個專案跑一個 agent，那個工具自己的畫面大多已經夠用；caimander 是給同時有好幾個 agent 的時候用的。</p>
+<p class="more"><a href="../../zh/faq/">常見問題</a> · <a href="../../zh/install/">安裝</a></p>
+</article>
+<nav class="toc" aria-label="本頁內容"><b>本頁內容</b><ol>
+<li><a href="#def">定義</a></li><li><a href="#points">三個重點</a></li><li><a href="#facts">基本資料</a></li><li><a href="#compare">差別</a></li></ol></nav>
+</div></main>
+<footer class="foot"><div class="wrap">
+<div><p>caimander 是開源軟體。程式碼採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>；工作流程內容採 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站沒有 cookie、追蹤或任何腳本。範例裡的名稱都是虛構的。</p></div>
+<p><a href="../../zh/what-is/">caimander 是什麼</a> · <a href="../../zh/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div></footer>
+</body>
+</html>

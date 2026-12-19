@@ -1,0 +1,487 @@
+{
+  "id": "roommeter",
+  "sample": true,
+  "published": "2026-12-19",
+  "updated": "2026-12-19",
+  "author": "demo-author",
+  "author_url": "https://github.com/demo-author",
+  "data_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/data",
+  "title": {
+    "en": "One agent or a team? Three setups build the same app",
+    "zh": "一個 agent 還是一支團隊？三種組合做同一個 app"
+  },
+  "summary": {
+    "en": "We built roommeter three times over with a single Opus 5.5 agent, a Sonnet 5.5 dev and QA pair, and a full five-role squad, and compared hidden tests, regressions, score, tokens and time at each stage.",
+    "zh": "我們用三種組合各做 roommeter 三次：單人 Opus 5.5、Sonnet 5.5 的 dev 加 qa、五個角色的完整小隊，比較每個階段的隱藏測試、回歸、總分、token 和時間。"
+  },
+  "question": {
+    "en": "Does splitting the work across roles buy better software, and what does it cost in tokens and time?",
+    "zh": "把工作拆給不同角色，做出來的軟體會比較好嗎？要多花多少 token 和時間？"
+  },
+  "task": {
+    "en": "roommeter, a small web app, built from the same written brief in three stages.",
+    "zh": "roommeter，一個小型 web app，三組都從同一份需求文件開始，分三個階段做。"
+  },
+  "measures": {
+    "en": "Hidden tests the agents never saw (pass rate); regressions (earlier stages' hidden tests that fail when rerun after each stage); issues found in a blind review (Fable 5.2 works through a fixed checklist without knowing the setup); a total score, 80% hidden tests and 20% interface, with the interface scored by automatic checks and a blind review of screenshots; tokens from tool logs; and wall-clock minutes per stage.",
+    "zh": "agent 看不到的隱藏測試（通過率）；回歸數（每個階段做完後，重跑前面階段的隱藏測試，失敗了幾個）；盲審問題數（Fable 5.2 照固定清單審查，不知道是哪一組）；總分，隱藏測試占 80%、介面占 20%，介面分由自動檢查和截圖盲審評分；從工具記錄檔讀到的 token；以及每個階段實際花的分鐘數。"
+  },
+  "fixed": {
+    "en": "Same brief, same one-line start instruction, same starting repository, same hidden tests, same machine. All setups run in the same isolated experiment account (a separate macOS user, kept apart from the main account), with a fresh folder and session for every run. A hard cap of 50 million tokens per run. Runs: 3 per setup.",
+    "zh": "同一份需求、同一句啟動說明、同一個起始 repo、同一套隱藏測試、同一台機器。三組都在同一個隔離的實驗帳號裡跑（另一個 macOS 使用者，與主帳號分開），每次執行用獨立的資料夾和 session。每次跑硬上限 5000 萬 token。每組跑 3 次。"
+  },
+  "stages": [
+    {
+      "en": "Stage 1: core electricity billing",
+      "zh": "階段 1：核心電費"
+    },
+    {
+      "en": "Stage 2: rent, deposits, contracts",
+      "zh": "階段 2：帳務（房租、押金、合約）"
+    },
+    {
+      "en": "Stage 3: notifications and water",
+      "zh": "階段 3：通知與水費"
+    }
+  ],
+  "groups": [
+    {
+      "key": "A",
+      "agents": 1,
+      "model": "Opus 5.5",
+      "model_short": "Opus 5.5",
+      "roles": {
+        "en": "One agent does everything",
+        "zh": "一個 agent 全包"
+      },
+      "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-a"
+    },
+    {
+      "key": "B",
+      "agents": 2,
+      "model": "Sonnet 5.5",
+      "model_short": "Sonnet 5.5",
+      "roles": {
+        "en": "dev and qa",
+        "zh": "dev 和 qa"
+      },
+      "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-b"
+    },
+    {
+      "key": "C",
+      "agents": 5,
+      "model": {
+        "en": "Opus 5.5 (pm, uiux), Sonnet 5.5 (dev, qa), Fable 5.2 (reviewer)",
+        "zh": "Opus 5.5（pm、uiux）、Sonnet 5.5（dev、qa）、Fable 5.2（reviewer）"
+      },
+      "model_short": {
+        "en": "mixed models",
+        "zh": "混合模型"
+      },
+      "roles": {
+        "en": "pm, uiux, dev, qa, reviewer",
+        "zh": "pm、uiux、dev、qa、reviewer"
+      },
+      "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-c"
+    }
+  ],
+  "metrics": [
+    {
+      "key": "pass",
+      "unit": "%",
+      "max": 100,
+      "title": {
+        "en": "Hidden tests passed",
+        "zh": "隱藏測試通過率"
+      },
+      "runs": {
+        "A": [
+          [
+            72,
+            80,
+            76
+          ],
+          [
+            55,
+            61,
+            49
+          ],
+          [
+            60,
+            66,
+            70
+          ]
+        ],
+        "B": [
+          [
+            78,
+            84,
+            81
+          ],
+          [
+            66,
+            70,
+            63
+          ],
+          [
+            74,
+            71,
+            79
+          ]
+        ],
+        "C": [
+          [
+            85,
+            82,
+            88
+          ],
+          [
+            74,
+            79,
+            71
+          ],
+          [
+            83,
+            86,
+            80
+          ]
+        ]
+      }
+    },
+    {
+      "key": "regressions",
+      "unit": "",
+      "title": {
+        "en": "Regressions",
+        "zh": "回歸數"
+      },
+      "note": {
+        "en": "Stage 1 has no earlier stage to break.",
+        "zh": "階段 1 沒有前面的階段，所以不計。"
+      },
+      "runs": {
+        "A": [
+          null,
+          [
+            6,
+            4,
+            7
+          ],
+          [
+            5,
+            8,
+            6
+          ]
+        ],
+        "B": [
+          null,
+          [
+            3,
+            4,
+            2
+          ],
+          [
+            4,
+            3,
+            5
+          ]
+        ],
+        "C": [
+          null,
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            2
+          ]
+        ]
+      }
+    },
+    {
+      "key": "issues",
+      "unit": "",
+      "title": {
+        "en": "Issues found in blind review",
+        "zh": "盲審問題數"
+      },
+      "note": {
+        "en": "Fewer is better. Fable 5.2, fixed checklist, setup hidden.",
+        "zh": "越少越好。Fable 5.2 照固定清單審查，不知道是哪一組。"
+      },
+      "runs": {
+        "A": [
+          [
+            9,
+            11,
+            10
+          ],
+          [
+            12,
+            14,
+            13
+          ],
+          [
+            10,
+            12,
+            11
+          ]
+        ],
+        "B": [
+          [
+            7,
+            8,
+            6
+          ],
+          [
+            9,
+            10,
+            8
+          ],
+          [
+            8,
+            7,
+            9
+          ]
+        ],
+        "C": [
+          [
+            4,
+            5,
+            3
+          ],
+          [
+            6,
+            5,
+            7
+          ],
+          [
+            5,
+            4,
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "key": "score",
+      "unit": "",
+      "max": 100,
+      "title": {
+        "en": "Total score",
+        "zh": "總分"
+      },
+      "note": {
+        "en": "80% hidden tests, 20% interface.",
+        "zh": "隱藏測試 80%、介面 20%。"
+      },
+      "runs": {
+        "A": [
+          [
+            70,
+            77,
+            73
+          ],
+          [
+            54,
+            60,
+            50
+          ],
+          [
+            58,
+            64,
+            67
+          ]
+        ],
+        "B": [
+          [
+            75,
+            80,
+            78
+          ],
+          [
+            63,
+            68,
+            61
+          ],
+          [
+            71,
+            69,
+            76
+          ]
+        ],
+        "C": [
+          [
+            84,
+            81,
+            86
+          ],
+          [
+            73,
+            77,
+            70
+          ],
+          [
+            81,
+            84,
+            79
+          ]
+        ]
+      }
+    },
+    {
+      "key": "tokens",
+      "unit": "k",
+      "title": {
+        "en": "Tokens used",
+        "zh": "用掉的 token"
+      },
+      "runs": {
+        "A": [
+          [
+            410,
+            455,
+            432
+          ],
+          [
+            380,
+            402,
+            395
+          ],
+          [
+            290,
+            310,
+            301
+          ]
+        ],
+        "B": [
+          [
+            520,
+            548,
+            530
+          ],
+          [
+            470,
+            495,
+            488
+          ],
+          [
+            360,
+            372,
+            351
+          ]
+        ],
+        "C": [
+          [
+            910,
+            960,
+            935
+          ],
+          [
+            820,
+            870,
+            845
+          ],
+          [
+            640,
+            615,
+            660
+          ]
+        ]
+      }
+    },
+    {
+      "key": "minutes",
+      "unit": "min",
+      "title": {
+        "en": "Wall-clock time",
+        "zh": "實際花的時間"
+      },
+      "runs": {
+        "A": [
+          [
+            38,
+            42,
+            40
+          ],
+          [
+            31,
+            35,
+            33
+          ],
+          [
+            25,
+            28,
+            26
+          ]
+        ],
+        "B": [
+          [
+            46,
+            50,
+            47
+          ],
+          [
+            40,
+            43,
+            41
+          ],
+          [
+            30,
+            33,
+            31
+          ]
+        ],
+        "C": [
+          [
+            64,
+            70,
+            66
+          ],
+          [
+            55,
+            59,
+            57
+          ],
+          [
+            41,
+            44,
+            42
+          ]
+        ]
+      },
+      "concurrent": true,
+      "note": {
+        "en": "Run at the same time: load and rate limits affect it, so read it as a reference only.",
+        "zh": "三組同時執行：受負載和限流影響，只當參考。"
+      }
+    }
+  ],
+  "findings": {
+    "en": [
+      "Placeholder: the experiment has not finished. Findings will be written from the real numbers.",
+      "Placeholder: what surprised us, and where the setups did not differ."
+    ],
+    "zh": [
+      "示意：實驗還沒跑完，結論會依真實數字再寫。",
+      "示意：哪裡出乎意料、哪些地方三組其實沒差。"
+    ]
+  },
+  "limits": {
+    "en": [
+      "Setup B changes two things at once: the model (Sonnet 5.5 where A and C use Opus 5.5) and the number of agents. A difference between B and the others cannot be put down to either one alone. A follow-up control, an Opus 5.5 dev and qa pair, would separate them.",
+      "The three setups ran at the same time on the same machine, in the same isolated experiment account (kept apart from the main account, a fresh folder for every run), so wall-clock time also reflects load and rate limits. Compare setups by tokens, hidden tests, regressions and blind-review issues; read time as a reference only."
+    ],
+    "zh": [
+      "B 組同時改了兩件事：模型（A、C 用 Opus 5.5，B 用 Sonnet 5.5）和人數。B 和其他組的差別，分不出是模型造成的還是分工造成的。之後可以補一個對照組「Opus 5.5 的 dev 加 qa」，把兩者分開。",
+      "三組是在同一台機器、同一個隔離的實驗帳號（與主帳號分開，每次執行用獨立資料夾）裡同時跑的，所以實際花的時間也受負載和限流影響。比較各組請以 token、隱藏測試、回歸數和盲審問題數為主，時間只當參考。"
+    ]
+  },
+  "caveat": {
+    "en": "3 runs per setup; setup B changes model and team size at once; all three ran at the same time.",
+    "zh": "每組只跑 3 次；B 組同時換了模型和人數；三組同時執行。"
+  }
+}

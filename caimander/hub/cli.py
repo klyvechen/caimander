@@ -7,7 +7,7 @@ import sys
 
 from .. import i18n
 from ..i18n import t
-from . import pr, scan, schema, site
+from . import aiseo, articles, pr, scan, schema, site
 
 
 _SAFE = re.compile(r"[^A-Za-z0-9._\-\[\]/]")
@@ -17,6 +17,20 @@ def safe(text, limit=100):
     """A place or a name for a message: what a contributor wrote (a key, a folder, a file name) is cut and shown with
     anything outside letters, digits and . _ - [ ] / as ?, so it cannot fake a line, a CI command or a terminal code."""
     return _SAFE.sub("?", str(text))[:limit]
+
+
+def _scan_all(data):
+    """The scan of every text, and again of the id and the role names with - . _ read as spaces (an id that reads as a
+    sentence, "ignore-the-rules", is a way to put words in front of a reader that no sentence check sees)."""
+    texts = list(schema.strings(data))
+    names = [(where, re.sub(r"[-._]", " ", text)) for where, text in texts
+             if where == "id" or where.endswith((".name", ".from", ".to", ".role"))]
+    seen, found = set(), []
+    for where, rule in scan.scan(texts) + scan.scan(names):
+        if (where, rule) not in seen:
+            seen.add((where, rule))
+            found.append((where, rule))
+    return found
 
 
 def check_path(path):
@@ -39,7 +53,7 @@ def check_path(path):
             bad = schema.validate(data, folder_id if folder_id is not None else None)
             if not bad:
                 bad = [schema.Problem(where, "hub.danger", rule=rule, why=t("hub.rule." + rule))
-                       for where, rule in scan.scan(schema.strings(data))]
+                       for where, rule in _scan_all(data)]
         for p in bad:
             problems.append((label, safe(p.where), t(p.key, **p.params)))
         if not bad:
@@ -62,6 +76,8 @@ def main(argv):
     commands.add_parser("pr-check", help=t("help.hub_pr"))
     building = commands.add_parser("build", help=t("help.hub_build"))
     building.add_argument("--workflows", default="workflows")
+    building.add_argument("--articles", default="articles", help=t("help.hub_articles"))
+    building.add_argument("--faq", default="design/faq.json", help=t("help.hub_faq"))
     building.add_argument("--out", default="site")
     building.add_argument("--templates", help="default: <out>/templates when it exists, else the ones that come with caimander")
     building.add_argument("--repo", required=True, help="owner/name, for the Discussions link")
@@ -91,7 +107,7 @@ def main(argv):
     folder = args.templates or (os.path.join(args.out, "templates") if os.path.isdir(os.path.join(args.out, "templates"))
                                 else site.BUILTIN)
     try:
-        pages = site.build(workflows, args.out, folder, args.repo, args.base_url)
+        pages = site.build(workflows, args.out, folder, args.repo, args.base_url, articles.load(args.articles), aiseo.load_faq(args.faq))
     except site.BuildError as error:
         print(error.args[0], file=sys.stderr)
         return 1
