@@ -68,6 +68,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **Tests** (against the fake GitHub): good flow; wrong or missing state; reused state; expired attempt; wrong verifier; redirect address taken from the request (ignored); cookie attributes exactly as specified; a new session id after sign-in; a state-changing call without the CSRF token, with a wrong one, with a foreign `Origin`, with a form-encoded body; no table or log holds the GitHub access token; sign-out removes the row.
 - **Response-header test**: every route of the service (JSON, the sign-in pages, errors, 404 and 405) carries `Content-Security-Policy` with no inline script and no third-party origin, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on the API routes.
 - **Session lifetime test** (a fake clock): a session lasts 14 days from its last use and slides forward on use; it is dead at day 31 whatever its use (hard maximum 30 days); sign-out and sign-out-everywhere remove the rows.
+- **Decisions taken in S4**: no OAuth scope is asked (the public profile is enough); every failure of the callback is one answer (`sign_in_failed`) and the state is used up first; a route is protected (session, `Origin`, CSRF token, JSON body) unless it is registered as open by name; the CSRF token is derived per session from the address key, so no column is needed; SPEC 16.6 to 16.9.
 - **Depends on**: S3.
 
 ### S5: Maintainer sync and roles (ADR step 3). Size M

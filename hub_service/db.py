@@ -39,7 +39,9 @@ CREATE TABLE favourites (
 CREATE TABLE blocks (id_hash TEXT PRIMARY KEY, reason_code TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE deletions (id_hash TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT);
-""" % {"roles": ROLES, "states": STATES})]
+""" % {"roles": ROLES, "states": STATES}),
+    # The sign-in attempt is bound to the browser that started it by a handle in a short-lived cookie (only its hash is kept).
+    (2, "ALTER TABLE oauth_attempts ADD COLUMN handle_hash TEXT NOT NULL DEFAULT '';")]
 
 
 class TooNew(Exception):

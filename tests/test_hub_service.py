@@ -19,6 +19,7 @@ from wsgiref.simple_server import make_server
 from caimander import i18n
 from hub_service import __main__ as service_main
 from hub_service import app, config, db, log
+from hub_service.app import Route
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = "k" * 32
@@ -80,14 +81,14 @@ class MigrationTest(Base):
 
     def test_from_empty_creates_every_table_of_the_adr_and_again_changes_nothing(self):
         conn = db.connect(self.env["HUB_DB_PATH"])
-        self.assertEqual([1], db.migrate(conn))
+        self.assertEqual([1, 2], db.migrate(conn))
         first = self.tables(conn)
         for name in ("users", "sessions", "oauth_attempts", "consents", "submissions", "reviews", "workflow_owners", "reservations",
                      "likes", "favourites", "blocks", "deletions", "audit", "schema_migrations"):
             self.assertIn(name, first)
         self.assertEqual([], db.migrate(conn))
         self.assertEqual(first, self.tables(conn))
-        self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
+        self.assertEqual(2, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
         self.assertEqual("wal", conn.execute("PRAGMA journal_mode").fetchone()[0])
         self.assertEqual(1, conn.execute("PRAGMA foreign_keys").fetchone()[0])
 
@@ -159,7 +160,7 @@ class AnswersTest(Base):
         conn = db.connect(self.env["HUB_DB_PATH"])
         db.migrate(conn)
         conn.close()
-        self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): echo, ("POST", "/api/test/boom"): boom,
+        self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): Route(echo, False), ("POST", "/api/test/boom"): Route(boom, False),
                                                                     ("GET", "/api/test/item/{id}"): lambda ctx: (200, {})}))
 
     def error(self, response, status, code):
@@ -238,7 +239,7 @@ class LogTest(Base):
         self.stream = io.StringIO()
         self.handler = log.setup(self.stream)
         self.addCleanup(log.logger.removeHandler, self.handler)
-        self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): echo, ("POST", "/api/test/boom"): boom,
+        self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): Route(echo, False), ("POST", "/api/test/boom"): Route(boom, False),
                                                                     ("GET", "/api/users/{name}"): lambda ctx: (200, {})}))
 
     def test_a_set_of_requests_leaves_no_body_token_address_or_name_in_the_log(self):
@@ -384,16 +385,16 @@ class MigrationRaceTest(Base):
         for t in threads:
             t.join()
         self.assertEqual([], errors)
-        self.assertEqual([[], [], [], [1]], sorted(results))
+        self.assertEqual([1, 2], sorted(v for applied in results for v in applied))      # each exactly once, by whoever got there
         conn = db.connect(self.env["HUB_DB_PATH"])
-        self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
+        self.assertEqual(2, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
 
 
 class BodyRulesTest(Base):
     def setUp(self):
         super().setUp()
         db.migrate(db.connect(self.env["HUB_DB_PATH"]))
-        self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): echo}))
+        self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): Route(echo, False)}))
 
     def test_nan_infinity_and_a_body_that_is_not_an_object_are_bad_json(self):
         for body in (b'{"a": NaN}', b'{"a": Infinity}', b'{"a": -Infinity}', b"[]", b'"text"', b"5", b"null", b"true"):

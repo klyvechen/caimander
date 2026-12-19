@@ -1,8 +1,10 @@
 """Settings from environment variables (SPEC 16.1). No secret is in the repository; a message names the variable, never the value."""
 import ipaddress
 import re
+import urllib.parse
 
-NAMES = ("HUB_DB_PATH", "HUB_HOST", "HUB_PORT", "HUB_ADDRESS_KEY", "HUB_PROXY_HEADER")
+OAUTH = ("HUB_OAUTH_CLIENT_ID", "HUB_OAUTH_CLIENT_SECRET", "HUB_OAUTH_REDIRECT")
+NAMES = ("HUB_DB_PATH", "HUB_HOST", "HUB_PORT", "HUB_ADDRESS_KEY", "HUB_PROXY_HEADER") + OAUTH + ("HUB_GITHUB_URL", "HUB_GITHUB_API_URL")
 MIN_KEY = 32
 
 
@@ -14,8 +16,17 @@ class ConfigError(Exception):
 
 
 class Config:
-    def __init__(self, db_path, host, port, address_key, proxy_header=None):
+    def __init__(self, db_path, host, port, address_key, proxy_header=None, oauth=(None, None, None),
+                 github_url="https://github.com", github_api_url="https://api.github.com"):
         self.db_path, self.host, self.port, self.address_key, self.proxy_header = db_path, host, port, address_key, proxy_header
+        self.oauth_client_id, self.oauth_client_secret, self.oauth_redirect = oauth
+        self.github_url, self.github_api_url = github_url, github_api_url
+        parts = urllib.parse.urlsplit(self.oauth_redirect or "")
+        self.origin = "%s://%s" % (parts.scheme, parts.netloc) if self.oauth_redirect else None   # what `Origin` must be
+
+    @property
+    def sign_in(self):
+        return self.oauth_redirect is not None
 
 
 def _loopback(host):
@@ -45,4 +56,17 @@ def load(env):
     header = env.get("HUB_PROXY_HEADER", "")
     if header and not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,63}", header):
         raise ConfigError("svc.config_header", "HUB_PROXY_HEADER")
-    return Config(path, host, int(port), key, header or None)
+    oauth = [env.get(n, "") for n in OAUTH]
+    if any(oauth):                                  # sign-in is all or nothing
+        for name, value in zip(OAUTH, oauth):
+            if not value:
+                raise ConfigError("svc.config_missing", name)
+    urls = {}
+    for name, default in (("HUB_OAUTH_REDIRECT", None), ("HUB_GITHUB_URL", "https://github.com"), ("HUB_GITHUB_API_URL", "https://api.github.com")):
+        value = env.get(name) or default
+        if value is not None:
+            parts = urllib.parse.urlsplit(value)
+            if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment or value != value.strip():
+                raise ConfigError("svc.config_url", name)
+            urls[name] = value if name == "HUB_OAUTH_REDIRECT" else value.rstrip("/")
+    return Config(path, host, int(port), key, header or None, tuple(v or None for v in oauth), urls["HUB_GITHUB_URL"], urls["HUB_GITHUB_API_URL"])

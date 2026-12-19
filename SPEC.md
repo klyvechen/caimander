@@ -370,8 +370,10 @@ Read from environment variables only; no secret and no host name is in the repos
 | Variable | Meaning | Rule |
 |---|---|---|
 | `HUB_DB_PATH` | the SQLite file | required |
-| `HUB_ADDRESS_KEY` | the secret of the daily address hash (16.5) | required, at least 32 characters |
+| `HUB_ADDRESS_KEY` | the secret of the daily address hash (16.10) | required, at least 32 characters |
 | `HUB_HOST` | where to listen | default `127.0.0.1`; only this machine (`127.0.0.1`, any `127.x.x.x`, `localhost`) is accepted until the launch checklist of the plan is done: **the service binds no public address**. IPv6 (`::1`) is refused because the local server speaks IPv4 only |
+| `HUB_OAUTH_CLIENT_ID`, `HUB_OAUTH_CLIENT_SECRET`, `HUB_OAUTH_REDIRECT` | the GitHub OAuth app of ADR 0002 (not the GitHub App) and the **one fixed address** GitHub sends the person back to, for example `https://app.hub.example.org/auth/github/callback` | all three or none; without them the sign-in routes answer `not_configured`. The redirect must be an http or https address with no query or fragment; its scheme and host are the `Origin` the service accepts (16.8) |
+| `HUB_GITHUB_URL`, `HUB_GITHUB_API_URL` | where GitHub is, so a test can point at a fake one | optional; default `https://github.com` and `https://api.github.com` |
 | `HUB_PROXY_HEADER` | the header a trusted proxy puts the client address in, for example `X-Forwarded-For` | optional; see 16.4 |
 | `HUB_PORT` | the port | 1024 to 65535, default 8765 |
 
@@ -379,7 +381,7 @@ Read from environment variables only; no secret and no host name is in the repos
 
 ### 16.2 Database
 
-One SQLite file in WAL mode with foreign keys on. A file the service creates is mode **0600**, and SQLite gives the `-wal` and `-shm` files the same mode; a file that already exists keeps its mode. In production the web process and the worker share the file: it is then `0660` with a group of their own (and nobody else in it), set by the host's runbook, not by this code. Migrations are numbered and kept in `hub_service/db.py`; each runs in one transaction that starts with `BEGIN IMMEDIATE` (so two processes starting together run it once) and is recorded in `schema_migrations`, so running them again changes nothing, and a file with a version this code does not know is not touched. Migration 1 creates the tables of ADR 0002 section 4: `users`, `sessions` (only the hash of a token), `oauth_attempts`, `consents`, `submissions` (state is one of `draft`, `pending`, `returned`, `approved`, `pr_open`, `published`, `scan_failed`, `closed`, `withdrawn`), `reviews`, `workflow_owners`, `reservations`, `likes` and `favourites` (no time column), `blocks` and `deletions` (keyed hashes only), `audit` (no submission text). Time is UTC text.
+One SQLite file in WAL mode with foreign keys on. A file the service creates is mode **0600**, and SQLite gives the `-wal` and `-shm` files the same mode; a file that already exists keeps its mode. In production the web process and the worker share the file: it is then `0660` with a group of their own (and nobody else in it), set by the host's runbook, not by this code. Migrations are numbered and kept in `hub_service/db.py`; each runs in one transaction that starts with `BEGIN IMMEDIATE` (so two processes starting together run it once) and is recorded in `schema_migrations`, so running them again changes nothing, and a file with a version this code does not know is not touched. Migration 1 creates the tables of ADR 0002 section 4 and migration 2 adds `oauth_attempts.handle_hash` (16.6). Migration 1: `users`, `sessions` (only the hash of a token), `oauth_attempts`, `consents`, `submissions` (state is one of `draft`, `pending`, `returned`, `approved`, `pr_open`, `published`, `scan_failed`, `closed`, `withdrawn`), `reviews`, `workflow_owners`, `reservations`, `likes` and `favourites` (no time column), `blocks` and `deletions` (keyed hashes only), `audit` (no submission text). Time is UTC text.
 
 ### 16.3 Answers
 
@@ -391,21 +393,47 @@ Every answer is JSON with `Content-Type: application/json`, `Cache-Control: no-s
 | Code | Status | When |
 |---|---|---|
 | `bad_json` | 400 | the body is not one JSON **object** (a key written twice, `NaN` or `Infinity`, too deep, not UTF-8, or an array or a bare value at the top are all this) |
+| `sign_in_failed` | 400 | the sign-in callback is refused for any reason (16.6): always this one answer |
+| `unauthorized` | 401 | no session, an unknown one, or one that is over |
+| `bad_origin` | 403 | a state-changing call whose `Origin` is missing or is not the app's own (16.8) |
+| `bad_csrf` | 403 | a state-changing call without the right `X-CSRF-Token` (16.8) |
 | `not_found` | 404 | no such route |
 | `method_not_allowed` | 405 | the route exists for other methods (`Allow` lists them) |
 | `length_required` | 411 | a chunked body or a `Content-Length` that is not a number |
 | `too_large` | 413 | the body is over **128 KiB** (judged from `Content-Length` before anything is read; a length of more than 7 characters is refused before it is turned into a number) |
 | `unsupported_media_type` | 415 | a body that is not `application/json` |
 | `internal` | 500 | anything unexpected; always this same answer |
+| `not_configured` | 503 | the sign-in settings are not set |
 
 Later parts add codes (sign-in, limits); a code is never reused for another meaning. `GET /api/health` answers `{"status": "ok"}`. A route matches the whole path (`/api/health\n` and `/api/health/` are not it); a `{name}` segment accepts letters, digits, `.`, `_` and `-` up to 64 characters, so **each route checks the format of its own id** (for example that it is a workflow id of SPEC 15.1) and does not rely on the pattern.
 
 ### 16.4 The client address and the local server
 
-**The address a limit counts.** By default it is the address of the connection (`REMOTE_ADDR`). Only when `HUB_PROXY_HEADER` names a header is that header read instead, because only a proxy we run and trust sets it; and then **only its last entry** (the one our own proxy appended; earlier entries are what the client wrote and are ignored). A value that is not an address, or a missing header, is the text `unknown` (one shared bucket). An IPv6 address is cut to its **/64 network** before it is hashed, so a person who rotates inside one network is still one address. The address is used only as the keyed daily hash of 16.5 and is never written down or logged.
+**The address a limit counts.** By default it is the address of the connection (`REMOTE_ADDR`). Only when `HUB_PROXY_HEADER` names a header is that header read instead, because only a proxy we run and trust sets it; and then **only its last entry** (the one our own proxy appended; earlier entries are what the client wrote and are ignored). A value that is not an address, or a missing header, is the text `unknown` (one shared bucket). An IPv6 address is cut to its **/64 network** before it is hashed, so a person who rotates inside one network is still one address. The address is used only as the keyed daily hash of 16.10 and is never written down or logged.
 
 **The local server is for the local demo only.** It handles one connection at a time and waits at most **10 seconds** for a silent connection, so a connection that never says anything holds it for no longer than that. It asks the name service for nothing at start (the stock one looks up this machine's name), and an error inside a connection is logged as the class name only, through the one logger (the stock handler prints the client address and a traceback to the error output). In production the service runs behind a reverse proxy **that buffers whole requests** on a server with timeouts that handles connections in parallel (the plan names it in S14); the local server is not that server.
 
-### 16.5 Log
+### 16.6 Sign-in with GitHub
+
+The OAuth **authorization-code flow with PKCE (S256)**. The GitHub OAuth app is a different registration, with different secrets, from the GitHub App of SPEC 15 (a leak of one gives nothing of the other). No scope is asked for: the public profile (numeric id, login, account creation time) is all that is read.
+
+- `GET /auth/github`: makes a random `state` and a PKCE verifier, keeps `hash(state)`, the verifier, an expiry 10 minutes ahead and the hash of a random **handle** in `oauth_attempts` (on the server), puts the handle in the cookie `__Host-hub_oauth` (10 minutes, same attributes as 16.7), and answers `302` to GitHub's authorize address with the client id, the **configured** redirect address, the state and the S256 challenge. Expired attempts are deleted on the way.
+- `GET /auth/github/callback?code=&state=`: **every failure is the same answer**, `400 sign_in_failed`, with the handle cookie cleared, and nothing says which check failed. The checks: the query has exactly one `code` and one `state`; the handle cookie is there; the attempt exists, is not used and is not expired; the handle matches the attempt's (compared in constant time). The attempt is marked used **first**, whatever happens after, so a state works once even when the first try failed. Then the service sends the code and the stored verifier to GitHub with the **configured** redirect address (an address in the request is never read), reads the access token **once**, asks GitHub for the person's id, login and creation time (checked for shape: a positive whole id, a GitHub-shaped login, a time), and **drops the token: it is not stored, logged or kept in any variable beyond that**. The user row is made or updated (`login` and `last_signin`), any session the browser presented is deleted, and a **new** session is made (no fixation). The answer is `302` to `/`.
+
+### 16.7 Cookies and sessions
+
+A session token is 256 random bits; the database keeps only its SHA-256 (`sessions.token_hash`), so a copy of the database is no session. There is no signing key: the cookie is a random handle and the database is the only truth. Both cookies are written in one shape only: `__Host-` prefix, `Path=/`, **no `Domain`**, `Secure`, `HttpOnly`, `SameSite=Lax`, `Max-Age` set (session 14 days, sign-in handle 10 minutes). A cookie sent twice under one name counts as none. (Browsers accept a `Secure` cookie on `http://localhost` for the local demo.) Only the app address sets cookies; the static site sets none.
+
+A session lives **14 days from its last use** (each use moves the end forward, written at most once an hour) and **never more than 30 days from sign-in**: at day 30 it is over whatever its use. A session found over is deleted. `POST /api/logout` deletes this session; `POST /api/logout-all` deletes every session of the person. Both clear the cookie. `GET /api/me` answers the person's id, login, role and the CSRF token (16.8).
+
+### 16.8 CSRF and Origin
+
+Every route that is not `GET` or `HEAD` is **protected** unless it is registered as open by name (only tests do so). A protected call is refused unless, in this order: it has a live session (`401`); its `Origin` header **is** the app's own origin, the scheme and host of `HUB_OAUTH_REDIRECT` (`403 bad_origin`; a missing `Origin`, `null` and a look-alike are refused); and its `X-CSRF-Token` header equals the session's token (`403 bad_csrf`). The token is the HMAC of the session token's hash under a key derived from `HUB_ADDRESS_KEY` for this purpose: it is different for every session, is sent in a header and never in a cookie, and is compared in constant time. The body, if any, must be JSON (`415` otherwise, **even an empty form post**), so a plain HTML form cannot reach any route. `SameSite=Lax` is the second line, not the first.
+
+### 16.9 Response headers
+
+Every answer of the service, errors and redirects included, carries: `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` (no inline script, no third-party address), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`. Pages that later parts add load their scripts and styles only from the app's own address.
+
+### 16.10 Log
 
 One line per request: time, the **route template** (`unmatched` when there is none: never the path as sent, which can carry a name), the status, the request id and the internal user id (`-` when none). Nothing else: no body, query, header, token, name or client address. The line is written only by `hub_service.log.request`; any other text sent to the service's logger is replaced by a fixed text, and an exception keeps only its class name. The stock access line of `wsgiref` (which holds the address) is switched off. A client address is only ever used as a keyed hash with a key derived from `HUB_ADDRESS_KEY` and the UTC day (16.4), for rate limits (a later part); it is pseudonymisation, not anonymisation (ADR 0002 section 9).
