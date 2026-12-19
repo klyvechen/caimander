@@ -20,8 +20,8 @@ Generated pages go to `<out>/articles/` and `<out>/zh/articles/`. Like the workf
 2. **Placeholder note** (only while `sample` is true).
 3. **Method in short**: question, task, what was measured, and what was held fixed.
 4. **The three setups**: a table with agents, model, roles, and a link to each setup's code.
-5. **Results by stage**: a stage key (Stage 1 core electricity billing; Stage 2 rent, deposits, contracts; Stage 3 notifications and water), then one chart per measure, in this order: hidden-test pass rate, regressions, total score (80% hidden tests, 20% interface), tokens, wall-clock minutes.
-6. **Limits of this experiment** (a list in the article JSON, `limits`): setup B changes model and team size at once, with an Opus dev and qa pair as the follow-up control; the setups ran at the same time on one machine and one account, so time is a reference only.
+5. **Results by stage**: a stage key (Stage 1 core electricity billing; Stage 2 rent, deposits, contracts; Stage 3 notifications and water), then one chart per measure, in this order: hidden-test pass rate, regressions, issues found in blind review (fewer is better), total score (80% hidden tests, 20% interface), tokens, wall-clock minutes.
+6. **Limits of this experiment** (a list in the article JSON, `limits`): setup B changes model and team size at once, with an Opus dev and qa pair as the follow-up control; the setups ran at the same time on one machine and one account, so time is a reference only. All runs share one isolated experiment account (a separate macOS user), each in its own folder and session.
 7. **What we saw**, **Data and code** (raw data plus each setup's code), **Discuss** (GitHub Discussions link).
 
 Article JSON-LD is `Article` with headline, description, language, datePublished, dateModified, author, image (og.png) and mainEntityOfPage. The list page carries `ItemList`. The `article:published_time` and `article:modified_time` meta tags are also set.
