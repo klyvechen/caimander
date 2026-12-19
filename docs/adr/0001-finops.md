@@ -24,7 +24,7 @@
 
 **Account.** One login at one provider that has its own allowance: for example one Claude login, one Codex (ChatGPT) login. It is not a machine and not a person: one machine can hold several logins (separate config or log folders), and one login can be used on several machines (`laptop` and a remote one).
 
-**Workspace is the unit of isolation. An account is only a label.** A workspace is one config plus the state it owns (section 3). Several accounts may sit in one workspace; they are then **not** isolated from each other: they see each other's cards, usage and budgets, and the account is only a column to count by. Whoever wants two accounts kept apart puts them in two workspaces. A workspace has a name of its own, and its config lists the accounts it holds. `--workspace <name>` chooses which workspace's files a command opens; it never filters rows of a workspace that holds several accounts, and there is no `--account` flag (an account name is only looked up to find the workspace it sits in).
+**Workspace is the unit of isolation. An account is only a label.** A workspace is one config plus the state it owns (section 3). Several accounts may sit in one workspace; they are then **not** isolated from each other: they see each other's cards, usage and budgets, and the account is only a column to count by. Whoever wants two accounts kept apart puts them in two workspaces. A workspace has a name of its own; the accounts it holds are given by the mapping file only (the workspace config does not list them, so the two cannot disagree). `--workspace <name>` chooses which workspace's files a command opens; it never filters rows of a workspace that holds several accounts, and there is no `--account` flag (an account name is only looked up to find the workspace it sits in).
 
 **Which account a row belongs to.** It is decided by where the row was read from (its log folder, which the mapping file of section 3 gives to one workspace and one account), never by anything written in the log:
 
@@ -101,7 +101,7 @@
 - The guard's self-protection (the files and commands an agent may not touch or run) covers every workspace's config, limits and override file and the mapping file.
 - `guard allow --workspace <name>` still requires a terminal.
 - A hook installed before the upgrade names no workspace. It reads the `default` workspace's limits file, the one it read before. `guard status` lists every login whose hook names no workspace or names one that does not exist, so the user can see which ones are not yet set.
-- Acceptance (section 7, step 3): after accounts are added, no session is less restricted than it was with one workspace.
+- Acceptance (section 7, step 3): after accounts are added, no session whose hook names a workspace is less restricted than it was with one workspace. A login that was moved to another workspace in the mapping while its hook is not yet reinstalled is shown on the board as a problem (not only by `guard status`).
 
 ## 6. What this does not protect (said plainly)
 
@@ -135,7 +135,7 @@ The order is chosen so that each step is small, measurable and does not change a
 **Step 3. Several workspaces and isolation (sections 2 to 5).**
 
 - Config for accounts and workspaces, the mapping file, `--workspace`, the hook choice, the roll-up over exports.
-- Accept: with two fake workspaces, a test starts both, writes distinct cards, budgets, agents and folders, and checks that no output of A (board, report, export, notifications, error text) holds anything of B; a folder mapped twice or nested, and the same agent name for two workspaces, make the mapping refused; a folder that goes away or is re-linked while running only skips that folder, the other workspace's scan goes on and its limits file stays fresh; neither the error text of a refused mapping nor any other output of A holds a path or agent name of B; a roll-up of two exports equals the sums of the parts and never prints a title, agent name or path, and drops an unknown field and a hand-made file with a wrong account; no session is less restricted than with one workspace.
+- Accept: with two fake workspaces, a test starts both, writes distinct cards, budgets, agents and folders, and checks that no output of A (board, report, export, notifications, error text) holds anything of B; a folder mapped twice or nested, and the same agent name for two workspaces, make the mapping refused; a folder that goes away or is re-linked while running only skips that folder, the other workspace's scan goes on and its limits file stays fresh; neither the error text of a refused mapping nor any other output of A holds a path or agent name of B; a roll-up of two exports equals the sums of the parts and never prints a title, agent name or path, and drops an unknown field and a hand-made file with a wrong account; no session whose hook names a workspace is less restricted than with one workspace.
 
 Steps 1 and 2 can run in parallel; step 3 starts after the export format of step 1 is in `SPEC.md`.
 
@@ -149,6 +149,10 @@ Steps 1 and 2 can run in parallel; step 3 starts after the export format of step
 6. How the roll-up reads exports: untrusted input, limits, regular files, where files are and their mode (section 4).
 7. The sentence about a single agent or card (section 4).
 8. The folder / agent → workspace mapping file, how it is compared (real path, device and inode), what makes it refused (what the file shows) and what only skips a folder (what shows at run time), that it is the one necessary exception to "never crosses", and that no output prints an entry that is not its own (section 3).
+9. The three kinds of export row are told apart by one field, `row`, with the values `usage`, `quality` and `pool`. Every row carries `export_version`, `account` and `row`, and a date: `day` on usage and quality rows, `week` (the local calendar date of that week's Monday, `YYYY-MM-DD`) on pool rows. Each kind has its own closed field list (section 7, step 1, with `week` added to the pool row); a row with a field outside its kind's list is rejected.
+10. When two mapped folders resolve to the same place, the one skipped is the one whose real location differs from what the mapping file recorded (the one whose link was changed); the one whose location did not change is read as usual. The mapping records, for each folder, the real path and the device and inode seen when it was approved (section 3).
+11. An account is decided by the mapping file only; a workspace config does not list accounts (section 2).
+12. A login that the mapping moved to another workspace, whose hook has not been reinstalled yet, is shown on the board as a problem and listed by `guard status`; the acceptance sentence reads: a session whose hook names a workspace is never less restricted than with one workspace (section 5, step 3).
 
 ## 9. Consequences
 
