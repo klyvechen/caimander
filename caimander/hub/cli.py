@@ -7,7 +7,7 @@ import sys
 
 from .. import i18n
 from ..i18n import t
-from . import aiseo, articles, pr, scan, schema, site
+from . import aiseo, articles, maintainers, pr, scan, schema, site
 
 
 _SAFE = re.compile(r"[^A-Za-z0-9._\-\[\]/]")
@@ -66,6 +66,40 @@ def _line(problem):
     return "%s: %s" % (file, t("hub.line", where=where, message=message) if where else message)
 
 
+def _owner_missing(data):
+    """True when there is somebody to trust (a maintainer or admin, or a bot user in hub/app.json) and CODEOWNERS is missing
+    or still has the placeholder: the five paths would then belong to nobody."""
+    try:
+        trusted = bool(data["admins"] or data["maintainers"]) or pr.bot_user_id() is not None
+    except (KeyError, TypeError, ValueError):
+        trusted = True
+    if not trusted:
+        return False
+    try:
+        with open("CODEOWNERS", encoding="utf-8") as f:
+            return "OWNER-LOGIN" in f.read()
+    except OSError:
+        return True
+
+
+def _check_maintainers(path, commit=None):
+    """Check the maintainers file (SPEC 15.8): the file itself, or, with a commit, the one stored in that commit (read as data)."""
+    if commit is None:
+        data, found = maintainers.load(path)
+    else:
+        data, found = maintainers.load_from_git(commit)
+    if data is not None and not found:
+        found = maintainers.validate(data)
+    if data is not None and not found and _owner_missing(data):
+        found = [(".", "hub.maint_owner")]
+    for where, key in found:
+        print("%s: %s" % (safe(maintainers.FILE), t("hub.line", where=where, message=t(key)) if where != "." else t(key)), file=sys.stderr)
+    if found:
+        return 1
+    print(t("hub.maint_ok", n=len(maintainers.ids(data))))
+    return 0
+
+
 def main(argv):
     i18n.set_lang(i18n.from_env())
     parser = argparse.ArgumentParser(prog="caimander hub", description=t("help.hub"))
@@ -74,6 +108,9 @@ def main(argv):
     checking.add_argument("path", nargs="?", default="workflows")
     checking.add_argument("--json", action="store_true")
     commands.add_parser("pr-check", help=t("help.hub_pr"))
+    keeping = commands.add_parser("check-maintainers", help=t("help.hub_maint"))
+    keeping.add_argument("file", nargs="?", default=maintainers.FILE)
+    keeping.add_argument("--from-git", metavar="COMMIT", help=t("help.hub_maint_git"))
     extracting = commands.add_parser("pr-extract", help=t("help.hub_pr_extract"))
     extracting.add_argument("dest", help=t("help.hub_pr_dest"))
     building = commands.add_parser("build", help=t("help.hub_build"))
@@ -93,6 +130,8 @@ def main(argv):
         for path, key in found:
             print("%s: %s" % (safe(path), t(key)), file=sys.stderr)
         return 1 if found else 0
+    if args.command == "check-maintainers":
+        return _check_maintainers(args.file, args.from_git)
     if args.command == "pr-extract":
         count, found, error = pr.extract_from_env(args.dest)
         if error:

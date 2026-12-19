@@ -35,8 +35,8 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **SPEC 15**: a pull request whose author **numeric id** equals the App id (a value in a file only the owner can change, for example `hub/app.json`) skips "the PR author is the workflow author" and instead requires exactly one changed file `workflows/<id>/workflow.json` and the SHA-256 in the PR text to equal the file's. Every other author keeps today's rules.
 - **SPEC 15 also gains the frame-marker rule** (ADR section 8): text that contains a begin or end frame line of SPEC 15.7, or anything that looks like one, fails `hub check`.
 - **Code**: `caimander/hub/pr.py` reads the id (env `PR_AUTHOR_ID`, `PR_BODY`), `caimander/hub/scan.py` gets the marker rule. i18n lines in both tables.
-- **Tests** (`tests/test_hub_pr.py`, `tests/test_hub_scan.py`): App id with one file and the right hash passes; wrong hash, a second file, another path, a deleted file fail; a user whose **login** equals the App's login but whose id differs gets today's rules; no id configured means no App at all; marker lines (exact, with spaces, in the other language, prefixed) fail; the existing corpus still passes.
-- **`hub/app.json` is created blank** (no App id): with no id there is no App, so nothing is trusted. It is filled only after S1 is merged **and the owner has copied the new workflow file** into `.github/workflows/`; until then the App path of `pr-check` cannot match anyone.
+- **Tests** (`tests/test_hub_pr.py`, `tests/test_hub_scan.py`): App id with one file and the right hash passes; wrong hash, a second file, another path, a deleted file fail; a user whose **login** equals the App's login but whose id differs gets today's rules, and so does a user with the right number whose type is `User` (the check needs type `Bot` and the bot user's id); no id configured means no App at all; marker lines (exact, with spaces, in the other language, prefixed) fail; the existing corpus still passes.
+- **`hub/app.json` is created blank** (`{"bot_user_id": null}`): with no id there is no App, so nothing is trusted. It is filled only after S1 is merged **and the owner has copied the new workflow file** into `.github/workflows/`; until then the App path of `pr-check` cannot match anyone.
 - **Depends on**: nothing.
 
 ### S1: CI reads only the base branch (ADR step 1b). Size S
@@ -48,9 +48,9 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 
 ### S2: `MAINTAINERS.json`, CODEOWNERS and the format check (ADR steps 2, part). Size S
 - **SPEC 15 (or 16)**: the file lists maintainers and admins by GitHub numeric id; a login may sit beside as a label; ids unique; admin implies maintainer.
-- **Code**: `hub check` validates the file (also from a PR that changes it); `CODEOWNERS` and a branch-protection note in `CONTRIBUTING`.
+- **Code**: `hub check` validates the file (also from a PR that changes it); `CODEOWNERS` as a mark for the five paths (a second code owner or a ruleset is the user's decision when there is a second writer, ADR section 13) and a note in `CONTRIBUTING`; `check-maintainers` fails when someone is trusted and `CODEOWNERS` still has the placeholder.
 - **Tests**: valid file; duplicate id, string id, negative, empty list, an unknown key, a login used as the id: each refused with one line and no echo of the value.
-- **CODEOWNERS covers**: `hub/app.json`, `MAINTAINERS.json`, `.github/`, `docs/hub-workflow.yml` and `CODEOWNERS` itself, all owned by the repository owner alone. **The owner confirms the branch protection by hand** (review by the code owner required, no bypass, no force pushes) and the card's report says what the settings page showed. A test cannot see GitHub's settings, so a text test only checks that the CODEOWNERS file lists those five paths.
+- **CODEOWNERS covers**: `hub/app.json`, `MAINTAINERS.json`, `.github/`, `docs/hub-workflow.yml` and `CODEOWNERS` itself, all owned by the repository owner alone. Today the owner is the only person who can merge, so this is a **mark**, not a lock (do not combine "require code-owner review" with "no bypass" with one person: it blocks every change). When a second person gets write access, the user chooses a second code owner or a ruleset for these five paths (ADR section 13, item 13). A text test checks that the CODEOWNERS file lists those five paths with one owner, and `check-maintainers` refuses the placeholder once somebody is trusted.
 - **Depends on**: nothing.
 
 ### S3: The service skeleton (ADR step 3, part). Size M

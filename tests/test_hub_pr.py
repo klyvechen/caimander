@@ -373,18 +373,18 @@ class AppTest(GitCase):
 
     def set_app(self, value):
         with open(self.app_file, "w") as f:
-            f.write(json.dumps({"app_id": value}))
+            f.write(json.dumps({"bot_user_id": value}))
 
     def sha(self, path):
         import hashlib
         with open(os.path.join(self.dir, path), "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()
 
-    def run_pr(self, sender_id=None, body=None, login="hub-bot[bot]", file="workflows/one/workflow.json"):
+    def run_pr(self, sender_id=None, body=None, login="hub-bot[bot]", file="workflows/one/workflow.json", kind="Bot"):
         head = self.git("rev-parse", "HEAD")
         body = "Approved by a maintainer.\nContent-SHA256: %s\n" % self.sha(file) if body is None else body
         env = {"PR_BASE": self.base, "PR_HEAD": head, "PR_AUTHOR": login, "PR_OWNER": "the-owner",
-               "PR_AUTHOR_ID": str(self.APP if sender_id is None else sender_id), "PR_BODY": body}
+               "PR_AUTHOR_ID": str(self.APP if sender_id is None else sender_id), "PR_AUTHOR_TYPE": kind, "PR_BODY": body}
         return pr.run_from_env(env, app_file=self.app_file)
 
     def test_the_app_with_one_file_and_the_right_hash_passes_whatever_the_file_says_about_its_author(self):
@@ -429,6 +429,12 @@ class AppTest(GitCase):
         found, error = self.run_pr(sender_id=7, login="hub-bot[bot]")
         self.assertEqual((None, [("workflows/one/workflow.json", "hub.pr_author")]), (error, found))   # the author rule, not the App path
 
+    def test_the_right_number_but_a_user_of_type_user_gets_the_ordinary_rules(self):
+        self.flow("one", "somebody-else")
+        self.commit("add")
+        for kind in ("User", "Organization", "", None, "bot"):
+            self.assertEqual([("workflows/one/workflow.json", "hub.pr_author")], self.run_pr(kind=kind)[0], kind)
+
     def test_with_no_id_configured_there_is_no_app(self):
         self.set_app(None)
         self.flow("one", "somebody-else")
@@ -440,7 +446,8 @@ class AppTest(GitCase):
     def test_a_broken_app_file_stops_the_check(self):
         self.flow("one", "x")
         self.commit("add")
-        for bad in ("{", '{"app_id": "424242"}', '{"app_id": true}', '{"app_id": 0}', '{"app_id": -3}', '{"app_id": 1.5}', "[]", "{}"):
+        for bad in ("{", '{"bot_user_id": "424242"}', '{"bot_user_id": true}', '{"bot_user_id": 0}', '{"bot_user_id": -3}', '{"bot_user_id": 1.5}',
+                    "[]", "{}", '{"app_id": 424242}', '{"bot_user_id": 424242, "bot_user_id": 7}', '{"bot_user_id": null, "bot_user_id": 424242}'):
             with open(self.app_file, "w") as f:
                 f.write(bad)
             self.assertEqual(([], "hub.pr_app_file"), self.run_pr(), bad)
@@ -453,4 +460,4 @@ class AppTest(GitCase):
 
     def test_the_repository_file_is_blank_and_valid(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        self.assertIsNone(pr.app_id(os.path.join(here, "hub", "app.json")))
+        self.assertIsNone(pr.bot_user_id(os.path.join(here, "hub", "app.json")))
