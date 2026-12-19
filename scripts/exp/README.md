@@ -19,3 +19,15 @@ The experiment folder (`--exp`, default the `exp/` folder next to the script; in
 | C | claude-opus-5-5 (pm, writes no code) | uiux (opus), dev (sonnet), qa (sonnet), reviewer (fable) |
 
 Limits per run: 50 million tokens (input + output + cache write, counted from the run's own transcripts once a minute; cache reads are not counted) ends it as `CAPPED`; 6 hours ends it as `WALL_LIMIT`. The first batch is one run of each group; the second batch (the other six) starts only when all three of the first ended without a harness error. Results: `~/runs/<group>-<n>.run.json` (group, number, models, start and end, tokens, end reason, and per stage the time it was sent, the time of its `DONE` and the token total) and `~/runs/summary.json`. No transcript text is read or kept. Exit code 0 all done, 2 a harness error or missing input, 3 stopped by `STOP`.
+
+## Low memory: slots, gate, second batch alone
+
+- `--max-parallel N`: at most N runs at the same time, the first batch included (0 = no limit).
+- Before every new run it reads free swap (`sysctl -n vm.swapusage`) and the memory pressure level
+  (`kern.memorystatus_vm_pressure_level`: normal / warn / critical). Free swap below `--swap-min` (300 MB) or a level other than
+  normal holds the start back and checks again every `--gate-interval` (120 s). Runs that are going are never stopped.
+  Each hold is one line on stdout and one entry in `summary.json` under `_waits` (time, run, free swap in MB, level; no other text).
+  `--start-gap` (10 s) is the pause after each start. Where the values cannot be read (not macOS) nothing is held back.
+- `--first-run K` numbers the runs from K (`A-K` to `A-<runs-per-group>`); with `--only-runs` all of them are one batch, so the
+  second batch can start alone: `run-all.sh --first-run 2 --only-runs`. An existing `summary.json` is kept and added to. An empty
+  run folder left by an earlier failed start is reused; a folder with files in it is still refused.

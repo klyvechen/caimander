@@ -98,6 +98,48 @@ def count_tokens(projects, run_dir):
     return sum(v[0] for v in last.values()), sorted({v[1] for v in last.values() if isinstance(v[1], str)})
 
 
+def _megabytes(value, unit):
+    return float(value) * {"K": 1 / 1024, "M": 1, "G": 1024}.get(unit.upper(), 1)
+
+
+def probe_resources():
+    """(free swap in MB, memory pressure as normal/warn/critical): numbers and a word from sysctl; None where it cannot be read
+    (not macOS), which does not hold anything back."""
+    swap = level = None
+    try:
+        out = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, timeout=10).stdout
+        m = re.search(r"free\s*=\s*([0-9.]+)\s*([KMG])", out)
+        swap = _megabytes(m.group(1), m.group(2)) if m else None
+        out = subprocess.run(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"], capture_output=True, text=True,
+                             timeout=10).stdout.strip()
+        level = {"1": "normal", "2": "warn", "4": "critical"}.get(out)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return swap, level
+
+
+def gate_wait(control, group, number):
+    """Blocks until it is fine to start one more run (enough free swap, pressure normal); False when STOP came first.
+    Runs that are going are never touched. Every check that holds a start back is one line on stdout and in summary.json."""
+    args = control.args
+    while True:
+        swap, level = probe_resources()
+        low = swap is not None and swap < args.swap_min
+        if not low and level in (None, "normal"):
+            return True
+        line = {"at": now(), "run": "%s-%d" % (group, number), "swap_free_mb": None if swap is None else round(swap),
+                "pressure": level or "unknown"}
+        print("exp-runner: waiting to start %s: swap_free_mb=%s pressure=%s" % (line["run"], line["swap_free_mb"], line["pressure"]),
+              flush=True)
+        control.log_wait(line)
+        waited = 0.0
+        while waited < args.gate_interval:
+            if control.stopped():
+                return False
+            time.sleep(min(args.tick, args.gate_interval))
+            waited += args.tick
+
+
 def write_json(path, data):
     fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".run-", suffix=".tmp")
     with os.fdopen(fd, "w") as f:
@@ -150,6 +192,25 @@ class Control:
         self.stop_file = os.path.join(args.control, "STOP")
         self.lock = threading.Lock()
         self.live = {}   # run name -> Popen
+        self.summary_path = os.path.join(args.runs, "summary.json")
+        self.summary = {}
+        try:  # what an earlier start left (its runs stay in the summary)
+            with open(self.summary_path) as f:
+                loaded = json.load(f)
+            self.summary = loaded if isinstance(loaded, dict) else {}
+        except (OSError, ValueError):
+            pass
+        self.summary["_waits"] = []
+
+    def log_wait(self, line):
+        with self.lock:
+            self.summary["_waits"] = (self.summary.get("_waits", []) + [line])[-200:]
+            write_json(self.summary_path, self.summary)
+
+    def record(self, name, record):
+        with self.lock:
+            self.summary[name] = record
+            write_json(self.summary_path, self.summary)
 
     def stopped(self):
         return os.path.exists(self.stop_file)
@@ -179,9 +240,12 @@ def kill(proc):
 
 def prepare(args, group, number):
     run_dir = os.path.join(args.runs, "%s-%d" % (group, number))
-    if os.path.exists(run_dir):
+    if os.path.isdir(run_dir) and not os.listdir(run_dir):
+        pass  # the empty folder an earlier start left behind when it failed before it copied anything
+    elif os.path.exists(run_dir):
         raise RuntimeError("run folder exists: %s-%d" % (group, number))
-    os.makedirs(run_dir)
+    else:
+        os.makedirs(run_dir)
     for name in ("STAGE1.md",) + FILES:
         shutil.copy(os.path.join(args.exp, name), run_dir)
     git(run_dir, "init", "-q")
@@ -267,14 +331,37 @@ def run_one(control, group, number, results):
         record["tokens"], record["models_seen"] = count_tokens(args.projects, run_dir)
         write_json(os.path.join(args.runs, "%s.run.json" % name), record)
     results[name] = record
+    control.record(name, record)
 
 
 def run_batch(control, items):
+    """Starts the runs one by one: a free slot (--max-parallel), then the memory gate, then a pause; waits for all of them."""
+    args = control.args
+    slots = threading.Semaphore(args.max_parallel if args.max_parallel > 0 else 10 ** 6)
     results, threads = {}, []
+
+    def work(group, number):
+        try:
+            run_one(control, group, number, results)
+        finally:
+            slots.release()
     for group, number in items:
-        t = threading.Thread(target=run_one, args=(control, group, number, results), daemon=True)
-        t.start()
-        threads.append(t)
+        while not slots.acquire(timeout=args.tick):
+            if control.stopped():
+                break
+        else:
+            if control.stopped() or not gate_wait(control, group, number):
+                slots.release()
+                break
+            t = threading.Thread(target=work, args=(group, number), daemon=True)
+            t.start()
+            threads.append(t)
+            for _ in range(int(args.start_gap / args.tick) if args.tick else 0):
+                if control.stopped():
+                    break
+                time.sleep(args.tick)
+            continue
+        break
     for t in threads:
         while t.is_alive():
             t.join(1)
@@ -310,6 +397,12 @@ def main(argv=None):
     p.add_argument("--poll", type=float, default=POLL_SECONDS, help="seconds between two counts of tokens")
     p.add_argument("--tick", type=float, default=1.0)
     p.add_argument("--groups", default="".join(GROUPS))
+    p.add_argument("--max-parallel", type=int, default=0, help="at most this many runs at the same time (0: no limit)")
+    p.add_argument("--swap-min", type=float, default=300, help="do not start a run while free swap is below this many MB")
+    p.add_argument("--gate-interval", type=float, default=120, help="seconds between two checks while a start is held back")
+    p.add_argument("--start-gap", type=float, default=10, help="seconds to wait after a start before the next one")
+    p.add_argument("--first-run", type=int, default=1, metavar="K", help="number the runs from K: A-K ... A-<runs-per-group>")
+    p.add_argument("--only-runs", action="store_true", help="start every selected run as one batch (do not hold the later ones back)")
     args = p.parse_args(argv)
     args.base_cmd = [sys.executable, os.path.abspath(__file__), "--fake-agent"] if args.dry_run else [args.claude]
     args.exp, args.runs, args.control, args.projects = (os.path.abspath(x) for x in (args.exp, args.runs, args.control,
@@ -321,10 +414,14 @@ def main(argv=None):
     os.makedirs(args.runs, exist_ok=True)
     control = Control(args)
     groups = [g for g in args.groups if g in GROUPS]
-    first = [(g, 1) for g in groups]
-    rest = [(g, n) for n in range(2, args.runs_per_group + 1) for g in groups]
+    k = max(1, args.first_run)
+    numbers = list(range(k, args.runs_per_group + 1))
+    if args.only_runs:
+        batches = [[(g, n) for n in numbers for g in groups]]
+    else:
+        batches = [[(g, k) for g in groups if numbers], [(g, n) for n in numbers[1:] for g in groups]]
     all_results = {}
-    for batch in (first, rest):
+    for batch in batches:
         if control.stopped():
             break
         if not batch:
@@ -332,9 +429,7 @@ def main(argv=None):
         all_results.update(run_batch(control, batch))
         if any(r["end_reason"] == "HARNESS_ERROR" for r in all_results.values()):
             print("exp-runner: a harness error in this batch; no more runs are started", file=sys.stderr)
-            write_json(os.path.join(args.runs, "summary.json"), all_results)
             return 2
-    write_json(os.path.join(args.runs, "summary.json"), all_results)
     for name in sorted(all_results):
         r = all_results[name]
         print("%s %s tokens=%d" % (name, r["end_reason"], r["tokens"]))

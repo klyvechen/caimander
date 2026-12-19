@@ -1,5 +1,7 @@
 """The experiment runner, driven by its fake agent (no claude is called)."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -30,10 +32,18 @@ class Base(unittest.TestCase):
                 f.write("# " + name)
         self.runs, self.control, self.projects = (os.path.join(self.tmp, d) for d in ("runs", "control", "projects"))
         os.makedirs(self.control)
+        self.resources = [(5000.0, "normal")]  # what the probe says; the last entry repeats
+        patcher = mock.patch.object(runner, "probe_resources", side_effect=self.probe)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def probe(self):
+        return self.resources.pop(0) if len(self.resources) > 1 else self.resources[0]
 
     def go(self, *extra, env=None):
         argv = ["--dry-run", "--exp", self.exp, "--runs", self.runs, "--control", self.control,
-                "--projects", self.projects, "--poll", "0.1", "--tick", "0.05"] + list(extra)
+                "--projects", self.projects, "--poll", "0.1", "--tick", "0.05", "--start-gap", "0",
+                "--gate-interval", "0.2"] + list(extra)
         with mock.patch.dict(os.environ, env or {}):
             return runner.main(argv)
 
@@ -186,6 +196,73 @@ class PartsTest(Base):
             f.write("Custom qa card.\n")
         b = runner.command(["claude"], "B", "sid", False, "p", self.exp)
         self.assertEqual("Custom qa card.", json.loads(b[b.index("--agents") + 1])["qa"]["prompt"])
+
+
+class LoadTest(Base):
+    def test_max_parallel_never_has_more_runs_going_than_allowed(self):
+        peak, going, lock = [0], [0], threading.Lock()
+        real = runner.run_one
+
+        def counting(control, group, number, results):
+            with lock:
+                going[0] += 1
+                peak[0] = max(peak[0], going[0])
+            try:
+                time.sleep(0.15)
+                real(control, group, number, results)
+            finally:
+                with lock:
+                    going[0] -= 1
+        with mock.patch.object(runner, "run_one", counting):
+            self.assertEqual(0, self.go("--max-parallel", "2"))
+        self.assertEqual(2, peak[0])
+        self.assertEqual(9, len([n for n in os.listdir(self.runs) if n.endswith(".run.json")]))
+
+    def test_low_swap_or_pressure_holds_a_start_back_and_logs_numbers_only(self):
+        self.resources = [(120.0, "normal"), (900.0, "warn"), (900.0, "critical"), (900.0, "normal")]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, self.go("--runs-per-group", "1", "--groups", "A"))
+        waits = [l for l in out.getvalue().splitlines() if "waiting to start A-1" in l]
+        self.assertEqual(3, len(waits))
+        self.assertIn("swap_free_mb=120 pressure=normal", waits[0])
+        self.assertIn("pressure=critical", waits[2])
+        with open(os.path.join(self.runs, "summary.json")) as f:
+            summary = json.load(f)
+        self.assertEqual(3, len(summary["_waits"]))
+        self.assertEqual({"at", "run", "swap_free_mb", "pressure"}, set(summary["_waits"][0]))
+        self.assertEqual("COMPLETE", summary["A-1"]["end_reason"])
+
+    def test_stop_while_waiting_starts_nothing(self):
+        self.resources = [(10.0, "critical")]
+        with open(os.path.join(self.control, "STOP"), "w") as f:
+            f.write("")
+        self.go("--runs-per-group", "1", "--groups", "A")
+        self.assertFalse(os.path.exists(os.path.join(self.runs, "A-1")))
+
+    def test_first_run_numbers_from_k_and_only_runs_makes_one_batch(self):
+        self.assertEqual(0, self.go("--first-run", "2", "--only-runs"))
+        names = sorted(n[:-9] for n in os.listdir(self.runs) if n.endswith(".run.json"))
+        self.assertEqual(["A-2", "A-3", "B-2", "B-3", "C-2", "C-3"], names)
+        self.assertFalse(os.path.exists(os.path.join(self.runs, "A-1")))
+
+    def test_a_second_start_keeps_the_first_ones_summary_and_an_empty_leftover_folder_is_fine(self):
+        self.assertEqual(0, self.go("--runs-per-group", "1"))
+        os.makedirs(os.path.join(self.runs, "A-2"))
+        self.assertEqual(0, self.go("--first-run", "2", "--runs-per-group", "2", "--only-runs"))
+        with open(os.path.join(self.runs, "summary.json")) as f:
+            self.assertTrue({"A-1", "B-1", "C-1", "A-2", "B-2", "C-2"} <= set(json.load(f)))
+
+
+class ProbeTest(unittest.TestCase):
+    def test_reads_free_swap_and_the_pressure_word(self):
+        outs = iter(["total = 14336.00M  used = 13302.44M  free = 1.50G  (encrypted)\n", "4\n"])
+        with mock.patch.object(runner.subprocess, "run", lambda *a, **k: mock.Mock(stdout=next(outs))):
+            self.assertEqual((1536.0, "critical"), runner.probe_resources())
+
+    def test_a_machine_without_the_values_holds_nothing_back(self):
+        with mock.patch.object(runner.subprocess, "run", side_effect=OSError):
+            self.assertEqual((None, None), runner.probe_resources())
 
 
 if __name__ == "__main__":
