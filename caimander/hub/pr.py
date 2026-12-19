@@ -11,8 +11,9 @@ SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def changed(base, head, run=subprocess.run):
-    """[(status, path)] of the files that differ between two commits (names only; no content is read)."""
-    out = run(["git", "diff", "--name-status", "--no-renames", "-z", base, head], capture_output=True, check=True).stdout
+    """[(status, path)] of the files the head changed since it left the base (three dots: what main did meanwhile is not the
+    pull request's doing); names only, no content is read."""
+    out = run(["git", "diff", "--name-status", "--no-renames", "-z", base + "..." + head], capture_output=True, check=True).stdout
     parts = out.decode("utf-8", "replace").split("\0")
     return [(parts[i], parts[i + 1]) for i in range(0, len(parts) - 1, 2)]
 

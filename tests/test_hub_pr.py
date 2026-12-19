@@ -88,6 +88,16 @@ class PrTest(unittest.TestCase):
         self.commit("code only")
         self.assertEqual(([], None), self.check("some-person"))
 
+    def test_main_moving_on_is_not_the_pull_requests_doing(self):
+        self.git("checkout", "-q", "-b", "topic")
+        self.flow("one", "some-person")
+        topic = self.commit("add")
+        self.git("checkout", "-q", "-")
+        self.write("caimander/new.py", "print(3)")  # main goes on while the pull request waits
+        main = self.commit("main moves")
+        env = {"PR_BASE": main, "PR_HEAD": topic, "PR_AUTHOR": "some-person", "PR_OWNER": "o"}
+        self.assertEqual(([], None), pr.run_from_env(env))
+
     def test_a_deleted_workflow_is_allowed_by_this_rule(self):
         self.flow("one", "someone-else")
         self.base = self.commit("seed")
