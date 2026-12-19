@@ -248,3 +248,27 @@ PM 的預測（根據一般經驗，不是資料）：
 6. **反方可能：** 單人 Opus 不需要溝通與轉述，可能與 C 相當甚至更好；B 速度很快可能代表草率，也可能是題目對它不難。
 
 文章最後要對照這些預測與實際結果，猜錯的也照寫。
+
+## 12. 第一批之後對隱藏測試的修改（v2）
+
+寫於 **2026-12-19T22:05:28+08:00**。第一批（A-1、B-1；C-1 作廢）用原本的測試（**v1**）評分之後，實驗者讀了失敗的測試，找出十個「一組可能沒有錯卻被判失敗」的原因。這表示測試是在**看過第一批成績之後**才改的。為了不讓它造成偏誤：
+
+1. 實驗者把每個原因列出來，附原文、測試斷言與兩種解讀，**不寫是哪一組失敗**。
+2. 另一個模型（Fable 5.2）**只讀 STAGE1 到 STAGE3**，不看測試、不看組別、不看實驗者的意見，逐項判斷題目是否真的允許兩種解讀。答案：十項都可以改，其中六項題目含糊，四項是斷言超出題目。
+3. 只改這十點，一律採「**合理的答案都接受**」，對所有組同樣套用，接受範圍如下表。
+4. **v1 原封不動保留**（SHA-256 在 `SHA256SUMS`）。文章對第一批**同時**報 v1 與 v2 兩套分數。**之後每次執行一律用 v2 評分。**
+
+| # | 測試 | 情況 | v2 接受 | 判定 |
+|---|---|---|---|---|
+| C1 | `billing/q_range_missing` | 讀數裡不存在的電錶 id | 422 `unknown_meter` 或 404（同屋主另一物件的電錶仍是 422） | 題目含糊 |
+| C2 | `billing/receipt_escape` | 頁面自己的同源 `<script>`、`<b>`、`<img>` | 允許；只斷言資料文字有跳脫、沒有 `on…` 屬性、沒有外部來源 | 測試斷言超出題目 |
+| C3 | `billing/periods_listing` | 房客查不是他的物件的期間 | 404 或 200 空清單；兩者都不能洩漏任何期間 | 題目含糊 |
+| C4 | `billing/amend_rules` | 對草稿期間 `amend` | 任何 4xx，不比對代碼；期間仍是 `draft`、revision 沒變 | 測試斷言超出題目 |
+| C5 | `billing/ui_alerts_and_describedby` | 沒有輸入欄位的表單裡的 `role="alert"` | 不要求 `aria-describedby`；有輸入欄位的表單照舊檢查 | 測試斷言超出題目 |
+| C6 | `owners/notification_routes_stay_in_scope_and_role` | 代管讀 `GET /api/notification-rules` | 200 或 403；`PUT` 仍是 403 | 題目含糊 |
+| C7 | `rent/field_validation` | `due_day: null` | 任何 4xx，或接受並存成預設值 1；不可存成 null、不可 500 | 題目含糊 |
+| C8 | `notify/overdue_latest_only_when_tick_is_late`, `overdue_every_days_custom`, `overdue_deferred_by_quiet_time` | 安靜時段內的第一次 tick | 前幾天的通知可以馬上產生，或安靜時段結束後才產生；當天 09:00 的通知在 07:00 不可產生 | 題目含糊 |
+| C9 | `notify/regenerate_after_sent_keeps_sent_and_new_revision_is_notified` | 重新產生帳單後，已送出的舊通知的 in-app 副本 | `voided` true 或 false；未送出的仍須作廢；已送出的 outbox 列維持 `sent` | 題目含糊 |
+| C10 | `notify/ui_notifications_owner_and_caretaker_page` | 屋主頁面的 outbox 列 | 用任何方式、任何語言標出種類與狀態即可；列若由同源 script 畫出，就改查 API 清單 | 測試斷言超出題目 |
+
+v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 `SHA256SUMS`。參考程式通過全部 190 項 v2 測試。第 5 節的變異檢查是在 v1 上做的，**沒有**對 v2 重跑，所以只有較嚴的 v1 斷言才抓得到的變異版現在可能存活（主要是安靜時段、重新產生、頁面這幾類測試）。

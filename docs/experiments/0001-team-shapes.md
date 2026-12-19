@@ -261,3 +261,27 @@ The project manager's predictions (from general experience, not from data):
 6. **What could prove this wrong:** a single Opus agent needs no talking and no relaying, so it may equal or beat C; B being fast may mean it is careless, or may mean the task is not hard for it.
 
 The article ends by setting these predictions against the actual results, including the ones that were wrong.
+
+## 12. Changes to the hidden tests after the first batch (v2)
+
+Written at **2026-12-19T22:05:28+08:00**. After the first batch (A-1, B-1; C-1 is void) was scored with the original tests (**v1**), the experimenter read the failing tests and found ten reasons why a group could fail a test without being wrong by the text. This means the tests were changed **after the first-batch scores were seen**. To keep that from biasing the result:
+
+1. The experimenter listed each reason with the original text, the test's assertion and the two readings, **without saying which group failed**.
+2. A separate model (Fable 5.2) read **only STAGE1 to STAGE3**, not the tests, not the groups, not the experimenter's opinion, and said for each whether the text really allows two readings. Its answer: all ten may be changed, six are ambiguous and four are assertions that go beyond the text.
+3. Only those ten points were changed, each by the rule **"every reasonable answer is accepted"**, for every group the same way. Its accepted range is the table below.
+4. **v1 is kept unchanged** (its SHA-256 are in `SHA256SUMS`). The article gives **both** scores for the first batch, v1 and v2. **Every later run is scored with v2.**
+
+| # | Test | Case | v2 accepts | Judged |
+|---|---|---|---|---|
+| C1 | `billing/q_range_missing` | a reading for a meter id that does not exist | 422 `unknown_meter` or 404 (a meter of another property of the same owner stays 422) | ambiguous |
+| C2 | `billing/receipt_escape` | the page's own same-origin `<script>`, `<b>`, `<img>` | allowed; only the planted data text must be escaped, no `on…` attribute, no external origin | the test asked more than the text |
+| C3 | `billing/periods_listing` | a tenant asks for the periods of a property that is not his | 404 or 200 with an empty list; either way no period leaks | ambiguous |
+| C4 | `billing/amend_rules` | `amend` on a draft period | any 4xx, no code compared; the period stays `draft`, revision unchanged | the test asked more than the text |
+| C5 | `billing/ui_alerts_and_describedby` | a `role="alert"` in a form that has no input field | no `aria-describedby` required there; forms with an input field are checked as before | the test asked more than the text |
+| C6 | `owners/notification_routes_stay_in_scope_and_role` | a caretaker reads `GET /api/notification-rules` | 200 or 403; `PUT` stays 403 | ambiguous |
+| C7 | `rent/field_validation` | `due_day: null` | any 4xx, or accepted and stored as the default 1; not stored as null, not a 500 | ambiguous |
+| C8 | `notify/overdue_latest_only_when_tick_is_late`, `overdue_every_days_custom`, `overdue_deferred_by_quiet_time` | a first tick inside the quiet time | the notices of earlier days are made at once, or only after the quiet time ends; a notice due at 09:00 of the same day is not made at 07:00 | ambiguous |
+| C9 | `notify/regenerate_after_sent_keeps_sent_and_new_revision_is_notified` | the in-app copy of a notice that was already sent, after a regenerate | `voided` true or false; not-yet-sent ones must still be voided; the sent outbox row stays `sent` | ambiguous |
+| C10 | `notify/ui_notifications_owner_and_caretaker_page` | the outbox rows on the owner's page | kind and status shown in any way and any language; if the rows are drawn by a same-origin script, the API list is checked instead | the test asked more than the text |
+
+The v2 files (`hidden-v2/hidden_*.py`) and the archive have their own SHA-256 in `SHA256SUMS`. The reference program passes all 190 v2 tests. The mutation checks of section 5 were made on v1; they were **not** rerun on v2, so a mutant that only the stricter v1 assertions caught may now live (these are the quiet-time, regenerate and page tests).
