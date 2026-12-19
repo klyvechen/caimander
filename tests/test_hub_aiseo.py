@@ -33,9 +33,6 @@ class Case(unittest.TestCase):
     def build(self, workflows=None, with_faq=True, arts=None):
         out = os.path.join(self.tmp, "site")
         os.makedirs(out, exist_ok=True)
-        with open(os.path.join(ROOT, "site", "404.html"), encoding="utf-8") as f, \
-                open(os.path.join(out, "404.html"), "w", encoding="utf-8") as g:
-            g.write(f.read())
         if arts is None:
             arts = articles.load(os.path.join(ROOT, "articles"))
         site.build(workflows if workflows is not None else [demo()], out, TEMPLATES, REPO, BASE, arts, faq() if with_faq else None)
@@ -129,23 +126,20 @@ class PagesTest(Case):
     def ld(self, page):
         return json.loads(re.search(r'ld\+json">(.*?)</script>', page, re.S).group(1))
 
-    def test_every_generated_page_has_a_faq_page_next_to_its_own_json_ld(self):
+    def test_the_faq_page_is_only_on_the_faq_pages(self):
         out = self.build()
         for rel in ("workflows/index.html", "workflows/software-squad/index.html", "articles/index.html",
                     "articles/roommeter/index.html", "zh/workflows/software-squad/index.html"):
-            graph = self.ld(self.read(out, rel))["@graph"]
-            types = [g["@type"] for g in graph]
-            self.assertIn("FAQPage", types, rel)
-            self.assertEqual(2, len(types))
-            faq_page = graph[types.index("FAQPage")]
-            self.assertEqual(10, len(faq_page["mainEntity"]))
-        zh = [g for g in self.ld(self.read(out, "zh/workflows/index.html"))["@graph"] if g["@type"] == "FAQPage"][0]
-        self.assertRegex(zh["mainEntity"][0]["name"], r"[一-鿿]")
-
-    def test_no_faq_file_means_no_faq_page(self):
-        page = self.read(self.build(with_faq=False), "workflows/software-squad/index.html")
-        self.assertNotIn("FAQPage", page)
-        self.assertEqual("HowTo", self.ld(page)["@type"])
+            page = self.read(out, rel)
+            self.assertNotIn("FAQPage", page, rel)
+            self.assertNotIn("@graph", page, rel)
+        self.assertEqual("HowTo", self.ld(self.read(out, "workflows/software-squad/index.html"))["@type"])
+        for rel, key in (("site/faq/index.html", "en"), ("site/zh/faq/index.html", "zh")):
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+                static = self.ld(f.read())
+            self.assertEqual("FAQPage", static["@type"])
+            self.assertEqual([i["q"][key] for i in faq()["items"]], [q["name"] for q in static["mainEntity"]])
+            self.assertEqual([i["a"][key].replace("`", "") for i in faq()["items"]], [q["acceptedAnswer"]["text"] for q in static["mainEntity"]])
 
     def test_the_static_faq_page_and_the_json_say_the_same_questions(self):
         static = self.ld(open(os.path.join(ROOT, "site", "faq", "index.html"), encoding="utf-8").read())

@@ -188,11 +188,11 @@ def sitemap(out, base, dated, skip=()):
     return "\n".join(lines) + "\n"
 
 
-def _follow_base(path, base):
-    """The 404 page cannot use relative links (it is served from any depth): its address and its /caimander/ paths are written for
-    one site, so they are made again for this base. A page that is not there is left alone."""
+def _follow_base(source, path, base):
+    """site/templates/404.html to <out>/404.html. The page cannot use relative links (it is served from any depth): its address and
+    its /caimander/ paths are written for one site, so they are made again for this base. No such template: no 404 page."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(source, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         return
@@ -227,7 +227,7 @@ def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None):
     pages.update(more)
     dated.update(more_dated)
     from . import aiseo
-    pages = aiseo.decorate(pages, faq, base)
+    pages = aiseo.decorate(pages, base)
     pages.update(aiseo.files(ordered, sorted(article_list, key=lambda a: a["id"]), base, faq))
     for prefix in ("", "zh/"):
         for part in ("workflows", "articles"):
@@ -242,7 +242,7 @@ def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
-        _follow_base(os.path.join(out, "404.html"), base)
+        _follow_base(os.path.join(templates_dir, "404.html"), os.path.join(out, "404.html"), base)
         with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
             f.write(sitemap(out, base, dated, skip))
     except (OSError, UnicodeError):  # a fixed message: the error text could carry a path or a piece of a workflow

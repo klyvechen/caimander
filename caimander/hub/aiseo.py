@@ -1,5 +1,5 @@
 """Files for other AI systems (SPEC section 15.7): llms.txt and llms-full.txt, workflows/index.json, robots.txt, a Markdown twin of
-every workflow and article page, and a FAQPage in the JSON-LD of every generated page.
+every workflow and article page, and (the FAQ itself is in `llms-full.txt`).
 
 The text of a workflow is written by a stranger. Wherever it is copied into a file an AI will read, it sits between two fixed
 lines, every line of it starts with "| " (so no line of it can look like one of those two lines), and the explanation that it is
@@ -13,7 +13,6 @@ from . import schema
 
 BOTS = ("GPTBot", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "OAI-SearchBot", "CCBot")
 LANGS = (("en", "en", ""), ("zh", "zh-Hant", "zh/"))  # (key in a file, html lang, folder prefix)
-LD = re.compile(r'(<script type="application/ld\+json">)(.*?)(</script>)', re.S)
 DETAIL = re.compile(r"((?:zh/)?(?:workflows|articles)/[a-z0-9-]+/)index\.html")
 EDGE = "===="
 
@@ -137,35 +136,12 @@ def robots(base):
     return "\n".join(lines + ["Sitemap: %s/sitemap.xml" % base, ""])
 
 
-def faq_page(faq, lang):
-    return {"@type": "FAQPage", "inLanguage": lang,
-            "mainEntity": [{"@type": "Question", "name": i["q"][lang_key(lang)],
-                            "acceptedAnswer": {"@type": "Answer", "text": i["a"][lang_key(lang)]}} for i in faq["items"]]}
-
-
-def lang_key(lang):
-    return "zh" if lang.startswith("zh") else "en"
-
-
-def with_faq(page, faq, lang):
-    """The page with a FAQPage next to what its JSON-LD already says (one graph)."""
-    def join(match):
-        try:
-            data = json.loads(match.group(2))
-        except ValueError:
-            return match.group(0)
-        context = data.pop("@context", "https://schema.org")
-        return match.group(1) + _json({"@context": context, "@graph": [data, faq_page(faq, lang)]}) + match.group(3)
-    return LD.sub(join, page, count=1)
-
-
-def decorate(pages, faq, base):
-    """Pages with the Markdown alternate link (workflow and article pages) and the FAQPage (every generated page)."""
+def decorate(pages, base):
+    """Pages with the Markdown alternate link (workflow and article pages). The FAQPage is on the FAQ pages only (written by hand
+    in site/faq, and a test holds its questions to design/faq.json); on a page that does not show the answers it would be against
+    the search engines' rules."""
     out = {}
     for rel, text in pages.items():
-        lang = "zh-Hant" if rel.startswith("zh/") else "en"
-        if faq:
-            text = with_faq(text, faq, lang)
         found = DETAIL.fullmatch(rel)
         if found:
             link = '<link rel="alternate" type="text/markdown" href="%s">\n' % _url(base, "", found.group(1) + "index.md")
