@@ -224,6 +224,8 @@ table.cfg td,table.cfg th{text-align:left}
 .fig h3{font-size:18px;margin:0}
 .legend{list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0 0!important;padding:0!important;font-size:14px;color:var(--ink2)}
 .legend b{color:var(--ink)}
+.legend li{margin:0!important;display:flex;align-items:center;gap:5px}
+.legend .sw{margin-right:0}
 svg.chart{display:block;width:100%;max-width:560px;height:auto;margin-top:8px;font:13px var(--sans)}
 svg.chart .grid{stroke:var(--line);stroke-width:1}
 svg.chart .base{stroke:var(--ink3);stroke-width:1}
@@ -234,6 +236,10 @@ svg.chart .sn{font-weight:600;fill:var(--ink)}
 svg.chart .na{fill:var(--ink3);text-anchor:middle;font-style:italic}
 svg.chart .run{fill:var(--ink);stroke:#fff;stroke-width:1.5}
 svg.chart .run.pilot{fill:#fff;stroke:var(--ink);stroke-width:2}
+svg.chart .ring{fill:#fff;stroke-width:2.5}
+svg.chart .vl{font:600 12px/1 var(--mono);fill:var(--ink);text-anchor:middle}
+.sw.ring{background:#fff;border:2.5px solid;border-radius:50%;width:11px;height:11px}
+.sw.ring.sw-A{border-color:#257de0}.sw.ring.sw-B{border-color:#00a19a}.sw.ring.sw-C{border-color:#6a4ce2}
 .fig .caveat{display:block;color:var(--warn);font-weight:600}
 table.corr td,table.corr th{white-space:normal;text-align:left;vertical-align:top;min-width:8em}
 table.corr td:first-child,table.corr th:first-child{min-width:0;font-family:var(--mono)}
@@ -244,7 +250,7 @@ svg.chart .smp{fill:var(--ink2);font-weight:600;font-size:12px}
 .fig .caveat{display:block;color:var(--warn);font-weight:600}
 .numbers{margin-top:10px}
 .numbers summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--teal)}
-@media (max-width:600px){.method dl>div{grid-template-columns:1fr;gap:2px}.fig{padding:12px}svg.chart{font-size:16px}svg.chart .smp{font-size:14px}}
+@media (max-width:600px){.method dl>div{grid-template-columns:1fr;gap:2px}.fig{padding:12px}svg.chart{font-size:16px}svg.chart .smp{font-size:14px}svg.chart .vl{font-size:15px}}
 
 /* definition and FAQ */
 .defn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px}

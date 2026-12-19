@@ -228,8 +228,21 @@ class PilotAndCorrectionsTest(Case):
         page = self.page(self.build(data), "articles/roommeter/index.html")
         self.assertIn("No hidden test was changed.", page)
 
+    def test_only_pilot_runs_draw_rings_without_a_mean(self):
+        data = sample()
+        data["pilot_runs"] = 1
+        for m in data["metrics"]:
+            for g in m["runs"]:
+                m["runs"][g] = [r[:1] if r else r for r in m["runs"][g]]
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        self.assertNotIn("<path d=", page)  # no bars
+        self.assertIn('class="ring"', page)
+        self.assertIn("there is no mean, and one run cannot rank the setups", page)
+        self.assertNotIn('<th scope="col">Mean</th>', page)
+        self.assertIn('class="sw ring sw-A"', page)
+
     def test_bad_pilot_runs_or_corrections_are_refused(self):
-        for change in (lambda d: d.update(pilot_runs=3), lambda d: d.update(pilot_runs=-1), lambda d: d.update(pilot_runs=True),
+        for change in (lambda d: d.update(pilot_runs=4), lambda d: d.update(pilot_runs=-1), lambda d: d.update(pilot_runs=True),
                        lambda d: d["corrections"][0].update(id="X1"), lambda d: d["corrections"].append(copy.deepcopy(d["corrections"][0])),
                        lambda d: d["corrections"][0].pop("reason")):
             data = sample()
