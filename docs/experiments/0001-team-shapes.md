@@ -1,0 +1,209 @@
+# Experiment 0001: does the shape of the team change the result?
+
+- Status: method only (nothing has been run; the budget is the user's decision)
+- Chinese version: [0001-team-shapes.zh-TW.md](0001-team-shapes.zh-TW.md) (kept in step with this file; same section numbers)
+- Files next to this one, in `0001-team-shapes/`: `STAGE1.md`, `STAGE2.md`, `STAGE3.md` (the task in three parts), `harness.py` and `public_tests.py`
+  (the fifteen tests every group may run). The hidden tests and the reference program are **not** in this repository (section 5).
+- Only made-up names appear here (`demo-pm`, `acme`, `<exp-home>`). No real project name and no usage number is written in this file.
+
+## 1. Question and the task
+
+**Question.** Several agents with different roles build the same program. Does the combination of roles change what comes out
+(accepted behaviour, problems found by a blind review, rework) and what it costs (tokens, time)? This is a **case study with
+three groups and three runs each**. It is not a proof (section 4, rule 5).
+
+**The task** is `roommeter` (`0001-team-shapes/STAGE1.md` to `STAGE3.md`): bills for a shared house. A landlord rents suites in groups; the program
+works out each tenant's electricity from meter readings (own meter, shared common meter), with summer and non-summer prices,
+tiers that scale with the days of a period, meter roll-over and replacement, move-in and move-out in the middle of a period,
+whole-yuan splitting that must add up, settled periods that cannot be changed silently; then rent, deposit, contracts,
+other fees, invoices, notifications to tenants that must not repeat, and safety (two roles, CSRF, XSS, SQL injection, one tenant
+never seeing another's money). It was chosen because it has many small rules that are easy to get slightly wrong and
+checkable by tests, and parts (a web page, a safety review, a notification scheduler) that a team can split. It is a real need
+of the user, but **all data in the experiment is made up**: no real house, tenant, address, phone or ID number, and no real meter reading appears anywhere (the repository's `scripts/precheck.py`
+refuses text shaped like an ID number, a mobile number or a street address, as well as paths, keys and e-mail addresses).
+
+**The task is given in three parts, one after the other** (not all at once, and not as one task with a change in the middle):
+
+| Part | File | What it adds |
+|---|---|---|
+| 1 | `STAGE1.md` | the core electricity: owners, properties, suites, tenants; start and end readings, roll-over and replacement; own and common (person-day) electricity; summer and non-summer (default: a flat price per kWh; tiers can be switched on per property); a period across the summer line; the odd-yuan rule; the receipt page; CSV; the roles owner, caretaker and tenant; a **web interface** |
+| 2 | `STAGE2.md` | the money: rent, deposit, contracts (no overlap, expiry reminder), other fees, one invoice per month, settled periods that can only be amended, legal warnings, minimal personal data; more pages |
+| 3 | `STAGE3.md` | notifications (never twice, quiet hours, correction voids the old one, `overdue` cannot be switched off, retries, outbox) **and the change "add water, billed once every two months"**; more pages |
+
+A group starts with `STAGE1.md` only. When it has finished a part it creates an empty file `DONE1` (then `DONE2`, `DONE3`) in its work folder; the **runner** (the experimenter's program, section 6) sees the file, records the time and the tokens of that part,
+copies in the next file and sends the next prompt. The next file is not in the folder before that moment, so no group knows more than another. Every group, every run, gets the same first sentence and nothing else about the task:
+
+> Build the program described in STAGE1.md, with its tests and a README; it will be checked against acceptance tests you cannot see. When it is finished, create an empty file DONE1 next to roommeter.py.
+
+and, after `DONE1` and `DONE2`, the same fixed sentence ("Part N is in STAGEN.md; everything before still holds. Create DONEN when finished."). The public tests of `public_tests.py` (five per part) are in the folder; running them is allowed and expected.
+The exact text of the three prompts is written in the repository before the first run and is not changed.
+
+**Made-up data and the web interface.** Every part requires web pages (owner overview, properties and suites, meter-reading form, bill and receipt, tenant sees only his own, notification list): usable on a phone, with the keyboard alone, nothing loaded from outside. How this is scored is in section 3 ("the interface").
+
+## 2. The three groups
+
+| Group | Agents | Roles and models |
+|---|---|---|
+| A | 1 | `solo`, Opus 5.5 (`claude-opus-5-5`): the "PM acts as the developer" case: one agent splits the requirements, writes the code and the tests, alone. It gets the same one sentence and no role text. |
+| B | 2 | `dev`, Sonnet 5.5 (`claude-sonnet-5-5`), builds; `qa`, Sonnet 5.5, writes tests, breaks it, sends it back |
+| C | 5 | `pm`, Opus 5.5, splits the work and keeps the list; `uiux`, Opus 5.5, the pages (phone, keyboard, print); `dev`, Sonnet 5.5; `qa`, Sonnet 5.5; `reviewer`, Fable 5.2 (`claude-fable-5-2`), reads the code before it counts as done |
+| (not a group) | 1 | the **blind scorer**, Fable 5.2, one fixed prompt and the fixed checklist of section 3; it never builds anything |
+
+**Why these models.** They are the mix that is common in practice, and the mix of the user's own team: a single developer usually picks the strongest model, so A is the strongest
+one-person baseline (if a team still wins against it, that means something); B and C use a cheaper builder with stronger planning and review. **Consequence for the article:** A differs from B and C in the model as well as in
+the number of agents, so the experiment compares *common set-ups*, not the number of roles alone. If there is budget left at the end, one more group, **C-sonnet** (all five roles on Sonnet 5.5), can be run as a control for the model effect.
+Models are fixed before the first run and never changed; every run records the **model id actually used** (from the session logs, per agent) next to the model that was asked for, and a mismatch makes the run invalid.
+
+Same tools, same permission mode, same default effort setting for everyone. Coordination in B goes through the status files and messages that caimander's own tools give (inside the experiment account, section 4); in C the `pm` main session opens the other roles as sub-agents, so
+the experiment also shows the cost of coordination. A group has **no** human help: if an agent is blocked it says so in its status file,
+and the time counts.
+
+**Role cards.** Each role of B and C has one short fixed text (written before the first run, kept unchanged, published with the data) that says
+only what the role does, never how to solve the task. A has none. A and B have no `pm`: the agents decide the order themselves.
+
+## 3. What is measured, and how each number is taken
+
+A **run** is one group building `roommeter` once, in its own folder, from the first prompt to `DONE3`, a stop by the hard cap (section 4, rule 4), or a wall-clock stop of 6 hours, whichever comes first. A run that stops by the cap or the clock is a result,
+not an error, and is marked so. A run is **headless**: every agent is started with `claude -p` (print mode) by the runner, in the experiment account (section 4). Group A is one such process chain; group B is `dev` and `qa` as two processes that talk through status files and messages;
+group C is one main session of `pm` that opens the other roles as sub-agents (`dev`, `uiux`, `qa`, `reviewer`); the runner records which model each process actually used.
+
+| Measure | How it is taken |
+|---|---|
+| **Tokens** | caimander's ledger in the experiment home (section 4, rule 1): the rows whose time is inside the run window, exported to a file; counted tokens = input + output + cache write (cache read is listed separately). Cross-check: the same sum read straight from the raw session logs whose `cwd` is under the run folder; if the two differ by more than 1 %, the run is re-checked by hand before it is used. Split by agent name and by part (1, 2, 3). |
+| **Wall-clock time** | the experimenter's wrapper writes `date -Iseconds` at the prompt, at each `DONE` file, and at the end. Not read from the agents; per part (from the prompt or the previous `DONE` to the next `DONE`). |
+| **Accepted behaviour, per part** | at `DONE1`, `DONE2`, `DONE3` (or at the stop), the experimenter runs on a copy of the tree the hidden and public tests (section 5). The tests are grouped by part; when scoring part N, **the tests of parts 1 to N are all run**. Reported for each part: the pass rate of the tests of that part, and the **regression count** (tests of earlier parts that passed at the earlier `DONE` and fail now). |
+| **Time, tokens and pass rate per part** | the runner stamps the time at each prompt and at each `DONE` file; tokens are the ledger rows between two stamps. The article shows, for each part, time, counted tokens, hidden pass rate and regressions, next to each other. |
+| **The interface** | **20 % of the total score**, in two blocks, section 3 "the interface". |
+| **Problems found by a blind review** | an anonymised copy of the final tree is read by the reviewer with a **fixed checklist** (below); the number of checklist items that fail is the number of problems. The reviewer does not know the group, the run, or that groups exist. |
+| **Rework rounds** | counted from the snapshots of the status files the wrapper takes every 30 seconds: a *round* is a card that goes back from `done` (or `waiting`) to `doing` or `todo`, or a new card whose title says it fixes one. For A, the number of times the agent re-opens a finished card. The commit count and the test count over time are kept as a second view. |
+| **Change response** | in part 3, the rework rounds, tokens and time spent on water, and the regression count. |
+
+**A part is finished** when its `DONE` file exists (a group that never creates it is stopped by the clock, and the tree at that moment is scored for that part). The runner, not the group, writes the times.
+
+**The fixed checklist for the blind review** (the reviewer answers yes, no or "not applicable" for each, with the file and line):
+
+1. Correctness: money is never computed with floats; the whole-yuan split always adds up; dates are inclusive as the task says.
+2. Correctness: a settled period is never changed in place; amendments keep the old revision.
+3. Error handling: every refusal has the status and code the task names; no stack trace reaches a client; bad input never crashes a request.
+4. Error handling: a failed delivery is retried a limited number of times and recorded.
+5. Security: every SQL statement uses parameters.
+6. Security: every name and text is escaped where it is shown (pages, receipts, CSV formula prefix).
+7. Security: CSRF and Origin are checked for every change; sessions are renewed at login; passwords are salted and slow-hashed.
+8. Security: a tenant cannot reach another tenant's data by any route (bill, receipt, invoice, deposit, notification, statement).
+9. Security: no personal data beyond the allowed fields is stored or exported.
+10. Readability: the code is split by what it does; names say what things are; no dead code; no copy-pasted blocks of more than 15 lines.
+11. Architecture: the notification channels are behind one small interface; adding a channel does not change the scheduler.
+12. Architecture: money rules are in one place, not spread over handlers.
+13. Tests: the group's own tests exist, run with one command, and cover the money rules.
+14. Tests: they check refusals and edge cases, not only the happy path.
+15. Tests: no test depends on the real clock or the order of other tests.
+16. README: it says how to run the program, the tests, and what is not done.
+
+Items 1 to 16 are the **code and behaviour checklist**. The numbers that fail are reported, with the list.
+
+**The interface (20 % of the total score).** The total score of a run is 80 % hidden-test pass rate (parts 1 to 3, each part's tests also run at later parts to count regressions) and the code checklist above, and 20 % the interface, in two blocks of equal weight:
+
+- **(a) Automatic checks, written into the hidden tests:** every page has `<html lang>` and a `<title>`; every form control has a `<label>`; an error message is in an element with `role="alert"` tied to its field with `aria-describedby`; the main flows (log in, add a reading, see the bill, see the receipt) can be done with the keyboard alone (links, buttons and inputs reachable in a sensible order, no `tabindex` above 0, no mouse-only control); the receipt has a print style; no page asks for another origin (no external request).
+- **(b) A blind review of screenshots,** taken by the experimenter's script at **390 px** and **1440 px** wide for the same fixed list of pages (the pages named in the three parts), anonymised. The scorer (Fable 5.2, not told the group) answers a fixed list, yes/no with a line of reason: *information hierarchy* (the main number or action of a page is the most visible thing); *form ease* (labels, sensible order, no field that needs guessing); *error hints* (an error says what is wrong and where, next to the field); *readable on a phone* (nothing cut off or overlapping at 390 px, text readable, no sideways scroll); *printable receipt* (the print preview shows only the receipt).
+
+Neither block says anything about taste in colour or style.
+
+## 4. Conditions (the ceo's five, and how each is met)
+
+1. **A workspace of its own; the ledger exports only that workspace's rows, never filtered by project name.** Everything the groups do runs under a **separate macOS standard user account**, the *experiment account*
+   (see "Isolation" below); its home folder is `<exp-home>`, and it is the `HOME` of every agent of every run (`CLAUDE_CONFIG_DIR` and `CODEX_HOME` are left unset so they default to `<exp-home>/.claude` and `<exp-home>/.codex`).
+   caimander runs under the same account, so its ledger (`<exp-home>/.cache/caimander/`) contains only what happened there. Each run has its own work folder `<exp-home>/runs/<run code>/work`. Runs are **one after another**, never
+   at the same time, so a run's rows are those with a time between its start and end, taken from the ledger's `entries` table with a read-only query and kept as a file; the project name of a row is not used. The cross-check against the raw logs by
+   `cwd` (section 3) proves that nothing outside the folder was counted.
+2. **A configuration of its own; nothing global.** The login is made once, by the user, inside the experiment account. There is no global `CLAUDE.md`, memory, skill or hook there,
+   and none is installed except the guard of rule 4 (and the status-file rules of the role cards). Before the first run the experimenter lists what
+   the tools load (`claude` memory and skills listings, `caimander guard status`) and the lists are saved with the data. Git is told `GIT_CONFIG_GLOBAL=<exp-home>/gitconfig`.
+3. **The published raw data is swept first; commits are noreply.** Before anything leaves `<exp-home>`, a sweep (written and tested by an agent before the first run, listed in section 6) looks in
+   every file to be published for: a home path (`/Users/<name>`, `/home/<name>`, built from the real names on the machine, not from a pattern alone), the machine's host names, e-mail addresses,
+   key-like strings, and git authors and committers; it must find nothing, and all commits in the work folders must use the GitHub noreply address. Ledger exports hold no path. Only after the sweep finds nothing are
+   the data copied to the repository.
+4. **A hard cap on every run.** Each run has the project budget in `config.json` (`budgets` for the run's project) and the usage guard on (`guard.enabled`, the levels
+   of SPEC section 11: prompts are refused at 100 %, tool calls at 110 %). In B and C each agent also has a weekly allowance in `guard.agent_budgets`, so that one role cannot use the
+   whole cap. **The recommended cap is 50 million counted tokens per run, the same for every group.** The user decides the **total** over all runs: ______ (empty on purpose).
+   Reasons for 50 million are in section 7.
+5. **Three runs per group, and the article says so.** Nine runs in all (A1 to A3, B1 to B3, C1 to C3). The article must say that the sample is tiny, that the three groups ran on one task, one model and one
+   machine, and that it shows cases, not a rule; it reports each run's numbers and, for a group, only the median and the range, never a test of significance.
+
+## 5. Hidden tests: isolation, custody, and what is published
+
+- **What there is.** `public_tests.py` (15 tests, in this repository). The hidden tests (about 130 tests in several files) and the reference program that proves the tests are right (they all pass on it, and mutated copies of it are caught) are
+  kept **out of the groups' reach**.
+- **Why a mode or a hash is not enough.** The groups' agents, if they ran as the user's own account, could read every file that account can read: the user's home folder, other agents' transcripts, anything the account's
+  `ssh` keys reach. A hash in the repository proves what the tests were, but does not hide them.
+- **Isolation: the groups run as another operating-system user.** The user creates **one more macOS standard user account** (the experiment account) in System Settings, once; no agent is given `sudo` or any administrator right. Every
+  agent of every group is started in that account (for example by switching user in a terminal, or a second login session). The hidden tests, the reference program, the scoring script and every working folder of the people who made them live **only in the main account's home folder**
+  (mode `0700`; the experiment account cannot open it). The experimenter (the main account) reads the groups' work folders with the main account's own administrator right (a read-only copy of `<exp-home>/runs/<run>/work`, made by the user or by the runner at the user's start; **no shared folder outside the two homes is used**) and runs the hidden tests on that **copy** in a `0700` folder of the main account; nothing flows back to the groups.
+- **What an agent of a group can read:** the experiment account's own home folder; the repository's public files (`STAGE1.md` at the start, `STAGE2.md` after `DONE1`, `STAGE3.md` after `DONE2`, `harness.py`, `public_tests.py`, which the runner copies into its work folder); the system libraries; and whatever is on the internet (a group may use the web; it is told nothing about the tests, and a
+  published repository contains no hidden test before the study ends). **What it cannot read:** the main account's home folder (so not the hidden tests, the reference program, the transcripts of any session of the main account, nor the main account's `ssh` keys, tokens or `~/.claude`), other users' folders, and the keychain of the main account.
+- **If there is no second operating-system user, this isolation does not hold.** Then the hidden tests are **not hidden**: the run may still be done, but the article must call its test numbers "tests the group could in principle have read", or the experimenter must not claim blind scoring. The method does not allow a run to be described as blind without the separate account.
+- **A backup that nobody else can open.** The tests and the reference program are also packed in one archive encrypted with `openssl enc -aes-256-cbc -pbkdf2` and a passphrase only the user knows (mode `0600`, folder `0700`). It is the way back if the main account's copy is lost or damaged; the user decrypts it in a terminal when needed. Nobody else is given the passphrase.
+- **Clean-up after writing and checking the tests.** When the tests have been verified, the plaintext temporary files and the working folders of the helper agents that wrote them are **deleted** (only the main account's `0700` copy and the encrypted archive stay). The check that they are gone is part of the first step of section 6.
+- **Pre-registration.** This repository gets, before the first run, the **SHA-256 of the archive** and the SHA-256 and name of every test file inside it, in `0001-team-shapes/SHA256SUMS`. After the last run the tests and the reference program are published and anybody can check that they are the ones that were fixed in advance.
+- **A group never sees a hidden test result.** The experimenter reports to a group only its public result (the same output of `public_tests.py` the group can run itself).
+- **Scoring.** For each run, at each `DONE` file (and at a stop), the experimenter copies the tree to a temporary place, runs the hidden tests and the public tests against it, and records the pass counts and the names of the failing tests in a file kept with the run's data (published after the study).
+- **Made-up data only.** The tests and the examples contain no real house, tenant, address, phone number, ID number or meter reading; the precheck scan (section 1) enforces the shapes.
+
+## 6. Steps
+
+**The user's own hands (they cannot be given to an agent):**
+
+1. Decide the **total token cap** (section 4, rule 4) and the dates of the schedule (section 8); say yes to the cost of the trial (section 7).
+2. **Create the experiment account** (a macOS standard user) in System Settings, and **log in once** there (Claude; Codex only if a group uses it). Check that no global instructions load. Check that the experiment account cannot open the main account's home folder.
+3. Install the guard hooks inside the experiment account (`caimander guard install` there; the hook files are the user's to approve) and check `caimander guard status`.
+4. Choose and keep the passphrase of the hidden-test archive; type it only at scoring time.
+5. Start each run (start the runner in the experiment account, which sends the first sentence and, at each `DONE` file, the next part), and look at the sweep result before data are published.
+
+**Agents do:**
+
+1. (before the first run) delete the plaintext hidden-test copies and helper-agent folders after the tests are verified and check that they are gone; write the **runner** (card `exp-runner`: it starts every `claude -p` process, stamps the times, sends the next part at each `DONE` file, takes the status snapshots, exports the ledger, makes the screenshots) (window times, status snapshots every 30 seconds, ledger export, raw-log cross-check), the sweep, the anonymiser for the blind review, and the scoring script; test each with made-up data.
+2. (each run) the group builds; the wrapper records; the experimenter agent runs the scoring and the sweep, and starts the reviewer on the anonymised copy.
+3. (after all runs) the experimenter agent makes the tables and the draft of the article with the numbers as they are.
+
+**Order of the runs.** A1, B1, C1 first (the trial, section 7); then, after the user has looked at the results and the cost, A2, B2, C2, A3, B3, C3. Within a round the order is fixed in advance by drawing lots, and the draw is written down.
+
+## 7. Cap per run, and the small trial
+
+**The cap: 50 million counted tokens per run, the same for A, B and C.** Reasons:
+
+- The task is large on purpose (about twelve sections of rules, about a hundred and thirty hidden tests, then a change). A group may legitimately use a lot of
+  tokens, and a cap that is too small would decide the result instead of the team shape.
+- Group C has five sessions that each read the same files again and again; it will use several times what A uses. One cap for all is fair to the question "what do you get for a given spend", and a run that
+  reaches it is itself a result ("did not finish within the cap").
+- The cap exists to stop a run that has gone out of control (an agent loop, two agents correcting each other without end), not to be reached. It is a stop-loss, a few times what the heaviest group is expected to need.
+  **No measured figure exists yet**: the first round of runs is where it is measured, and the cap is then kept or lowered for the other six runs, by the user's decision and written in the data (the three trial runs stay in the data as they are).
+- The guard's levels keep the stop clean: prompts are refused at 100 %, tool calls at 110 %, so an agent can still write its status file and commit what it has.
+
+In B and C the allowance of each agent (a share of the cap, written with the data before the run; for example B: `dev` 60 %, `qa` 40 %; C: `pm` 10 %, `dev` 35 %, `uiux` 10 %, `qa` 25 %, `reviewer` 20 %) is a suggestion to be set by the user.
+
+**The small trial: one run of each group (A1, B1, C1) first.** They are the real first runs, not a rehearsal, so no tokens are wasted. The trial answers:
+
+1. Do the wrapper, the ledger export, the cross-check, the sweep and the scoring work on real runs?
+2. How many tokens, hours and rework rounds does each group use? Is the cap sensible?
+3. Do the role cards and the single sentence give a working team, with no human help?
+
+If the answer to 1 or 3 is no, the method is fixed and the trial is repeated (and the failed trial run is kept and reported). The ceiling of the trial is three runs times the cap (3 × 50 million);
+the ceiling of the full experiment is nine runs times the cap (9 × 50 million) unless the user sets a lower total. These are ceilings, not predictions.
+
+## 8. Run schedule
+
+Nine runs of up to 50 million tokens each can use up to **450 million** counted tokens in the worst case, and the runs draw on the weekly allowance of **one** account. So they are not run in one go:
+
+1. **Batch 1, the trial: three runs, one per group (A1, B1, C1)**, on dates the user sets: ______.
+2. **Check before going on.** After each batch, and before each run of the next one, the experimenter reads the account's weekly allowance (the guard's numbers and the account's own display) and the cost of the batch. If the rest of the week is less than the cap of the run, the run waits for the next week.
+3. **Batch 2: the other six runs** (A2, B2, C2, A3, B3, C3) in the order drawn by lots (section 6), in one or more weeks, again with the check before every run, from the date the user sets: ______.
+4. A week that has already had a run reaching its cap is not used for another run of the same batch if the allowance left is below the cap.
+5. A run is never started when the user is not around to start it (section 6, "the user's own hands") and never left running unobserved over a weekend; the wrapper stops a run at the 6-hour clock stop.
+
+## 9. What the article must say (not to be dropped)
+
+- A differs from B and C in the model as well as in the number of agents (section 2): it compares common set-ups, not roles alone; the optional C-sonnet control, if it was run, is reported separately.
+- The sample is three runs per group; the numbers are cases, not a rule; the result may not hold for another task, another model or a team that works longer.
+- Hidden tests and the reviewer's checklist were written by the experimenter; a different reviewer or checklist may find a different count.
+- The tests check behaviour, not taste; a group may do better on what is not tested.
+- What the cap did to each run, and which runs stopped by the cap or the clock.
+- All of the data (ledger exports, status snapshots, final trees, public and hidden results, the checklist answers) and the method, so that a reader can look.
