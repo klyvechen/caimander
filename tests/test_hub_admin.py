@@ -242,7 +242,7 @@ class ActionTest(AdminBase):
         self.ask("GET", "/admin/approval", query="hash=" + HEX)
         for row in self.rows("audit"):
             for field in ("actor", "target"):
-                self.assertRegex(row[field] or "", r"^(operator:[0-9]+|idhash:[0-9a-f]{12}|hash:[0-9a-f]{12})?$")
+                self.assertRegex(row[field] or "", r"^(operator:[0-9]+|idhash:[0-9a-f]{12}|approval:[0-9a-f]{12})?$")
 
 
 class ApprovalLookupTest(AdminBase):
@@ -256,7 +256,7 @@ class ApprovalLookupTest(AdminBase):
         data = self.lookup().json["data"]
         self.assertEqual({"approvals": [{"maintainer": 1001, "submission": 5, "workflow": "demo-flow", "at": "2027-01-15T08:00:00Z"}],
                           "total": 1, "skipped": 0, "chain": True, "found": True}, data)
-        self.assertEqual([("operator:7", "lookup", "hash:" + HEX[:12])], self.audit_rows())
+        self.assertEqual([("operator:7", "lookup", "approval:" + HEX[:12])], self.audit_rows())
 
     def test_the_newest_20_come_first_and_the_total_counts_them_all(self):
         for n in range(25):

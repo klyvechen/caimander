@@ -112,7 +112,7 @@ def approval(ctx):
         answer = record.find(ctx.config.appender_socket, value)
     except record.Unavailable:
         raise Reject("record_unavailable")
-    audit.write(ctx.db, ctx.now, ctx.actor, "lookup", "hash:" + value[:12])
+    audit.write(ctx.db, ctx.now, ctx.actor, "lookup", "approval:" + value[:12])
     return 200, dict(answer, found=answer["total"] > 0)
 
 

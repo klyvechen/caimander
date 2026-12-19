@@ -366,7 +366,13 @@ class AuditTest(LimitBase):
                                       ("admin:7", "rename", ""), ("admin:7", "pause", "x" * 65), ("admin:7;DROP", "pause", "")):
             with self.assertRaises(ValueError, msg=(actor, action, target)):
                 audit.write(conn, self.now[0], actor, action, target)
-        self.assertEqual(2, conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0])
+        audit.write(conn, self.now[0], "operator:7", "block", "idhash:" + "ab12" * 3)
+        audit.write(conn, self.now[0], "operator:7", "lookup", "approval:" + "0f" * 6)
+        for target in ("hash:" + "ab12" * 3, "idhash:" + "ab12" * 2, "idhash:" + "ab12" * 4, "idhash:" + "AB12" * 3, "approval:" + "g" * 12,
+                       "approval:" + "0f" * 6 + "0", "approval: " + "0f" * 6, "idhash:" + "ab12" * 3 + "\n"):
+            with self.assertRaises(ValueError, msg=target):
+                audit.write(conn, self.now[0], "operator:7", "block", target)
+        self.assertEqual(4, conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0])
 
 
 class AppenderTest(LimitBase):
