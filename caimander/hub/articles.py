@@ -145,10 +145,10 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 URL = re.compile(r"https://[^\s\"'<>]{1,300}")
 KEY = re.compile(r"[a-z][a-z0-9-]{0,30}")
 REQUIRED = {"article": ("sample_html",), "article-item": ("sample_html",)}  # a template cannot drop the placeholder marking
-NAMES = {"article": {"lang", "root", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
+NAMES = {"article": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
                      "updated", "author", "author_url", "sample_html", "question", "task", "measures", "fixed", "groups_html",
                      "charts_html", "findings_html", "limits_html", "links_html", "discuss_url"},
-         "articles": {"lang", "root", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "items_html", "jsonld"},
+         "articles": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "items_html", "jsonld"},
          "article-item": {"href", "title", "summary", "published", "sample_html"}}
 SAMPLE = {"en": '<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>',
           "zh": '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>'}
@@ -263,7 +263,7 @@ def build_page(d, L, templates, repo, base):
           "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
     stagekey = "".join(f"<li><b>{e(short(st, L))}</b> {e(txt(st, L).replace('：', ': ').partition(': ')[2])}</li>" for st in d["stages"])
     fields = dict(
-        lang=t["lang"], root="../" * (3 if prefix else 2), title=e(txt(d["title"], L)), summary=e(mark + txt(d["summary"], L)),
+        lang=t["lang"], root="../" * (3 if prefix else 2), og_image=base + "/assets/og.png", title=e(txt(d["title"], L)), summary=e(mark + txt(d["summary"], L)),
         canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]), alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]],
         jsonld=_json(ld), published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
         sample_html=SAMPLE[L] if d["sample"] else "", question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
@@ -290,7 +290,7 @@ def build_list(arts, L, templates, base):
           "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": "%s/%sarticles/%s/" % (base, prefix, d["id"])}
                               for i, d in enumerate(arts)]}
     return templates["articles"].substitute(
-        lang=t["lang"], root="../" * (2 if prefix else 1), title=t["list_title"], summary=t["list_summary"],
+        lang=t["lang"], root="../" * (2 if prefix else 1), og_image=base + "/assets/og.png", title=t["list_title"], summary=t["list_summary"],
         canonical="%s/%sarticles/" % (base, prefix), alt_url="%s/%sarticles/" % (base, other), alt_lang=t["alt_lang"],
         alt_label=ALT_LABEL[t["lang"]], items_html=items, jsonld=_json(ld))
 

@@ -26,7 +26,7 @@ LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
 LABELS = ("roles", "handoff", "cards", "agents", "industry", "author", "updated", "contributors", "license")
 FLOW_TEXT = {"lang", "id", "title", "summary", "agents", "industry", "industry_label", "updated", "author", "author_url",
              "canonical", "alt_url", "alt_lang", "alt_label", "discuss_url", "license", "license_url", "reminder",
-             "discuss_text", "review_note", "license_footer", "root", "jsonld"} | {"l_" + k for k in LABELS}
+             "discuss_text", "review_note", "license_footer", "root", "jsonld", "og_image"} | {"l_" + k for k in LABELS}
 FLOW_HTML = {"roles_html", "steps_html", "cards_html", "contributors_html"}
 FIELDS = {
     "flow": FLOW_TEXT | FLOW_HTML,
@@ -34,7 +34,7 @@ FIELDS = {
     "step": {"n", "text", "from", "to"},
     "card": {"n", "role", "title", "text"},
     "list": {"lang", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "license_footer", "root",
-                  "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld"},
+                  "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld", "og_image"},
     "item": {"id", "title", "summary", "agents", "industry", "industry_label", "href", "updated", "author", "l_agents"},
 }
 REQUIRED = {"flow": ("reminder", "discuss_url", "license_footer")}
@@ -123,7 +123,7 @@ def flow_page(data, key, lang, templates, repo, base):
         "reminder": _text(lang, "reminder"), "discuss_text": _text(lang, "discuss"),
         "review_note": _text(lang, "review_note"), "license_footer": _text(lang, "license_footer", author=data["author"]),
         "root": "../" * (3 if prefix else 2),
-        "roles_html": roles, "steps_html": steps, "cards_html": cards, "contributors_html": people,
+        "og_image": base + "/assets/og.png", "roles_html": roles, "steps_html": steps, "cards_html": cards, "contributors_html": people,
     }
     values.update({"l_" + k: _text(lang, "l_" + k) for k in LABELS})
     values["jsonld"] = _json({
@@ -145,7 +145,7 @@ def list_page(workflows, key, lang, templates, repo, base):
         "lang": lang, "title": _text(lang, "list_title"), "summary": _text(lang, "list_summary"),
         "canonical": "%s/%sworkflows/" % (base, prefix), "alt_url": "%s/%sworkflows/" % (base, other[2]),
         "alt_lang": other[1], "alt_label": ALT_LABEL[lang], "license_footer": _text(lang, "license_list"),
-        "root": "../" * (2 if prefix else 1), "items_html": items,
+        "root": "../" * (2 if prefix else 1), "items_html": items, "og_image": base + "/assets/og.png",
         "jsonld": _json({"@context": "https://schema.org", "@type": "ItemList", "inLanguage": lang,
                          "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": w["title"][key],
                                               "url": "%s/%sworkflows/%s/" % (base, prefix, w["id"])}
