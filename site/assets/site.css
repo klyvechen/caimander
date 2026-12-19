@@ -235,9 +235,28 @@ svg.chart .na{fill:var(--ink3);text-anchor:middle;font-style:italic}
 svg.chart .run{fill:#fff;stroke:var(--ink);stroke-width:1.5}
 svg.chart .smp{fill:var(--ink2);font-weight:600;font-size:12px}
 .fig figcaption{font-size:14px;color:var(--ink3);margin-top:6px}
+.fig .caveat{display:block;color:var(--warn);font-weight:600}
 .numbers{margin-top:10px}
 .numbers summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--teal)}
 @media (max-width:600px){.method dl>div{grid-template-columns:1fr;gap:2px}.fig{padding:12px}svg.chart{font-size:16px}svg.chart .smp{font-size:14px}}
+
+/* definition and FAQ */
+.defn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
+.defn h2{font-size:16px!important;margin:0 0 6px!important;color:var(--ink3)}
+.defline{font-size:20px;line-height:1.5;color:var(--ink);margin:0}
+.checked{font-size:14px;color:var(--ink3)}
+.points li{margin-top:10px}
+a.src{font-size:14px;color:var(--ink3)}
+.facts{display:grid;gap:8px;margin:0}
+.facts>div{display:grid;grid-template-columns:10em 1fr;gap:12px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.facts dt{font-weight:600;color:var(--ink);font-size:16px}
+.facts dd{margin:0;color:var(--ink2)}
+table.cmp th{white-space:nowrap;vertical-align:top}
+table.cmp td{white-space:normal;text-align:left}
+.qa{border-top:1px solid var(--line);padding-top:8px}
+.qa h2{font-size:22px!important;margin-top:24px!important}
+.src-line{font-size:14px;color:var(--ink3)}
+@media (max-width:600px){.facts>div{grid-template-columns:1fr;gap:2px}.defline{font-size:18px}}
 
 /* footer */
 .foot{margin-top:80px;border-top:1px solid var(--line);font-size:14px;color:var(--ink3)}
