@@ -212,11 +212,14 @@ def build(workflows, out, templates_dir, repo, base):
             raise BuildError(i18n.t("hub.stray"))
         if os.path.isdir(target):
             shutil.rmtree(target)
-    for rel, text in pages.items():
-        path = os.path.join(out, rel)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
-    with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
-        f.write(sitemap(out, base, dated))
+    try:
+        for rel, text in pages.items():
+            path = os.path.join(out, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
+            f.write(sitemap(out, base, dated))
+    except (OSError, UnicodeError):  # a fixed message: the error text could carry a path or a piece of a workflow
+        raise BuildError(i18n.t("hub.write_failed"))
     return len(pages)

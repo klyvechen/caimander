@@ -24,6 +24,7 @@ TOP = {"hub", "id", "industry", "license", "author", "contributors", "updated", 
 TITLE, SUMMARY, DOES, STEP, CARD_TITLE, CARD_TEXT = 60, 160, 300, 200, 80, 2000
 MAX_ROLES, MAX_STEPS, MAX_CARDS, MAX_CONTRIBUTORS, MAX_AGENTS = 12, 24, 12, 20, 50
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_BLANKS = re.compile(r"\n[ \t]*\n[ \t]*\n[ \t]*\n")  # three blank lines in a row
 
 
 class Problem(tuple):
@@ -125,6 +126,8 @@ def _text(out, where, value, limit, lines=False):
         out.append(Problem(where, "hub.too_long", limit=limit))
     elif _CONTROL.search(value) or (not lines and ("\n" in value or "\t" in value)):
         out.append(Problem(where, "hub.bad_chars"))
+    elif lines and _BLANKS.search(value):
+        out.append(Problem(where, "hub.blank_lines"))
 
 
 def _lang_text(out, holder, key, limit, where=None, lines=False):

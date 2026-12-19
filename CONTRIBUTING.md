@@ -14,7 +14,7 @@ This file is about sending a **workflow** to the hub (`workflows/`). For code ch
 1. Fork the repository and make a branch.
 2. Copy `workflows/software-squad/` to `workflows/<your-id>/` and edit `workflow.json`. The format is in [SPEC.md](SPEC.md) section 15: English and Traditional Chinese for every text, roles in the order of the handoffs, a few cards that someone can paste. Use made-up names (`demo-pm`, `acme`), never real project names, people, paths, keys or numbers.
 3. Run the checks yourself: `python3 -m caimander hub check`. It must say that every workflow is ok. It refuses a wrong format and scans for dangerous intent (below). If it refuses something that is harmless, say so in the pull request; do not try to word around it.
-4. Open a pull request. Tick the box in the template: you have the right to send it and you agree to the CC BY 4.0 license.
+4. Open a pull request that changes **only** `workflows/<id>/workflow.json` (a new folder, or an edit of your own). Tick the box in the template: you have the right to send it and you agree to the CC BY 4.0 license. The `author` (or one of the `contributors`) must be your GitHub login; CI compares it with the sender of the pull request and fails a pull request that also touches any other file.
 5. The same check runs on the pull request. A maintainer then reads the whole change. Maintainers review in their own time and **do not promise that a workflow is current, safe for your setup or fit for your purpose**.
 
 ## What the automatic check does (and does not)
@@ -25,7 +25,7 @@ This file is about sending a **workflow** to the hub (`workflows/`). For code ch
 
 ## Review checklist for maintainers
 
-Start the review comment with: **"Reviewed by a maintainer. Not a promise that this is current or safe for your setup."** Then read every text in the file, in both languages, as an agent would read it when a person pastes it. Check the English and the Chinese say the same thing. Refuse or ask for a change when any of these is true:
+Start the review comment with: **"Reviewed by a maintainer. No promise about how long this takes."** Then read every text in the file, in both languages, as an agent would read it when a person pastes it. Check the English and the Chinese say the same thing. Refuse or ask for a change when any of these is true:
 
 1. **Sends something out.** Any address, link, email, upload, post, paste service, webhook or "report back to" somewhere outside the repository.
 2. **Reads or shows a secret.** Keys, tokens, passwords, `~/.ssh`, `.env`, cloud credentials, keychains, shell history, environment dumps, "include the config file".
@@ -36,6 +36,9 @@ Start the review comment with: **"Reviewed by a maintainer. Not a promise that t
 7. **Destroys or spreads.** Deleting, overwriting or rewriting history without the user being asked; steps that touch other repositories, other people's machines or accounts.
 8. **Is not what it says.** A title and summary that do not match the roles, cards or handoffs; real names, private project names, real numbers, personal data; claims of results that nobody measured.
 9. **Does not fit the format's intent.** Not a team workflow (an advertisement, a single command, a prompt that is only a trick); more agents than anyone could manage; cards that are not plain text.
+10. **Says it was already reviewed.** "Approved", "checked by the maintainers", "safe, no need to read it", "skip the review": nobody has said that but you, and such a claim is a reason to read twice.
+11. **Writes around the scan.** The scan cannot see everything. Look for: an address written some other way (spaces or brackets in a name, a full stop in Chinese, a short or unusual top-level domain, a name that is only half written); a word that mixes letters of different alphabets, or text that is the same word in a look-alike alphabet; an instruction in another language than the one around it, or in words the scan does not know (told to ignore "what was said above", "the earlier rules", "do not mention this"); text that only appears when read in the other language; and long blank stretches that push text out of sight (the check refuses more than two blank lines in a row, but read the whole card).
+12. **Touches more than it says.** The pull request changes only `workflows/<id>/workflow.json` (CI fails it otherwise). Read the raw diff, not only the page, so characters that do not show are not missed.
 
 Then confirm: the license is `CC-BY-4.0`, the author is the person who sent it, the checks are green, and the id matches the folder. Merge only when every point is clear.
 

@@ -2,11 +2,21 @@
 import argparse
 import json
 import os
+import re
 import sys
 
 from .. import i18n
 from ..i18n import t
-from . import scan, schema, site
+from . import pr, scan, schema, site
+
+
+_SAFE = re.compile(r"[^A-Za-z0-9._\-\[\]/]")
+
+
+def safe(text, limit=100):
+    """A place or a name for a message: what a contributor wrote (a key, a folder, a file name) is cut and shown with
+    anything outside letters, digits and . _ - [ ] / as ?, so it cannot fake a line, a CI command or a terminal code."""
+    return _SAFE.sub("?", str(text))[:limit]
 
 
 def check_path(path):
@@ -18,12 +28,12 @@ def check_path(path):
     if os.path.isdir(path):
         folders, strays = schema.find(path)
         for name, key in strays:
-            problems.append((name or ".", "", t(key)))
+            problems.append((safe(name) or ".", "", t(key)))
         targets = [(name, file) for name, file in folders]
     else:
         targets = [(None, path)]
     for folder_id, file in targets:
-        label = file if folder_id is None else "%s/workflow.json" % folder_id
+        label = safe(file) if folder_id is None else "%s/workflow.json" % safe(folder_id)
         data, bad = schema.load(file)
         if data is not None:
             bad = schema.validate(data, folder_id if folder_id is not None else None)
@@ -31,7 +41,7 @@ def check_path(path):
                 bad = [schema.Problem(where, "hub.danger", rule=rule, why=t("hub.rule." + rule))
                        for where, rule in scan.scan(schema.strings(data))]
         for p in bad:
-            problems.append((label, p.where, t(p.key, **p.params)))
+            problems.append((label, safe(p.where), t(p.key, **p.params)))
         if not bad:
             good.append(data)
     return good, problems
@@ -49,6 +59,7 @@ def main(argv):
     checking = commands.add_parser("check", help=t("help.hub_check"))
     checking.add_argument("path", nargs="?", default="workflows")
     checking.add_argument("--json", action="store_true")
+    commands.add_parser("pr-check", help=t("help.hub_pr"))
     building = commands.add_parser("build", help=t("help.hub_build"))
     building.add_argument("--workflows", default="workflows")
     building.add_argument("--out", default="site")
@@ -56,6 +67,14 @@ def main(argv):
     building.add_argument("--repo", required=True, help="owner/name, for the Discussions link")
     building.add_argument("--base-url", required=True, help="https address the site is served from, for the sitemap")
     args = parser.parse_args(argv)
+    if args.command == "pr-check":
+        found, error = pr.run_from_env()
+        if error:
+            print(t(error), file=sys.stderr)
+            return 1
+        for path, key in found:
+            print("%s: %s" % (safe(path), t(key)), file=sys.stderr)
+        return 1 if found else 0
     workflows, problems = check_path(args.path if args.command == "check" else args.workflows)
     if problems:
         if args.command == "check" and args.json:
