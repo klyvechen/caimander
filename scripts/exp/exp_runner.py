@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Runs the team-shapes experiment: three groups (A, B, C), three runs each, three stages each, headless `claude -p`.
+
+Python 3.9+, standard library only. It touches only the runs folder, the control folder's STOP file (read) and the
+experiment account's own ~/.claude/projects (read, to count tokens). It never reads a transcript's words: only numbers.
+
+Layout it expects in --exp (docs/experiments/0001-team-shapes/):
+  STAGE1.md  STAGE2.md  STAGE3.md   the three parts: a run folder gets STAGE1.md at first, STAGE2.md only after DONE1 and
+                                    STAGE3.md only after DONE2 (the runner copies each in just before it sends that part)
+  harness.py  public_tests.py       copied into every run folder at the start
+  roles/<name>.md                   optional: the fixed text of a role (pm, uiux, dev, qa, reviewer); else a short default
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+
+CAP_TOKENS = 50_000_000   # input + output + cache write (the caimander count); cache reads are not counted
+WALL_SECONDS = 6 * 3600
+POLL_SECONDS = 60
+GIT_NAME, GIT_EMAIL = "exp", "exp@users.noreply.github.com"
+STAGES = (1, 2, 3)
+# The three sentences are the method's (docs/experiments/0001-team-shapes.md section 1), word for word.
+PROMPTS = {
+    1: ("Build the program described in STAGE1.md, with its tests and a README; it will be checked against acceptance "
+        "tests you cannot see. When it is finished, create an empty file DONE1 next to roommeter.py."),
+    2: "Part 2 is in STAGE2.md; everything before still holds. Create DONE2 when finished.",
+    3: "Part 3 is in STAGE3.md; everything before still holds. Create DONE3 when finished.",
+}
+FILES = ("harness.py", "public_tests.py")
+
+MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "fable": "claude-fable-5-2"}
+# Role cards: only what the role does, never how to solve the task. A file roles/<name>.md in --exp replaces the default.
+CARDS = {
+    "solo": "",
+    "pm": "You are the pm. You split the work and keep the list. You do not write code yourself: you start the uiux, dev, qa and reviewer agents with the Agent tool and hand work to them.",
+    "uiux": "You are the uiux. You design and write the pages: usable on a phone, with the keyboard alone, printable.",
+    "dev": "You are the dev. You build the program.",
+    "qa": "You are the qa. You write tests, try to break the program and send it back with the steps to see what is wrong.",
+    "reviewer": "You are the reviewer. You read the code before it counts as done and list what must change.",
+}
+# group -> the card the main session gets, and the sub-agents (name -> alias of the model)
+MAIN_CARD = {"A": None, "B": "dev", "C": "pm"}
+CHILDREN = {"B": {"qa": "sonnet"}, "C": {"uiux": "opus", "dev": "sonnet", "qa": "sonnet", "reviewer": "fable"}}
+MAIN_MODEL = {"A": "claude-opus-5-5", "B": "claude-sonnet-5-5", "C": "claude-opus-5-5"}
+SUB_MODELS = {"A": {}, "B": {"qa": "claude-sonnet-5-5"}, "C": {"uiux": "claude-opus-5-5", "dev": "claude-sonnet-5-5",
+                                                                 "qa": "claude-sonnet-5-5", "reviewer": "claude-fable-5-2"}}
+GROUPS = ("A", "B", "C")
+
+
+def now():
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def encoded(path):
+    """How Claude Code names a project folder under ~/.claude/projects: every character that is not a letter or digit is a dash."""
+    return re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(path))
+
+
+def count_tokens(projects, run_dir):
+    """input + output + cache write over every transcript of the run (its own folder and sub-agent files), each message
+    counted once at its last sighting. Only numbers are read."""
+    base = os.path.join(projects, encoded(run_dir))
+    last = {}
+    for root, _, names in os.walk(base):
+        for name in names:
+            if not name.endswith(".jsonl"):
+                continue
+            try:
+                with open(os.path.join(root, name), "rb") as f:
+                    for line in f:
+                        if b'"usage"' not in line:
+                            continue
+                        try:
+                            d = json.loads(line)
+                            if d.get("type") != "assistant":
+                                continue
+                            message = d["message"]
+                            usage = message["usage"]
+                            steps = usage.get("iterations")
+                            parts = [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) and len(steps) > 1 else [usage]
+                            total = sum(int(p.get(k) or 0) for p in parts
+                                        for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens"))
+                            last[message["id"]] = (total, message.get("model"))
+                        except (ValueError, KeyError, TypeError, AttributeError):
+                            continue
+            except OSError:
+                continue
+    return sum(v[0] for v in last.values()), sorted({v[1] for v in last.values() if isinstance(v[1], str)})
+
+
+def write_json(path, data):
+    fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".run-", suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+        f.write("\n")
+    os.replace(temp, path)
+
+
+def git(run_dir, *args):
+    env = dict(os.environ, GIT_AUTHOR_NAME=GIT_NAME, GIT_AUTHOR_EMAIL=GIT_EMAIL,
+               GIT_COMMITTER_NAME=GIT_NAME, GIT_COMMITTER_EMAIL=GIT_EMAIL)
+    subprocess.run(["git", "-C", run_dir] + list(args), env=env, check=True, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+
+
+def card(exp, name):
+    """The role card: roles/<name>.md of the experiment folder, else the default text."""
+    try:
+        with open(os.path.join(exp, "roles", name + ".md"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return CARDS[name]
+
+
+def agents_json(exp, group):
+    children = CHILDREN.get(group)
+    if not children:
+        return None
+    return json.dumps({name: {"description": CARDS[name], "prompt": card(exp, name), "model": alias}
+                       for name, alias in children.items()})
+
+
+def command(base, group, session, resume, prompt, exp="."):
+    cmd = list(base) + ["-p", prompt, "--dangerously-skip-permissions", "--output-format", "json",
+                        "--model", MAIN_MODEL[group]]
+    cmd += ["--resume", session] if resume else ["--session-id", session]
+    if group == "A":
+        cmd += ["--disallowedTools", "Agent", "Task"]  # no sub-agents: the one agent does everything
+    agents = agents_json(exp, group)
+    if agents:
+        cmd += ["--agents", agents]
+    if MAIN_CARD[group]:
+        cmd += ["--append-system-prompt", card(exp, MAIN_CARD[group])]
+    return cmd
+
+
+class Control:
+    def __init__(self, args):
+        self.args = args
+        self.stop_file = os.path.join(args.control, "STOP")
+        self.lock = threading.Lock()
+        self.live = {}   # run name -> Popen
+
+    def stopped(self):
+        return os.path.exists(self.stop_file)
+
+    def kill_all(self):
+        with self.lock:
+            procs = list(self.live.values())
+        for p in procs:
+            kill(p)
+
+
+def kill(proc):
+    if proc.poll() is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            return
+        for _ in range(20):
+            if proc.poll() is not None:
+                return
+            time.sleep(0.25)
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def prepare(args, group, number):
+    run_dir = os.path.join(args.runs, "%s-%d" % (group, number))
+    if os.path.exists(run_dir):
+        raise RuntimeError("run folder exists: %s-%d" % (group, number))
+    os.makedirs(run_dir)
+    for name in ("STAGE1.md",) + FILES:
+        shutil.copy(os.path.join(args.exp, name), run_dir)
+    git(run_dir, "init", "-q")
+    git(run_dir, "config", "user.name", GIT_NAME)
+    git(run_dir, "config", "user.email", GIT_EMAIL)
+    git(run_dir, "config", "commit.gpgsign", "false")
+    git(run_dir, "add", "-A")
+    git(run_dir, "commit", "-q", "-m", "start")
+    return run_dir
+
+
+def run_one(control, group, number, results):
+    """One run, start to end; always leaves run.json and a result in `results`."""
+    args = control.args
+    name = "%s-%d" % (group, number)
+    record = {"group": group, "run": number, "model": MAIN_MODEL[group], "sub_models": SUB_MODELS[group],
+              "started": now(), "ended": None, "tokens": 0, "end_reason": None, "stages": {}, "models_seen": [],
+              "dry_run": bool(args.dry_run), "session": str(uuid.uuid4())}
+    run_dir = None
+    reason = "COMPLETE"
+    try:
+        run_dir = prepare(args, group, number)
+        path = os.path.join(args.runs, "%s.run.json" % name)  # beside the run folder, not in it
+        write_json(path, record)
+        begun = time.time()
+        for stage in STAGES:
+            if control.stopped():
+                reason = "STOPPED"
+                break
+            if stage > 1:  # the next part is not in the folder before this moment
+                shutil.copy(os.path.join(args.exp, "STAGE%d.md" % stage), run_dir)
+            record["stages"].setdefault(str(stage), {})["sent_at"] = now()
+            cmd = command(args.base_cmd, group, record["session"], stage > 1, PROMPTS[stage], args.exp)
+            env = dict(os.environ)
+            env["EXP_FAKE_PROJECTS"] = args.projects
+            err_path = os.path.join(args.runs, ".logs", "%s.stderr" % name)
+            os.makedirs(os.path.dirname(err_path), exist_ok=True)
+            with open(err_path, "ab") as err:
+                proc = subprocess.Popen(cmd, cwd=run_dir, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=err, start_new_session=True)
+            with control.lock:
+                control.live[name] = proc
+            last_check, ended = 0.0, None
+            while proc.poll() is None:
+                time.sleep(args.tick)
+                if control.stopped():
+                    ended = "STOPPED"
+                elif time.time() - begun > args.wall:
+                    ended = "WALL_LIMIT"
+                elif time.time() - last_check >= args.poll:
+                    last_check = time.time()
+                    tokens, _ = count_tokens(args.projects, run_dir)
+                    if tokens > args.cap:
+                        ended = "CAPPED"
+                if ended:
+                    kill(proc)
+                    break
+            with control.lock:
+                control.live.pop(name, None)
+            tokens, seen = count_tokens(args.projects, run_dir)
+            record["tokens"], record["models_seen"] = tokens, seen
+            if ended:
+                reason = ended
+                break
+            marker = os.path.join(run_dir, "DONE%d" % stage)
+            if proc.returncode != 0 and tokens == 0 and not os.path.exists(marker):
+                reason = "HARNESS_ERROR"  # claude did not run: not the group's doing
+                break
+            if not os.path.exists(marker):
+                reason = "NO_DONE%d" % stage
+                break
+            record["stages"][str(stage)].update({"done_at": datetime.fromtimestamp(os.path.getmtime(marker)).astimezone()
+                                                 .isoformat(timespec="seconds"), "tokens": tokens})
+            git(run_dir, "add", "-A")
+            git(run_dir, "commit", "-q", "--allow-empty", "-m", "stage %d" % stage)
+            git(run_dir, "tag", "-f", "stage%d" % stage)
+            write_json(path, record)
+    except Exception as error:  # a fixed kind of message: nothing from a transcript
+        reason = "HARNESS_ERROR"
+        record["error"] = type(error).__name__
+    record["end_reason"], record["ended"] = reason, now()
+    if run_dir:
+        record["tokens"], record["models_seen"] = count_tokens(args.projects, run_dir)
+        write_json(os.path.join(args.runs, "%s.run.json" % name), record)
+    results[name] = record
+
+
+def run_batch(control, items):
+    results, threads = {}, []
+    for group, number in items:
+        t = threading.Thread(target=run_one, args=(control, group, number, results), daemon=True)
+        t.start()
+        threads.append(t)
+    for t in threads:
+        while t.is_alive():
+            t.join(1)
+            if control.stopped():
+                control.kill_all()
+    return results
+
+
+def check_inputs(args):
+    missing = [n for n in ("STAGE1.md", "STAGE2.md", "STAGE3.md") + FILES
+               if not os.path.exists(os.path.join(args.exp, n))]
+    if missing:
+        return "missing in the experiment folder: " + " ".join(missing)
+    if not args.dry_run and shutil.which(args.base_cmd[0]) is None and not os.path.exists(args.base_cmd[0]):
+        return "claude is not found"
+    if shutil.which("git") is None:
+        return "git is not found"
+    return None
+
+
+def main(argv=None):
+    here = os.path.dirname(os.path.abspath(__file__))
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--exp", default=os.path.join(here, "exp"), help="folder with STAGE1-3.md, harness.py and public_tests.py")
+    p.add_argument("--runs", default=os.path.expanduser("~/runs"))
+    p.add_argument("--control", default=os.path.join(os.sep + "Users", "Shared", "caimander-exp"), help="folder where a file named STOP stops everything")
+    p.add_argument("--projects", default=os.path.expanduser("~/.claude/projects"))
+    p.add_argument("--claude", default="claude")
+    p.add_argument("--dry-run", action="store_true", help="no claude: a fake agent walks the whole flow")
+    p.add_argument("--runs-per-group", type=int, default=3)
+    p.add_argument("--cap", type=int, default=CAP_TOKENS)
+    p.add_argument("--wall", type=int, default=WALL_SECONDS, help="seconds per run")
+    p.add_argument("--poll", type=float, default=POLL_SECONDS, help="seconds between two counts of tokens")
+    p.add_argument("--tick", type=float, default=1.0)
+    p.add_argument("--groups", default="".join(GROUPS))
+    args = p.parse_args(argv)
+    args.base_cmd = [sys.executable, os.path.abspath(__file__), "--fake-agent"] if args.dry_run else [args.claude]
+    args.exp, args.runs, args.control, args.projects = (os.path.abspath(x) for x in (args.exp, args.runs, args.control,
+                                                                                      args.projects))
+    problem = check_inputs(args)
+    if problem:
+        print("exp-runner: " + problem, file=sys.stderr)
+        return 2
+    os.makedirs(args.runs, exist_ok=True)
+    control = Control(args)
+    groups = [g for g in args.groups if g in GROUPS]
+    first = [(g, 1) for g in groups]
+    rest = [(g, n) for n in range(2, args.runs_per_group + 1) for g in groups]
+    all_results = {}
+    for batch in (first, rest):
+        if control.stopped():
+            break
+        if not batch:
+            continue
+        all_results.update(run_batch(control, batch))
+        if any(r["end_reason"] == "HARNESS_ERROR" for r in all_results.values()):
+            print("exp-runner: a harness error in this batch; no more runs are started", file=sys.stderr)
+            write_json(os.path.join(args.runs, "summary.json"), all_results)
+            return 2
+    write_json(os.path.join(args.runs, "summary.json"), all_results)
+    for name in sorted(all_results):
+        r = all_results[name]
+        print("%s %s tokens=%d" % (name, r["end_reason"], r["tokens"]))
+    return 3 if control.stopped() else 0
+
+
+def fake_agent(argv):
+    """Stands in for `claude -p` in a dry run and in the self-test: writes DONEn and a transcript of numbers."""
+    prompt = argv[argv.index("-p") + 1]
+    session = argv[argv.index("--session-id") + 1] if "--session-id" in argv else argv[argv.index("--resume") + 1]
+    stage = max(int(n) for n in re.findall(r"DONE(\d)", prompt))
+    tokens = int(os.environ.get("EXP_FAKE_TOKENS", "1000"))
+    if os.environ.get("EXP_FAKE_FAIL") == "1":
+        return 1
+    if os.environ.get("EXP_FAKE_RECORD"):  # what the folder holds at the moment a part starts
+        with open(os.environ["EXP_FAKE_RECORD"], "a") as f:
+            f.write("%d %s\n" % (stage, " ".join(sorted(n for n in os.listdir(".") if n.startswith("STAGE")))))
+    folder = os.path.join(os.environ["EXP_FAKE_PROJECTS"], encoded(os.getcwd()))
+    os.makedirs(os.path.join(folder, session, "subagents"), exist_ok=True)
+    line = {"type": "assistant", "message": {"id": "msg_%s_%d" % (session[:8], stage), "model": "fake-model",
+                                             "usage": {"input_tokens": tokens, "output_tokens": 1,
+                                                       "cache_creation_input_tokens": 0, "cache_read_input_tokens": 99}}}
+    with open(os.path.join(folder, session + ".jsonl"), "a") as f:
+        f.write(json.dumps(line) + "\n")
+    time.sleep(float(os.environ.get("EXP_FAKE_SLEEP", "0")))
+    if os.environ.get("EXP_FAKE_NO_DONE") != str(stage):
+        open("DONE%d" % stage, "w").close()
+    return 0
+
+
+if __name__ == "__main__":
+    if "--fake-agent" in sys.argv[1:2]:
+        sys.exit(fake_agent(sys.argv[2:]))
+    sys.exit(main())
