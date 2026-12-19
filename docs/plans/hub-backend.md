@@ -109,6 +109,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **Queue routes are for maintainers only**: an ordinary signed-in user, a signed-out caller and a blocked maintainer are refused on the list, the framed view, approve and return; the refusal is the same code in each case.
 - **Maintainer actions need a young session**: a session older than 12 hours is refused on approve and return (and asked to sign in again); at 11 hours 59 minutes it passes (fake clock).
 - **Contributor confirmation test**: a `contributors` entry other than the submitter appears in the file only after a maintainer confirmed it in the queue; unconfirmed, the entry is dropped from the written file and the queue shows it as pending confirmation; a maintainer's confirmation of one person does not confirm another.
+- **Approval re-checks the role inside the write**: the approve call looks the role up again (fresh copy, maintainer or admin, not the submitter) **in the same transaction** that stores the approval, so a role removed between the page and the click cannot approve. Test: remove the role between the check and the write (a hook in the test) and the approval is refused.
 - **Depends on**: S5, S8.
 
 ### S10: The worker and the pull request (ADR step 5). Size L
@@ -148,6 +149,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **After a restore, every session is deleted**: the restore script ends by emptying the sessions table; test: restore a backup that holds sessions and find none after.
 - **Deploy checklist additions**: the reverse proxy adds `Strict-Transport-Security` and the check script reads it from the deployed app address (SPEC 16.9); the admin interface is bound to the tailnet address (or localhost) only; the tailnet access rules allow only the operators' devices to it; SSH listens on the tailnet only; disk-space and uptime alerts exist and are tested (fill a scratch volume past the threshold and see the alert; stop the app and see the uptime alert).
 - **The server**: the local `wsgiref` server of S3 is for demos only (one connection at a time, 10 second wait); production runs a server with timeouts that handles connections in parallel, behind a reverse proxy that buffers whole requests, and the database file is `0660` with a group shared only by the web process and the worker (SPEC 16.2, 16.4).
+- **Runbook: removing a maintainer**: the removal reaches the service at the next sync, **about 10 minutes at the slowest**; to make it immediate, force a refresh from the admin interface and then check that the person's role is gone (their sessions go with it). Until then they are still believed. Whether to fetch the list from the GitHub API instead (faster, but a second source of truth) is left for later.
 - **Depends on**: the host decisions; most slices.
 
 ## 4. Order and what can run side by side

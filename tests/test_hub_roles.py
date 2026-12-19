@@ -319,6 +319,103 @@ class WorkerTest(RolesBase):
         self.assertIn("HUB_DB_PATH", err.getvalue())
 
 
+class WorkerHardeningTest(RolesBase):
+    BAD = ("http://example.org/MAINTAINERS.json", "https://user@example.org/MAINTAINERS.json", "https://user:pw@example.org/x",
+           "http://10.0.0.5/x", "ftp://example.org/x", "https://example.org/x?a=b", "https://example.org/x#y", " https://example.org/x")
+
+    def test_the_maintainers_address_is_https_or_this_machine_with_no_user_name_like_every_other_address(self):
+        env = {"HUB_DB_PATH": "x.db", "HUB_ADDRESS_KEY": "k" * 32}
+        for value in self.BAD:
+            with self.assertRaises(config.ConfigError, msg=value) as caught:
+                config.load_worker(dict(env, HUB_MAINTAINERS_URL=value))
+            self.assertEqual("HUB_MAINTAINERS_URL", caught.exception.name)
+            with self.assertRaises(config.ConfigError, msg=value):          # the same check the GitHub address goes through
+                config.load(dict(env, HUB_GITHUB_URL=value))
+        for value in ("https://raw.example.org/o/r/main/MAINTAINERS.json", "http://127.0.0.1:9/MAINTAINERS.json", "http://localhost/MAINTAINERS.json"):
+            self.assertTrue(config.load_worker(dict(env, HUB_MAINTAINERS_URL=value)).maintainers_url)
+
+    def test_the_interval_stays_under_the_time_a_copy_is_believed(self):
+        env = {"HUB_DB_PATH": "x.db", "HUB_MAINTAINERS_URL": "https://example.org/MAINTAINERS.json"}
+        for value in ("3600", "601", "29", "0", "-30", "6e2"):
+            with self.assertRaises(config.ConfigError, msg=value):
+                config.load_worker(dict(env, HUB_SYNC_SECONDS=value))
+        self.assertEqual((30, 600), tuple(config.load_worker(dict(env, HUB_SYNC_SECONDS=v)).interval for v in ("30", "600")))
+        self.assertLessEqual(config.MAX_INTERVAL * 1.5, roles.MAX_AGE)       # one missed sync still leaves the copy believed
+
+    def test_after_a_failure_it_waits_30_seconds_then_doubles_up_to_5_minutes_and_a_success_starts_over(self):
+        calls, mode = [], ["fail"]
+
+        def get(url):
+            calls.append(1)
+            if mode[0] == "fail":
+                raise worker.SyncError()
+            return json.loads(listing(maintainers=[1001]))
+        conn = db.connect(self.config.db_path)
+        retry, now = worker.Retry(), BASE
+        waits = []
+        for _ in range(7):
+            self.assertFalse(worker.run_if_due(conn, self.worker_config, now, get, retry))
+            waits.append(retry.delay)
+            before = len(calls)
+            self.assertIsNone(worker.run_if_due(conn, self.worker_config, now + retry.delay - 1, get, retry))      # not yet
+            self.assertEqual(before, len(calls))
+            now += retry.delay
+        self.assertEqual([30, 60, 120, 240, 300, 300, 300], waits)
+        mode[0] = "ok"
+        self.assertTrue(worker.run_if_due(conn, self.worker_config, now, get, retry))
+        self.assertEqual((0, 0), (retry.delay, retry.not_before))
+        mode[0] = "fail"
+        later = now + self.worker_config.interval
+        self.assertFalse(worker.run_if_due(conn, self.worker_config, later, get, retry))
+        self.assertEqual(30, retry.delay)                           # back to the first wait
+        roles.request_refresh(conn)                                 # an admin's refresh does not wait for the back-off
+        before = len(calls)
+        self.assertFalse(worker.run_if_due(conn, self.worker_config, later + 1, get, retry))
+        self.assertEqual(before + 1, len(calls))
+        conn.close()
+
+    def test_a_last_sync_in_the_future_is_due_and_believed_by_nobody(self):
+        self.files.body = listing(maintainers=[1001])
+        self.sync()
+        conn = db.connect(self.config.db_path)
+        conn.execute("UPDATE maintainer_sync SET synced_at = ?", (clock.iso(self.now[0] + 10 * DAY),))
+        self.assertTrue(roles.due(conn, int(self.now[0]), 300))
+        self.assertFalse(roles.fresh(conn, int(self.now[0])))
+        self.assertEqual("user", roles.effective(conn, 1001, int(self.now[0])))
+        self.assertTrue(worker.run_if_due(conn, self.worker_config, int(self.now[0])))               # and the next look puts it right
+        self.assertTrue(roles.fresh(conn, int(self.now[0])))
+        conn.close()
+
+    def test_a_server_that_sends_a_byte_at_a_time_cannot_hold_the_worker_past_the_deadline(self):
+        import time
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        stop = threading.Event()
+
+        def drip():
+            conn, _ = listener.accept()
+            try:
+                conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 100000\r\n\r\n")
+                while not stop.is_set():
+                    conn.sendall(b" ")
+                    time.sleep(0.2)
+            except OSError:
+                pass
+            finally:
+                conn.close()
+        thread = threading.Thread(target=drip)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(listener.close)
+        self.addCleanup(stop.set)
+        started = time.time()
+        with self.assertRaises(worker.SyncError):
+            worker.fetch("http://127.0.0.1:%d/MAINTAINERS.json" % listener.getsockname()[1], timeout=2, deadline=1)
+        self.assertLess(time.time() - started, 2.5)                 # the 2 second wait per read never got its turn
+        self.assertEqual(15, worker.DEADLINE)
+
+
 class NoOutgoingTest(RolesBase):
     """The web process connects to GitHub for sign-in and to nobody else; the maintainers file is the worker's alone."""
 

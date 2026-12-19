@@ -1,6 +1,10 @@
 """Roles come from the maintainers file and nowhere else (SPEC 16.11). The worker copies the file into `role_cache`; the web
-process only reads it. A role is believed only while the copy is fresh (15 minutes); a database edited by hand changes nothing,
-because decisions read the cache and the next sync rewrites it from the file."""
+process only reads it. A role is believed only while the copy is fresh (15 minutes).
+
+What an edit by hand does: `users.role` is never read for a decision, so editing it does nothing. `role_cache` and
+`synced_at` ARE read, so someone who can write the database (a web process that was broken into) can make themselves admin
+with them, until the next sync overwrites both: at most one sync interval (ADR 0002 accepts this leftover risk). The sync also
+ends the sessions of whoever had more than the file gives them."""
 from caimander.hub import maintainers
 
 from . import clock
@@ -51,9 +55,18 @@ def request_refresh(conn):
     conn.execute("UPDATE maintainer_sync SET refresh_requested = 1 WHERE id = 1")
 
 
+def refresh_requested(conn):
+    return bool(conn.execute("SELECT refresh_requested FROM maintainer_sync WHERE id = 1").fetchone()["refresh_requested"])
+
+
 def due(conn, now, every):
+    """Time to sync: never synced, the interval has passed, a refresh was asked for, or the last sync is *in the future*
+    (a clock that moved back, or a value written by hand) - that is no proof of anything."""
     row = conn.execute("SELECT synced_at, refresh_requested FROM maintainer_sync WHERE id = 1").fetchone()
-    return bool(row["refresh_requested"]) or not row["synced_at"] or now - clock.seconds(row["synced_at"]) >= every
+    if row["refresh_requested"] or not row["synced_at"]:
+        return True
+    age = now - clock.seconds(row["synced_at"])
+    return age < 0 or age >= every
 
 
 def require(ctx, role):

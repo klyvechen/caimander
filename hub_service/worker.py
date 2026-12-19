@@ -4,6 +4,7 @@ key**: that arrives with the pull-request job, and only this process will ever r
 connection of its own except the sign-in calls to GitHub (SPEC 16.6)."""
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -24,21 +25,60 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None                 # the address is fixed in the settings; an answer that points elsewhere is a failure
 
 
-def fetch(url, timeout=10):
-    """The parsed and validated maintainers file at `url`. At most 64 KiB is read; any problem is SyncError."""
+DEADLINE = 15           # seconds for one fetch from start to end, whatever the other side does
+
+
+def _get(url, timeout):
     try:
         with urllib.request.build_opener(_NoRedirect).open(url, timeout=timeout) as answer:
             if answer.status != 200:
                 raise SyncError()
-            raw = answer.read(maintainers.MAX_BYTES + 1)
+            return answer.read(maintainers.MAX_BYTES + 1)
     except (urllib.error.URLError, OSError, ValueError):
         raise SyncError()
+
+
+def fetch(url, timeout=10, deadline=DEADLINE):
+    """The parsed and validated maintainers file at `url`. At most 64 KiB is read, the whole call ends within `deadline`
+    seconds (a server that sends a byte at a time cannot hold the worker), and any problem is SyncError."""
+    box = {}
+
+    def work():
+        try:
+            box["raw"] = _get(url, timeout)
+        except BaseException as error:             # handed back to the caller's thread
+            box["error"] = error
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(deadline)
+    if thread.is_alive() or "raw" not in box:
+        raise SyncError()
+    raw = box["raw"]
     if len(raw) > maintainers.MAX_BYTES:
         raise SyncError()
     data, problems = maintainers._parse(raw)
     if problems or maintainers.validate(data):
         raise SyncError()
     return data
+
+
+class Retry:
+    """After a failed sync wait 30 seconds, then 60, 120, 240 and at most 300 before the next try; a success starts over. A
+    requested refresh does not wait."""
+    FIRST, LAST = 30, 300
+
+    def __init__(self):
+        self.delay, self.not_before = 0, 0
+
+    def ready(self, now):
+        return now >= self.not_before
+
+    def failed(self, now):
+        self.delay = self.FIRST if not self.delay else min(self.delay * 2, self.LAST)
+        self.not_before = now + self.delay
+
+    def worked(self):
+        self.delay, self.not_before = 0, 0
 
 
 def sync_once(conn, cfg, now, get=fetch):
@@ -52,10 +92,15 @@ def sync_once(conn, cfg, now, get=fetch):
     return True
 
 
-def run_if_due(conn, cfg, now, get=fetch):
-    if roles.due(conn, now, cfg.interval):
-        return sync_once(conn, cfg, now, get)
-    return None
+def run_if_due(conn, cfg, now, get=fetch, retry=None):
+    """None when nothing was due (or the wait after a failure is not over), else whether the sync worked."""
+    asked = roles.refresh_requested(conn)
+    if not roles.due(conn, now, cfg.interval) or (retry is not None and not retry.ready(now) and not asked):
+        return None
+    worked = sync_once(conn, cfg, now, get)
+    if retry is not None:
+        retry.worked() if worked else retry.failed(now)
+    return worked
 
 
 def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
@@ -71,10 +116,10 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
     conn = db.connect(cfg.db_path)
     try:
         db.migrate(conn)
-        count = 0
+        count, retry = 0, Retry()
         while rounds is None or count < rounds:
             try:
-                run_if_due(conn, cfg, int(clock()))
+                run_if_due(conn, cfg, int(clock()), retry=retry)
             except Exception as error:               # the loop goes on; only the class name is kept
                 log.logger.error("failure", exc_info=(type(error), None, None))
             count += 1

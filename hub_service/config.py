@@ -93,6 +93,9 @@ def load(env):
     return Config(path, host, int(port), key, header or None, tuple(v or None for v in oauth), urls["HUB_GITHUB_URL"], urls["HUB_GITHUB_API_URL"])
 
 
+MAX_INTERVAL = 600              # a copy is believed 15 minutes (roles.MAX_AGE): one missed sync must not use it all up
+
+
 class WorkerConfig:
     def __init__(self, db_path, maintainers_url, interval):
         self.db_path, self.maintainers_url, self.interval = db_path, maintainers_url, interval
@@ -106,10 +109,8 @@ def load_worker(env):
     url = env.get("HUB_MAINTAINERS_URL", "")
     if not url:
         raise ConfigError("svc.config_missing", "HUB_MAINTAINERS_URL")
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment or url != url.strip():
-        raise ConfigError("svc.config_url", "HUB_MAINTAINERS_URL")
+    url = _address("HUB_MAINTAINERS_URL", url)          # the same check as every other address: https, or http for this machine only
     every = env.get("HUB_SYNC_SECONDS", "300")
-    if not every.isascii() or not every.isdigit() or not 30 <= int(every) <= 3600:
+    if not every.isascii() or not every.isdigit() or not 30 <= int(every) <= MAX_INTERVAL:
         raise ConfigError("svc.config_seconds", "HUB_SYNC_SECONDS")
     return WorkerConfig(path, url, int(every))
