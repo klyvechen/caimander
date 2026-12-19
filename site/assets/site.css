@@ -232,7 +232,13 @@ svg.chart .gl{fill:var(--ink);font-weight:700;text-anchor:middle}
 svg.chart .sl{fill:var(--ink2);text-anchor:middle}
 svg.chart .sn{font-weight:600;fill:var(--ink)}
 svg.chart .na{fill:var(--ink3);text-anchor:middle;font-style:italic}
-svg.chart .run{fill:#fff;stroke:var(--ink);stroke-width:1.5}
+svg.chart .run{fill:var(--ink);stroke:#fff;stroke-width:1.5}
+svg.chart .run.pilot{fill:#fff;stroke:var(--ink);stroke-width:2}
+.fig .caveat{display:block;color:var(--warn);font-weight:600}
+table.corr td,table.corr th{white-space:normal;text-align:left;vertical-align:top;min-width:8em}
+table.corr td:first-child,table.corr th:first-child{min-width:0;font-family:var(--mono)}
+table.corr .verdict{font-weight:600;color:var(--ink)}
+th.pilot{font-style:italic}
 svg.chart .smp{fill:var(--ink2);font-weight:600;font-size:12px}
 .fig figcaption{font-size:14px;color:var(--ink3);margin-top:6px}
 .numbers{margin-top:10px}
