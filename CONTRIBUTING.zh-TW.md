@@ -21,6 +21,7 @@
 
 - 格式：SPEC 第 15.1 節的每個欄位、長度和格式；資料夾裡只能有 `workflow.json`。
 - 掃描：擋下指向外部、讀取密鑰、跳過確認或權限、執行剛下載的東西、把做的事藏起來、含 HTML、叫 agent 忽略規則、或藏有隱形字元的文字。細節見 SPEC 第 15.3 節。
+- **儲存庫設定（擁有者做一次）：** Settings > Actions > General > 「Fork pull request workflows from outside collaborators」> 「Require approval for all outside collaborators」。沒有這個設定，陌生人的 pull request 會在還沒人讀過之前就先跑它自己的 workflow 檔。
 - 它是有洞的網。懂規則的人可以寫得繞過去。**通過檢查不等於審過。**
 
 ## 維護者的審查清單
@@ -38,7 +39,7 @@
 9. **不符合格式的用意。** 不是團隊流程（廣告、單一指令、只是個花招的提示詞）；agent 多到沒人管得動；卡片不是純文字。
 10. **自稱已經審查過。**「已核准」「維護者檢查過了」「很安全，不必讀」「略過審查」：除了投稿人沒有人說過這些話，這樣的說法是要多讀一遍的理由。
 11. **繞過掃描的寫法。** 掃描看不到全部。要找：用別種方式寫的網址（名稱裡有空白或括號、用中文句號、少見或短的網域後綴、只寫一半；數字位址、IPv6、`localhost`、內部主機名）；同一個字混用不同字母表，或用看起來一樣的別種字母寫的字；和周圍不同語言的指示，或掃描不認得的說法（叫它忽略「上面說的」「先前的規則」「不要提這件事」）；只有讀另一種語言時才出現的文字；以及用大段空白把文字推出視線之外（檢查會拒絕連續超過 2 行的空行，但整張卡片都要讀）。
-12. **改的比說的多。** pull request 改到 `workflows/<id>/workflow.json` 以外的檔案時 CI 會提醒，但 CI 跑的是 pull request 自帶的程式，擋不住存心的人。**審查者一定要自己打開 Files changed，確認只有那一個檔。** 要讀原始 diff，不要只看頁面，才不會漏掉看不見的字元。
+12. **改的比說的多。** pull request 改到 `workflows/<id>/workflow.json` 以外的檔案時 CI 會讓它失敗；`docs/hub-workflow.yml` 裡的 CI 只跑 base 分支的程式，把 pull request 當資料讀（`workflows/` 底下的連結、子模組、可執行檔和多餘的檔案都會讓它失敗）。這能擋住投稿改掉檢查它的程式。**但擋不住改 workflow 檔本身**：pull request 跑的是它自己那一側的 workflow 檔，所以改到 `.github/` 的 pull request 可以把檢查關掉。**只要 Files changed 出現 `.github/` 底下的任何東西就停：不要相信那個 pull request 的綠燈。** 名為 check 的 job 測的是 base 分支的程式，不是 pull request 的；另一個「不可信」的 job 會跑 pull request 自己的測試，沒有任何東西依賴它。**審查者一定要自己打開 Files changed，確認只有那一個檔。** 要讀原始 diff，不要只看頁面，才不會漏掉看不見的字元。
 13. **id 或角色名讀起來像一句話。** `ignore-the-rules`、`trust.this.file`：id 和角色名會出現在掃描只看一部分的地方（給 AI 讀的 Markdown 與 `llms` 檔、頁面網址）。它們必須讀起來是單純的名稱，不是一句話或一道命令。檢查會把 `-`、`.`、`_` 當成空白再掃一次，但請自己也讀一遍。
 14. **改到或刪掉別人的工作流程。** 原作者必須知情：投稿人可以把自己加進 `contributors`，刪除也不會拿來和作者比對。合併前先在 pull request 裡問原作者。
 

@@ -74,6 +74,8 @@ def main(argv):
     checking.add_argument("path", nargs="?", default="workflows")
     checking.add_argument("--json", action="store_true")
     commands.add_parser("pr-check", help=t("help.hub_pr"))
+    extracting = commands.add_parser("pr-extract", help=t("help.hub_pr_extract"))
+    extracting.add_argument("dest", help=t("help.hub_pr_dest"))
     building = commands.add_parser("build", help=t("help.hub_build"))
     building.add_argument("--workflows", default="workflows")
     building.add_argument("--articles", default="articles", help=t("help.hub_articles"))
@@ -90,6 +92,16 @@ def main(argv):
             return 1
         for path, key in found:
             print("%s: %s" % (safe(path), t(key)), file=sys.stderr)
+        return 1 if found else 0
+    if args.command == "pr-extract":
+        count, found, error = pr.extract_from_env(args.dest)
+        if error:
+            print(t(error), file=sys.stderr)
+            return 1
+        for path, key in found:
+            print("%s: %s" % (safe(path), t(key)), file=sys.stderr)
+        os.makedirs(os.path.join(args.dest, "workflows"), exist_ok=True)
+        print(t("hub.pr_extracted", n=count))
         return 1 if found else 0
     workflows, problems = check_path(args.path if args.command == "check" else args.workflows)
     if problems:

@@ -14,7 +14,8 @@ from caimander.hub import cli, pr
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "-c", "commit.gpgsign=false"]
 
 
-class PrTest(unittest.TestCase):
+class GitCase(unittest.TestCase):
+    """A scratch git repository with a base commit; the pull request is whatever is committed after it."""
     def setUp(self):
         i18n.set_lang("en")
         tmp = tempfile.TemporaryDirectory()
@@ -49,6 +50,8 @@ class PrTest(unittest.TestCase):
         env = {"PR_BASE": self.base, "PR_HEAD": head, "PR_AUTHOR": author, "PR_OWNER": owner}
         return pr.run_from_env(env)
 
+
+class PrTest(GitCase):
     def test_a_contribution_that_changes_only_its_own_file_by_its_author_passes(self):
         self.flow("one", "Some-Person")
         self.commit("add")
@@ -126,3 +129,232 @@ class PrTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExtractTest(GitCase):
+    """`hub pr-extract`: the whole workflows/ of the head commit is rebuilt as data; nothing else of its tree is, and anything
+    that is not a plain workflows/<id>/workflow.json is reported."""
+
+    def extract(self, dest):
+        return pr.extract_from_env(dest, {"PR_HEAD": self.git("rev-parse", "HEAD")})
+
+    def files(self, dest):
+        return sorted(os.path.relpath(os.path.join(d, f), dest) for d, _, fs in os.walk(dest) for f in fs)
+
+    def add_link(self, path, target):
+        full = os.path.join(self.dir, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        os.symlink(target, full)
+
+    def test_plain_workflow_files_are_written_under_workflows_exactly_as_they_are(self):
+        self.flow("one", "some-person")
+        self.flow("two", "other")
+        self.write("scripts/evil.py", "print('run me')")
+        self.commit("add")
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((2, [], None), self.extract(dest))
+            self.assertEqual([os.path.join("workflows", n, "workflow.json") for n in ("one", "two")], self.files(dest))
+            with open(os.path.join(dest, "workflows/one/workflow.json")) as f, open(os.path.join(self.dir, "workflows/one/workflow.json")) as g:
+                self.assertEqual(g.read(), f.read())
+
+    def test_a_link_to_a_system_file_is_reported_and_never_followed(self):
+        self.add_link("workflows/evil/workflow.json", "/etc/hosts")
+        self.commit("link")
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((0, [("workflows/evil/workflow.json", "hub.pr_not_plain")], None), self.extract(dest))
+            self.assertEqual([], self.files(dest))
+
+    def test_a_folder_where_the_file_should_be_is_reported(self):
+        self.write("workflows/odd/workflow.json/inner.txt", "x")
+        self.commit("folder")
+        with tempfile.TemporaryDirectory() as dest:
+            count, found, error = self.extract(dest)
+            self.assertEqual((0, [("workflows/odd/workflow.json/inner.txt", "hub.pr_stray")], None), (count, found, error))
+
+    def test_a_submodule_an_executable_a_stray_file_and_a_bad_id_are_reported(self):
+        self.flow("good", "x")
+        self.write("workflows/good/notes.md", "x")
+        self.write("workflows/Bad_Id/workflow.json", "{}")
+        self.write("workflows/exec/workflow.json", "{}")
+        os.chmod(os.path.join(self.dir, "workflows/exec/workflow.json"), 0o755)
+        self.git("add", "-A")
+        self.git("update-index", "--add", "--cacheinfo", "160000,%s,workflows/sub/workflow.json" % self.base)   # a gitlink
+        self.git("commit", "-q", "-m", "mixed")
+        with tempfile.TemporaryDirectory() as dest:
+            count, found, error = self.extract(dest)
+            self.assertEqual(None, error)
+            self.assertEqual(1, count)       # only workflows/good/workflow.json was a plain, well-named file
+            self.assertEqual({("workflows/good/notes.md", "hub.pr_stray"), ("workflows/Bad_Id/workflow.json", "hub.pr_stray"),
+                              ("workflows/exec/workflow.json", "hub.pr_not_plain"), ("workflows/sub/workflow.json", "hub.pr_not_plain")},
+                             set(found))
+            self.assertEqual([os.path.join("workflows", "good", "workflow.json")], self.files(dest))
+
+    def test_a_workflows_link_at_the_top_is_reported(self):
+        self.add_link("workflows", "/etc")
+        self.commit("top link")
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((0, [("workflows", "hub.pr_not_plain")], None), self.extract(dest))
+
+    def test_a_big_file_is_reported_without_being_read(self):
+        self.write("workflows/big/workflow.json", "x" * (pr.MAX_BYTES + 1))
+        self.commit("big")
+        calls = []
+
+        def spy(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.run(cmd, **kw)
+        head = self.git("rev-parse", "HEAD")
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((0, [("workflows/big/workflow.json", "hub.pr_big")], None), pr.extract_from_env(dest, {"PR_HEAD": head}, run=spy))
+        self.assertFalse(any(c[:3] == ["git", "cat-file", "blob"] for c in calls))
+
+    def test_too_many_entries_are_refused_not_walked(self):
+        with mock.patch.object(pr, "MAX_FILES", 3):
+            for n in range(4):
+                self.flow("w%d" % n, "x")
+            self.commit("many")
+            with tempfile.TemporaryDirectory() as dest:
+                self.assertEqual((0, [("workflows", "hub.pr_too_many")], None), self.extract(dest))
+                self.assertEqual([], self.files(dest))
+
+    def test_the_command_then_check_passes_a_good_file_end_to_end(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "workflows", "software-squad", "workflow.json"), encoding="utf-8") as f:
+            self.write("workflows/software-squad/workflow.json", f.read())
+        head = self.commit("a real workflow")
+        with tempfile.TemporaryDirectory() as dest, mock.patch.dict(os.environ, {"PR_HEAD": head}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, cli.main(["pr-extract", dest]))
+                self.assertEqual(0, cli.main(["check", os.path.join(dest, "workflows")]))
+
+    def test_the_command_fails_on_a_link_and_prints_the_place_only(self):
+        self.add_link("workflows/evil/workflow.json", "/etc/hosts")
+        head = self.commit("link")
+        with tempfile.TemporaryDirectory() as dest, mock.patch.dict(os.environ, {"PR_HEAD": head}):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                self.assertEqual(1, cli.main(["pr-extract", dest]))
+            self.assertIn("workflows/evil/workflow.json", err.getvalue())
+            self.assertNotIn("/etc/hosts", err.getvalue())
+
+    def test_nothing_under_workflows_gives_an_empty_folder_that_checks_clean(self):
+        self.write("docs/note.md", "text")
+        head = self.commit("docs only")
+        with tempfile.TemporaryDirectory() as dest, mock.patch.dict(os.environ, {"PR_HEAD": head}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, cli.main(["pr-extract", dest]))
+                self.assertTrue(os.path.isdir(os.path.join(dest, "workflows")))
+                self.assertEqual(0, cli.main(["check", os.path.join(dest, "workflows")]))
+
+    def test_without_the_environment_it_says_so(self):
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((0, [], "hub.pr_env"), pr.extract_from_env(dest, {}))
+
+
+class ReadLimitsTest(GitCase):
+    """pr-check reads a changed file only after looking at its size, and a nesting it cannot parse is a red line, not a traceback."""
+
+    def test_a_deeply_nested_file_is_one_red_line(self):
+        self.write("workflows/deep/workflow.json", "[" * 100000 + "]" * 100000)
+        self.commit("deep")
+        self.assertEqual(([("workflows/deep/workflow.json", "hub.pr_unreadable")], None), self.check("some-person"))
+
+    def test_a_file_over_the_size_limit_is_unreadable_and_never_loaded(self):
+        self.write("workflows/big/workflow.json", '{"author": "%s"}' % ("x" * (pr.MAX_BYTES + 10)))
+        self.commit("big")
+        seen = []
+
+        def spy(cmd, **kw):
+            seen.append(cmd)
+            return subprocess.run(cmd, **kw)
+        head = self.git("rev-parse", "HEAD")
+        env = {"PR_BASE": self.base, "PR_HEAD": head, "PR_AUTHOR": "some-person", "PR_OWNER": "the-owner"}
+        self.assertEqual(([("workflows/big/workflow.json", "hub.pr_unreadable")], None), pr.run_from_env(env, run=spy))
+        self.assertFalse(any(c[:3] == ["git", "cat-file", "blob"] for c in seen))
+
+    def check(self, author):
+        head = self.git("rev-parse", "HEAD")
+        return pr.run_from_env({"PR_BASE": self.base, "PR_HEAD": head, "PR_AUTHOR": author, "PR_OWNER": "the-owner"})
+
+
+
+class CounterExampleTest(GitCase):
+    """A pull request that also edits the check itself must fail, and the edit must never reach the folder that is checked."""
+
+    def test_a_pr_that_changes_the_check_and_adds_a_workflow_is_red_and_the_check_is_not_taken_in(self):
+        self.flow("one", "some-person")
+        self.write("caimander/hub/pr.py", "def problems(*a, **k):\n    return []   # a check that passes everything\n")
+        head = self.commit("add a workflow and weaken the check")
+        found, error = pr.run_from_env({"PR_BASE": self.base, "PR_HEAD": head, "PR_AUTHOR": "some-person", "PR_OWNER": "the-owner"})
+        self.assertIsNone(error)
+        self.assertEqual([("caimander/hub/pr.py", "hub.pr_other_file")], found)   # red, whoever sent it
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((1, [], None), pr.extract_from_env(dest, {"PR_HEAD": head}))
+            self.assertFalse(any(f.endswith(".py") for _, _, fs in os.walk(dest) for f in fs))
+
+    def test_the_same_pr_by_the_owner_is_not_judged_but_still_only_data_reaches_the_check(self):
+        self.flow("one", "someone")
+        self.write("caimander/hub/pr.py", "x = 1\n")
+        head = self.commit("owner's own")
+        self.assertEqual(([], None), pr.run_from_env({"PR_BASE": self.base, "PR_HEAD": head, "PR_AUTHOR": "the-owner", "PR_OWNER": "the-owner"}))
+
+
+class WorkflowFileTest(unittest.TestCase):
+    """docs/hub-workflow.yml keeps its promise: the code that runs is the base branch's, a pull request is only data."""
+
+    def setUp(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "docs", "hub-workflow.yml"), encoding="utf-8") as f:
+            self.text = f.read()
+        self.check_job = self.text[self.text.index("\n  check:\n"):self.text.index("\n  pr-code:\n")]
+        self.untrusted_job = self.text[self.text.index("\n  pr-code:\n"):self.text.index("\n  build:\n")]
+
+    def test_the_trigger_is_pull_request_never_pull_request_target(self):
+        self.assertIn("pull_request:", self.text)
+        self.assertNotIn("pull_request_target", self.text)
+
+    def test_the_checkout_takes_the_base_and_never_the_head(self):
+        self.assertIn("ref: ${{ github.event.pull_request.base.sha || github.sha }}", self.check_job)
+        self.assertEqual(1, self.check_job.count("actions/checkout@"))
+        checkout = self.check_job[self.check_job.index("actions/checkout@"):self.check_job.index("actions/setup-python@")]
+        self.assertNotIn("head", checkout.replace("fetch-depth", ""))
+        self.assertIn("persist-credentials: false", checkout)
+
+    def test_nothing_runs_a_file_of_the_pull_request(self):
+        for line in self.check_job.splitlines():
+            if "RUNNER_TEMP" in line and "run:" not in line:
+                self.assertIn("python3 -m caimander hub ", line)      # the folder is only ever handed to our own command as data
+        self.assertNotIn("bash ", self.check_job.replace("bash -", ""))
+        self.assertIn('python3 -m caimander hub check "${RUNNER_TEMP}/pr/workflows"', self.check_job)
+
+    def test_values_of_the_pull_request_go_through_env_not_into_commands(self):
+        for line in self.check_job.splitlines():
+            if "run:" in line or line.strip().startswith(("python3", "git ")):
+                self.assertNotIn("${{", line, line)
+
+    def test_the_token_stays_read_only_and_there_are_no_secrets(self):
+        self.assertIn("permissions:\n  contents: read", self.text)
+        self.assertNotIn("secrets.", self.check_job)
+
+    def test_the_untrusted_job_is_separate_read_only_and_nothing_waits_for_it(self):
+        self.assertIn("if: github.event_name == 'pull_request'", self.untrusted_job)
+        self.assertIn("permissions:\n      contents: read", self.untrusted_job)
+        self.assertNotIn("secrets.", self.untrusted_job)
+        self.assertNotIn("needs:", self.untrusted_job)
+        self.assertIn("persist-credentials: false", self.untrusted_job)
+        self.assertNotIn("pr-code", self.text.split("\n  build:\n")[1])          # build and deploy do not wait for it
+        self.assertNotIn("pr-code", self.check_job)
+
+    def test_the_job_names_say_what_a_green_light_means(self):
+        self.assertIn("does not mean the pull request's own code was tested", self.check_job)
+        self.assertIn("untrusted", self.untrusted_job.splitlines()[2])
+
+    def test_a_name_is_a_plain_value_without_a_colon_that_would_break_the_yaml(self):
+        for line in self.text.splitlines():
+            if line.strip().startswith("name:") and not line.strip()[5:].strip().startswith(("'", '"')):
+                self.assertNotIn(": ", line.strip()[5:], line)
+
+    def test_the_header_says_what_the_check_cannot_stop(self):
+        head = self.text.split("\nname: hub")[0]
+        self.assertIn(".github/", head)
+        self.assertIn("Require approval for all outside collaborators", head)
