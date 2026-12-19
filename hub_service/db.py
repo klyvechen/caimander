@@ -1,5 +1,7 @@
 """SQLite (WAL) and its migrations (SPEC 16.2). Time is UTC text `YYYY-MM-DDTHH:MM:SSZ`. Likes and favourites carry no time."""
+import os
 import sqlite3
+import time
 
 ROLES = "('user', 'maintainer', 'admin')"
 STATES = "('draft', 'pending', 'returned', 'approved', 'pr_open', 'published', 'scan_failed', 'closed', 'withdrawn')"
@@ -45,9 +47,19 @@ class TooNew(Exception):
 
 
 def connect(path):
-    conn = sqlite3.connect(path, isolation_level=None)      # explicit transactions: a migration is all or nothing
+    """New files are made 0600 before SQLite sees them, and SQLite gives -wal and -shm the mode of the main file. An existing
+    file keeps the mode it has (in production the web process and the worker share it: 0660 and a group of their own)."""
+    os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+    conn = sqlite3.connect(path, isolation_level=None, timeout=10)      # explicit transactions: a migration is all or nothing
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
+    for attempt in range(100):          # the first switch to WAL needs the file to itself; another process may be doing the same
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            break
+        except sqlite3.OperationalError:
+            if attempt == 99:
+                raise
+            time.sleep(0.05)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -63,10 +75,13 @@ def migrate(conn):
         if version in done:
             continue
         try:
-            conn.executescript("BEGIN;\n%s\nINSERT INTO schema_migrations VALUES (%d);\nCOMMIT;" % (script, version))
+            # IMMEDIATE takes the write lock first, so two processes starting together do not both run the script.
+            conn.executescript("BEGIN IMMEDIATE;\n%s\nINSERT INTO schema_migrations VALUES (%d);\nCOMMIT;" % (script, version))
         except sqlite3.Error:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
+            if version in {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}:
+                continue                # the other process finished it first
             raise
         applied.append(version)
     return applied

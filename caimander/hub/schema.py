@@ -41,10 +41,14 @@ class Problem(tuple):
     params = property(lambda self: self[2])
 
 
+def _no_constant(name):
+    raise ValueError(name)          # NaN, Infinity and -Infinity are not JSON
+
+
 def loads_strict(text):
     """json.loads that refuses a key written twice (KeyError), like the workflow files: the repository's own small files
     (hub/app.json, MAINTAINERS.json) must not say one thing to one reader and another to the next."""
-    return json.loads(text, object_pairs_hook=_pairs)
+    return json.loads(text, object_pairs_hook=_pairs, parse_constant=_no_constant)
 
 
 def _pairs(items):

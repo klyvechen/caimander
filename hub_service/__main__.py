@@ -1,7 +1,8 @@
 """python3 -m hub_service: migrate the database and serve on the local machine only (plan rule 7)."""
 import os
 import sys
-from wsgiref.simple_server import WSGIRequestHandler, make_server
+import socketserver
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from caimander import i18n
 from caimander.i18n import t
@@ -10,8 +11,23 @@ from . import app, config, db, log
 
 
 class Quiet(WSGIRequestHandler):
+    timeout = 10                        # seconds a connection may stay silent: a half-open one does not hold the server for ever
+
     def log_message(self, *args):       # the stock line holds the client address: the service's own log line is the only one
         pass
+
+
+class Server(WSGIServer):
+    def server_bind(self):
+        # The stock one asks the name service for this machine's name (a lookup at start); the name is not needed here.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[0], self.server_address[1]
+        self.setup_environ()
+
+    def handle_error(self, request, client_address):
+        # The stock one prints the client address and a traceback to stderr. Only the class name goes to the one logger.
+        kind = sys.exc_info()[0]
+        log.logger.error("failure", exc_info=(kind, None, None) if kind else None)
 
 
 def main(env=None):
@@ -32,7 +48,7 @@ def main(env=None):
     finally:
         conn.close()
     log.setup(sys.stderr)
-    with make_server(cfg.host, cfg.port, app.make_app(cfg), handler_class=Quiet) as server:
+    with make_server(cfg.host, cfg.port, app.make_app(cfg), server_class=Server, handler_class=Quiet) as server:
         print(t("svc.listening", host=cfg.host, port=server.server_port), file=sys.stderr)
         try:
             server.serve_forever()

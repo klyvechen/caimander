@@ -1,6 +1,9 @@
 """The hub service skeleton (SPEC 16): settings, migrations, answers, the log, the dependency pins. Fake data only."""
 import contextlib
 import importlib.util
+import socket
+import stat
+import time
 import io
 import json
 import logging
@@ -44,7 +47,7 @@ class ConfigTest(Base):
     def test_each_wrong_setting_names_the_variable_and_never_the_value(self):
         secret = "SECRET-" + "z" * 40
         bad = [({"HUB_DB_PATH": ""}, "HUB_DB_PATH"), ({"HUB_ADDRESS_KEY": "short" + secret[:0]}, "HUB_ADDRESS_KEY"),
-               ({"HUB_HOST": "0.0.0.0"}, "HUB_HOST"), ({"HUB_HOST": "203.0.113.5"}, "HUB_HOST"), ({"HUB_HOST": "::"}, "HUB_HOST"),
+               ({"HUB_HOST": "0.0.0.0"}, "HUB_HOST"), ({"HUB_HOST": "203.0.113.5"}, "HUB_HOST"), ({"HUB_HOST": "::"}, "HUB_HOST"), ({"HUB_HOST": "::1"}, "HUB_HOST"), ({"HUB_PROXY_HEADER": "X Forwarded"}, "HUB_PROXY_HEADER"),
                ({"HUB_HOST": "hub.example.org"}, "HUB_HOST"), ({"HUB_PORT": "80"}, "HUB_PORT"), ({"HUB_PORT": "70000"}, "HUB_PORT"),
                ({"HUB_PORT": "abc"}, "HUB_PORT"), ({"HUB_PORT": "８０８０"}, "HUB_PORT")]
         for change, name in bad:
@@ -61,11 +64,11 @@ class ConfigTest(Base):
         self.assertNotIn(secret[:10], out.getvalue())
 
     def test_loopback_names_are_accepted(self):
-        for host in ("127.0.0.1", "127.5.5.5", "::1", "localhost"):
+        for host in ("127.0.0.1", "127.5.5.5", "localhost"):
             self.assertTrue(config.load(dict(self.env, HUB_HOST=host)).host)
 
     def test_the_messages_exist_in_both_languages_and_the_english_has_no_cjk(self):
-        for key in ("svc.config_missing", "svc.config_key", "svc.config_bind", "svc.config_port", "svc.db_too_new", "svc.listening"):
+        for key in ("svc.config_missing", "svc.config_key", "svc.config_bind", "svc.config_port", "svc.config_header", "svc.db_too_new", "svc.listening"):
             self.assertIn(key, i18n.EN)
             self.assertIn(key, i18n.ZH)
             self.assertFalse(any("\u4e00" <= ch <= "\u9fff" for ch in i18n.EN[key]), key)
@@ -340,3 +343,143 @@ class PinTest(unittest.TestCase):
                 if name.endswith(".py"):
                     with open(os.path.join(folder, name), encoding="utf-8") as f:
                         self.assertNotIn("hub_service", f.read(), name)
+
+
+class FileModeTest(Base):
+    def test_the_database_and_its_wal_and_shm_files_are_0600(self):
+        old = os.umask(0o022)                   # a loose umask must not matter
+        self.addCleanup(os.umask, old)
+        conn = db.connect(self.env["HUB_DB_PATH"])
+        db.migrate(conn)
+        conn.execute("INSERT INTO audit (at, actor, action) VALUES ('t', 'a', 'b')")      # the wal and shm files exist while it is open
+        for suffix in ("", "-wal", "-shm"):
+            path = self.env["HUB_DB_PATH"] + suffix
+            self.assertTrue(os.path.exists(path), suffix)
+            self.assertEqual(0o600, stat.S_IMODE(os.stat(path).st_mode), suffix)
+        conn.close()
+
+    def test_an_existing_file_keeps_its_mode(self):
+        path = self.env["HUB_DB_PATH"]
+        with open(path, "w"):
+            pass
+        os.chmod(path, 0o660)
+        db.connect(path).close()
+        self.assertEqual(0o660, stat.S_IMODE(os.stat(path).st_mode))
+
+
+class MigrationRaceTest(Base):
+    def test_two_connections_starting_together_apply_each_migration_once(self):
+        results, errors = [], []
+
+        def run():
+            try:
+                conn = db.connect(self.env["HUB_DB_PATH"])
+                results.append(db.migrate(conn))
+                conn.close()
+            except Exception as error:      # reported below
+                errors.append(repr(error))
+        threads = [threading.Thread(target=run) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual([], errors)
+        self.assertEqual([[], [], [], [1]], sorted(results))
+        conn = db.connect(self.env["HUB_DB_PATH"])
+        self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
+
+
+class BodyRulesTest(Base):
+    def setUp(self):
+        super().setUp()
+        db.migrate(db.connect(self.env["HUB_DB_PATH"]))
+        self.client = Client(app.make_app(config.load(self.env), {("POST", "/api/test/echo"): echo}))
+
+    def test_nan_infinity_and_a_body_that_is_not_an_object_are_bad_json(self):
+        for body in (b'{"a": NaN}', b'{"a": Infinity}', b'{"a": -Infinity}', b"[]", b'"text"', b"5", b"null", b"true"):
+            self.assertEqual(400, self.client.call("POST", "/api/test/echo", body)[0], body)
+        self.assertEqual(200, self.client.call("POST", "/api/test/echo", b'{"a": 1.5e3}')[0])
+
+    def test_a_long_content_length_is_too_large_before_it_is_turned_into_a_number(self):
+        for length in ("12345678", "9" * 5000):
+            self.assertEqual(413, self.client.call("POST", "/api/test/echo", b"{}", length=length)[0])
+        self.assertEqual(411, self.client.call("POST", "/api/test/echo", b"{}", length="1e3")[0])
+
+    def test_a_path_with_a_trailing_newline_or_extra_text_is_not_a_route(self):
+        for path in ("/api/health\n", "/api/health/", "/api/health ", "/api/health\x00", "//api/health"):
+            self.assertEqual(404, self.client.call("GET", path.encode().decode("unicode_escape"))[0], repr(path))
+
+
+class ClientAddressTest(unittest.TestCase):
+    def test_without_a_setting_it_is_the_connection_address_and_a_header_is_ignored(self):
+        env = {"REMOTE_ADDR": "203.0.113.9", "HTTP_X_FORWARDED_FOR": "198.51.100.1"}
+        self.assertEqual("203.0.113.9", app.client_address(env))
+
+    def test_with_a_setting_only_the_last_entry_of_that_header_counts(self):
+        env = {"REMOTE_ADDR": "10.0.0.1", "HTTP_X_FORWARDED_FOR": "198.51.100.1, 192.0.2.77,203.0.113.9"}
+        self.assertEqual("203.0.113.9", app.client_address(env, "X-Forwarded-For"))
+        self.assertEqual("unknown", app.client_address({"REMOTE_ADDR": "10.0.0.1"}, "X-Forwarded-For"))        # the header is missing
+        self.assertEqual("unknown", app.client_address(dict(env, HTTP_X_FORWARDED_FOR="not an address"), "X-Forwarded-For"))
+
+    def test_an_ipv6_address_becomes_its_64_network(self):
+        one = app.client_address({"REMOTE_ADDR": "2001:db8:1:2:aaaa:bbbb:cccc:dddd"})
+        two = app.client_address({"REMOTE_ADDR": "2001:db8:1:2:1111:2222:3333:4444"})
+        other = app.client_address({"REMOTE_ADDR": "2001:db8:1:3::1"})
+        self.assertEqual(one, two)
+        self.assertNotEqual(one, other)
+        self.assertEqual("2001:db8:1:2::/64", one)
+
+
+class ServerTest(Base):
+    def serve(self, handler):
+        db.migrate(db.connect(self.env["HUB_DB_PATH"]))
+        server = make_server("127.0.0.1", 0, app.make_app(config.load(self.env)), server_class=service_main.Server, handler_class=handler)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def test_a_connection_that_says_nothing_does_not_hold_health_longer_than_the_timeout(self):
+        class Short(service_main.Quiet):
+            timeout = 0.5
+        server = self.serve(Short)
+        silent = socket.create_connection(("127.0.0.1", server.server_port))
+        self.addCleanup(silent.close)
+        started = time.time()
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % server.server_port, timeout=10) as answer:
+            self.assertEqual(200, answer.status)
+        self.assertLess(time.time() - started, 0.5 + 2)
+        self.assertEqual(10, service_main.Quiet.timeout)
+
+    def test_a_client_that_leaves_halfway_prints_no_address_and_a_failure_logs_only_its_class(self):
+        server = self.serve(service_main.Quiet)
+        stream = io.StringIO()
+        handler = log.setup(stream)
+        self.addCleanup(log.logger.removeHandler, handler)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            half = socket.create_connection(("127.0.0.1", server.server_port))
+            half.sendall(b"POST /api/health HTTP/1.1\r\nContent-Length: 50\r\n\r\n{\"a\"")
+            half.close()
+            try:
+                raise ConnectionResetError("203.0.113.9 SECRET-BODY")
+            except ConnectionResetError:
+                server.handle_error(None, ("203.0.113.9", 4444))
+            with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % server.server_port, timeout=10) as answer:
+                self.assertEqual(200, answer.status)
+        for text in (err.getvalue(), stream.getvalue()):
+            self.assertNotIn("203.0.113.9", text)
+            self.assertNotIn("SECRET", text)
+            self.assertNotIn("Traceback", text)
+            self.assertNotIn("127.0.0.1", text)
+        self.assertIn("unlogged text (ConnectionResetError)", stream.getvalue())
+
+    def test_the_server_does_no_name_lookup_when_it_starts(self):
+        called = []
+        original = socket.getfqdn
+        socket.getfqdn = lambda *a: called.append(a) or "x"
+        self.addCleanup(setattr, socket, "getfqdn", original)
+        self.serve(service_main.Quiet)
+        self.assertEqual([], called)

@@ -1,5 +1,6 @@
 """The WSGI app (SPEC 16.3 and 16.4): one envelope, fixed error codes, a 128 KiB body limit, a request id on every answer."""
 import datetime
+import ipaddress
 import json
 import re
 import secrets
@@ -33,11 +34,28 @@ class Context:
 
     def address_hash(self):
         day = datetime.datetime.utcnow().strftime("%Y-%m-%d")
-        return log.address_hash(self.config.address_key, self._environ.get("REMOTE_ADDR", ""), day)
+        return log.address_hash(self.config.address_key, client_address(self._environ, self.config.proxy_header), day)
 
     def close(self):
         if self._db is not None:
             self._db.close()
+
+
+def client_address(environ, proxy_header=None):
+    """The address a rate limit counts (SPEC 16.4). Only the header the configuration names (set by the proxy we trust) is
+    read, and only its last entry (the one our own proxy added); without that setting it is the connection's address. An
+    IPv6 address becomes its /64 network, so a person who rotates inside one is still one address. Anything that is not an
+    address is the text `unknown`."""
+    value = environ.get("REMOTE_ADDR", "")
+    if proxy_header:
+        value = environ.get("HTTP_" + proxy_header.upper().replace("-", "_"), "").split(",")[-1].strip()
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        return "unknown"
+    if address.version == 6:
+        return str(ipaddress.ip_network("%s/64" % address, strict=False))
+    return str(address)
 
 
 def health(ctx):
@@ -51,7 +69,7 @@ ROUTES = {("GET", "/api/health"): health}
 def _compile(routes):
     table = []
     for (method, template), handler in routes.items():
-        table.append((method, template, re.compile("^" + re.sub(r"\\\{[a-z_]+\\\}", "([A-Za-z0-9._-]{1,64})", re.escape(template)) + "$"), handler))
+        table.append((method, template, re.compile(re.sub(r"\\\{[a-z_]+\\\}", "([A-Za-z0-9._-]{1,64})", re.escape(template))), handler))
     return table
 
 
@@ -62,6 +80,8 @@ def _body(environ):
     length = environ.get("CONTENT_LENGTH") or "0"
     if not length.isascii() or not length.isdigit():
         return None, "length_required"
+    if len(length) > 7:                  # more digits than 128 KiB has: refused before it is turned into a number
+        return None, "too_large"
     length = int(length)
     if length > MAX_BODY:
         return None, "too_large"
@@ -71,9 +91,10 @@ def _body(environ):
         return None, "unsupported_media_type"
     raw = environ["wsgi.input"].read(length)
     try:
-        return schema.loads_strict(raw.decode("utf-8")), None
+        value = schema.loads_strict(raw.decode("utf-8"))
     except (ValueError, KeyError, UnicodeDecodeError, RecursionError):
         return None, "bad_json"
+    return (value, None) if isinstance(value, dict) else (None, "bad_json")        # a body is one object
 
 
 def make_app(config, routes=None):
@@ -92,7 +113,7 @@ def make_app(config, routes=None):
         method, path, route, user_id, ctx = environ.get("REQUEST_METHOD", ""), environ.get("PATH_INFO", ""), "unmatched", None, None
         allowed, handler = [], None
         for m, template, pattern, h in table:
-            if pattern.match(path):
+            if pattern.fullmatch(path):
                 allowed.append(m)
                 if m == method:
                     route, handler = template, h
