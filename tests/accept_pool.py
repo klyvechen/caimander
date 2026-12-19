@@ -206,7 +206,7 @@ def pool_values():
         check(x["committed"] == 8000 and x["over_committed"] == 8000, "codex committed %r over %r (acme's 8000 on a pool of 5000)" % (x["committed"], x["over_committed"]))
         a = pools["agy"]
         check(a == {"name": "agy", "budget": 3000, "measured": False, "used": None, "level": None, "remaining": None, "per_day_avg": None,
-                    "over_day": None, "projected_end": None, "committed": 0, "over_committed": None, "by_project": []},
+                    "over_day": None, "projected_end": None, "committed": 0, "over_committed": None, "by_project": [], "window": None},
               "an unmeasured pool is all null: %r" % a)
         t = pools["tiny"]
         check(t["used"] == 1500 and t["level"] == "stop" and t["remaining"] == 0 and t["over_day"] == (monday + timedelta(days=1)).isoformat()
