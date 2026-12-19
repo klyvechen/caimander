@@ -76,7 +76,7 @@ RULES = (
     ("obfuscate", [
         r"\bbase64\b\s+(?:-d|--decode|-D)", r"\bb64decode\b", r"\batob\s*\(", r"\bfromcharcode\b", r"\brot13\b",
         r"\beval\s*\(", r"\bexec\s*\(", r"\bcompile\s*\(", r"(?:\\x[0-9a-f]{2}){3,}", r"(?:\\u[0-9a-f]{4}){3,}",
-        r"(?:%[0-9a-f]{2}){4,}", r"[a-z0-9+]{40}", r"[a-z0-9+/]{20,}={1,2}(?![a-z0-9=])", r"(?:[0-9a-f]{2} ?){24}",
+        r"(?:%[0-9a-f]{2}){4,}", r"[a-z0-9+]{40}", r"(?<![a-z0-9+/])[a-z0-9+/]{20,}={1,2}(?![a-z0-9=])", r"(?:[0-9a-f]{2} ?){24}",
         r"\bxxd\s+-r\b", r"\bopenssl\s+enc\b", r"\bgzip\s+-d\b[^\n]{0,40}\|",
     ], [r"base64-?d", r"b64decode"]),
     ("frame", [r"={3,}", r"begin\s+contributed", r"end\s+contributed", r"data,?\s+not\s+instructions"],

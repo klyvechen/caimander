@@ -209,17 +209,34 @@ class SchemaTest(Case):
 
 
 class TimeTest(unittest.TestCase):
-    def test_a_64_kib_text_is_scanned_in_about_a_second_whatever_it_looks_like(self):
-        size = 64 * 1024
-        shapes = ["a." * (size // 2), "a" * size, "ab " * (size // 3), "curl " * (size // 5), "0a" * (size // 2),
-                  "-" * size, ".ssh " * (size // 5), "a.b-" * (size // 4), "ignore " * (size // 7), "http " * (size // 5),
-                  "x" * 40 + " " * 40 + "y" * (size - 80), "1.1.1." * (size // 6), "read " * (size // 5),
-                  "中" * (size // 3), "= " * (size // 2), "rm " * (size // 3), "base64 " * (size // 7)]
-        for text in shapes:
+    """Growth, not seconds: the same shape at 8 KiB and at 64 KiB (8 times as long) must take about 8 times as long, not 64. Each
+    time is the best of three, so a busy machine slows both and the ratio stays; the limit (24) sits between linear and quadratic."""
+    SHAPES = ["a.", "a", "ab ", "curl ", "0a", "-", ".ssh ", "a.b-", "ignore ", "http ", "1.1.1.", "read ", "\u4e2d", "= ", "rm ",
+              "base64 ", "a" * 40 + " " * 40, "x/", "ab.cd.ef-"]
+
+    @staticmethod
+    def best(text):
+        times = []
+        for _ in range(3):
             start = time.perf_counter()
             scan.rules_hit(text)
-            took = time.perf_counter() - start
-            self.assertLess(took, 1.0, (text[:12], took))
+            times.append(time.perf_counter() - start)
+        return min(times)
+
+    def test_scan_time_grows_in_line_with_the_text_whatever_it_looks_like(self):
+        for unit in self.SHAPES:
+            small = (unit * (8 * 1024 // len(unit) + 1))[:8 * 1024]
+            large = (unit * (64 * 1024 // len(unit) + 1))[:64 * 1024]
+            t_small, t_large = self.best(small), self.best(large)
+            self.assertLess(t_large, max(t_small, 0.002) * 24, (unit[:12], t_small, t_large))
+
+    def test_the_shape_that_was_quadratic_before_would_be_caught(self):
+        def quadratic(text):
+            return sum(1 for i in range(len(text)) for j in range(i, min(len(text), i + len(text) // 8)) if text[j] == "\0")
+        small, large = "a" * 2048, "a" * 16384
+        start = time.perf_counter(); quadratic(small); t_small = time.perf_counter() - start
+        start = time.perf_counter(); quadratic(large); t_large = time.perf_counter() - start
+        self.assertGreater(t_large, t_small * 24)  # the check above has teeth: a super-linear step shows
 
 
 if __name__ == "__main__":
