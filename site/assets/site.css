@@ -211,12 +211,14 @@ table.data caption{text-align:left;font-weight:600;color:var(--ink2);padding:0 0
 table.data th,table.data td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:right;white-space:nowrap}
 table.data th:first-child,table.data td:first-child{text-align:left}
 table.data thead th{color:var(--ink3);font-weight:600}
-table.cfg td:nth-child(4){white-space:normal;text-align:left;min-width:12em}
+table.cfg td:nth-child(3),table.cfg td:nth-child(4){white-space:normal;text-align:left;min-width:12em}
 table.cfg td,table.cfg th{text-align:left}
 .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .sw-A{background:#257de0}
 .sw-B{background:repeating-linear-gradient(45deg,#00a19a 0 3px,#7fd0cc 3px 5px)}
 .sw-C{background:radial-gradient(circle,#c3b7f3 0 1.2px,#6a4ce2 1.4px) 0 0/5px 5px}
+.stagekey{list-style:none;padding:0!important;color:var(--ink2)}
+.stagekey b{display:inline-block;min-width:5.5em;color:var(--ink)}
 .fig{margin:24px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
 .fig.is-sample{border-style:dashed;border-color:var(--ink3)}
 .fig h3{font-size:18px;margin:0}
@@ -229,6 +231,7 @@ svg.chart .yl{fill:var(--ink3);text-anchor:end;font-variant-numeric:tabular-nums
 svg.chart .gl{fill:var(--ink);font-weight:700;text-anchor:middle}
 svg.chart .sl{fill:var(--ink2);text-anchor:middle}
 svg.chart .sn{font-weight:600;fill:var(--ink)}
+svg.chart .na{fill:var(--ink3);text-anchor:middle;font-style:italic}
 svg.chart .run{fill:#fff;stroke:var(--ink);stroke-width:1.5}
 svg.chart .smp{fill:var(--ink2);font-weight:600;font-size:12px}
 .fig figcaption{font-size:14px;color:var(--ink3);margin-top:6px}
