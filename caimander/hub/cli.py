@@ -94,7 +94,7 @@ def main(argv):
             print("%s: %s" % (safe(path), t(key)), file=sys.stderr)
         return 1 if found else 0
     if args.command == "pr-extract":
-        count, found, error = pr.extract_from_env(os.path.join(args.dest, "workflows"))
+        count, found, error = pr.extract_from_env(args.dest)
         if error:
             print(t(error), file=sys.stderr)
             return 1
