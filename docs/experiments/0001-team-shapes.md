@@ -200,6 +200,15 @@ Nine runs of up to 50 million tokens each can use up to **450 million** counted 
 4. A week that has already had a run reaching its cap is not used for another run of the same batch if the allowance left is below the cap.
 5. A run is never started when the user is not around to start it (section 6, "the user's own hands") and never left running unobserved over a weekend; the wrapper stops a run at the 6-hour clock stop.
 
+### Resource limits (from the second batch)
+
+The experiment machine also runs the production service, and its memory pressure is normally already "warn". So, from batch 2:
+
+- **No new run starts** when the free swap is under 300 MB or the memory pressure is `critical`.
+- At pressure `warn`, **at most 1 run at the same time**; at `normal`, **at most 2**. A run that is already going is never killed by this rule.
+- The project manager checks the production service's web page every minute, read only. **Two checks in a row** with no answer within 2 seconds, or memory pressure `critical`, **stops the experiment, and the run in progress is void** (data kept, not scored).
+- The first batch ran its three groups at the same time and the second batch will mostly run one at a time, so **times cannot be compared across batches**. The comparison rests on tokens, hidden tests and problems found; time is only a reference.
+
 ## 9. What the article must say (not to be dropped)
 
 - STAGE2 and STAGE3 are public on a branch while the runs go on (section 5); the groups were not told where.
