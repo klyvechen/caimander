@@ -175,6 +175,7 @@ def build_page(d, L, root):
                        '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>')
     fields = dict(
         lang=t["lang"], root=root, title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)),
+        og_image=BASE + "assets/og.png",
         canonical=canonical, alt_url=BASE + t["alt_pre"] + f'articles/{d["id"]}/', alt_lang=t["alt_lang"], alt_label=t["alt_label"],
         jsonld=json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c"),
         published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
@@ -197,7 +198,7 @@ def build_list(arts, L, root):
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": t["list_title"],
           "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": BASE + t["pre"] + f'articles/{d["id"]}/'} for i, d in enumerate(arts)]}
     tpl = Template(open(os.path.join(SITE, "templates", L, "articles.html"), encoding="utf-8").read())
-    return tpl.substitute(lang=t["lang"], root=root, title=t["list_title"], summary=t["list_summary"],
+    return tpl.substitute(lang=t["lang"], root=root, og_image=BASE + "assets/og.png", title=t["list_title"], summary=t["list_summary"],
                           canonical=BASE + t["pre"] + "articles/", alt_url=BASE + t["alt_pre"] + "articles/",
                           alt_lang=t["alt_lang"], alt_label=t["alt_label"], items_html=items,
                           jsonld=json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c"))
