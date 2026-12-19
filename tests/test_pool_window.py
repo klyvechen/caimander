@@ -214,3 +214,15 @@ class ResetDayTest(unittest.TestCase):
             html = board.pool_row(SimpleNamespace(pools=(dict(pool, window=win),)))
             shown = i18n.when(end.date())
             self.assertEqual(expect_day, shown in html, (hours, shown))
+
+
+class NoWindowNoTableTest(unittest.TestCase):
+    def test_a_config_without_windows_adds_nothing_to_the_ledger(self):
+        import sqlite3
+        import tempfile
+        from caimander import usage
+        with tempfile.TemporaryDirectory() as cache:
+            c = cfg(pools=(Pool("claude", 1000, ("claude-",)),))
+            with mock.patch.object(usage, "CACHE_DIR", cache):
+                usage._pools({}, __import__("datetime").date(2026, 12, 16), c, T0)
+            self.assertFalse(os.path.exists(os.path.join(cache, "state.db")))

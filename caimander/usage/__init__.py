@@ -92,13 +92,15 @@ def _pools(totals, today, config, now):
     """The pool table; a failure in it must not take the rest of the usage (and the board) down with it."""
     try:
         floor = now - KEEP_DAYS * 86400
-        try:
-            events = _window_events(config, floor, _anchors(config, floor))
-            starts = {p.name: report.last_window_start(events.get(p.name, ()), p.window_hours, now)
-                      for p in config.pools if p.window_hours}
-            _anchors(config, floor, {k: v for k, v in starts.items() if v is not None})
-        except sqlite3.Error:  # the weekly numbers stay even when the windows cannot be read
-            events = {}
+        events = {}
+        if any(p.window_hours for p in config.pools):  # no window asked for: the ledger gets no table for it
+            try:
+                events = _window_events(config, floor, _anchors(config, floor))
+                starts = {p.name: report.last_window_start(events.get(p.name, ()), p.window_hours, now)
+                          for p in config.pools if p.window_hours}
+                _anchors(config, floor, {k: v for k, v in starts.items() if v is not None})
+            except sqlite3.Error:  # the weekly numbers stay even when the windows cannot be read
+                events = {}
         return report.pools_table(totals, today, config, events, now)
     except (ArithmeticError, ValueError, TypeError, KeyError):
         print("caimander: pools failed", file=sys.stderr, flush=True)
