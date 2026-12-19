@@ -453,6 +453,22 @@ def pool_row(usage):
         if p["over_committed"]:
             lines.append('<p class="pc">%s</p>' % t("pool.committed", sum=tok(p["over_committed"]),
                                                      gap=tok(p["over_committed"] - p["budget"])))
+        win = p.get("window")
+        if win:
+            if win["start"] is None:
+                lines.append('<p class="pf pw"><b>%s</b> %s</p>' % (t("pool.win"), t("pool.win_none")))
+            else:
+                end = datetime.fromisoformat(win["resets_at"]).astimezone()
+                reset = end.strftime("%H:%M") if end.date() == datetime.now().astimezone().date() else "%s %s" % (weekday_when(end.date()), end.strftime("%H:%M"))
+                if win["limit"]:
+                    wp = round(win["used"] * 100 / win["limit"])
+                    figs = "%s · <b>%d%%</b>" % (t("pool.win_figures", used=tok(win["used"]), limit=tok(win["limit"])), wp)
+                    bar = '<span class="bt bw" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>' % (
+                        t("pool.win_aria", name=name, p=wp), min(wp, 100))
+                else:
+                    figs, bar = t("pool.win_used", used=tok(win["used"])), ""
+                lines.append('<p class="pf pw"><b>%s</b> %s · %s</p>%s' % (t("pool.win"), figs, t("pool.win_reset", time=reset), bar))
+            lines.append('<p class="pf pn2">%s</p>' % t("pool.win_note"))
         cells.append(
             '<div class="pool bud %s"><div class="bl"><span><b class="pn">%s</b>%s <b>%d%%</b></span><span>%s</span></div>'
             '<span class="bt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>%s</div>' % (

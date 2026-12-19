@@ -4,7 +4,7 @@ Pure functions: the totals the ledger gives (and the other machines' rows) go in
 Nothing here reads a log, a title, a path or a name an agent wrote; a kind or a model is checked before it is shown."""
 import math
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 VERSION = 1
 # Models shown in the report by their own name: those of a pool's prefixes, and these well-known families. Any other
@@ -87,9 +87,43 @@ def _week(day, monday):
     return 0 if back <= 0 else (back + 6) // 7
 
 
-def pools_table(totals, today, config):
+def _chain(events, hours, now):
+    """(start of the last window begun at or before now, its tokens), or (None, 0). See window_of."""
+    start, used, length = None, 0, hours * 3600
+    for at, counted in sorted(events):
+        if at > now:
+            break
+        if start is None or at >= start + length:
+            start, used = at, 0
+        used += counted
+    return start, used
+
+
+def window_of(events, hours, now):
+    """The window at `now` from [(time, counted tokens)] of one pool (SPEC 12): a window starts at the first use after the
+    last one ended and covers [start, start + hours). Returns (start, used) as epoch seconds and a number, or (None, 0) when
+    no window is running at `now`. Uses later than `now` are ignored."""
+    start, used = _chain(events, hours, now)
+    return (start, used) if start is not None and now < start + hours * 3600 else (None, 0)
+
+
+def last_window_start(events, hours, now):
+    """Where the last window began, running or not: the point the next scan carries on from (SPEC 12)."""
+    return _chain(events, hours, now)[0]
+
+
+def _window(pool, events, now):
+    if not pool.window_hours:
+        return None
+    start, used = window_of(events.get(pool.name, ()), pool.window_hours, now)
+    iso = lambda at: None if at is None else datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
+    return {"hours": pool.window_hours, "used": used, "limit": pool.window_tokens, "start": iso(start),
+            "resets_at": iso(None if start is None else start + pool.window_hours * 3600)}
+
+
+def pools_table(totals, today, config, events=None, now=None):
     """One entry per pool of the config, for this week: {name, budget, measured, used, level, remaining, per_day_avg,
-    over_day, projected_end, committed, over_committed, by_project}.
+    over_day, projected_end, committed, over_committed, by_project, window}.
 
     measured is False when no row of the ledger has a model of this pool at all (its tool's usage is not read yet): used,
     level, remaining and the rest are then None, never 0. over_committed is the sum of the budgets of the projects that
@@ -97,6 +131,8 @@ def pools_table(totals, today, config):
     when the pool would run out before the week ends."""
     if not config.pools:
         return ()
+    events = events or {}
+    now = now if now is not None else datetime.now().timestamp()
     monday = today - timedelta(days=today.weekday())
     elapsed = today.weekday() + 1
     seen, used, per_day, by_project = set(), {}, {}, {}
@@ -117,7 +153,7 @@ def pools_table(totals, today, config):
         item = {"name": pool.name, "budget": pool.weekly_tokens, "measured": pool.name in seen}
         if not item["measured"]:
             item.update(used=None, level=None, remaining=None, per_day_avg=None, over_day=None, projected_end=None,
-                        committed=0, over_committed=None, by_project=[])
+                        committed=0, over_committed=None, by_project=[], window=None)
             table.append(item)
             continue
         total = used.get(pool.name, 0)
@@ -134,7 +170,7 @@ def pools_table(totals, today, config):
                 projected = (today + timedelta(days=int(days_left))).isoformat()
         projects = sorted(by_project.get(pool.name, {}).items(), key=lambda kv: (-kv[1], kv[0]))
         committed = sum(config.budgets.get(p, 0) for p, _ in projects)
-        item.update(used=total, level=level(total, pool.weekly_tokens, config.guard.thresholds),
+        item.update(window=_window(pool, events, now), used=total, level=level(total, pool.weekly_tokens, config.guard.thresholds),
                     remaining=max(0, pool.weekly_tokens - total), per_day_avg=average, over_day=over_day,
                     projected_end=projected, committed=committed,
                     over_committed=committed if committed > pool.weekly_tokens else None,

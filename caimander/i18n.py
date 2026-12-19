@@ -136,8 +136,8 @@ EN = {
                     "max_age (seconds) and exempt (an array of agent names)",
     "config.routing": "config: routing is an array (at most 100) of {{prefix, ai, budget}}; prefix is lower-case "
                       "letters, digits . _ -, and each needs an ai (a model name) or a budget (tokens)",
-    "config.pools": "config: pools is an object (at most 8) of name -> {{weekly_tokens, models}}; weekly_tokens is a whole "
-                    "number of tokens, models an array of 1 to 10 model-name prefixes",
+    "config.pools": "config: pools is an object (at most 8) of name -> {{weekly_tokens, models}}, plus optional window_hours (1 to 168) and window_tokens (needs window_hours); "
+                    "weekly_tokens is a whole number of tokens, models an array of 1 to 10 model-name prefixes",
     "config.chef_watch": "config: chef_watch is an object with only enabled (true/false), agent (a name), every (300 to 86400 seconds), max_per_hour (1 to 12), max_per_day (1 to 48), waiting_min, waiting_hours, unassigned_percent, blocked_minutes, stalled_hours (whole numbers) and quiet_hours (two times like [\"23:00\", \"07:00\"])",
     "pool.title": "Pools · this week",
     "pool.note": "Each provider counts on its own; the weekly allowance is your estimate in config, and tokens of different pools don't add up.",
@@ -150,6 +150,13 @@ EN = {
     "pool.pace_ok": "About {avg} a day: lasts the week",
     "pool.pace_over": "About {avg} a day: {gap} past the estimate",
     "pool.est": "estimate",
+    "pool.win": "This window",
+    "pool.win_figures": "{used} of ~{limit}",
+    "pool.win_used": "{used} used",
+    "pool.win_reset": "resets about {time}",
+    "pool.win_none": "The next window starts with the next message.",
+    "pool.win_aria": "{name}: {p}% of this window's estimated allowance used",
+    "pool.win_note": "Worked out from this machine's records, not an official figure from the provider.",
     "pool.top": "Most used by {project} ({share}%)",
     "pool.uncounted": "Not counted",
     "pool.uncounted_why": "{name} usage can't be read yet, so this is unknown, not zero.",
@@ -471,8 +478,8 @@ ZH = {
                     "max_age（秒）和 exempt（agent 名稱陣列）",
     "config.routing": "config: routing 是最多 100 筆的陣列，每筆 {{prefix, ai, budget}}；prefix 是小寫字母、數字和 . _ -，"
                       "且至少要有 ai（模型名稱）或 budget（token）",
-    "config.pools": "config: pools 是最多 8 個的物件，名稱對應 {{weekly_tokens, models}}；weekly_tokens 是 token 整數，"
-                    "models 是 1 到 10 個模型名稱前綴的陣列",
+    "config.pools": "config: pools 是最多 8 個的物件，名稱對應 {{weekly_tokens, models}}，另可有 window_hours（1 到 168）和 window_tokens（要有 window_hours）；"
+                    "weekly_tokens 是 token 整數，models 是 1 到 10 個模型名稱前綴的陣列",
     "config.chef_watch": "config: chef_watch 是物件，只能有 enabled（true/false）、agent（名稱）、every（300 到 86400 秒）、max_per_hour（1 到 12）、max_per_day（1 到 48）、waiting_min、waiting_hours、unassigned_percent、blocked_minutes、stalled_hours（整數），以及 quiet_hours（兩個時間，例如 [\"23:00\", \"07:00\"]）",
     "pool.title": "額度池・本週",
     "pool.note": "各供應商分開算；週額度是你在 config 填的估計，不同池的 token 不相加。",
@@ -485,6 +492,13 @@ ZH = {
     "pool.pace_ok": "每天約 {avg}，照這速度本週用不完",
     "pool.pace_over": "每天約 {avg}，已超過估計額度 {gap}",
     "pool.est": "估計",
+    "pool.win": "本段",
+    "pool.win_figures": "{used} / 估 {limit}",
+    "pool.win_used": "已用 {used}",
+    "pool.win_reset": "約 {time} 重置",
+    "pool.win_none": "下一段從下一則訊息開始。",
+    "pool.win_aria": "{name} 本段已用估計額度的 {p}%",
+    "pool.win_note": "用本機紀錄推算，不是供應商的官方數字。",
     "pool.top": "用最多：{project}（{share}%）",
     "pool.uncounted": "未計入",
     "pool.uncounted_why": "還讀不到 {name} 的用量，所以不是 0，而是不知道。",
