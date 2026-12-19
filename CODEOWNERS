@@ -1,10 +1,9 @@
 # Who must review a change to these paths (ADR 0002 section 5). Only the repository owner decides who may approve workflows,
 # which CI file is installed and which GitHub App is trusted, so these five paths belong to the owner alone.
 #
-# The owner is the repository's owner, one login (no team, no second name). In the repository settings the owner turns
-# on branch protection for main: "Require a pull request before merging", "Require review from
-# Code Owners", "Do not allow bypassing the above settings", and no force pushes. GitHub's settings page is the only place
-# that can be checked; this file alone protects nothing.
+# The owner is the repository's owner, one login (no team, no second name). While the owner is the only person who can
+# merge, this file is a mark, not a lock: these paths need the owner's own look. Do not turn on "require review from code
+# owners" together with "no bypass" with one person, it would block every change (ADR 0002 section 13, item 13).
 /hub/app.json @klyvechen
 /MAINTAINERS.json @klyvechen
 /.github/ @klyvechen

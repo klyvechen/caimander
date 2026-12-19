@@ -6,6 +6,8 @@ import json
 import re
 import subprocess
 
+from . import schema
+
 FILE = "MAINTAINERS.json"
 KEYS = ("admins", "maintainers")
 MAX_ENTRIES = 50     # per list
@@ -44,8 +46,8 @@ def load_from_git(commit, run=subprocess.run):
 
 def _parse(raw):
     try:
-        return json.loads(raw.decode("utf-8")), []
-    except (ValueError, UnicodeDecodeError, RecursionError):
+        return schema.loads_strict(raw.decode("utf-8")), []
+    except (ValueError, KeyError, UnicodeDecodeError, RecursionError):   # not JSON, a key twice, or nested too deep
         return None, [(".", "hub.maint_json")]
 
 

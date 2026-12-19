@@ -41,6 +41,12 @@ class Problem(tuple):
     params = property(lambda self: self[2])
 
 
+def loads_strict(text):
+    """json.loads that refuses a key written twice (KeyError), like the workflow files: the repository's own small files
+    (hub/app.json, MAINTAINERS.json) must not say one thing to one reader and another to the next."""
+    return json.loads(text, object_pairs_hook=_pairs)
+
+
 def _pairs(items):
     keys = [k for k, _ in items]
     if len(set(keys)) != len(keys):

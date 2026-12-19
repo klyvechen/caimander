@@ -66,6 +66,22 @@ def _line(problem):
     return "%s: %s" % (file, t("hub.line", where=where, message=message) if where else message)
 
 
+def _owner_missing(data):
+    """True when there is somebody to trust (a maintainer or admin, or a bot user in hub/app.json) and CODEOWNERS is missing
+    or still has the placeholder: the five paths would then belong to nobody."""
+    try:
+        trusted = bool(data["admins"] or data["maintainers"]) or pr.bot_user_id() is not None
+    except (KeyError, TypeError, ValueError):
+        trusted = True
+    if not trusted:
+        return False
+    try:
+        with open("CODEOWNERS", encoding="utf-8") as f:
+            return "OWNER-LOGIN" in f.read()
+    except OSError:
+        return True
+
+
 def _check_maintainers(path, commit=None):
     """Check the maintainers file (SPEC 15.8): the file itself, or, with a commit, the one stored in that commit (read as data)."""
     if commit is None:
@@ -74,6 +90,8 @@ def _check_maintainers(path, commit=None):
         data, found = maintainers.load_from_git(commit)
     if data is not None and not found:
         found = maintainers.validate(data)
+    if data is not None and not found and _owner_missing(data):
+        found = [(".", "hub.maint_owner")]
     for where, key in found:
         print("%s: %s" % (safe(maintainers.FILE), t("hub.line", where=where, message=t(key)) if where != "." else t(key)), file=sys.stderr)
     if found:

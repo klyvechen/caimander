@@ -55,7 +55,8 @@ class LoadTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "MAINTAINERS.json")
             self.assertEqual((None, [(".", "hub.maint_missing")]), maintainers.load(path))
-            for text in ("{", "\xff", "[" * 200000, " " * (maintainers.MAX_BYTES + 1)):
+            for text in ("{", "\xff", "[" * 200000, " " * (maintainers.MAX_BYTES + 1), '{"admins": [], "admins": [], "maintainers": []}',
+                         '{"admins": [{"id": 1, "id": 2}], "maintainers": []}', '{"admins": [{"id": 1, "login": "a", "login": "b"}], "maintainers": []}'):
                 with open(path, "wb") as f:
                     f.write(text.encode("latin-1", "replace") if text == "\xff" else text.encode())
                 self.assertEqual((None, [(".", "hub.maint_json")]), maintainers.load(path), text[:5])
@@ -109,9 +110,54 @@ class GitTest(unittest.TestCase):
         self.assertIn("admins[0].login", err.getvalue())
         self.assertNotIn("SECRET", err.getvalue())
         self.commit(json.dumps(good()))
+        with open("CODEOWNERS", "w") as f:                     # somebody is trusted now, so the owner must be named
+            f.write("/hub/app.json @demo-owner\n")
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(out):
             self.assertEqual(0, cli.main(["check-maintainers"]))
             self.assertEqual(0, cli.main(["check-maintainers", "--from-git", self.git("rev-parse", "HEAD")]))
+
+
+class OwnerPlaceholderTest(unittest.TestCase):
+    """Somebody is trusted (a maintainer, or a bot user) while CODEOWNERS still has the placeholder: the check fails."""
+
+    def run_in(self, maintainers_data, codeowners, bot=None):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "hub"))
+            with open(os.path.join(d, "MAINTAINERS.json"), "w") as f:
+                json.dump(maintainers_data, f)
+            with open(os.path.join(d, "hub", "app.json"), "w") as f:
+                json.dump({"bot_user_id": bot}, f)
+            if codeowners is not None:
+                with open(os.path.join(d, "CODEOWNERS"), "w") as f:
+                    f.write(codeowners)
+            here = os.getcwd()
+            os.chdir(d)
+            try:
+                with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+                    return cli.main(["check-maintainers"]), err.getvalue()
+            finally:
+                os.chdir(here)
+
+    def test_the_placeholder_or_no_file_fails_once_somebody_is_trusted(self):
+        blank, one = {"admins": [], "maintainers": []}, good()
+        self.assertEqual(0, self.run_in(blank, "/hub/app.json OWNER-LOGIN\n")[0])                 # nobody is trusted yet
+        self.assertEqual(0, self.run_in(blank, None)[0])
+        for codeowners in ("/hub/app.json OWNER-LOGIN\n", None):
+            code, err = self.run_in(one, codeowners)
+            self.assertEqual(1, code)
+            self.assertIn("CODEOWNERS", err)
+            self.assertEqual(1, self.run_in(blank, codeowners, bot=424242)[0])
+        self.assertEqual(0, self.run_in(one, "/hub/app.json @demo-owner\n")[0])
+        self.assertEqual(0, self.run_in(blank, "/hub/app.json @demo-owner\n", bot=424242)[0])
+
+    def test_the_repository_itself_passes(self):
+        here = os.getcwd()
+        os.chdir(HERE)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, cli.main(["check-maintainers"]))
+        finally:
+            os.chdir(here)
 
 
 class CodeownersTest(unittest.TestCase):

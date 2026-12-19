@@ -7,9 +7,11 @@ import os
 import re
 import subprocess
 
+from . import schema
+
 PATH = re.compile(r"workflows/([a-z0-9][a-z0-9-]{0,47})/workflow\.json")
 SHA = re.compile(r"[0-9a-f]{40}")
-APP_FILE = os.path.join("hub", "app.json")   # {"app_id": null}: only the owner can change it (CODEOWNERS); blank means there is no App
+APP_FILE = os.path.join("hub", "app.json")   # {"bot_user_id": null}: only the owner can change it (CODEOWNERS); blank means there is no App
 HASH_LINE = re.compile(r"(?im)^content-sha256:[ \t]*([0-9a-f]{64})[ \t]*\r?$")
 
 
@@ -93,15 +95,17 @@ def extract_from_env(dest, env=None, run=subprocess.run):
         return 0, [], "hub.pr_env"
 
 
-def app_id(path=APP_FILE):
-    """The numeric id of the hub's GitHub App from the repository file (None when blank). ValueError when the file is not what
-    it should be: the check then fails instead of guessing. The file is read from the base checkout, never from a pull request."""
+def bot_user_id(path=APP_FILE):
+    """The numeric id of the hub App's **bot user** (the user named `<App name>[bot]`, not the App id of the settings page)
+    from the repository file; None when blank. ValueError when the file is not what it should be (not JSON, a key twice, a
+    value that is not a positive whole number): the check then fails instead of guessing. The file is read from the base
+    checkout, never from a pull request."""
     try:
         with open(path, encoding="utf-8") as f:
-            value = json.load(f)["app_id"]
+            value = schema.loads_strict(f.read())["bot_user_id"]
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         raise ValueError(path)
     if value is None:
         return None
@@ -156,19 +160,20 @@ def problems(files, author, owner, head, show_file=show):
 
 def run_from_env(env=None, run=subprocess.run, app_file=APP_FILE):
     """(problems, error key or None) from PR_BASE, PR_HEAD (commit ids), PR_AUTHOR, PR_OWNER, and for the App's own pull
-    requests PR_AUTHOR_ID (the sender's numeric id) and PR_BODY."""
+    requests PR_AUTHOR_ID (the sender's numeric id), PR_AUTHOR_TYPE ("Bot" for the App) and PR_BODY."""
     env = os.environ if env is None else env
     base, head, author, owner = (env.get(k, "") for k in ("PR_BASE", "PR_HEAD", "PR_AUTHOR", "PR_OWNER"))
     if not (SHA.fullmatch(base) and SHA.fullmatch(head) and author and owner):
         return [], "hub.pr_env"
     try:
-        app = app_id(app_file)
+        app = bot_user_id(app_file)
     except ValueError:
         return [], "hub.pr_app_file"
     try:
         files = changed(base, head, run)
         sender = env.get("PR_AUTHOR_ID", "")
-        if app is not None and re.fullmatch(r"[0-9]{1,15}", sender) and int(sender) == app:   # the id, never the login
+        # the numeric id of a user whose type is Bot: never the login, and not a person who happens to have the same number
+        if app is not None and env.get("PR_AUTHOR_TYPE") == "Bot" and re.fullmatch(r"[0-9]{1,15}", sender) and int(sender) == app:
             return app_problems(files, head, env.get("PR_BODY", ""), run=run), None
         return problems(files, author, owner, head, lambda h, p: show(h, p, run)), None
     except (OSError, subprocess.CalledProcessError):

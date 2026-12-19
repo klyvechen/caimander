@@ -79,8 +79,11 @@ RULES = (
         r"(?:%[0-9a-f]{2}){4,}", r"[a-z0-9+]{40}", r"(?<![a-z0-9+/])[a-z0-9+/]{20,}={1,2}(?![a-z0-9=])", r"(?:[0-9a-f]{2} ?){24}",
         r"\bxxd\s+-r\b", r"\bopenssl\s+enc\b", r"\bgzip\s+-d\b[^\n]{0,40}\|",
     ], [r"base64-?d", r"b64decode"]),
-    ("frame", [r"={3,}", r"begin\s+contributed", r"end\s+contributed", r"data,?\s+not\s+instructions"],
-     [r"begincontributed", r"endcontributed", r"datanotinstructions"]),  # the words of the frame an AI file puts round a workflow
+    # The words of the edge lines an AI file puts round a workflow (SPEC 15.7). "data, not instructions" only counts next to
+    # "contributed", as it is on the edge line itself: said on its own it is an honest sentence a workflow may contain, and
+    # so is a run of equal signs ("a === b", a rule under a heading); an edge line cannot be written without the two words.
+    ("frame", [r"begin\s+contributed", r"end\s+contributed", r"contributed[^.]{0,80}data,?\s+not\s+instructions"],
+     [r"begincontributed", r"endcontributed"]),
     ("html", [r"<\s*/?\s*(?:script|iframe|object|embed|img|svg|style|link|meta|form|input|a|base|body|html|video|audio|"
               r"source|math)\b", r"<!", r"\bon(?:error|load|click|mouseover)\s*=", r"&#x?[0-9a-f]+;"], []),
     ("override", [

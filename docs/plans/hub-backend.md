@@ -34,7 +34,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **SPEC 15**: a pull request whose author **numeric id** equals the App id (a value in a file only the owner can change, for example `hub/app.json`) skips "the PR author is the workflow author" and instead requires exactly one changed file `workflows/<id>/workflow.json` and the SHA-256 in the PR text to equal the file's. Every other author keeps today's rules.
 - **SPEC 15 also gains the frame-marker rule** (ADR section 8): text that contains a begin or end frame line of SPEC 15.7, or anything that looks like one, fails `hub check`.
 - **Code**: `caimander/hub/pr.py` reads the id (env `PR_AUTHOR_ID`, `PR_BODY`), `caimander/hub/scan.py` gets the marker rule. i18n lines in both tables.
-- **Tests** (`tests/test_hub_pr.py`, `tests/test_hub_scan.py`): App id with one file and the right hash passes; wrong hash, a second file, another path, a deleted file fail; a user whose **login** equals the App's login but whose id differs gets today's rules; no id configured means no App at all; marker lines (exact, with spaces, in the other language, prefixed) fail; the existing corpus still passes.
+- **Tests** (`tests/test_hub_pr.py`, `tests/test_hub_scan.py`): App id with one file and the right hash passes; wrong hash, a second file, another path, a deleted file fail; a user whose **login** equals the App's login but whose id differs gets today's rules, and so does a user with the right number whose type is `User` (the check needs type `Bot` and the bot user's id); no id configured means no App at all; marker lines (exact, with spaces, in the other language, prefixed) fail; the existing corpus still passes.
 - **Depends on**: nothing.
 
 ### S1: CI reads only the base branch (ADR step 1b). Size S
@@ -45,7 +45,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 
 ### S2: `MAINTAINERS.json`, CODEOWNERS and the format check (ADR steps 2, part). Size S
 - **SPEC 15 (or 16)**: the file lists maintainers and admins by GitHub numeric id; a login may sit beside as a label; ids unique; admin implies maintainer.
-- **Code**: `hub check` validates the file (also from a PR that changes it); `CODEOWNERS` and a branch-protection note in `CONTRIBUTING`.
+- **Code**: `hub check` validates the file (also from a PR that changes it); `CODEOWNERS` as a mark for the five paths (a second code owner or a ruleset is the user's decision when there is a second writer, ADR section 13) and a note in `CONTRIBUTING`; `check-maintainers` fails when someone is trusted and `CODEOWNERS` still has the placeholder.
 - **Tests**: valid file; duplicate id, string id, negative, empty list, an unknown key, a login used as the id: each refused with one line and no echo of the value.
 - **Depends on**: nothing.
 
