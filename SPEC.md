@@ -371,6 +371,8 @@ Read from environment variables only; no secret and no host name is in the repos
 |---|---|---|
 | `HUB_DB_PATH` | the SQLite file | required |
 | `HUB_ADDRESS_KEY` | the secret of the daily address hash (16.10) | required, at least 32 characters |
+| `HUB_ID_HASH_KEY` | the secret of the hash of a GitHub numeric id, used for blocks and the deletion list (16.12). **It is never rotated** (a new one would unblock everybody), so it is not the address key and may not equal it | required with the sign-in settings, at least 32 characters |
+| `HUB_APPENDER_SOCKET` | the local socket of the appender (16.13), an absolute path | optional; without it a block or an approval cannot be made (fail closed) |
 | `HUB_HOST` | where to listen | default `127.0.0.1`; only this machine (`127.0.0.1`, any `127.x.x.x`, `localhost`) is accepted until the launch checklist of the plan is done: **the service binds no public address**. IPv6 (`::1`) is refused because the local server speaks IPv4 only |
 | `HUB_OAUTH_CLIENT_ID`, `HUB_OAUTH_CLIENT_SECRET`, `HUB_OAUTH_REDIRECT` | the GitHub OAuth app of ADR 0002 (not the GitHub App) and the **one fixed address** GitHub sends the person back to, for example `https://app.hub.example.org/auth/github/callback` | all three or none; without them the sign-in routes answer `not_configured`. The redirect is written the way a browser writes an origin: the host is made lower case, a default port (80, 443) is dropped, and an address with a user name, a query or a fragment is refused. Plain `http` is accepted only for this machine (the local demo); its scheme and host are the `Origin` the service accepts (16.8) |
 | `HUB_GITHUB_URL`, `HUB_GITHUB_API_URL` | where GitHub is, so a test can point at a fake one | optional; default `https://github.com` and `https://api.github.com`; written in the same plain form; `http` only for this machine, so a test can point at a fake one |
@@ -404,6 +406,14 @@ Every answer is JSON with `Content-Type: application/json`, `Cache-Control: no-s
 | `unsupported_media_type` | 415 | a body that is not `application/json` |
 | `internal` | 500 | anything unexpected; always this same answer |
 | `not_configured` | 503 | the sign-in settings are not set |
+| `rate_limited` | 429 | a rate rule (16.12) is used up; `Retry-After` says how many seconds |
+| `too_many_drafts` | 429 | the account has 5 open drafts or returned submissions |
+| `too_many_pending` | 429 | the account has 3 submissions waiting |
+| `intake_paused` | 503 | an admin paused intake (16.12) |
+| `queue_full` | 503 | 50 submissions are waiting in the whole queue |
+| `account_too_new` | 403 | the GitHub account is under 7 days old |
+| `account_refused` | 403 | the account is blocked: this one code, whatever the reason, and the text never says why |
+| `record_unavailable` | 503 | the appender did not take the line (16.13), so the action was not done |
 
 Later parts add codes (sign-in, limits); a code is never reused for another meaning. `GET /api/health` answers `{"status": "ok"}`. A route matches the whole path (`/api/health\n` and `/api/health/` are not it); a `{name}` segment accepts letters, digits, `.`, `_` and `-` up to 64 characters, so **each route checks the format of its own id** (for example that it is a workflow id of SPEC 15.1) and does not rely on the pattern.
 
@@ -453,3 +463,46 @@ One line per request: time, the **route template** (`unmatched` when there is no
 **For a route that needs a role** a handler calls `ctx.require_role("maintainer")` (an admin passes it) or `("admin")`. It answers `403 forbidden` for too little, `503 roles_stale` for an old copy, and `401 reauth_required` when the session is **12 hours old or more** (a person who acts in the queue signs in again; everything else keeps working). New codes: `forbidden`, `roles_stale`, `reauth_required`. Nobody approves their own submission: the routes of the queue part check it on the numeric id.
 
 **The web process opens no connection of its own** except the calls to GitHub of sign-in (16.6). It never fetches the maintainers file; a test with the network closed to every other address runs the start-up and every route, and a source test lists the only two files that may import anything able to call out (`github.py` and `worker.py`).
+
+### 16.12 Limits, caps, pause, blocks and the audit log
+
+**Rate limits** are sliding windows kept in `rate_events` (rule, key, time), counted by `ctx.limit(rule)`: a refused try is **not** counted, so the wait it reports (`Retry-After`) does not grow by trying. The key is the account (`u:<internal id>`) or, where there is no account yet, the **daily keyed hash of the client address** (16.4: connection address, or the last entry of the one header the settings name, IPv6 as its /64, IPv4-mapped as IPv4; the hash key is `HUB_ADDRESS_KEY` mixed with the UTC day, so hashes of two days do not match). Counters older than 24 hours are deleted (the worker does it about once a minute); a counter holds a hash or an account number and a time, nothing else.
+
+| Rule | Allowed | Window | Counted by |
+|---|---|---|---|
+| `signin` | 20 | 10 minutes | address (`GET /auth/github` **and** the callback) |
+| `search` | 20 | 1 minute | account (the route comes with S11) |
+| `like` | 60 | 1 minute | account (S11) |
+| `submit` | 10 | 1 hour | account |
+| `submit_new` | 3 | 1 hour | account, for a GitHub account under 30 days old |
+
+The numbers are the first values of this version and sit in one table in `limits.py`. When a callback trips the limit the state cookie is cleared like on any other failure.
+
+**Caps.** An account may have **5** open drafts (a draft or a returned submission) and **3** submissions waiting; the whole queue holds **50** waiting. A GitHub account under **7 days** old may not make drafts or submit (ADR section 13, item 6: the number is the recommended one until the owner decides).
+
+**The intake guard.** Every route that takes something in calls `ctx.intake("draft")` or `ctx.intake("submit")`, which refuses in this order with one fixed code each: `intake_paused`, `account_refused`, `account_too_new`, then the caps (`too_many_drafts`, `too_many_pending`, `queue_full`), then the rate rule. Reading, signing in and the maintainers' work never call it.
+
+**Pause** is one row (`intake_state`). `limits.set_paused` writes it and the audit row together; the admin interface (S7) is the only caller. It takes effect on the next request.
+
+**Blocks.** A block is a row `id_hash` = HMAC-SHA256 of the numeric id under `HUB_ID_HASH_KEY`, a reason code (`spam`, `abuse` or `other`) and a time. Making one goes in this order: the line goes to the appender (16.13) **first**; if that fails nothing else happens and the caller gets `record_unavailable`; then the row is written, **every session of that account is deleted** and an audit row is added. A block is enforced at **three** places: the sign-in callback answers the ordinary `sign_in_failed` (the same answer as a wrong state, so it does not say why), every request of an existing session is refused `unauthorized` and ends that account's sessions (so a session made before the block stops working), and the intake guard refuses with `account_refused`. Unblocking sends the line, deletes the row and adds the audit row; signing in works again.
+
+**The audit log** (`audit`) holds a time, an actor (`system` or `user:<n>`, `maintainer:<n>`, `admin:<n>`), an action from a fixed list and a target of a fixed shape (`user:<n>`, `submission:<n>` or a short token). `audit.write` refuses anything else, so a submission's text cannot get in by accident. It holds the internal number, never the GitHub id or the login.
+
+### 16.13 The appender: the record that leaves the machine
+
+Approvals, deletions and blocks are written, besides the database, to an **append-only record** that is copied off the machine, so that a restored or broken database cannot lose or invent them quietly (ADR 0002 section 5; plan S6).
+
+**The program.** `python3 -m hub_service.appender`, run under **its own system user** (not the web process's), with `HUB_APPENDER_SOCKET` and `HUB_APPENDER_FILE` (both absolute). It listens on a local Unix socket (mode 0660: its owner and the web process's group), takes **one line at a time** (at most 512 bytes, 2 seconds), and accepts exactly four kinds, each with exactly its fields and nothing more:
+
+- `approval`: `submission` (a whole number), `workflow` (a slug), `content_hash` (64 lower-case hex), `maintainer` (a GitHub numeric id)
+- `deletion`: `id_hash` (64 hex)
+- `block`: `id_hash`, `reason` (`spam`, `abuse` or `other`)
+- `unblock`: `id_hash`
+
+Anything else (a key more or fewer, a wrong type, a number written as text, a `true` for a number, a long line, bad JSON or UTF-8, a line without its newline) is answered `refused` and writes nothing. It answers `ok` only after the line is on disk (`fsync`).
+
+**The file.** Opened `O_WRONLY | O_APPEND`, mode 0600, owned by the appender's user: the web process and the worker have **no path to the file**, only the socket, and the socket cannot read, change or remove a line. The appender's code never positions a write (a test looks for `pwrite`, `ftruncate` and `seek`), and the descriptor cannot be read. Each line also carries `at`, a number `seq` that starts at 1 and `prev`, the SHA-256 of the line before it; `appender.verify(path)` returns the number of the first line that does not fit the one before it (a changed, removed or reordered line is found there). Honest limits: a bare `O_APPEND` does not stop a positioned write on every system (on macOS `pwrite` honours its offset), so the real guarantee is the host: the file belongs to the appender's user and in S14 gets the system's append-only flag (`chattr +a` or `chflags sappnd`); and the chain alone cannot see that the **last** lines were cut off or the last line changed, which only the copy that has left the machine can show.
+
+**The web process** sends a line with `record.send` and **fails closed**: no answer, a refusal or no socket is `record_unavailable` and the action is not done. This file is allowed to import `socket` for the local socket only (a source test says so). **The off-machine copy** (a remote append target or a shipped log) is host work in S14; this version writes the local file and nothing leaves the machine yet. After any restore the deletion and block lists are re-applied from that copy (ADR 0002 section 8).
+
+**Leftover risk** (plan, section 5 item 6): a web process that is broken into can ask the appender for a **false** approval from then on; it cannot remove or change a line already there.

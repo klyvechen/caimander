@@ -1,10 +1,11 @@
 """Settings from environment variables (SPEC 16.1). No secret is in the repository; a message names the variable, never the value."""
 import ipaddress
+import os
 import re
 import urllib.parse
 
 OAUTH = ("HUB_OAUTH_CLIENT_ID", "HUB_OAUTH_CLIENT_SECRET", "HUB_OAUTH_REDIRECT")
-NAMES = ("HUB_DB_PATH", "HUB_HOST", "HUB_PORT", "HUB_ADDRESS_KEY", "HUB_PROXY_HEADER") + OAUTH + ("HUB_GITHUB_URL", "HUB_GITHUB_API_URL")
+NAMES = ("HUB_DB_PATH", "HUB_HOST", "HUB_PORT", "HUB_ADDRESS_KEY", "HUB_ID_HASH_KEY", "HUB_APPENDER_SOCKET", "HUB_PROXY_HEADER") + OAUTH + ("HUB_GITHUB_URL", "HUB_GITHUB_API_URL")
 MIN_KEY = 32
 
 
@@ -17,8 +18,9 @@ class ConfigError(Exception):
 
 class Config:
     def __init__(self, db_path, host, port, address_key, proxy_header=None, oauth=(None, None, None),
-                 github_url="https://github.com", github_api_url="https://api.github.com"):
+                 github_url="https://github.com", github_api_url="https://api.github.com", id_hash_key=None, appender_socket=None):
         self.db_path, self.host, self.port, self.address_key, self.proxy_header = db_path, host, port, address_key, proxy_header
+        self.id_hash_key, self.appender_socket = id_hash_key, appender_socket
         self.oauth_client_id, self.oauth_client_secret, self.oauth_redirect = oauth
         self.github_url, self.github_api_url = github_url, github_api_url
         parts = urllib.parse.urlsplit(self.oauth_redirect or "")
@@ -90,7 +92,16 @@ def load(env):
             urls[name] = _address(name, value)
     if "HUB_OAUTH_REDIRECT" in urls:
         oauth[2] = urls["HUB_OAUTH_REDIRECT"]
-    return Config(path, host, int(port), key, header or None, tuple(v or None for v in oauth), urls["HUB_GITHUB_URL"], urls["HUB_GITHUB_API_URL"])
+    id_key = env.get("HUB_ID_HASH_KEY", "")
+    if (any(oauth) or id_key) and len(id_key) < MIN_KEY:             # blocks need it, and sign-in checks blocks
+        raise ConfigError("svc.config_key", "HUB_ID_HASH_KEY")
+    if id_key and id_key == key:
+        raise ConfigError("svc.config_same", "HUB_ID_HASH_KEY")       # the address key may be rotated; this one never
+    sock = env.get("HUB_APPENDER_SOCKET", "")
+    if sock and not os.path.isabs(sock):
+        raise ConfigError("svc.config_path", "HUB_APPENDER_SOCKET")
+    return Config(path, host, int(port), key, header or None, tuple(v or None for v in oauth), urls["HUB_GITHUB_URL"], urls["HUB_GITHUB_API_URL"],
+                  id_key or None, sock or None)
 
 
 MAX_INTERVAL = 600              # a copy is believed 15 minutes (roles.MAX_AGE): one missed sync must not use it all up
@@ -114,3 +125,21 @@ def load_worker(env):
     if not every.isascii() or not every.isdigit() or not 30 <= int(every) <= MAX_INTERVAL:
         raise ConfigError("svc.config_seconds", "HUB_SYNC_SECONDS")
     return WorkerConfig(path, url, int(every))
+
+
+class AppenderConfig:
+    def __init__(self, socket_path, file):
+        self.socket, self.file = socket_path, file
+
+
+def load_appender(env):
+    """The appender's settings: where it listens and the one file it appends to. Both absolute paths."""
+    values = []
+    for name in ("HUB_APPENDER_SOCKET", "HUB_APPENDER_FILE"):
+        value = env.get(name, "")
+        if not value:
+            raise ConfigError("svc.config_missing", name)
+        if not os.path.isabs(value):
+            raise ConfigError("svc.config_path", name)
+        values.append(value)
+    return AppenderConfig(*values)

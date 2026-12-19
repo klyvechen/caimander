@@ -138,7 +138,7 @@ class Base(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.github = FakeGitHub()
         self.addCleanup(self.github.stop)
-        self.env = {"HUB_DB_PATH": os.path.join(tmp.name, "hub.db"), "HUB_ADDRESS_KEY": "k" * 32, "HUB_OAUTH_CLIENT_ID": "demo-client",
+        self.env = {"HUB_DB_PATH": os.path.join(tmp.name, "hub.db"), "HUB_ADDRESS_KEY": "k" * 32, "HUB_ID_HASH_KEY": "i" * 32, "HUB_OAUTH_CLIENT_ID": "demo-client",
                     "HUB_OAUTH_CLIENT_SECRET": CLIENT_PASS, "HUB_OAUTH_REDIRECT": REDIRECT,
                     "HUB_GITHUB_URL": self.github.url, "HUB_GITHUB_API_URL": self.github.url}
         self.config = config.load(self.env)
@@ -390,7 +390,7 @@ class HardeningTest(Base):
 
 
 class AddressConfigTest(unittest.TestCase):
-    ENV = {"HUB_DB_PATH": "x.db", "HUB_ADDRESS_KEY": "k" * 32, "HUB_OAUTH_CLIENT_ID": "demo-client", "HUB_OAUTH_CLIENT_SECRET": CLIENT_PASS}
+    ENV = {"HUB_DB_PATH": "x.db", "HUB_ADDRESS_KEY": "k" * 32, "HUB_ID_HASH_KEY": "i" * 32, "HUB_OAUTH_CLIENT_ID": "demo-client", "HUB_OAUTH_CLIENT_SECRET": CLIENT_PASS}
 
     def load(self, **more):
         return config.load(dict(self.ENV, **more))

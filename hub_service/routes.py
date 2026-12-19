@@ -1,5 +1,5 @@
 """Sign-in, who am I, sign-out (SPEC 16.5)."""
-from . import auth, clock, github, roles
+from . import auth, blocks, clock, github, roles
 from .app import Raw, Reject, Route
 
 
@@ -15,6 +15,7 @@ def _need_sign_in(ctx, headers=()):
 def start(ctx):
     """GET /auth/github: a one-time attempt kept on the server, a handle for this browser, then GitHub."""
     _need_sign_in(ctx)
+    ctx.limit("signin")
     state, handle, (verifier, challenge) = auth.new_token(), auth.new_token(), auth.pkce()
     ctx.db.execute("DELETE FROM oauth_attempts WHERE expires < ?", (clock.iso(ctx.now),))
     ctx.db.execute("INSERT INTO oauth_attempts (state_hash, verifier, expires, used, handle_hash) VALUES (?, ?, ?, 0, ?)",
@@ -27,6 +28,10 @@ def callback(ctx):
     """GET /auth/github/callback: every failure is the same answer, and the state is used up first whatever happens."""
     clear = [_clear(auth.STATE_COOKIE)]
     _need_sign_in(ctx, clear)
+    try:
+        ctx.limit("signin")
+    except Reject as limited:
+        raise Reject(limited.code, limited.headers + clear)
     query, handle = ctx.query, auth.read_cookie(ctx.environ, auth.STATE_COOKIE)
     code, state = query.get("code"), query.get("state")
     if not code or not state or not handle:
@@ -43,6 +48,8 @@ def callback(ctx):
     finally:
         token = None                    # read once and dropped: it is not stored, and nothing below uses it
     ctx.db.execute("DELETE FROM oauth_attempts WHERE state_hash = ?", (auth.digest(state),))
+    if blocks.is_blocked(ctx.db, ctx.config.id_hash_key, number):               # the same answer as any other failure: no reason is given
+        raise Reject("sign_in_failed", clear)
     now = clock.iso(ctx.now)
     ctx.db.execute("INSERT INTO users (github_id, login, github_created, created, last_signin) VALUES (?, ?, ?, ?, ?) "
                    "ON CONFLICT(github_id) DO UPDATE SET login = excluded.login, last_signin = excluded.last_signin",

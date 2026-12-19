@@ -1,0 +1,72 @@
+"""Rate limits, caps, the pause switch and the intake guard (SPEC 16.12). Limits are sliding windows kept in `rate_events`,
+keyed by the daily keyed hash of the address or by the account; they are stricter for a new account."""
+from . import blocks, clock
+
+# rule: (how many, in how many seconds, counted by "address" or "account")
+RULES = {"signin": (20, 600, "address"), "search": (20, 60, "account"), "like": (60, 60, "account"),
+         "submit": (10, 3600, "account"), "submit_new": (3, 3600, "account")}
+NEW_ACCOUNT = 30 * 86400         # a GitHub account younger than this gets the stricter rule
+MIN_AGE = 7 * 86400              # ... and one younger than this may not submit at all (ADR section 13, item 6: to be decided)
+MAX_DRAFTS, MAX_PENDING, MAX_QUEUE = 5, 3, 50
+KEEP = 24 * 3600                 # counters are kept 24 hours
+
+
+def take(conn, rule, key, now):
+    """(True, 0) and the event is counted, or (False, seconds until it would pass). A refused try is not counted."""
+    count, window, _ = RULES[rule]
+    start = now - window
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("DELETE FROM rate_events WHERE rule = ? AND key = ? AND at <= ?", (rule, key, start))
+        used, oldest = conn.execute("SELECT COUNT(*), MIN(at) FROM rate_events WHERE rule = ? AND key = ?", (rule, key)).fetchone()
+        if used >= count:
+            result = (False, max(1, oldest + window - now))
+        else:
+            conn.execute("INSERT INTO rate_events (rule, key, at) VALUES (?, ?, ?)", (rule, key, now))
+            result = (True, 0)
+        conn.execute("COMMIT")
+        return result
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def prune(conn, now):
+    conn.execute("DELETE FROM rate_events WHERE at <= ?", (now - KEEP,))
+
+
+def paused(conn):
+    return bool(conn.execute("SELECT paused FROM intake_state WHERE id = 1").fetchone()["paused"])
+
+
+def set_paused(conn, value, now, actor):
+    """The switch of the admin interface (a later part). Written to the audit log in the same go."""
+    from . import audit
+    conn.execute("UPDATE intake_state SET paused = ?, changed_at = ? WHERE id = 1", (1 if value else 0, clock.iso(now)))
+    audit.write(conn, now, actor, "pause" if value else "resume")
+
+
+def intake(ctx, kind):
+    """The guard of every route that takes something in (`kind` is `draft` or `submit`). Refuses with one fixed code each:
+    intake_paused, account_refused (a block, whatever the reason), account_too_new, too_many_drafts, too_many_pending,
+    queue_full, rate_limited. Reading, signing in and the maintainers' work do not call it."""
+    from .app import Reject
+    conn = ctx.db
+    if paused(conn):
+        raise Reject("intake_paused")
+    user = conn.execute("SELECT github_id, github_created FROM users WHERE id = ?", (ctx.user_id,)).fetchone()
+    if blocks.is_blocked(conn, ctx.config.id_hash_key, user["github_id"]):
+        raise Reject("account_refused")
+    age = ctx.now - clock.seconds(user["github_created"])
+    if age < MIN_AGE:
+        raise Reject("account_too_new")
+    count = lambda sql, *a: conn.execute(sql, a).fetchone()[0]
+    if kind == "draft":
+        if count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state IN ('draft', 'returned')", ctx.user_id) >= MAX_DRAFTS:
+            raise Reject("too_many_drafts")
+        return
+    if count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state = 'pending'", ctx.user_id) >= MAX_PENDING:
+        raise Reject("too_many_pending")
+    if count("SELECT COUNT(*) FROM submissions WHERE state = 'pending'") >= MAX_QUEUE:
+        raise Reject("queue_full")
+    ctx.limit("submit_new" if age < NEW_ACCOUNT else "submit")

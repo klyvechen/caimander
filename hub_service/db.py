@@ -47,6 +47,13 @@ CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NUL
 CREATE TABLE role_cache (github_id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('maintainer', 'admin')));
 CREATE TABLE maintainer_sync (id INTEGER PRIMARY KEY CHECK (id = 1), synced_at TEXT, refresh_requested INTEGER NOT NULL DEFAULT 0);
 INSERT INTO maintainer_sync (id) VALUES (1);
+"""),
+    # Limits and the pause switch (SPEC 16.12). Counters are keyed hashes or account ids, kept 24 hours.
+    (4, """
+CREATE TABLE rate_events (rule TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX rate_events_key ON rate_events(rule, key, at);
+CREATE TABLE intake_state (id INTEGER PRIMARY KEY CHECK (id = 1), paused INTEGER NOT NULL DEFAULT 0, changed_at TEXT);
+INSERT INTO intake_state (id) VALUES (1);
 """)]
 
 

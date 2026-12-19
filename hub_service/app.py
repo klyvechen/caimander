@@ -15,7 +15,9 @@ MAX_BODY = 128 * 1024
 # The error codes and their statuses. A message never carries text from the request.
 ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_origin": 403, "bad_csrf": 403, "not_found": 404,
           "method_not_allowed": 405, "length_required": 411, "too_large": 413, "unsupported_media_type": 415, "internal": 500,
-          "not_configured": 503, "roles_stale": 503, "forbidden": 403, "reauth_required": 401}
+          "not_configured": 503, "roles_stale": 503, "forbidden": 403, "reauth_required": 401,
+          "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
+          "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503}
 SAFE_METHODS = ("GET", "HEAD")
 # No inline script, no third-party origin; the pages of later parts load everything from their own address.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -67,13 +69,27 @@ class Context:
             return {}
         return {k: v[0] for k, v in parsed.items()}
 
+    def limit(self, rule):
+        """Count one use of a rate rule (SPEC 16.12) or raise Reject(rate_limited) with a Retry-After header."""
+        from . import limits
+        by = limits.RULES[rule][2]
+        key = "u:%d" % self.user_id if by == "account" and self.user_id else self.address_hash()
+        allowed, wait = limits.take(self.db, rule, key, self.now)
+        if not allowed:
+            raise Reject("rate_limited", [("Retry-After", str(wait))])
+
+    def intake(self, kind):
+        """The guard of every route that takes something in (SPEC 16.12)."""
+        from . import limits
+        limits.intake(self, kind)
+
     def require_role(self, role):
         """For a route that needs `maintainer` or `admin` (SPEC 16.11). Returns the person's GitHub numeric id."""
         from . import roles
         return roles.require(self, role)
 
     def address_hash(self):
-        day = datetime.datetime.utcnow().strftime("%Y-%m-%d")
+        day = time.strftime("%Y-%m-%d", time.gmtime(self.now))
         return log.address_hash(self.config.address_key, client_address(self.environ, self.config.proxy_header), day)
 
     def close(self):
@@ -148,6 +164,11 @@ def _guard(ctx, method):
     token = auth.read_cookie(ctx.environ, auth.SESSION_COOKIE)
     row = auth.find_session(ctx.db, token, ctx.now) if token else None
     if row is None:
+        raise Reject("unauthorized")
+    from . import blocks
+    github_id = ctx.db.execute("SELECT github_id FROM users WHERE id = ?", (row["user_id"],)).fetchone()["github_id"]
+    if blocks.is_blocked(ctx.db, ctx.config.id_hash_key, github_id):          # a block ends the sessions made before it, too
+        auth.end_all(ctx.db, row["user_id"])
         raise Reject("unauthorized")
     ctx.user_id, ctx.session_token, ctx.session_hash = row["user_id"], token, row["token_hash"]
     if method in SAFE_METHODS:

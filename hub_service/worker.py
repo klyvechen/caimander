@@ -13,7 +13,7 @@ from caimander import i18n
 from caimander.hub import maintainers
 from caimander.i18n import t
 
-from . import config, db, log, roles
+from . import config, db, limits, log, roles
 
 
 class SyncError(Exception):
@@ -118,10 +118,13 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
         db.migrate(conn)
         count, retry = 0, Retry()
         while rounds is None or count < rounds:
+            now = int(clock())
             try:
-                run_if_due(conn, cfg, int(clock()), retry=retry)
+                run_if_due(conn, cfg, now, retry=retry)
             except Exception as error:               # the loop goes on; only the class name is kept
                 log.logger.error("failure", exc_info=(type(error), None, None))
+            if count % 12 == 0:
+                limits.prune(conn, now)              # about once a minute
             count += 1
             sleep(5)                                 # looks every 5 seconds: a requested refresh does not wait for the interval
     except KeyboardInterrupt:
