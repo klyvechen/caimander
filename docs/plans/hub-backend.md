@@ -1,0 +1,148 @@
+# Plan: building the hub backend in slices
+
+- Source: [ADR 0002](../adr/0002-hub-backend.md) section 12 (steps), sections 3, 5, 8 and 9 (what each slice must honour). If this plan and the ADR disagree, the ADR wins and this file is fixed.
+- Status: a proposal from dev for the PM to cut cards from. Nothing here is started. No code is written by this document.
+- Sizes are rough working days for one agent including SPEC, tests and the gate: **S** under 1, **M** 1 to 3, **L** 3 to 5. They are guesses to order the work, not promises.
+- Examples use made-up names only.
+
+## 1. Rules for every slice
+
+1. One slice, one card, one branch `feat/<card id>`. It starts from `origin/main`.
+2. **SPEC first** (the format, the API, the states), then code, then tests. ADR 0002 stays the why; `SPEC.md` (sections 15 and 16) the what.
+3. The usual gate before a push, chained: unittest in `TZ=Asia/Taipei` and `UTC`, the full acceptance run (all lines `exit 0`), `scripts/precheck.sh`. Then `git push`.
+4. Tests use fake data and a **fake GitHub** (a small local stub server in the tests): no test calls the real GitHub, and none needs a secret.
+5. No slice may make the static site depend on the backend. The check `S14` (static site with the app off) is run from the first slice that touches `site/`.
+6. Public repository: no personal data, keys or host names in code, tests or messages; the pre-push check stays on.
+7. Anything the ADR says "is not true today" (for example the CI workflow reading only the base branch) stays out of docs and comments until its slice is merged.
+
+## 2. Decisions needed before the slices that depend on them
+
+| Needed before | Decision | Why it blocks |
+|---|---|---|
+| S3 | Where the service code lives and how it is packaged: a new top-level folder `hub_service/` in this repository with its own requirements file, never imported by the `caimander` command (which stays standard-library only); it **may** import `caimander.hub` for the checks | The CLI's "stdlib only" rule must not be broken by a web framework. |
+| S3 | The small framework (or the standard library `http.server` behind the proxy) | Sets how routes, tests and the CSRF layer are written. Recommendation: one small, well-known framework, pinned with hashes. |
+| S10 | The bot account or organisation that owns the fork, and the GitHub App registration | The by-hand test of ADR step 5 needs the real accounts. |
+| S13, S14 | Host, domain, the two addresses (ADR section 13, items 1 and 2) | Cookie scope, CSP and deploy files name them. |
+| S14 | Backup storage account, who holds the offline key (ADR section 13, item 11) | The restore trial needs them. |
+| Launch | The user's answers to the rest of ADR section 13 | Operator duties, caps, privacy notice, legal read-through. |
+
+Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
+
+## 3. The slices
+
+### S0: `pr-check` recognises the App (ADR step 1a). Size S
+- **SPEC 15**: a pull request whose author **numeric id** equals the App id (a value in a file only the owner can change, for example `hub/app.json`) skips "the PR author is the workflow author" and instead requires exactly one changed file `workflows/<id>/workflow.json` and the SHA-256 in the PR text to equal the file's. Every other author keeps today's rules.
+- **SPEC 15 also gains the frame-marker rule** (ADR section 8): text that contains a begin or end frame line of SPEC 15.7, or anything that looks like one, fails `hub check`.
+- **Code**: `caimander/hub/pr.py` reads the id (env `PR_AUTHOR_ID`, `PR_BODY`), `caimander/hub/scan.py` gets the marker rule. i18n lines in both tables.
+- **Tests** (`tests/test_hub_pr.py`, `tests/test_hub_scan.py`): App id with one file and the right hash passes; wrong hash, a second file, another path, a deleted file fail; a user whose **login** equals the App's login but whose id differs gets today's rules; no id configured means no App at all; marker lines (exact, with spaces, in the other language, prefixed) fail; the existing corpus still passes.
+- **Depends on**: nothing.
+
+### S1: CI reads only the base branch (ADR step 1b). Size S
+- **Change**: `docs/hub-workflow.yml` checks out its code from the **base** branch; from the pull request it takes only `workflows/<id>/workflow.json`, as data; the changed-file list comes from `git diff` against the base. (The token cannot push workflow files, so the owner copies the file, as before.)
+- **Tests**: a text test that the file never checks out the head ref for code and never runs anything from the PR tree; `pr-check` unit tests for a PR that also changes `scripts/` (refused). By hand, once, on a throw-away fork pull request, written in the card's report.
+- **Depends on**: nothing. Can run next to S0.
+- **After it is merged**: the ADR's "this is not true today" sentence in section 8 is updated.
+
+### S2: `MAINTAINERS.json`, CODEOWNERS and the format check (ADR steps 2, part). Size S
+- **SPEC 15 (or 16)**: the file lists maintainers and admins by GitHub numeric id; a login may sit beside as a label; ids unique; admin implies maintainer.
+- **Code**: `hub check` validates the file (also from a PR that changes it); `CODEOWNERS` and a branch-protection note in `CONTRIBUTING`.
+- **Tests**: valid file; duplicate id, string id, negative, empty list, an unknown key, a login used as the id: each refused with one line and no echo of the value.
+- **Depends on**: nothing.
+
+### S3: The service skeleton (ADR step 3, part). Size M
+- **SPEC 16 (part 1)**: configuration (no secrets in the repository; names of the environment variables), the database schema (the tables of ADR section 4) and its migrations, the fixed error codes and the JSON envelope, the log rules.
+- **Code**: `hub_service/`: app factory, config loader, SQLite (WAL) with migrations, request id, JSON error handling, the **log filter** (no body, no address in clear, no token, no name).
+- **Tests**: migrations up from empty and idempotent; a 129 KiB body is refused; a log capture over a set of requests holds none of: the body, a header token, a client address, a login; unknown route and malformed JSON give the fixed codes.
+- **Depends on**: the two decisions in section 2 (location, framework).
+
+### S4: Sign-in and sessions (ADR step 3). Size L
+- **SPEC 16 (part 2)**: the OAuth flow, the cookies, the CSRF header, the response headers.
+- **Code**: GitHub OAuth with PKCE (S256) and the server-side one-time `oauth_attempts` record; session table keyed by hash; `__Host-` `HttpOnly` `Secure` `SameSite=Lax` cookie; CSRF token and `Origin` check; security headers; sign-out and sign-out-everywhere; the access token read once and dropped.
+- **Tests** (against the fake GitHub): good flow; wrong or missing state; reused state; expired attempt; wrong verifier; redirect address taken from the request (ignored); cookie attributes exactly as specified; a new session id after sign-in; a state-changing call without the CSRF token, with a wrong one, with a foreign `Origin`, with a form-encoded body; no table or log holds the GitHub access token; sign-out removes the row.
+- **Depends on**: S3.
+
+### S5: Maintainer sync and roles (ADR step 3). Size M
+- **Code**: the worker fetches `MAINTAINERS.json` from the public main branch and writes the role cache; every maintainer action checks the cache age (older than 15 minutes refuses); a removal drops the role and deletes the user's sessions; an admin refresh hook.
+- **Tests**: a user added to the file becomes maintainer after a sync, and not before; removed, they lose the role and all sessions at the next sync; a cache older than 15 minutes refuses a maintainer action (fail closed); the database edited by hand to say `hub_admin` changes nothing (the file decides); no API route changes a role; a fake file server that is down leaves existing roles until the limit, then refuses.
+- **Depends on**: S2, S4.
+
+### S6: Limits, pause, audit and the off-machine records (ADR step 3). Size M
+- **Code**: sliding-window rate limits per account and per keyed address hash; per-account and whole-queue caps; the pause switch (checked by every intake route); the audit table; an **append-only appender** interface (approvals, deletions, blocks) with a file implementation here; the real off-machine target comes in S14.
+- **Tests**: limits trip at the stated numbers and recover; the queue cap refuses with the fixed code; pause refuses intake but not reading or sign-in; the audit holds no submission text; the appender cannot rewrite earlier lines (a test opens it append-only and checks a rewrite attempt fails); the daily address-hash key changes, so a hash does not match across days.
+- **Depends on**: S3, S4.
+
+### S7: The admin interface (ADR section 8). Size S
+- **Code**: a second listener on localhost only (the tailnet binding is deployment); every request must carry a listed operator identity (header from the tailnet proxy, or a separate sign-in); every action writes the operator to the audit. Actions: pause and resume, block and unblock, force a maintainer refresh, read the audit.
+- **Tests**: not reachable from the public listener; a request with no identity, or an unlisted one, is refused; each action leaves an audit row with the operator; it never lists a submission's text.
+- **Depends on**: S5, S6.
+
+### S8: Submissions API and ownership (ADR step 4, part). Size L
+- **SPEC 16 (part 3)**: the routes, the states (`draft`, `pending`, `returned`, `approved`, `pr_open`, `published`, `scan_failed`, `closed`, `withdrawn`) with the allowed moves, the id reservation rules, the ownership rows.
+- **Code**: drafts and submit; `caimander.hub` checks run on arrival with the same one-line messages; the content hash; `author` written from the session (the submitted value is replaced); `contributors` only the submitter until a maintainer confirms; id reservation (30 days), refusal of an id that exists in git, is reserved or pending; per-user caps; a returned and unchanged resubmission is refused.
+- **Tests**: the whole scan corpus of `tests/test_hub_scan.py` run through the API gives the same verdicts; an illegal state move is refused for every pair not allowed; a submitted `author` is replaced; a second user cannot take a reserved id; a published id from git has no owner and a normal user cannot edit it; the 30-day release; limits; no response ever echoes submission text.
+- **Depends on**: S0 (marker rule), S4, S6.
+
+### S9: The review queue (ADR step 4). Size L
+- **Code**: the queue list; the **framed view** (SPEC 15.7) with the SHA-256; approve (stores the hash) and return (a reason that names a place and a rule and never quotes the text, checked by a filter on the reason); contributor confirmation; nobody approves their own submission; a second scan at approval giving `scan_failed`; an edit after approval returns the submission to `pending`.
+- **Tests**: self-approval refused on the numeric id; a reason that contains a long run of the submission's own text is refused; the framed view carries the frame, the prefix on every line, and no id outside the frame; approval stores exactly the hash shown; a change after approval clears it; a scan rule added after submission turns an approve into `scan_failed`; a removed maintainer's open page is refused on its next action.
+- **Depends on**: S5, S8.
+
+### S10: The worker and the pull request (ADR step 5). Size L
+- **First, by hand** (before code): with the real bot account and a test App, make the fork, install the App, open a cross-repository pull request, switch "allow edits" off, and see what S1's CI does with it. Written up in the card's report. This is the ADR's rule for step 5.
+- **Code**: a separate process under a separate user; App authentication; write the file to the bot's fork; open the pull request with the hash in its text; **idempotent** (find the branch or pull request first, keyed by submission id and hash); poll states (`pr_open`, `published`, `closed`); append each approval to the off-machine record when it happens.
+- **Tests** (fake GitHub API): a crash after the branch and before the pull request, then a retry, gives exactly one pull request; a restored database finds the existing pull request and does not open a second; the hash in the text equals the file; a closed pull request becomes `closed` with the reason; a merged one becomes `published`; the web process has no code path to the private key (a test imports the web app with the key file unreadable and everything still starts); permissions requested by the code equal the list in the ADR.
+- **Depends on**: S1, S9, and the bot account decision.
+
+### S11: Likes, favourites and search (ADR step 6). Size M
+- **Code**: likes and favourites (no time stored; id must exist among published workflows); the FTS5 index rebuilt after each publish from the same files as the pages; every query split into words, each passed as a quoted literal phrase; length and rate limits; likes never feed any ordering.
+- **Tests**: a query corpus of FTS5 operators (`AND`, `NEAR`, `*`, column filters, quotes, parentheses) matches only as plain words; a like on an unknown id is refused; no table has a like time; results are escaped; search of an unpublished or `pending` workflow finds nothing.
+- **Depends on**: S4, S6.
+
+### S12: Deleting, exporting and expiring accounts (ADR section 9). Size M
+- **Code**: `DELETE /api/me` (rows, sessions, likes, favourites, drafts, returned and not-yet-opened submissions; an open pull request is closed and the submission becomes `withdrawn`; the deletion page says first what stays public); `GET /api/me/export`; the 24-month inactive purge; the keyed hash into the deletion ledger and the off-machine appender; audit actors anonymised; the "no owner" rule for workflows of a deleted owner.
+- **Tests**: after deletion no table holds the numeric id or login except the keyed hashes and the anonymised audit; export holds the person's own data and nothing of others; the purge deletes at 24 months and not at 23; a restore followed by the "re-apply the deletion and block lists" step does not bring the person back (a script test with a backup older than the deletion).
+- **Depends on**: S6, S8, S10.
+
+### S13: The app's pages and the privacy notice (ADR step 3 to 6, user side). Size L
+- **Owner**: uiux for the design, dev for the wiring; both languages in the i18n tables (English table without CJK, as the acceptance check requires).
+- **Code**: sign-in, submit form (with the licence and the "public the moment it is opened" statements before the button), my submissions, queue, search, account and deletion pages, the privacy notice with the ten points of ADR section 9 and a consent record. No inline script; the CSP of the ADR holds.
+- **Tests**: each page returns the CSP, no third-party origin and no inline script; the form shows the two statements before submit (text test in both languages); consent is recorded with the notice version; the notice page lists every field of the ADR table (a test compares the list of stored columns with the notice's list, so a new column without a notice line fails).
+- **Depends on**: S4, S8, S9, S12; the domain decision for the final addresses.
+
+### S14: Operations, drills and the launch checklist (ADR steps 2 and 7). Size L
+- **Files**: the runbook (under `docs/`), deploy configuration for the chosen host (proxy with only 443, no access log of addresses, `sshd` settings, firewall, automatic updates), the daily encrypted backup with a write-only credential, the failure heartbeat, the monthly restore script, the key-leak drill, the off-machine appender target.
+- **Tests**: a script test that makes a backup, restores it into a scratch directory, starts the app and compares row counts; a test that the backup tool refuses to delete or overwrite with its own credential (against a local stand-in); a test that the static site builds and is complete **without the app running and without any link target being fetched**; a port check script (only 443) used by the monthly scan.
+- **Drills before launch** (each written up): restore from backup, rotate each secret, revoke and replace the App key then list the App's pull requests against the off-machine record, an intake pause, an outage with the app off.
+- **Depends on**: the host decisions; most slices.
+
+## 4. Order and what can run side by side
+
+```
+S0 --+
+S1 --+--> S10 (needs S9 too)
+S2 --+--> S5
+S3 --> S4 --> S5 --> S7
+        |       \
+        +--> S6 --+--> S8 --> S9 --> S10 --> S12 --> S13 --> S14
+                  +--> S11 ----------------------------^
+```
+
+- **Start together**: S0, S1, S2 (each small, no service code), and S3 once the framework is chosen.
+- **Critical path**: S3, S4, S6, S8, S9, S10, S12, S13, S14. About 20 to 25 working days for one agent end to end; S0 to S2, S5, S7 and S11 fit around it.
+- **Parallel with two agents**: one on the S3 to S7 line (service and security), one on S0 to S2, then S8 and S9 once S6 is merged; uiux on S13's designs from S8 on.
+- **First visible milestone** (a person can sign in and save a draft): after S4 and the first half of S8. **First end-to-end** (a draft becomes a merged pull request): after S10.
+
+## 5. Where to be careful
+
+1. **S4 and S10 hold the risk.** Ask for the review before merge, with the ADR's section 8 open. A second reviewer reads the cookie flags, the CSRF check and the App's permission list against the ADR line by line.
+2. **The service imports the checks.** `caimander.hub` must stay importable without side effects; a slice that changes a check changes the service's behaviour too, so S0 and S8 share the same corpus.
+3. **Tests must not need the network.** The fake GitHub is written once (in S4) and reused by S5, S10 and the drills.
+4. **Keep each slice mergeable alone.** None of S0 to S9 changes what a reader of the static site sees; they can sit on main before anything is deployed.
+5. **Do not build ahead of a decision.** In particular no host-specific code in S3 to S12; it goes into S14 only.
+6. **Enterprise work is out of this plan** (ADR section 11): its own ADR first.
+
+## 6. What dev suggests the PM does with this
+
+1. Decide the two items for S3 (location and framework) and ask the user for the bot account (S10) early, since it is the longest lead item.
+2. Cut cards in the order S0, S1, S2 (start now: they change no service code and are useful alone), then S3.
+3. Ask fable to review this plan against the ADR before the first card is cut.
