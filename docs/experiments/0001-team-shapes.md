@@ -145,6 +145,17 @@ Neither block says anything about taste in colour or style.
 - **A backup that nobody else can open.** The tests and the reference program are also packed in one archive encrypted with `openssl enc -aes-256-cbc -pbkdf2` and a passphrase only the user knows (mode `0600`, folder `0700`). It is the way back if the main account's copy is lost or damaged; the user decrypts it in a terminal when needed. Nobody else is given the passphrase.
 - **Clean-up after writing and checking the tests.** When the tests have been verified, the plaintext temporary files and the working folders of the helper agents that wrote them are **deleted** (only the main account's `0700` copy and the encrypted archive stay). The check that they are gone is part of the first step of section 6.
 - **Pre-registration.** This repository gets, before the first run, the **SHA-256 of the archive** and the SHA-256 and name of every test file inside it, in `0001-team-shapes/SHA256SUMS`. After the last run the tests and the reference program are published and anybody can check that they are the ones that were fixed in advance.
+- **Re-registration of the hash (2026-12-19T21:31:11+08:00, commit `960006b`), before the first batch was scored.** The four hidden test files first loaded the harness from a fixed temporary path; they now load it from the folder next to themselves. **Only that one line (and one `import os`) changed in each file; no assertion changed** (checked with `diff`). Old and new SHA-256:
+
+  | File | Old (commit `cb7bcfa`) | New (commit `960006b`) |
+  |---|---|---|
+  | `hidden_billing.py` | `7e4d40a09950baf0c741163e83950f9dd541efa974cd12a32555d3a655c585da` | `544b3042a6074e0ab115bddff7cfc0ff68f8846a8a3af9eb7d04c438af55b195` |
+  | `hidden_notify.py` | `a7b928e1cba0771b30c9bba705af5dd139262ead2129e348b54ff2f42cb0fade` | `01a5ca64645bd37c029639ef39e6ed167812e5d7ccf29a87f279dd4dfd6c5ab0` |
+  | `hidden_owners.py` | `d6768c3e38c3b90a6319c5c23b9518d7a1e146c7c630f61a10e53c9b6efc0b1a` | `10437a8afe70f0a2e51bd9f66116bab749951cd859818764a210fb32520b796e` |
+  | `hidden_rent.py` | `86945ee1ffcddff76bd3ca5d5921aae7fb6106a96008ad0dc0be8de19284682f` | `c111393a33532386b9bcd35cc939e9edf1abb7804997fc1880eba8b39672a3e8` |
+  | archive | `fb5571b1dada5447e1d7d10b573ab37634c58519e188421778baccaf9576ce11` | `5e6d03e25ea06b94dd3a5ab726ac8acff292fbe4761fccc31af042b297baaafc` |
+
+  The reference program's hash did not change (`2c0a1840...c4796`).
 - **A group never sees a hidden test result.** The experimenter reports to a group only its public result (the same output of `public_tests.py` the group can run itself).
 - **Do the tests catch mistakes?** Before use, every hidden test file was run on deliberately broken copies of the reference program (mutants). Billing and security: 29 of 29 mutants caught. Rent, deposit and contracts: 44 of 44 non-equivalent mutants caught, rerun on the final 49 tests. Notifications: 32 of 34 caught (the other 2 cannot change any answer). Owners and isolation: 24 of 24 caught (1 more cannot change any answer). A mutant that no test could tell apart from the original is called equivalent and is not counted.
 - **Scoring.** For each run, at each `DONE` file (and at a stop), the experimenter copies the tree to a temporary place, runs the hidden tests and the public tests against it, and records the pass counts and the names of the failing tests in a file kept with the run's data (published after the study).
