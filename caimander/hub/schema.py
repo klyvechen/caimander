@@ -5,6 +5,7 @@ file's text, so a message cannot carry what a contributor wrote."""
 import json
 import os
 import re
+import unicodedata
 from datetime import date
 
 from ..files import read_regular
@@ -24,6 +25,7 @@ TOP = {"hub", "id", "industry", "license", "author", "contributors", "updated", 
 TITLE, SUMMARY, DOES, STEP, CARD_TITLE, CARD_TEXT = 60, 160, 300, 200, 80, 2000
 MAX_ROLES, MAX_STEPS, MAX_CARDS, MAX_CONTRIBUTORS, MAX_AGENTS = 12, 24, 12, 20, 50
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+MAX_LINES = 60
 
 
 class Problem(tuple):
@@ -125,6 +127,8 @@ def _text(out, where, value, limit, lines=False):
         out.append(Problem(where, "hub.too_long", limit=limit))
     elif _CONTROL.search(value) or (not lines and ("\n" in value or "\t" in value)):
         out.append(Problem(where, "hub.bad_chars"))
+    elif lines and (value.count("\n") >= MAX_LINES or _blank_run(value) > 2):
+        out.append(Problem(where, "hub.blank_lines"))
 
 
 def _lang_text(out, holder, key, limit, where=None, lines=False):
@@ -137,6 +141,20 @@ def _lang_text(out, holder, key, limit, where=None, lines=False):
         return
     for lang in LANGS:
         _text(out, "%s.%s" % (where, lang), value[lang], limit, lines)
+
+
+def _empty(line):
+    """A line with nothing in it but white space (a full-width space, a no-break space) or punctuation and symbols."""
+    return all(c.isspace() or unicodedata.category(c)[0] in "PS" for c in line)
+
+
+def _blank_run(value):
+    """The longest stretch of lines that look empty."""
+    longest = run = 0
+    for line in value.split("\n"):
+        run = run + 1 if _empty(line) else 0
+        longest = max(longest, run)
+    return longest
 
 
 def _items(out, data, key, low, limit, fields):

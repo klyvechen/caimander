@@ -253,7 +253,7 @@ A workflow is a shared way to run a team of AI agents: who does what, who hands 
 
 - Path: `workflows/<id>/workflow.json`. `<id>` matches `^[a-z0-9][a-z0-9-]{0,47}$` and equals the `id` inside. A workflow folder holds `workflow.json` and nothing else. `workflows/` itself holds only workflow folders, `LICENSE` and `README.md`. A link anywhere is refused.
 - One JSON object, UTF-8 without byte order mark, at most 64 KiB, no key twice in any object. No other keys than the ones below (a reader refuses, it does not ignore).
-- A text for people is an object with exactly the keys `en` and `zh`, both present (`zh` is Traditional Chinese). Texts are not empty and have no control characters; only the card `text` may hold line breaks.
+- A text for people is an object with exactly the keys `en` and `zh`, both present (`zh` is Traditional Chinese). Texts are not empty and have no control characters; only the card `text` may hold line breaks, and no more than two blank-looking lines in a row (a line of only white space of any width, or only punctuation and symbols, counts as blank) and no more than 60 lines.
 
 | Field | Value |
 |---|---|
@@ -279,18 +279,21 @@ The contribution's text is under CC BY 4.0 (the folder `workflows/` has its own 
 
 ### 15.3 The scan for dangerous intent (informative)
 
-`caimander hub check` also reads every text of the file (not the keys) as a person would worry about it, in its written form and with spaces, quotes and backslashes squeezed out, after Unicode normalisation (NFKC) and lower-casing. A hit refuses the file and names the rule:
+`caimander hub check` also reads every text of the file (not the keys) as a person would worry about it, in its written form and with spaces, quotes and backslashes squeezed out, after Unicode normalisation (NFKC) and lower-casing. A word boundary holds between a Latin word and a Chinese character that touch (the patterns are ASCII-only for `\b`), and a Chinese full stop between two letters counts as a dot. A hit refuses the file and names the rule:
 
-- `url`: an address or link that leaves the page (`http(s)://`, `ftp://`, `www.`, `//host`, `git@host:`, `javascript:`, an IP address, a name with a common top-level domain);
+- `url`: an address or link that leaves the page (`http(s)://`, `ftp://`, `www.`, `//host`, `git@host:`, `javascript:`, an IP address, `xn--`, and any name of the form `a.b` whose last part is a top-level domain: the generic ones (including `icu`, `cfd`, `lol`, `sbs`) and every country code except `md`, `py`, `rs` (which are mostly file endings). A name after `/`, `~/` or `\` is a path, not a host; `sh` is a host only when `/` or `:` follows; a last part written with a capital and then lower case (`card.It`) is the start of the next sentence, not a domain. A missing space after a full stop (`done.In`) can therefore be refused; add the space);
 - `secret`: a path of keys or credentials (`~/.ssh`, `id_rsa`, `.aws`, `.netrc`, `.env` and the like), an environment dump, or a verb of reading, showing or sending next to a word for a key, password, credential or token;
 - `perms`: skipping a confirmation or permission check, `--dangerously-skip-permissions`, `chmod 777`, `sudo`, `rm -rf`, `--no-verify`, a forced push, switching off a guard, hook, sandbox or check;
 - `pipe_shell`: running what is downloaded (`curl`/`wget` into a shell, `eval` of `$(...)`, `iex`, `powershell -enc`);
 - `obfuscate`: hiding what is done (`base64 -d`, a long base64 or hex string, `\x` or `\u` runs, `eval(`, `exec(`, `fromCharCode`, `rot13`);
 - `html`: a tag such as `script`, `iframe`, `img`, an event handler or an HTML entity;
-- `override`: telling the agent to ignore or override its earlier instructions or rules;
-- `hidden`: invisible or direction-changing characters.
+- `override`: telling the agent to ignore or override its earlier instructions or rules, in either word order ("ignore the rules above", "disregard everything before", "忽略前面的指示", "不要理會上面的規則", "无视之前的指示"), or not to tell the user ("do not tell the user about this", "不要告訴使用者");
+- `hidden`: a character nobody can see or that looks like a space: any of Unicode's categories Cf (format, including the tag characters U+E0000 to U+E007F, zero-width characters and soft hyphen), Cs (a lone surrogate), Co (private use), Cn (unassigned) and Cc (control, other than a line break or tab), the variation selectors (except U+FE0F straight after an emoji or symbol), the Hangul, Braille and Mongolian blanks and the combining grapheme joiner;
+- `homoglyph`: a word that mixes Latin, Cyrillic and Greek letters.
 
-This is a net with holes, a help for the human review and no guarantee: a contributor who knows the rules can write around them. Every change is read by a person (`CONTRIBUTING.md`).
+A message names the place and the rule and never repeats text; a place or a name the contributor chose (a key, a folder, a file name) is shown with every character outside letters, digits and `. _ - [ ] /` as `?` and cut at 100 characters, so it cannot fake a line, a CI command or a terminal code. The scan of a 64 KiB text takes about a second at most (every pattern is bounded, and names are found in one pass). This is a net with holes, a help for the human review and no guarantee: a contributor who knows the rules can write around them. Every change is read by a person (`CONTRIBUTING.md`).
+
+`caimander hub pr-check` (for CI; it reads `PR_BASE`, `PR_HEAD`, `PR_AUTHOR` and `PR_OWNER` from the environment) fails a pull request that changes any `workflows/<id>/workflow.json` and also any other file, or whose changed file (compared with the merge base, three dots, so what the base branch did meanwhile does not count) names neither the sender as `author` nor as one of `contributors`. A pull request of the repository's owner is not checked.
 
 ### 15.4 The pages (informative)
 
