@@ -84,6 +84,8 @@ class Pool(NamedTuple):
     name: str
     weekly_tokens: int
     models: Tuple[str, ...]           # a model name starts with one of these; a model belongs to the first pool it fits
+    window_hours: Optional[int] = None   # a rolling window that starts at the first use after the last one ended (SPEC 12)
+    window_tokens: Optional[int] = None  # the user's estimate of one window
 
 
 class Config(NamedTuple):
@@ -266,12 +268,16 @@ def _pools(value):
     pools = []
     for name, item in value.items() if isinstance(value, dict) and len(value) <= MAX_POOLS else [(None, None)]:
         weekly, models = (item.get("weekly_tokens"), item.get("models")) if isinstance(item, dict) else (None, None)
-        if not (isinstance(name, str) and NAME.fullmatch(name) and isinstance(item, dict) and set(item) <= {"weekly_tokens", "models"}
+        hours, window = (item.get("window_hours"), item.get("window_tokens")) if isinstance(item, dict) else (None, None)
+        if not (isinstance(name, str) and NAME.fullmatch(name) and isinstance(item, dict)
+                and set(item) <= {"weekly_tokens", "models", "window_hours", "window_tokens"}
                 and type(weekly) is int and 1 <= weekly <= MAX_BUDGET
                 and isinstance(models, list) and 1 <= len(models) <= 10
-                and all(isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,64}", m) for m in models)):
+                and all(isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,64}", m) for m in models)
+                and (hours is None or (type(hours) is int and 1 <= hours <= 168))
+                and (window is None or (hours is not None and type(window) is int and 1 <= window <= MAX_BUDGET))):
             raise ValueError(t("config.pools"))
-        pools.append(Pool(name, weekly, tuple(models)))
+        pools.append(Pool(name, weekly, tuple(models), hours, window))
     return tuple(pools)
 
 

@@ -405,6 +405,9 @@ html:lang(en) .dt thead th{white-space:normal}
 .pool.over .pn{color:#fff}
 .pool .pf,.pool .pc{margin:0;line-height:1.45}
 .pool .est{padding:0 5px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:400;white-space:nowrap}
+.pool .pw{margin-top:8px}
+.pool .pn2{font-size:12px;color:var(--ink3)}
+.pool.over .pn2{color:var(--call-ink)}
 .pool .pc{color:var(--budget-warn);font-weight:600}
 .pool .pc::before{content:"▲"/"";margin-right:.35em}
 .pool.over{border-color:var(--call)}

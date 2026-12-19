@@ -43,3 +43,7 @@ When caimander cannot read a provider's usage yet (agy today), `used` is null: n
 4. `by_project`: tokens per project in this pool, this week.
 5. Copy keys: move `COPY` from `render_pool.py` into `i18n.py` as is (`pool.*`).
 6. Header counter: 超出配額 N still counts projects only. A pool over 100% shows in its own cell; no new counter.
+
+## This window (pool-5h)
+
+A pool with `window_hours` gets a "this window" line under the pace lines (dev's build; uiux may restyle): **本段 / This window** · used / ~limit · percent · 約 HH:MM 重置 / resets about HH:MM (local time), and a thin second bar when `window_tokens` is set. With no window running it says 下一段從下一則訊息開始 / The next window starts with the next message. The cell always ends with the line 用本機紀錄推算，不是供應商的官方數字 / Worked out from this machine's records, not an official figure from the provider. It only reports; the guard does not read it.

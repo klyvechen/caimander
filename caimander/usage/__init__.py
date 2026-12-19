@@ -10,7 +10,7 @@ import os
 import sys
 import re
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import config as config_module
 from ..board import Usage, projects
@@ -46,10 +46,33 @@ def update(data, config):
     return gather(data, config)[0]
 
 
+def _window_events(config, since):
+    """{pool: [(time, counted tokens)]} from this machine's ledger, for the pools that have a window (SPEC 12)."""
+    names = {p.name for p in config.pools if p.window_hours}
+    if not names:
+        return {}
+    db = sqlite3.connect(os.path.join(os.path.expanduser(CACHE_DIR), "state.db"), timeout=60)
+    try:
+        events = {}
+        for model, at, counted in db.execute("SELECT model, at, input + output + cache_write FROM entries WHERE at IS NOT NULL AND at >= ? AND (source != 'records' "
+                                  "OR agent NOT IN (SELECT agent FROM entries WHERE source != 'records'))", (since,)):
+            name = report.pool_of(model, config.pools)
+            if name in names and counted:
+                events.setdefault(name, []).append((at, counted))
+        return events
+    finally:
+        db.close()
+
+
 def _pools(totals, today, config):
     """The pool table; a failure in it must not take the rest of the usage (and the board) down with it."""
     try:
-        return report.pools_table(totals, today, config)
+        now = datetime.now().timestamp()
+        try:
+            events = _window_events(config, now - KEEP_DAYS * 86400)
+        except sqlite3.Error:  # the weekly numbers stay even when the windows cannot be read
+            events = {}
+        return report.pools_table(totals, today, config, events, now)
     except (ArithmeticError, ValueError, TypeError, KeyError):
         print("caimander: pools failed", file=sys.stderr, flush=True)
         return ()
