@@ -546,6 +546,9 @@ The public site wears the board's world turned outward: a full-bleed `shell` ban
 - **Steps:** a 32px `display` square with the white step number, then the step heading at 26px.
 - **Command and prompt blocks:** `site-code` on `panel`, 1px hairline, 6px corners, wrapping (pre-wrap), one click selects the whole block.
 - **Workflow pages:** an amber `site-reminder` band above the header on every page ("read it yourself before you paste it to an agent"); role names and card roles as `site-role-tag`, a tag that hugs its text, never a field-like box.
+- **Glossary:** a two-column definition list under the home's "Four parts" (terms in `site-code` `teal`, definitions 15px `ink-2`), one column on a phone.
+- **Just the commands:** a `panel` box at the top of install holding the command blocks on `lobby-bg`, for returning readers.
+- **Phone contents:** under 900px the side "On this page" list becomes a closed `<details>` at the top of the article, 44px summary row.
 - **Footer:** both licences (code MIT, workflow content CC BY 4.0) and the no-cookies, no-trackers, no-scripts line.
 - **Share image:** `site/assets/og.png`, 1200×630: `shell` field, the wordmark, the headline in both languages and an unlit-to-lit counter; no screenshots or real data.
 

@@ -39,8 +39,19 @@
 </header></div><main id="main"><div class="band"><div class="wrap phead"><h1>Install caimander</h1><p>Three steps to a board, then an optional guard. Everything here comes from the <a href="https://github.com/klyvechen/caimander#readme">README</a>; if they ever differ, the README is right.</p></div></div>
 <div class="wrap doc">
 <article>
+<details class="mtoc"><summary>On this page</summary><ol>
+<li><a href="#quick">Just the commands</a></li><li><a href="#before">Before you start</a></li><li><a href="#step-1">1. Teach your agents</a></li><li><a href="#step-2">2. Install and check</a></li><li><a href="#step-3">3. Open the board</a></li><li><a href="#guard">Usage guard</a></li><li><a href="#more">Troubleshooting</a></li></ol></details>
+<section class="quick" aria-labelledby="quick"><h2 id="quick">Just the commands</h2>
+<p>For when you have done this before. Your agents need the status format first (step 1).</p>
+<pre class="cmd">pipx install git+https://github.com/<wbr>klyvechen/<wbr>caimander
+caimander check ~/.caimander/status/&lt;agent&gt;.json
+caimander serve</pre>
+<p>Usage guard, in your own terminal, after giving a project a budget:</p>
+<pre class="cmd">caimander guard install claude --apply
+caimander guard status</pre></section>
 <h2 id="before">Before you start</h2>
 <ul>
+<li><b>Requirements.</b> Python 3.9 or later; caimander uses only the standard library. The README lists no operating systems. The one system-specific part so far: the notification when the guard stops is macOS only.</li>
 <li><b>The link is the password.</b> Anyone with the board's <code>/b/&lt;token&gt;/</code> link sees it. Do not paste it into chats or tickets.</li>
 <li><b>The board only shows what agents write.</b> A file not updated for 2 hours is marked stale.</li>
 <li><b>Waiting is for you only.</b> Ask agents to mark a task <code>waiting</code> only when you must decide.</li>
@@ -101,7 +112,7 @@
 </ul>
 </article>
 <nav class="toc" aria-label="On this page"><b>On this page</b><ol>
-<li><a href="#before">Before you start</a></li><li><a href="#step-1">1. Teach your agents</a></li><li><a href="#step-2">2. Install and check</a></li><li><a href="#step-3">3. Open the board</a></li><li><a href="#guard">Usage guard</a></li><li><a href="#more">Troubleshooting</a></li></ol></nav>
+<li><a href="#quick">Just the commands</a></li><li><a href="#before">Before you start</a></li><li><a href="#step-1">1. Teach your agents</a></li><li><a href="#step-2">2. Install and check</a></li><li><a href="#step-3">3. Open the board</a></li><li><a href="#guard">Usage guard</a></li><li><a href="#more">Troubleshooting</a></li></ol></nav>
 </div></main>
 <footer class="foot"><div class="wrap">
 <div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no scripts. Examples use made-up names.</p></div>

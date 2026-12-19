@@ -39,8 +39,19 @@
 </header></div><main id="main"><div class="band"><div class="wrap phead"><h1>安裝 caimander</h1><p>三個步驟就有看板，守門是選用的。這頁內容都來自 <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md">README</a>；兩邊有出入時，以 README 為準。</p></div></div>
 <div class="wrap doc">
 <article>
+<details class="mtoc"><summary>本頁內容</summary><ol>
+<li><a href="#quick">只看指令</a></li><li><a href="#before">開始前要知道的事</a></li><li><a href="#step-1">1. 教 agent 寫進度檔</a></li><li><a href="#step-2">2. 安裝並檢查</a></li><li><a href="#step-3">3. 打開看板</a></li><li><a href="#guard">用量守門</a></li><li><a href="#more">排錯</a></li></ol></details>
+<section class="quick" aria-labelledby="quick"><h2 id="quick">只看指令</h2>
+<p>給已經裝過一次的人。agent 要先會寫進度檔（第 1 步）。</p>
+<pre class="cmd">pipx install git+https://github.com/<wbr>klyvechen/<wbr>caimander
+caimander check ~/.caimander/status/&lt;agent&gt;.json
+caimander serve</pre>
+<p>用量守門，給專案設好配額後，在你自己的終端機執行：</p>
+<pre class="cmd">caimander guard install claude --apply
+caimander guard status</pre></section>
 <h2 id="before">開始前要知道的事</h2>
 <ul>
+<li><b>需求。</b>Python 3.9 以上，只用標準函式庫。README 沒有列出支援的作業系統；目前唯一跟系統有關的是守門停擺時的通知，只有 macOS 有。</li>
 <li><b>連結就是密碼。</b>拿到看板 <code>/b/&lt;token&gt;/</code> 連結的人都看得到看板，不要貼進聊天室或工單。</li>
 <li><b>看板只顯示 agent 寫的內容。</b>超過 2 小時沒更新的進度檔會標成「過期」。</li>
 <li><b>「等你確認」只留給你。</b>請 agent 只在真的需要你決定時，才把任務標成 <code>waiting</code>。</li>
@@ -101,7 +112,7 @@
 </ul>
 </article>
 <nav class="toc" aria-label="本頁內容"><b>本頁內容</b><ol>
-<li><a href="#before">開始前要知道的事</a></li><li><a href="#step-1">1. 教 agent 寫進度檔</a></li><li><a href="#step-2">2. 安裝並檢查</a></li><li><a href="#step-3">3. 打開看板</a></li><li><a href="#guard">用量守門</a></li><li><a href="#more">排錯</a></li></ol></nav>
+<li><a href="#quick">只看指令</a></li><li><a href="#before">開始前要知道的事</a></li><li><a href="#step-1">1. 教 agent 寫進度檔</a></li><li><a href="#step-2">2. 安裝並檢查</a></li><li><a href="#step-3">3. 打開看板</a></li><li><a href="#guard">用量守門</a></li><li><a href="#more">排錯</a></li></ol></nav>
 </div></main>
 <footer class="foot"><div class="wrap">
 <div><p>caimander 是開源軟體。程式碼採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>；工作流程內容採 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站沒有 cookie、追蹤或任何腳本。範例裡的名稱都是虛構的。</p></div>

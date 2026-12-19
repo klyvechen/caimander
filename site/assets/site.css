@@ -179,6 +179,22 @@ pre.cmd{user-select:all;-webkit-user-select:all;white-space:pre-wrap;overflow-wr
 .items p{color:var(--ink2);margin-top:4px;max-width:44em}
 .items .m{font-size:14px;color:var(--ink3);margin-top:6px}
 
+/* glossary, quick commands, phone contents */
+.gloss{margin-top:28px}
+.gloss h3{font-size:16px;color:var(--ink3)}
+.gloss dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 40px;margin-top:10px}
+.gloss dt{font-family:var(--mono);font-weight:600;font-size:14px;color:var(--teal)}
+.gloss dd{margin:2px 0 0;color:var(--ink2);font-size:15px}
+.quick{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.quick>*+*{margin-top:10px}
+.quick h2{font-size:20px!important;margin:0!important}
+.quick p{color:var(--ink2);font-size:15px}
+.quick pre{background:var(--bg)}
+.mtoc{display:none;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.mtoc summary{min-height:44px;display:flex;align-items:center;padding:0 14px;font-weight:600;cursor:pointer}
+.mtoc ol{padding:0 14px 10px 32px!important}
+.mtoc a{display:inline-block;padding:6px 0}
+
 /* footer */
 .foot{margin-top:80px;border-top:1px solid var(--line);font-size:14px;color:var(--ink3)}
 .foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 32px;padding-top:24px;padding-bottom:40px}
@@ -195,6 +211,8 @@ main:has(>.close:last-child)+.foot{margin-top:0;border-top:0}
   .nots{grid-template-columns:1fr}
   .doc{grid-template-columns:1fr;gap:0;padding-top:28px}
   .toc{display:none}
+  .mtoc{display:block}
+  .gloss dl{grid-template-columns:1fr}
   .roles li{grid-template-columns:24px minmax(0,1fr)}
   .roles li>span:last-child{grid-column:2}
   .sec{padding-top:48px}

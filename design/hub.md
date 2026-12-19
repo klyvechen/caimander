@@ -109,4 +109,9 @@ From Assessment B, also fixed: every page's h1 sat outside `<main>` (skip link j
 - Should the hero show three columns, two unlit and one lit, to picture "one board across projects"?
 - Should "See a workflow" stay a hero action, or should the hero commit to Install alone?
 
-Not done this round: a glossary or inline definitions for CSF, agy, hook and pipx; a visible OS line; a phone version of the page contents list; a "commands only" block for returning readers. They are open for the PM to schedule.
+Done in the next round (after cba8ce4):
+
+- Home has a short glossary under "Four parts" for CSF, hook, pipx and agy.
+- Install's "Before you start" states the requirements as the README gives them: Python 3.9 or later, standard library only, no operating-system list, and the guard-stopped notification is macOS only. The home JSON-LD no longer claims an operating system.
+- Pages with a side contents list (install, contribute, workflow pages) also carry it as a closed `<details>` at the top of the article under 900px.
+- Install opens with "Just the commands": install, check, serve, and the two guard commands, for readers who have done it before.

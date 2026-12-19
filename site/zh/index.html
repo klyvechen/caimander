@@ -24,7 +24,7 @@
 <meta name="theme-color" content="#0e3a40">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "caimander", "description": "每個 AI agent 寫一個小小的進度檔，caimander 讀進來，告訴你每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡。", "url": "https://klyvechen.github.io/caimander/zh/", "inLanguage": "zh-Hant", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux", "softwareRequirements": "Python 3.9+", "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/klyvechen/caimander"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "caimander", "description": "每個 AI agent 寫一個小小的進度檔，caimander 讀進來，告訴你每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡。", "url": "https://klyvechen.github.io/caimander/zh/", "inLanguage": "zh-Hant", "applicationCategory": "DeveloperApplication", "softwareRequirements": "Python 3.9+", "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/klyvechen/caimander"}</script>
 </head>
 <body>
 <a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
@@ -82,6 +82,7 @@
 <tfoot><tr><td>合計</td><td>546.5k</td></tr></tfoot></table><div class="cap">示範數字</div></div></li>
 <li><h3>用量守門</h3><p>選用的 hook，支援 Claude Code、Codex 和 agy。用到每週配額的 80% 會提醒，100% 暫停新工作，110% 連工具呼叫也停下。</p><div class="smp bud"><div class="bt"><span>配額快用完</span><span>85%</span></div><div class="bar"><i></i></div><div class="cap">1.70M / 2.00M · 示範數字</div></div></li>
 </ul>
+<div class="gloss"><h3>這頁用到的名詞</h3><dl><div><dt>CSF</dt><dd>Caimander Status Format，每個 agent 寫的那個小 JSON 檔的格式，目前是 v0。</dd></div><div><dt>hook</dt><dd>AI 工具在每一步之前會執行的指令。用量守門會裝一個，之後也能移除。</dd></div><div><dt>pipx</dt><dd>安裝 Python 命令列工具的程式，每個工具有自己的環境，不會和其他 Python 套件打架。</dd></div><div><dt>agy</dt><dd>Antigravity CLI，守門支援的 AI 寫程式工具之一，另外兩個是 Claude Code 和 Codex。</dd></div></dl></div>
 </section>
 <section class="wrap sec" aria-labelledby="nots">
 <h2 id="nots">它不做的事</h2>
