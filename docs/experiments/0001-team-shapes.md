@@ -285,3 +285,12 @@ Written at **2026-12-19T22:05:28+08:00**. After the first batch (A-1, B-1; C-1 i
 | C10 | `notify/ui_notifications_owner_and_caretaker_page` | the outbox rows on the owner's page | kind and status shown in any way and any language; if the rows are drawn by a same-origin script, the API list is checked instead | the test asked more than the text |
 
 The v2 files (`hidden-v2/hidden_*.py`) and the archive have their own SHA-256 in `SHA256SUMS`. The reference program passes all 190 v2 tests. The mutation checks of section 5 were made on v1; they were **not** rerun on v2, so a mutant that only the stricter v1 assertions caught may now live (these are the quiet-time, regenerate and page tests).
+
+## 13. Primary measures adjusted (pre-registered)
+
+Written at **2026-12-19T22:06:01+08:00**, before any result of the second batch exists. The first batch (A-1, B-1) scored 190/190 on the v2 hidden tests at part 3, so the final hidden-test pass rate **cannot tell the groups apart**. From now on:
+
+- **Primary measures:** (a) total counted tokens; (b) problems found by the blind review, **weighted by severity: high 3, medium 2, low 1**; (c) the interface score (section 3); (d) the hidden-test pass rate **of part 1 at its first delivery** (the `DONE1` commit); (e) the regression count.
+- **The final hidden-test pass rate becomes a threshold**: whether the run reaches 95 % at part 3 (yes or no), reported but not used to rank.
+- **Prediction 1 of section 11 is rewritten as "cannot be tested by the pass rate".** The original text of section 11 stays as it was written; it is not edited.
+- Time stays a reference only (section 9).
