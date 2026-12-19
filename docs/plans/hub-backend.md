@@ -58,6 +58,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **Code**: `hub_service/`: app factory, config loader, SQLite (WAL) with migrations, request id, JSON error handling, the **log filter** (no body, no address in clear, no token, no name).
 - **Tests**: migrations up from empty and idempotent; a 129 KiB body is refused; a log capture over a set of requests holds none of: the body, a header token, a client address, a login; unknown route and malformed JSON give the fixed codes.
 - **The gate checks the dependency pins**: every line of the service's requirements file carries a hash, and a check (run by `scripts/precheck.sh` or the acceptance run) fails on a line without one or on an unpinned version.
+- **Decisions taken in S3**: the service is in `hub_service/` (not shipped by `pyproject.toml`, never imported by `caimander`); the framework is **none**: a plain WSGI app on the standard library, so there is nothing to pin yet and `hub_service/requirements.txt` holds only comments. A later slice that needs a package adds it with a hash, and `scripts/precheck.py` refuses a line without one. The service binds the local machine only (plan rule 7); SPEC 16.
 - **Depends on**: the two decisions in section 2 (location, framework).
 
 ### S4: Sign-in and sessions (ADR step 3). Size L

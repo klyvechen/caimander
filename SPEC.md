@@ -356,3 +356,49 @@ An article is `articles/<id>/article.json`, written by the maintainers; it is no
 ### 15.5 Not covered
 
 No one-click install, no ratings, no accounts. A workflow is not a CSF file (sections 1 to 6) and is not read by the board.
+
+## 16. The hub service (part 1: the skeleton, informative)
+
+The backend of ADR 0002 lives in `hub_service/`, a folder of this repository that the `caimander` command never imports (the command stays standard-library only, and `pyproject.toml` does not ship the folder). It may import `caimander.hub` for the format checks. This part fixes the skeleton: settings, database, answers, log. Routes, sign-in and the rest come in later parts.
+
+**Choices.** The service is a plain WSGI app on the standard library (`wsgiref` for the local demo, `sqlite3` for data); it needs no package today. If a package is ever needed it goes into `hub_service/requirements.txt` as `name==version --hash=sha256:<64 hex>`, and `scripts/precheck.py` (the push check) refuses any line that is not exactly that, so every install is by hash (`pip install --require-hashes -r`). The file holds only comments now.
+
+### 16.1 Settings
+
+Read from environment variables only; no secret and no host name is in the repository. A message names the variable and the rule, never its value.
+
+| Variable | Meaning | Rule |
+|---|---|---|
+| `HUB_DB_PATH` | the SQLite file | required |
+| `HUB_ADDRESS_KEY` | the secret of the daily address hash (16.4) | required, at least 32 characters |
+| `HUB_HOST` | where to listen | default `127.0.0.1`; only this machine (`127.0.0.1`, `::1`, `localhost`) is accepted until the launch checklist of the plan is done: **the service binds no public address** |
+| `HUB_PORT` | the port | 1024 to 65535, default 8765 |
+
+`python3 -m hub_service` reads them, migrates the database, and serves on this machine only. It exits 2 with one line when a setting is wrong or the database was made by a newer version.
+
+### 16.2 Database
+
+One SQLite file in WAL mode with foreign keys on. Migrations are numbered and kept in `hub_service/db.py`; each runs in one transaction and is recorded in `schema_migrations`, so running them again changes nothing, and a file with a version this code does not know is not touched. Migration 1 creates the tables of ADR 0002 section 4: `users`, `sessions` (only the hash of a token), `oauth_attempts`, `consents`, `submissions` (state is one of `draft`, `pending`, `returned`, `approved`, `pr_open`, `published`, `scan_failed`, `closed`, `withdrawn`), `reviews`, `workflow_owners`, `reservations`, `likes` and `favourites` (no time column), `blocks` and `deletions` (keyed hashes only), `audit` (no submission text). Time is UTC text.
+
+### 16.3 Answers
+
+Every answer is JSON with `Content-Type: application/json`, `Cache-Control: no-store` and an `X-Request-Id` header. The id is made by the service for each request; one sent by the caller is neither used nor echoed.
+
+- Success: `{"ok": true, "data": {...}, "request_id": "<16 hex>"}`.
+- Failure: `{"ok": false, "error": {"code": "<code>"}, "request_id": "<16 hex>"}`. The code is from the fixed list below and no text of the request is ever in an answer.
+
+| Code | Status | When |
+|---|---|---|
+| `bad_json` | 400 | the body is not one JSON document (a key written twice, too deep, not UTF-8 are all this) |
+| `not_found` | 404 | no such route |
+| `method_not_allowed` | 405 | the route exists for other methods (`Allow` lists them) |
+| `length_required` | 411 | a chunked body or a `Content-Length` that is not a number |
+| `too_large` | 413 | the body is over **128 KiB** (judged from `Content-Length`, before reading) |
+| `unsupported_media_type` | 415 | a body that is not `application/json` |
+| `internal` | 500 | anything unexpected; always this same answer |
+
+Later parts add codes (sign-in, limits); a code is never reused for another meaning. `GET /api/health` answers `{"status": "ok"}`.
+
+### 16.4 Log
+
+One line per request: time, the **route template** (`unmatched` when there is none: never the path as sent, which can carry a name), the status, the request id and the internal user id (`-` when none). Nothing else: no body, query, header, token, name or client address. The line is written only by `hub_service.log.request`; any other text sent to the service's logger is replaced by a fixed text, and an exception keeps only its class name. The stock access line of `wsgiref` (which holds the address) is switched off. A client address is only ever used as a keyed hash with a key derived from `HUB_ADDRESS_KEY` and the UTC day, for rate limits (a later part); it is pseudonymisation, not anonymisation (ADR 0002 section 9).

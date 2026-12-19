@@ -1,0 +1,72 @@
+"""SQLite (WAL) and its migrations (SPEC 16.2). Time is UTC text `YYYY-MM-DDTHH:MM:SSZ`. Likes and favourites carry no time."""
+import sqlite3
+
+ROLES = "('user', 'maintainer', 'admin')"
+STATES = "('draft', 'pending', 'returned', 'approved', 'pr_open', 'published', 'scan_failed', 'closed', 'withdrawn')"
+
+MIGRATIONS = [(1, """
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY, github_id INTEGER NOT NULL UNIQUE, login TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN %(roles)s),
+  github_created TEXT NOT NULL, created TEXT NOT NULL, last_signin TEXT);
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created TEXT NOT NULL, expires TEXT NOT NULL);
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE TABLE oauth_attempts (
+  state_hash TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE consents (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, notice_version TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE submissions (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK (state IN %(states)s), workflow BLOB NOT NULL, content_hash TEXT NOT NULL,
+  scan_result TEXT, created TEXT NOT NULL, updated TEXT NOT NULL);
+CREATE INDEX submissions_user ON submissions(user_id);
+CREATE INDEX submissions_state ON submissions(state);
+CREATE TABLE reviews (
+  id INTEGER PRIMARY KEY, submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+  maintainer_id INTEGER NOT NULL, decision TEXT NOT NULL CHECK (decision IN ('approve', 'return')),
+  reason TEXT, hash_approved TEXT, at TEXT NOT NULL);
+CREATE TABLE workflow_owners (workflow_id TEXT PRIMARY KEY, owner_github_id INTEGER);
+CREATE TABLE reservations (
+  workflow_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires TEXT NOT NULL);
+CREATE TABLE likes (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, workflow_id TEXT NOT NULL, PRIMARY KEY (user_id, workflow_id));
+CREATE TABLE favourites (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, workflow_id TEXT NOT NULL, PRIMARY KEY (user_id, workflow_id));
+CREATE TABLE blocks (id_hash TEXT PRIMARY KEY, reason_code TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE deletions (id_hash TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT);
+""" % {"roles": ROLES, "states": STATES})]
+
+
+class TooNew(Exception):
+    """The file was made by a newer version of the service: it is not touched."""
+
+
+def connect(path):
+    conn = sqlite3.connect(path, isolation_level=None)      # explicit transactions: a migration is all or nothing
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def migrate(conn):
+    """Apply what is missing, in order, each in one transaction; safe to run again. Returns the versions applied now."""
+    conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
+    done = {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}
+    if done - {v for v, _ in MIGRATIONS}:
+        raise TooNew()
+    applied = []
+    for version, script in MIGRATIONS:
+        if version in done:
+            continue
+        try:
+            conn.executescript("BEGIN;\n%s\nINSERT INTO schema_migrations VALUES (%d);\nCOMMIT;" % (script, version))
+        except sqlite3.Error:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        applied.append(version)
+    return applied

@@ -1,0 +1,3 @@
+# The packages hub_service needs, one per line as `name==version --hash=sha256:<64 hex>` (pip's hash-checking mode:
+# pip install --require-hashes -r hub_service/requirements.txt). `scripts/precheck.py` refuses a line without an exact
+# version and a hash. Nothing is needed yet: this slice uses only the standard library (WSGI, sqlite3).

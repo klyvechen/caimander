@@ -127,6 +127,31 @@ def changes(command):
     return names, lines
 
 
+REQUIREMENTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hub_service", "requirements.txt")
+PIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9,._-]+\])?==[A-Za-z0-9.+!_-]+")
+HASH = re.compile(r"--hash=sha256:[0-9a-f]{64}")
+
+
+def pin_problems(path=REQUIREMENTS):
+    """The service's packages are pinned (plan Q12): each requirement is `name==version` with only `--hash=sha256:<64 hex>` after it.
+    Names the line, never prints it. A missing file is not a problem (no service yet)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().replace("\\\n", " ").splitlines()
+    except OSError:
+        return []
+    found = []
+    for number, line in enumerate(lines, 1):
+        line = re.sub(r"(^|\s)#.*", "", line).strip()
+        if not line:
+            continue
+        pin, _, rest = line.partition(" ")
+        hashes = rest.split()
+        if not PIN.fullmatch(pin) or not hashes or not all(HASH.fullmatch(h) for h in hashes):
+            found.append("hub_service/requirements.txt 第 %d 行：不是「名稱==版本」加 --hash=sha256:… 的固定寫法" % number)
+    return found
+
+
 def main(argv):
     words = load_words()
     stdin = None if sys.stdin.isatty() else sys.stdin.read()
@@ -149,6 +174,7 @@ def main(argv):
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if leaks.returncode:
             hits.append("gitleaks 有發現，請自己跑 gitleaks detect --redact")
+    hits += pin_problems()
     for hit in dict.fromkeys(hits):
         print("precheck: " + hit, file=sys.stderr)
     return 1 if hits else 0
