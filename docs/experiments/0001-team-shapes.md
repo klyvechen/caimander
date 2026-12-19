@@ -169,7 +169,7 @@ Neither block says anything about taste in colour or style.
 
 **The cap: 50 million counted tokens per run, the same for A, B and C.** Reasons:
 
-- The task is large on purpose (about twelve sections of rules, about a hundred and thirty hidden tests, then a change). A group may legitimately use a lot of
+- The task is large on purpose (about twelve sections of rules, about a hundred and ninety hidden tests, three parts). A group may legitimately use a lot of
   tokens, and a cap that is too small would decide the result instead of the team shape.
 - Group C has five sessions that each read the same files again and again; it will use several times what A uses. One cap for all is fair to the question "what do you get for a given spend", and a run that
   reaches it is itself a result ("did not finish within the cap").
