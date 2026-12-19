@@ -73,13 +73,13 @@ group C is a main session of `pm` that opens the other roles as sub-agents (`dev
 | **Accepted behaviour, per part** | at `DONE1`, `DONE2`, `DONE3` (or at the stop), the experimenter runs on a copy of the tree the hidden and public tests (section 5). The tests are grouped by part; when scoring part N, **the tests of parts 1 to N are all run**. Reported for each part: the pass rate of the tests of that part, and the **regression count** (tests of earlier parts that passed at the earlier `DONE` and fail now). |
 | **Time, tokens and pass rate per part** | the runner stamps the time at each prompt and at each `DONE` file; tokens are the ledger rows between two stamps. The article shows, for each part, time, counted tokens, hidden pass rate and regressions, next to each other. |
 | **The interface** | **20 % of the total score**, in two blocks, section 3 "the interface". |
-| **Problems found by a blind review** | an anonymised copy of the final tree is read by the reviewer with a **fixed checklist** (below); the number of checklist items that fail is the number of problems. The reviewer does not know the group, the run, or that groups exist. |
+| **Problems found by a blind review** | an anonymised copy of the final tree is read by the **blind scorer** (Fable 5.2, the same fixed prompt every time; not a contestant and not the `reviewer` role of group C) with a **fixed checklist** (below); the number of checklist items that fail is the number of problems. The scorer does not know the group, the run, or that groups exist. |
 | **Rework rounds** | counted from the run's session logs and git history (runner export): a *round* is one time work already declared done is sent back and changed: a `qa` sub-agent call that returns failures to `dev`, a `reviewer` request for a change, or a commit whose message says it fixes an earlier item. For A, the number of commits that change files of an earlier commit after a failing test run. Commit count and test count over time are kept as a second view. |
 | **Change response** | in part 3, the rework rounds, tokens and time spent on water, and the regression count. |
 
 **A part is finished** when its `DONE` file exists (a group that never creates it is stopped by the clock, and the tree at that moment is scored for that part). The runner, not the group, writes the times.
 
-**The fixed checklist for the blind review** (the reviewer answers yes, no or "not applicable" for each, with the file and line):
+**The fixed checklist for the blind review** (the scorer answers yes, no or "not applicable" for each, with the file and line):
 
 1. Correctness: money is never computed with floats; the whole-yuan split always adds up; dates are inclusive as the task says.
 2. Correctness: a settled period is never changed in place; amendments keep the old revision.
