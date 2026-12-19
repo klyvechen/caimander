@@ -126,3 +126,90 @@ class PrTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExtractTest(PrTest):
+    """`hub pr-extract`: the files of a pull request become data in a folder; nothing else of its tree does."""
+
+    def extract(self, dest):
+        head = self.git("rev-parse", "HEAD")
+        return pr.extract_from_env(dest, {"PR_BASE": self.base, "PR_HEAD": head})
+
+    def test_only_changed_workflow_files_are_written_exactly_as_they_are(self):
+        self.flow("one", "some-person")
+        self.write("scripts/evil.py", "print('run me')")
+        self.write("workflows/one/extra.txt", "x")
+        self.commit("add")
+        with tempfile.TemporaryDirectory() as dest:
+            count, found, error = self.extract(dest)
+            self.assertEqual((1, [], None), (count, found, error))
+            walked = sorted(os.path.relpath(os.path.join(d, f), dest) for d, _, fs in os.walk(dest) for f in fs)
+            self.assertEqual([os.path.join("workflows", "one", "workflow.json")], walked)
+            with open(os.path.join(dest, "workflows/one/workflow.json")) as f, open(os.path.join(self.dir, "workflows/one/workflow.json")) as g:
+                self.assertEqual(g.read(), f.read())
+
+    def test_a_deleted_file_a_path_that_climbs_and_a_big_file_are_not_taken_in(self):
+        self.flow("old", "some-person")
+        self.base = self.commit("old one")
+        os.remove(os.path.join(self.dir, "workflows/old/workflow.json"))
+        self.write("workflows/Bad_Id/workflow.json", "{}")
+        self.write("workflows/big/workflow.json", "x" * (pr.MAX_BYTES + 1))
+        self.commit("change")
+        with tempfile.TemporaryDirectory() as dest:
+            count, found, error = self.extract(dest)
+            self.assertEqual((0, [("workflows/big/workflow.json", "hub.pr_big")], None), (count, found, error))
+            self.assertFalse(os.path.exists(os.path.join(dest, "workflows", "old")))
+            self.assertFalse(os.path.exists(os.path.join(dest, "workflows", "Bad_Id")))
+
+    def test_the_command_prints_a_count_and_makes_the_folder_even_when_nothing_is_taken(self):
+        self.write("docs/note.md", "text")
+        head = self.commit("docs only")
+        with tempfile.TemporaryDirectory() as dest, mock.patch.dict(os.environ, {"PR_BASE": self.base, "PR_HEAD": head}):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(0, cli.main(["pr-extract", dest]))
+            self.assertIn("0", out.getvalue())
+            self.assertTrue(os.path.isdir(os.path.join(dest, "workflows")))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, cli.main(["check", os.path.join(dest, "workflows")]))
+
+    def test_without_the_environment_it_says_so(self):
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((0, [], "hub.pr_env"), pr.extract_from_env(dest, {}))
+
+
+class WorkflowFileTest(unittest.TestCase):
+    """docs/hub-workflow.yml keeps its promise: the code that runs is the base branch's, a pull request is only data."""
+
+    def setUp(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "docs", "hub-workflow.yml"), encoding="utf-8") as f:
+            self.text = f.read()
+        self.check_job = self.text[self.text.index("\n  check:\n"):self.text.index("\n  build:\n")]
+
+    def test_the_trigger_is_pull_request_never_pull_request_target(self):
+        self.assertIn("pull_request:", self.text)
+        self.assertNotIn("pull_request_target", self.text)
+
+    def test_the_checkout_takes_the_base_and_never_the_head(self):
+        self.assertIn("ref: ${{ github.event.pull_request.base.sha || github.sha }}", self.check_job)
+        self.assertEqual(1, self.check_job.count("actions/checkout@"))
+        checkout = self.check_job[self.check_job.index("actions/checkout@"):self.check_job.index("actions/setup-python@")]
+        self.assertNotIn("head", checkout.replace("fetch-depth", ""))
+        self.assertIn("persist-credentials: false", checkout)
+
+    def test_nothing_runs_a_file_of_the_pull_request(self):
+        for line in self.check_job.splitlines():
+            if "RUNNER_TEMP" in line and "run:" not in line:
+                self.assertIn("python3 -m caimander hub ", line)      # the folder is only ever handed to our own command as data
+        self.assertNotIn("bash ", self.check_job.replace("bash -", ""))
+        self.assertIn('python3 -m caimander hub check "${RUNNER_TEMP}/pr/workflows"', self.check_job)
+
+    def test_values_of_the_pull_request_go_through_env_not_into_commands(self):
+        for line in self.check_job.splitlines():
+            if "run:" in line or line.strip().startswith(("python3", "git ")):
+                self.assertNotIn("${{", line, line)
+
+    def test_the_token_stays_read_only_and_there_are_no_secrets(self):
+        self.assertIn("permissions:\n  contents: read", self.text)
+        self.assertNotIn("secrets.", self.check_job)

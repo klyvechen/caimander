@@ -23,6 +23,42 @@ def show(head, path, run=subprocess.run):
     return json.loads(out.decode("utf-8"))
 
 
+MAX_BYTES = 256 * 1024  # a workflow file is far smaller (SPEC 15.1); a bigger one is not written out to be checked
+
+
+def extract(base, head, dest, run=subprocess.run):
+    """Write the workflow files the head changed (not the deleted ones) under dest, exactly as they are in the head, and return
+    (how many, [(path, key)] of what could not be). The pull request is data here: nothing of its tree is checked out, and
+    only the names that match workflows/<id>/workflow.json are written, so a path from the pull request never leaves dest."""
+    written, found = 0, []
+    for status, path in changed(base, head, run):
+        if status == "D" or not PATH.fullmatch(path):
+            continue
+        blob = run(["git", "show", "%s:%s" % (head, path)], capture_output=True, check=True).stdout
+        if len(blob) > MAX_BYTES:
+            found.append((path, "hub.pr_big"))
+            continue
+        target = os.path.join(dest, path)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(blob)
+        written += 1
+    return written, found
+
+
+def extract_from_env(dest, env=None, run=subprocess.run):
+    """(count, problems, error key or None) from PR_BASE and PR_HEAD."""
+    env = os.environ if env is None else env
+    base, head = env.get("PR_BASE", ""), env.get("PR_HEAD", "")
+    if not (SHA.fullmatch(base) and SHA.fullmatch(head)):
+        return 0, [], "hub.pr_env"
+    try:
+        count, found = extract(base, head, dest, run)
+        return count, found, None
+    except (OSError, subprocess.CalledProcessError):
+        return 0, [], "hub.pr_env"
+
+
 def problems(files, author, owner, head, show_file=show):
     """[(path, key)] where key is an i18n key: what a contribution of `author` breaks."""
     found = []
