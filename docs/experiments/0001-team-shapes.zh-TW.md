@@ -281,3 +281,82 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 - **最終隱藏測試通過率降為門檻**：第 3 段是否達 95 %（是或否），照報但不用來排名。
 - **第 11 節的預測 1 改寫為「無法以通過率檢驗」。** 第 11 節的原文維持寫下時的樣子，不修改。
 - 時間仍然只當參考（第 9 節）。
+
+## 14. 第一批是試跑；十項修改逐項說明
+
+寫於 **2026-12-19T22:06:54+08:00**。
+
+- **第一批（A-1、B-1；C-1 作廢）是試跑（pilot）。** 第 13 節的主要指標是看過第一批之後才選的，所以**主要結論只用第二批以後的執行**。試跑的數字照列，但**不當主要證據**。
+- **第 12 節的十項修改逐項列出。** 每項有：它所依據的題目原文、v1 的斷言、v2 接受的範圍，以及 Fable 5.2（只讀 STAGE1 到 STAGE3）的判定。判定就是這裡寫的分類（「題目含糊」或「斷言超出題目」）；引的原文是它的依據，讀者可以自己核對。
+- **第一批 v1 的失敗全都落在這十項裡。修改後兩個試跑的執行都是 190/190。這樣改是否合理，請讀者自行判斷。**
+
+### C1
+
+- 題目原文：STAGE1 §5: "A meter of the property and service without a reading: 422, `missing_reading`; a reading for a meter that is not in them: 422, `unknown_meter`." and §7 (Scope): "...whatever id is guessed in the path, the query or the body (for instance a `property_id`, `unit_id`, `meter_id` or `rate_id` of another owner in a request body is 404 too)."
+- v1 斷言：讀數裡帶一個不存在的電錶 id → 必須 422 `unknown_meter`
+- v2 接受：不存在的電錶 id：422 `unknown_meter` 或 404；同屋主另一物件的電錶仍是 422
+- Fable 判定：題目含糊：兩條規則在「沒有人擁有的 id」上重疊
+
+### C2
+
+- 題目原文：STAGE1 §6 (pages): "no `on…` attributes, nothing loaded from another origin, and every text from the data is HTML-escaped." (the page's own same-origin script is not forbidden)
+- v1 斷言：收據 HTML 不含任何 "<script"、"<img"、"<b>"，也沒有 script／img 元素
+- v2 接受：只斷言資料文字有跳脫、沒有 `on…` 屬性、沒有外部來源；頁面自己的同源 `<script>`、`<b>`、`<img>` 允許
+- Fable 判定：斷言超出題目
+
+### C3
+
+- 題目原文：STAGE1 §6 table: "`GET /api/periods?property_id=&service=` | owner, tenant | list ... (tenant: only periods he has a share in)"; §7: "Lists never include objects out of the scope" and "...whatever id is guessed in ... the query ... is 404".
+- v1 斷言：房客帶別的物件的 property_id → 必須 200 且空清單
+- v2 接受：404 或 200 空清單；兩者都不能洩漏任何期間
+- Fable 判定：題目含糊：清單規則與「查詢裡猜 id 回 404」互相衝突
+
+### C4
+
+- 題目原文：STAGE2 §2: "`amend` (owner only, settled only, a non-empty `reason` is required, ...)" (no status or code is named for a draft).
+- v1 斷言：對草稿期間 `amend` → 必須 409 且代碼 `period_not_settled`
+- v2 接受：任何 4xx，不比對代碼；期間仍是 `draft`、revision 沒變
+- Fable 判定：斷言超出題目
+
+### C5
+
+- 題目原文：STAGE1 §6 (pages): "an error message is in an element with `role="alert"` and is tied to its field with `aria-describedby`".
+- v1 斷言：頁面上每個 `role="alert"` 都必須被某個欄位的 `aria-describedby` 指到
+- v2 接受：「表單裡沒有任何輸入欄位」的 alert 不要求 `aria-describedby`；有輸入欄位的照舊
+- Fable 判定：斷言超出題目（沒有欄位的表單沒有「它的欄位」）
+
+### C6
+
+- 題目原文：STAGE3 §1: "**Rules** (`PUT /api/notification-rules`, `GET`, owner)"; STAGE1 §7: "\"owner\" means the owner of the property **or a caretaker assigned to it**, unless it says \"owner only\""; STAGE3 §3 (pages): "the rules form (owner only)".
+- v1 斷言：代管 `GET /api/notification-rules` → 必須 403
+- v2 接受：代管 `GET`：200 或 403；`PUT` 仍須 403
+- Fable 判定：題目含糊：依通則「owner」含代管，但規則表單寫「owner only」
+
+### C7
+
+- 題目原文：STAGE2 §3: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
+- v1 斷言：`due_day: null` → 必須被拒絕（4xx）
+- v2 接受：`null`：任何 4xx，或接受並存成預設值 1；不可存成 null、不可 500、之後仍算得出到期日
+- Fable 判定：題目含糊：null 可能等於「沒給」
+
+### C8
+
+- 題目原文：STAGE3 §1 (tick): "a time that falls in the quiet time (in the rules' time zone) moves to the end of that quiet time, and nothing is made or sent before then."
+- v1 斷言：安靜時段內（07:00 或 22:59）的第一次 tick 就必須產生前幾天的通知（`created == 2`）
+- v2 接受：安靜時段內的第一次 tick：前幾天的通知可以馬上產生，或安靜時段結束後才產生；當天 09:00 的通知在 07:00 不可產生
+- Fable 判定：題目含糊：「a time」可以指通知自己的時間，也可以指 tick 發生的時刻
+
+### C9
+
+- 題目原文：STAGE3 §1: "When an invoice is regenerated, notifications of its older revision that are not yet sent (outbox `pending`) become `voided` (counted in `voided`), the in-app ones are marked `voided: true`, and a `correction` is made ..."
+- v1 斷言：重新產生後，已送出的舊通知的 in-app 副本必須維持 `voided: false`
+- v2 接受：已送出者的 in-app `voided` 接受 true 或 false；未送出者仍須作廢且 in-app 為 true；已送出的 outbox 列維持 `sent`
+- Fable 判定：題目含糊：「the in-app ones」可指被作廢的那批，也可指舊版本全部
+
+### C10
+
+- 題目原文：STAGE3 §3 (pages): "`/notifications` | owner, caretaker | the outbox rows of the properties in scope with their status, attempts and last error; a button that runs a tick; the rules form (owner only)" (it does not say whether the server writes the rows into the HTML or a script draws them).
+- v1 斷言：直接取得的 HTML（不執行 script）必須含 "pending" 與 "issued"
+- v2 接受：用任何方式、任何語言標出每列的種類與狀態；若列由讀 `/api/notifications` 的同源 script 畫出，就改查 API 清單
+- Fable 判定：斷言超出題目
+

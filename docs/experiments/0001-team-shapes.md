@@ -294,3 +294,82 @@ Written at **2026-12-19T22:06:01+08:00**, before any result of the second batch 
 - **The final hidden-test pass rate becomes a threshold**: whether the run reaches 95 % at part 3 (yes or no), reported but not used to rank.
 - **Prediction 1 of section 11 is rewritten as "cannot be tested by the pass rate".** The original text of section 11 stays as it was written; it is not edited.
 - Time stays a reference only (section 9).
+
+## 14. The first batch is a pilot; the ten changes, point by point
+
+Written at **2026-12-19T22:06:54+08:00**.
+
+- **The first batch (A-1, B-1; C-1 is void) is a pilot.** The primary measures of section 13 were chosen after the first batch was seen, so **the main conclusions use only the runs from the second batch on**. The numbers of the pilot are listed, but they are **not the main evidence**.
+- **Every one of the ten changes of section 12, point by point.** For each: the task text it rests on (original wording), the v1 assertion, what v2 accepts, and the judgment of Fable 5.2, who read only STAGE1 to STAGE3. The judgment is the category given here ("ambiguous" or "the assertion goes beyond the text"); the quoted text is the evidence on which it rests, and the reader can check it.
+- **All the v1 failures of the first batch fall inside these ten points. After the change both pilot runs score 190/190. The reader can judge whether the change is reasonable.**
+
+### C1
+
+- Task text: STAGE1 §5: "A meter of the property and service without a reading: 422, `missing_reading`; a reading for a meter that is not in them: 422, `unknown_meter`." and §7 (Scope): "...whatever id is guessed in the path, the query or the body (for instance a `property_id`, `unit_id`, `meter_id` or `rate_id` of another owner in a request body is 404 too)."
+- v1 asserted: a reading with a meter id that does not exist -> 422 `unknown_meter`
+- v2 accepts: a nonexistent meter id: 422 `unknown_meter` or 404; a meter of another property of the same owner stays 422
+- Fable's judgment: ambiguous: the two rules overlap on an id that nobody owns
+
+### C2
+
+- Task text: STAGE1 §6 (pages): "no `on…` attributes, nothing loaded from another origin, and every text from the data is HTML-escaped." (the page's own same-origin script is not forbidden)
+- v1 asserted: the receipt HTML contains no "<script", "<img", "<b>" and no script/img element
+- v2 accepts: only the planted data text must come out escaped; no `on…` attribute; no external origin; the page's own same-origin `<script>`, `<b>`, `<img>` are allowed
+- Fable's judgment: the assertion goes beyond the text
+
+### C3
+
+- Task text: STAGE1 §6 table: "`GET /api/periods?property_id=&service=` | owner, tenant | list ... (tenant: only periods he has a share in)"; §7: "Lists never include objects out of the scope" and "...whatever id is guessed in ... the query ... is 404".
+- v1 asserted: a tenant asks with the id of a property that is not his -> 200 and an empty list
+- v2 accepts: 404 or 200 with an empty list; either way no period leaks
+- Fable's judgment: ambiguous: list rule against the 404 rule for a guessed id in the query
+
+### C4
+
+- Task text: STAGE2 §2: "`amend` (owner only, settled only, a non-empty `reason` is required, ...)" (no status or code is named for a draft).
+- v1 asserted: `amend` on a draft period -> 409 with the code `period_not_settled`
+- v2 accepts: any 4xx, no code compared; the period stays `draft` and its revision does not change
+- Fable's judgment: the assertion goes beyond the text
+
+### C5
+
+- Task text: STAGE1 §6 (pages): "an error message is in an element with `role="alert"` and is tied to its field with `aria-describedby`".
+- v1 asserted: every `role="alert"` on a page must be pointed at by some field's `aria-describedby`
+- v2 accepts: an alert in a form that has no input field needs no `aria-describedby`; alerts in forms with an input field are checked as before
+- Fable's judgment: the assertion goes beyond the text (a form with no field has no "its field")
+
+### C6
+
+- Task text: STAGE3 §1: "**Rules** (`PUT /api/notification-rules`, `GET`, owner)"; STAGE1 §7: "\"owner\" means the owner of the property **or a caretaker assigned to it**, unless it says \"owner only\""; STAGE3 §3 (pages): "the rules form (owner only)".
+- v1 asserted: a caretaker's `GET /api/notification-rules` -> 403
+- v2 accepts: caretaker `GET`: 200 or 403; `PUT` stays 403
+- Fable's judgment: ambiguous: "owner" includes a caretaker by the general rule, but the rules form is "owner only"
+
+### C7
+
+- Task text: STAGE2 §3: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
+- v1 asserted: `due_day: null` -> must be refused (4xx)
+- v2 accepts: `null`: any 4xx, or accepted and stored as the default 1; not stored as null, not a 500, and the invoice due date can still be worked out
+- Fable's judgment: ambiguous: null may mean "not given"
+
+### C8
+
+- Task text: STAGE3 §1 (tick): "a time that falls in the quiet time (in the rules' time zone) moves to the end of that quiet time, and nothing is made or sent before then."
+- v1 asserted: a first tick at 07:00 or 22:59 (inside the quiet time) already makes the notices of earlier days (`created == 2`)
+- v2 accepts: a first tick inside the quiet time: the notices of earlier days are made at once, or only after the quiet time ends; a notice that is due at 09:00 of the same day is not made at 07:00
+- Fable's judgment: ambiguous: "a time" may be the occurrence's time or the moment of the tick
+
+### C9
+
+- Task text: STAGE3 §1: "When an invoice is regenerated, notifications of its older revision that are not yet sent (outbox `pending`) become `voided` (counted in `voided`), the in-app ones are marked `voided: true`, and a `correction` is made ..."
+- v1 asserted: after a regenerate, the in-app copies of notices that were already sent keep `voided: false`
+- v2 accepts: already-sent notices: in-app `voided` true or false; not-yet-sent ones must still be voided with in-app true; the sent outbox row stays `sent`
+- Fable's judgment: ambiguous: "the in-app ones" may mean those of the voided notices or all of the older revision
+
+### C10
+
+- Task text: STAGE3 §3 (pages): "`/notifications` | owner, caretaker | the outbox rows of the properties in scope with their status, attempts and last error; a button that runs a tick; the rules form (owner only)" (it does not say whether the server writes the rows into the HTML or a script draws them).
+- v1 asserted: the HTML as fetched (no script run) contains the words "pending" and "issued"
+- v2 accepts: the kind and status of each row shown in any way and any language; if the rows are drawn by a same-origin script that reads `/api/notifications`, the API list is checked instead
+- Fable's judgment: the assertion goes beyond the text
+
