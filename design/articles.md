@@ -54,3 +54,9 @@ Article JSON-LD is `Article` with headline, description, language, datePublished
 - The findings wait for the real runs.
 - In the legend, setup C reads "mixed models"; the full split (Opus 5.5 pm and uiux, Sonnet 5.5 dev and qa, Fable 5.2 reviewer) is in the setups table, so the legend stays one line on desktop.
 - The code and data links point to `experiments/roommeter/...` paths that do not exist yet.
+
+## Pilot runs and test corrections
+
+- **Pilot.** `pilot_runs: 1` marks the first run of every stage as a pilot. In the charts it is a hollow dot, while the main runs are filled ink dots. The bar is the mean of the main runs only. The table heads that column "Run 1 (pilot)". The caption then reads: "Bars are the mean of each setup's runs after the pilot; filled dots are those runs. Hollow dots are the pilot run, which is not used as main evidence." Hollow against filled is a shape difference, so it does not depend on colour.
+- **Limits first.** `caveat` is the first sentence, in amber bold, of every chart caption, and it opens every table caption (ceo: the limits sit beside the numbers).
+- **Test corrections.** A section after the results with one row per changed hidden test (C1 to C10 for roommeter): the question as written, the original assertion, the range accepted now, and Fable's verdict (bold) with its reason. qa supplies the text from the method document. Until then the rows are placeholders. With no corrections, the section says "No hidden test was changed."

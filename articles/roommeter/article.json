@@ -480,8 +480,241 @@
       "三組是在同一台機器、同一個隔離的實驗帳號（與主帳號分開，每次執行用獨立資料夾）裡同時跑的，所以實際花的時間也受負載和限流影響。比較各組請以 token、隱藏測試、回歸數和盲審問題數為主，時間只當參考。"
     ]
   },
+  "pilot_runs": 1,
   "caveat": {
-    "en": "3 runs per setup; setup B changes model and team size at once; all three ran at the same time.",
-    "zh": "每組只跑 3 次；B 組同時換了模型和人數；三組同時執行。"
-  }
+    "en": "3 runs per setup, the first a pilot; setup B changes model and team size at once; all three ran at the same time.",
+    "zh": "每組只跑 3 次，第 1 次是試跑；B 組同時換了模型和人數；三組同時執行。"
+  },
+  "corrections": [
+    {
+      "id": "C1",
+      "question": {
+        "en": "Placeholder: Bill total for a month with a meter reset.",
+        "zh": "示意：月中電表歸零時的當月電費。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C2",
+      "question": {
+        "en": "Placeholder: Rounding of the per-kWh rate.",
+        "zh": "示意：每度電價的四捨五入。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C3",
+      "question": {
+        "en": "Placeholder: Deposit returned on early move-out.",
+        "zh": "示意：提前退租的押金退還。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C4",
+      "question": {
+        "en": "Placeholder: Rent due date on a short month.",
+        "zh": "示意：小月份的房租到期日。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C5",
+      "question": {
+        "en": "Placeholder: Contract renewal notice period.",
+        "zh": "示意：續約通知期。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C6",
+      "question": {
+        "en": "Placeholder: Water bill split between rooms.",
+        "zh": "示意：水費在房間之間分攤。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C7",
+      "question": {
+        "en": "Placeholder: Reminder sent twice in one day.",
+        "zh": "示意：同一天送兩次提醒。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C8",
+      "question": {
+        "en": "Placeholder: Notification time zone.",
+        "zh": "示意：通知的時區。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C9",
+      "question": {
+        "en": "Placeholder: Negative meter reading.",
+        "zh": "示意：電表讀數為負。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    },
+    {
+      "id": "C10",
+      "question": {
+        "en": "Placeholder: Empty room in the monthly report.",
+        "zh": "示意：月報表裡的空房。"
+      },
+      "before": {
+        "en": "Placeholder: the assertion as first written.",
+        "zh": "示意：原本寫的斷言。"
+      },
+      "after": {
+        "en": "Placeholder: the range accepted now.",
+        "zh": "示意：現在接受的範圍。"
+      },
+      "verdict": {
+        "en": "Placeholder verdict.",
+        "zh": "示意判定。"
+      },
+      "reason": {
+        "en": "Placeholder: the reviewer's reason, from the method document.",
+        "zh": "示意：審查者的理由，取自方法文件。"
+      }
+    }
+  ]
 }

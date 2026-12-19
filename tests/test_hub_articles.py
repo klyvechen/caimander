@@ -191,6 +191,64 @@ class MoreChecksTest(Case):
                 articles.load(os.path.join(self.tmp, "articles"))
 
 
+class PilotAndCorrectionsTest(Case):
+    def test_pilot_runs_are_hollow_and_left_out_of_the_mean(self):
+        data = sample()
+        data["pilot_runs"] = 1
+        data["metrics"][0]["runs"]["A"][0] = [10, 80, 60]
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        # one hollow dot per setup and stage where the measure applies, the first run of each
+        applies = sum(1 for m in data["metrics"] for g in m["runs"].values() for r in g if r)
+        self.assertEqual(applies, page.count('class="run pilot"'))
+        self.assertIn("A · Stage 1: core electricity billing: Mean 70%", page)  # (80 + 60) / 2, not with the pilot 10
+        self.assertIn("Run 1 (pilot)", page)
+        self.assertIn("Hollow dots are the pilot run, which is not used as main evidence.", page)
+
+    def test_without_pilot_runs_no_dot_is_hollow(self):
+        data = sample()
+        data.pop("pilot_runs", None)
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        self.assertNotIn("run pilot", page)
+
+    def test_the_caveat_comes_first_in_every_caption(self):
+        page = self.page(self.build(sample()), "articles/roommeter/index.html")
+        caps = page.split("<figcaption>")[1:]
+        self.assertEqual(len(sample()["metrics"]), len(caps))
+        for cap in caps:
+            self.assertTrue(cap.startswith('<b class="caveat">3 runs per setup'), cap[:80])
+
+    def test_corrections_are_a_table_escaped_and_none_says_so(self):
+        data = sample()
+        data["corrections"][0]["question"]["en"] = "<script>x</script>"
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        self.assertIn('table class="data corr"', page)
+        self.assertIn("&lt;script&gt;x&lt;/script&gt;", page)
+        self.assertNotIn("<script>x", page)
+        data["corrections"] = []
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        self.assertIn("No hidden test was changed.", page)
+
+    def test_bad_pilot_runs_or_corrections_are_refused(self):
+        for change in (lambda d: d.update(pilot_runs=3), lambda d: d.update(pilot_runs=-1), lambda d: d.update(pilot_runs=True),
+                       lambda d: d["corrections"][0].update(id="X1"), lambda d: d["corrections"].append(copy.deepcopy(d["corrections"][0])),
+                       lambda d: d["corrections"][0].pop("reason")):
+            data = sample()
+            change(data)
+            self.write(data)
+            with self.assertRaises(site.BuildError):
+                articles.load(os.path.join(self.tmp, "articles"))
+
+
+class PilotGuardTest(Case):
+    def test_a_bare_number_where_the_runs_of_a_stage_belong_is_one_sentence_not_a_traceback(self):
+        data = sample()
+        data["pilot_runs"] = 1
+        data["metrics"][0]["runs"]["A"][0] = 5
+        self.write(data)
+        with self.assertRaises(site.BuildError):
+            articles.load(os.path.join(self.tmp, "articles"))
+
+
 class RefusedTest(Case):
     def refused(self, mutate, folder=None):
         data = sample()
