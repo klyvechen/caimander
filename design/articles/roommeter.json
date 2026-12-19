@@ -27,8 +27,8 @@
     "zh": "agent 看不到的隱藏測試（通過率）；回歸數（每個階段做完後，重跑前面階段的隱藏測試，失敗了幾個）；總分，隱藏測試占 80%、介面占 20%，介面分由自動檢查和截圖盲審評分；從工具記錄檔讀到的 token；以及每個階段實際花的分鐘數。"
   },
   "fixed": {
-    "en": "Same brief, same one-line start instruction, same starting repository, same hidden tests, same machine. A hard cap of 50 million tokens per run, and a separate isolated account for each setup. Runs: 3 per setup.",
-    "zh": "同一份需求、同一句啟動說明、同一個起始 repo、同一套隱藏測試、同一台機器。每次跑硬上限 5000 萬 token，每組用各自隔離的帳號。每組跑 3 次。"
+    "en": "Same brief, same one-line start instruction, same starting repository, same hidden tests, same machine. A hard cap of 50 million tokens per run. Runs: 3 per setup.",
+    "zh": "同一份需求、同一句啟動說明、同一個起始 repo、同一套隱藏測試、同一台機器。每次跑硬上限 5000 萬 token。每組跑 3 次。"
   },
   "stages": [
     {
@@ -387,6 +387,11 @@
             42
           ]
         ]
+      },
+      "concurrent": true,
+      "note": {
+        "en": "Run at the same time: load and rate limits affect it, so read it as a reference only.",
+        "zh": "三組同時執行：受負載和限流影響，只當參考。"
       }
     }
   ],
@@ -398,6 +403,16 @@
     "zh": [
       "示意：實驗還沒跑完，結論會依真實數字再寫。",
       "示意：哪裡出乎意料、哪些地方三組其實沒差。"
+    ]
+  },
+  "limits": {
+    "en": [
+      "Setup B changes two things at once: the model (Sonnet 5.5 where A and C use Opus 5.5) and the number of agents. A difference between B and the others cannot be put down to either one alone. A follow-up control, an Opus 5.5 dev and qa pair, would separate them.",
+      "The three setups ran at the same time on the same machine and the same account, so wall-clock time also reflects load and rate limits. Compare setups by tokens, hidden tests and regressions; read time as a reference only."
+    ],
+    "zh": [
+      "B 組同時改了兩件事：模型（A、C 用 Opus 5.5，B 用 Sonnet 5.5）和人數。B 和其他組的差別，分不出是模型造成的還是分工造成的。之後可以補一個對照組「Opus 5.5 的 dev 加 qa」，把兩者分開。",
+      "三組是在同一台機器、同一個帳號上同時跑的，所以實際花的時間也受負載和限流影響。比較各組請以 token、隱藏測試和回歸數為主，時間只當參考。"
     ]
   }
 }

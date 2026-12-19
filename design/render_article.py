@@ -29,14 +29,14 @@ L10N = {
                data_link="Raw data", code_link="Code of setup", group_label="Setup",
                list_title="Articles", list_summary="Experiments and notes on running AI agent teams with caimander.",
                published="Published", updated="Updated", by="By", model="Model", roles="Roles",
-               table_caption="{m}: every run", show_numbers="Show the numbers", na="Does not apply"),
+               table_caption="{m}: every run", show_numbers="Show the numbers", na="Does not apply", concurrent="Run at the same time"),
     "zh": dict(lang="zh-Hant", pre="zh/", alt_pre="", alt_lang="en", alt_label="English", stage="階段", mean="平均",
                run="第", setup="組別", agents="個 agent", agent="個 agent", sample_tag="示意數字",
                chart_note="長條是每組各次的平均，圓點是每一次的結果。",
                data_link="原始資料", code_link="程式碼：組", group_label="組",
                list_title="文章", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
                published="發布", updated="更新", by="作者", model="模型", roles="角色",
-               table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用"),
+               table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用", concurrent="同時執行"),
 }
 
 e = html.escape
@@ -109,8 +109,9 @@ def chart(m, stages, groups, L, uid, sample):
             out.append(f'<text x="{x + bw / 2:.1f}" y="{top + ph + 16:.1f}" class="gl">{g}</text>')
         # only "Stage N" under the axis; the names are in the stage key above the charts
         out.append(f'<text x="{left + slot * si + slot / 2:.1f}" y="{top + ph + 38:.1f}" class="sl sn">{e(short(stages[si], L))}</text>')
-    if sample:
-        out.append(f'<text x="{left}" y="14" class="smp">{e(t["sample_tag"])}</text>')
+    tags = ([t["sample_tag"]] if sample else []) + ([t["concurrent"]] if m.get("concurrent") else [])
+    if tags:
+        out.append(f'<text x="{left}" y="14" class="smp">{e(" · ".join(tags))}</text>')
     out.append("</svg>")
     return "".join(out), means
 
@@ -125,7 +126,7 @@ def table(m, stages, groups, means, L):
         for g in groups:
             cells = "".join(f"<td>{e(fmt(v, m['unit']))}</td>" for v in (m["runs"][g][si] or [None] * runs))
             rows.append(f'<tr><th scope="row">{e(txt(st, L))} · {g}</th>{cells}<td><b>{e(fmt(means[g][si], m["unit"]))}</b></td></tr>')
-    cap = t["table_caption"].format(m=txt(m["title"], L))
+    cap = t["table_caption"].format(m=txt(m["title"], L)) + (f' ({t["concurrent"]})' if L == "en" and m.get("concurrent") else f'（{t["concurrent"]}）' if m.get("concurrent") else "")
     return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["stage"])} · {e(t["setup"])}</th>{head}'
             f'<th scope="col">{e(t["mean"])}</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
@@ -148,7 +149,8 @@ def build_page(d, L, root):
     for m in d["metrics"]:
         uid = f'{d["id"]}-{m["key"]}'
         svg, means = chart(m, d["stages"], groups, L, uid, d["sample"])
-        figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}</h3>'
+        ctag = f' <span class="tag-sample">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
+        figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
                     f'{legend(d, L)}{svg}<figcaption>{e(t["chart_note"])}{(("" if L == "zh" else " ") + e(txt(m["note"], L))) if m.get("note") else ""}</figcaption>{table(m, d["stages"], groups, means, L)}</figure>')
     grows = "".join(f'<tr><th scope="row"><span class="sw sw-{g["key"]}" aria-hidden="true"></span>{g["key"]}</th><td>{g["agents"]}</td>'
                     f'<td>{e(txt(g["model"], L))}</td><td>{e(txt(g["roles"], L))}</td><td><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></td></tr>'
@@ -175,7 +177,8 @@ def build_page(d, L, root):
         sample_html=sample_html, question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
         measures=e(txt(d["measures"], L)), fixed=e(txt(d["fixed"], L)),
         groups_html=f'<div class="tbl"><table class="data cfg"><thead>{hdr}</thead><tbody>{grows}</tbody></table></div>',
-        charts_html='<ol class="stagekey">' + "".join(f"<li><b>{e(short(st, L))}</b> {e(txt(st, L).replace('：', ': ').partition(': ')[2])}</li>" for st in d["stages"]) + "</ol>" + "".join(figs), findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]), links_html=links,
+        charts_html='<ol class="stagekey">' + "".join(f"<li><b>{e(short(st, L))}</b> {e(txt(st, L).replace('：', ': ').partition(': ')[2])}</li>" for st in d["stages"]) + "</ol>" + "".join(figs), findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]),
+        limits_html="".join(f"<li>{e(x)}</li>" for x in d.get("limits", {}).get(L, [])), links_html=links,
         discuss_url=f'https://github.com/klyvechen/caimander/discussions?discussions_q={d["id"]}')
     tpl = Template(open(os.path.join(SITE, "templates", L, "article.html"), encoding="utf-8").read())
     return tpl.substitute(fields)
