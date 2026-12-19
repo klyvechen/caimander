@@ -223,3 +223,18 @@ The three STAGE files were written fast and are already in the groups' hands, so
 - Page controls are not specified, so the page checks use only the generic rules of STAGE1 (language, title, label, `aria-describedby` targets, no external origin).
 
 The full lists, one per test file, are published with the tests after the study.
+
+## 11. Pre-registered predictions
+
+Written at **2026-12-19T20:59:51+08:00**, before any scoring result exists. This section is **not changed after this commit**; if a prediction turns out wrong, the article says so and this text stays as it is.
+
+The project manager's predictions (from general experience, not from data):
+
+1. **Hidden-test pass rate:** C > B ≈ A. C's advantage is mainly in the edge cases: the split across the summer line, the odd-yuan rule, cross-owner access, and notification idempotency.
+2. **Tokens:** C is about 2 to 3 times A; B is in between.
+3. **Regressions:** C has the fewest, A the most (A has no separate tester).
+4. **Problems found by the blind review:** C has the fewest.
+5. **Interface score:** C is clearly higher (it has `uiux`).
+6. **What could prove this wrong:** a single Opus agent needs no talking and no relaying, so it may equal or beat C; B being fast may mean it is careless, or may mean the task is not hard for it.
+
+The article ends by setting these predictions against the actual results, including the ones that were wrong.
