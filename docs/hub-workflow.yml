@@ -58,6 +58,8 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           PR_OWNER: ${{ github.repository_owner }}
         run: python3 -m caimander hub pr-check
       - name: Check the contributed workflow files, taken out of the pull request as data
