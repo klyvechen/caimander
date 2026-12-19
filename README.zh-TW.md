@@ -213,6 +213,17 @@ caimander guard allow <專案>/<卡片> --tokens 50000
 
 `install`、`uninstall`、`allow` 會檢查有沒有終端機；agent 的工具呼叫如果在 command 或檔案路徑裡執行它們，或碰到限額檔、放行檔、設定檔，守門會擋下。這兩道都只是減速，不是鎖：執行時才拼出來的指令擋不住，同一個使用者也能假造終端機。檔案權限是 0600。每次掃描都會在帳本（`state.db`）另存一份本週用量，取兩者中較高的，所以刪掉限額檔或部分 log 也不會讓守門看到的數字變低；這只是替同一個使用者加高門檻。hook 只讀限額檔，只要幾毫秒（連同 Python 啟動約 30 毫秒）。
 
+## 工作流程中心
+
+`workflows/<id>/workflow.json` 放共用的「怎麼帶一個 agent 團隊」的做法（角色、誰交給誰、幾張起手的卡片）。格式見 [SPEC.md](SPEC.md) 第 15 節；要投稿請讀 [CONTRIBUTING.zh-TW.md](CONTRIBUTING.zh-TW.md)。
+
+```sh
+python3 -m caimander hub check                      # 格式檢查與危險意圖掃描；有問題就 exit 1
+python3 -m caimander hub build --repo owner/name --base-url https://owner.github.io/name
+```
+
+`hub build` 先檢查，再用 `site/templates/` 的模板產生 `site/workflows/`、`site/zh/workflows/` 和 `site/sitemap.xml`（產生出來的資料夾不進版控，由 CI 現場產生）。頁面是純靜態：沒有我們自己的腳本、沒有追蹤、沒有第三方檔案。每個流程頁都有「貼給 agent 前，請先自己讀過」，並連到本專案的 GitHub Discussions。掃描是有洞的網、給審查人幫忙，不是保證：每個變更都有人讀，你貼之前也要自己讀。
+
 ## 安全
 
 - 看板是唯讀的：只收 GET，沒有 script，也沒有表單。外部連結只出現在專案詳細頁，而且只來自你自己的設定檔。
@@ -222,4 +233,4 @@ caimander guard allow <專案>/<卡片> --tokens 50000
 
 ## 授權
 
-MIT
+caimander 程式（`workflows/` 以外的所有檔案）是 MIT，見 [LICENSE](LICENSE)。`workflows/` 裡的工作流程檔（以及由它們產生的頁面）是投稿內容，授權為 CC BY 4.0，見 [workflows/LICENSE](workflows/LICENSE)。產生出來的頁面在頁尾標明內容授權。

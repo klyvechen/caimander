@@ -1,0 +1,51 @@
+# To use: copy this file to .github/workflows/hub.yml (the owner does it: pushing a workflow file needs the `workflow` permission).
+name: hub
+
+# Checks the workflow files on every pull request and, when the repository variable HUB_PAGES is "true",
+# builds the static pages and publishes them to GitHub Pages. Turning on Pages and Discussions is the owner's
+# job in the repository settings; this file changes no setting.
+on:
+  pull_request:
+    paths: ["workflows/**", "site/**", "caimander/hub/**", "SPEC.md"]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m caimander hub check
+      - run: python3 -m unittest tests.test_hub
+
+  pages:
+    needs: check
+    if: github.event_name != 'pull_request' && vars.HUB_PAGES == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: repo
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"; name="${GITHUB_REPOSITORY#*/}"
+          echo "base=https://${owner}.github.io/${name}" >> "$GITHUB_OUTPUT"
+      - run: python3 -m caimander hub build --repo "$GITHUB_REPOSITORY" --base-url "${{ steps.repo.outputs.base }}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4

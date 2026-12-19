@@ -6,6 +6,9 @@ def run(argv=None):
     if argv[:1] == ["guard"]:  # a hook runs this on every prompt: leave the board and the ledger code unloaded
         from .guard.cli import main
         return main(argv[1:])
+    if argv[:1] == ["hub"]:
+        from .hub.cli import main
+        return main(argv[1:])
     from .cli import main
     return main(argv)
 

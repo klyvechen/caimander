@@ -10,3 +10,8 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# pages made by `caimander hub build` (CI builds them)
+/site/workflows/
+/site/zh/workflows/
+/site/sitemap.xml

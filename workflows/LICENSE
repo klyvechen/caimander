@@ -1,0 +1,15 @@
+Workflow files in this folder (workflows/<id>/workflow.json and the pages made from them)
+are licensed under the Creative Commons Attribution 4.0 International license (CC BY 4.0).
+
+You are free to share and adapt them, for any purpose, even commercially, as long as you
+give appropriate credit (the author named in each file), link to the license and say if you
+changed anything. There are no other restrictions.
+
+Full legal text: https://creativecommons.org/licenses/by/4.0/legalcode
+Human-readable summary: https://creativecommons.org/licenses/by/4.0/
+
+The caimander program itself (everything outside this folder, including the checker and
+the page builder) is under the MIT license (see ../LICENSE).
+
+Whoever sends a workflow to this repository keeps their copyright and licenses it under
+CC BY 4.0 by sending it (see ../CONTRIBUTING.md).

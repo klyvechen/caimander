@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="${summary}">
+<link rel="canonical" href="${canonical}">
+<link rel="alternate" hreflang="${alt_lang}" href="${alt_url}">
+<script type="application/ld+json">${jsonld}</script>
+<style>h1{font-size:2rem;line-height:1.2}h2{font-size:1.4rem}body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1rem}</style>
+</head>
+<body>
+<p><a href="${alt_url}" hreflang="${alt_lang}">${alt_label}</a></p>
+<h1>${title}</h1>
+<p>${summary}</p>
+<ul>${items_html}</ul>
+<p><a href="${discuss_url}">${discuss_text}</a></p>
+<footer><p>${review_note}</p><p>${license_footer} <a href="${license_url}">${license}</a></p></footer>
+</body>
+</html>

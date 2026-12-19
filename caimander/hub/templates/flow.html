@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="${summary}">
+<link rel="canonical" href="${canonical}">
+<link rel="alternate" hreflang="${alt_lang}" href="${alt_url}">
+<script type="application/ld+json">${jsonld}</script>
+<style>h1{font-size:2rem;line-height:1.2}h2{font-size:1.4rem}body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1rem}pre{white-space:pre-wrap;background:#f4f4f4;padding:.75rem}</style>
+</head>
+<body>
+<p><a href="${root}workflows/">${l_roles}</a> · <a href="${alt_url}" hreflang="${alt_lang}">${alt_label}</a></p>
+<h1>${title}</h1>
+<p>${summary}</p>
+<p>${l_industry}: ${industry_label} · ${l_agents}: ${agents} · ${l_updated}: ${updated} · ${l_author}: <a href="${author_url}">${author}</a></p>
+<p>${l_contributors}: ${contributors_html}</p>
+<p><strong>${reminder}</strong></p>
+<h2>${l_roles}</h2>
+<ol>${roles_html}</ol>
+<h2>${l_handoff}</h2>
+<ol>${steps_html}</ol>
+<h2>${l_cards}</h2>
+${cards_html}
+<p><a href="${discuss_url}">${discuss_text}</a></p>
+<footer><p>${review_note}</p><p>${license_footer} <a href="${license_url}">${license}</a></p></footer>
+</body>
+</html>

@@ -1,0 +1,222 @@
+"""Builds the static pages and sitemap.xml of the workflows (SPEC section 15.4). No script, no tracker, no third-party file.
+
+The pages come from string.Template files (`${field}`). A text field is escaped here; a field whose name ends in `_html`
+is a piece this module made from escaped parts. A template that uses a field this module does not give fails the build,
+and the flow template must hold the three fixed fields, so a template cannot drop the reminder."""
+import html
+import json
+import os
+import re
+import shutil
+import string
+from xml.sax.saxutils import escape as xml_escape
+
+from .. import i18n
+from ..files import read_regular
+from . import schema
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BUILTIN = os.path.join(HERE, "templates")
+MAX_TEMPLATE = 256 * 1024
+PAGE_LANGS = (("en", "en", ""), ("zh", "zh-Hant", "zh/"))  # (key in a workflow file, html lang, folder prefix)
+REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
+BASE = re.compile(r"https://[^\s\"'<>]{1,200}")
+ALT_LABEL = {"en": "中文", "zh-Hant": "English"}  # each names the other language in that language
+LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
+LABELS = ("roles", "handoff", "cards", "agents", "industry", "author", "updated", "contributors", "license")
+FLOW_TEXT = {"lang", "id", "title", "summary", "agents", "industry", "industry_label", "updated", "author", "author_url",
+             "canonical", "alt_url", "alt_lang", "alt_label", "discuss_url", "license", "license_url", "reminder",
+             "discuss_text", "review_note", "license_footer", "root", "jsonld"} | {"l_" + k for k in LABELS}
+FLOW_HTML = {"roles_html", "steps_html", "cards_html", "contributors_html"}
+FIELDS = {
+    "flow": FLOW_TEXT | FLOW_HTML,
+    "role": {"n", "name", "does"},
+    "step": {"n", "text", "from", "to"},
+    "card": {"n", "role", "title", "text"},
+    "list": {"lang", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "license_footer", "root",
+                  "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld"},
+    "item": {"id", "title", "summary", "agents", "industry", "industry_label", "href", "updated", "author", "l_agents"},
+}
+REQUIRED = {"flow": ("reminder", "discuss_url", "license_footer")}
+
+
+class BuildError(Exception):
+    """args[0] is a ready message."""
+
+
+def _text(lang, key, **values):
+    return i18n.TEXT[lang]["hub.page." + key].format(**values)
+
+
+def _esc(value):
+    return html.escape(str(value), quote=True)
+
+
+def _read_template(folder, key, name):
+    """<folder>/<en|zh>/<name>.html first, then <folder>/<name>.html."""
+    name += ".html"
+    for path in (os.path.join(folder, key, name), os.path.join(folder, name)):
+        try:
+            return read_regular(path, MAX_TEMPLATE)
+        except OSError:
+            continue
+    raise BuildError(i18n.t("hub.template_missing", name=name))
+
+
+def load_templates(folder, key):
+    """{name: Template} for one language; every file of FIELDS must be there, use only the fields given, and hold the
+    required ones."""
+    out = {}
+    for name, allowed in FIELDS.items():
+        raw = _read_template(folder, key, name)
+        if len(raw) > MAX_TEMPLATE:
+            raise BuildError(i18n.t("hub.template_missing", name=name + ".html"))
+        template = string.Template(raw.decode("utf-8"))
+        used = {m.group("named") or m.group("braced") for m in template.pattern.finditer(template.template)
+                if m.group("named") or m.group("braced")}
+        for field in sorted(used - allowed):
+            raise BuildError(i18n.t("hub.template_field", name=name + ".html", field=field))
+        for field in REQUIRED.get(name, ()):
+            if field not in used:
+                raise BuildError(i18n.t("hub.template_must", name=name + ".html", field=field))
+        invalid = [m for m in template.pattern.finditer(template.template) if m.group("invalid") is not None]
+        if invalid:
+            raise BuildError(i18n.t("hub.template_field", name=name + ".html", field="$"))
+        out[name] = template
+    return out
+
+
+def _fill(template, values):
+    return template.substitute({k: (v if k.endswith("_html") or k == "jsonld" else _esc(v))
+                                for k, v in values.items()})
+
+
+def _json(data):
+    """JSON for a <script type="application/ld+json">: a < > or & in a text can not close the script or start a tag."""
+    text = json.dumps(data, ensure_ascii=False)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def _pick(value, key):
+    return value[key]
+
+
+def flow_page(data, key, lang, templates, repo, base):
+    prefix = dict((k, p) for k, _, p in PAGE_LANGS)[key]
+    other = [(k, lg, p) for k, lg, p in PAGE_LANGS if k != key][0]
+    wid = data["id"]
+    roles = "".join(_fill(templates["role"], {"n": i + 1, "name": r["name"], "does": r["does"][key]})
+                    for i, r in enumerate(data["roles"]))
+    steps = "".join(_fill(templates["step"], {"n": i + 1, "text": s["text"][key], "from": s["from"], "to": s["to"]})
+                    for i, s in enumerate(data["handoff"]))
+    cards = "".join(_fill(templates["card"], {"n": i + 1, "role": c["role"], "title": c["title"][key],
+                                                    "text": c["text"][key]}) for i, c in enumerate(data["cards"]))
+    people = ", ".join('<a href="https://github.com/%s">%s</a>' % (_esc(p), _esc(p)) for p in data.get("contributors", []))
+    values = {
+        "lang": lang, "id": wid, "title": data["title"][key], "summary": data["summary"][key], "agents": data["agents"],
+        "industry": data["industry"], "industry_label": i18n.TEXT[lang]["hub.industry." + data["industry"]],
+        "updated": data["updated"], "author": data["author"], "author_url": "https://github.com/" + data["author"],
+        "canonical": "%s/%sworkflows/%s/" % (base, prefix, wid), "alt_url": "%s/%sworkflows/%s/" % (base, other[2], wid),
+        "alt_lang": other[1], "alt_label": ALT_LABEL[lang],
+        "discuss_url": "https://github.com/%s/discussions?discussions_q=%s" % (repo, wid),
+        "license": schema.LICENSE, "license_url": LICENSE_URL,
+        "reminder": _text(lang, "reminder"), "discuss_text": _text(lang, "discuss"),
+        "review_note": _text(lang, "review_note"), "license_footer": _text(lang, "license_footer", author=data["author"]),
+        "root": "../" * (3 if prefix else 2),
+        "roles_html": roles, "steps_html": steps, "cards_html": cards, "contributors_html": people,
+    }
+    values.update({"l_" + k: _text(lang, "l_" + k) for k in LABELS})
+    values["jsonld"] = _json({
+        "@context": "https://schema.org", "@type": "HowTo", "name": data["title"][key],
+        "description": data["summary"][key], "inLanguage": lang, "url": values["canonical"],
+        "step": [{"@type": "HowToStep", "position": i + 1, "text": st["text"][key]} for i, st in enumerate(data["handoff"])]})
+    return _fill(templates["flow"], values)
+
+
+def list_page(workflows, key, lang, templates, repo, base):
+    prefix = dict((k, p) for k, _, p in PAGE_LANGS)[key]
+    other = [(k, lg, p) for k, lg, p in PAGE_LANGS if k != key][0]
+    items = "".join(_fill(templates["item"], {
+        "id": w["id"], "title": w["title"][key], "summary": w["summary"][key], "agents": w["agents"],
+        "industry": w["industry"], "industry_label": i18n.TEXT[lang]["hub.industry." + w["industry"]],
+        "href": w["id"] + "/", "updated": w["updated"], "author": w["author"], "l_agents": _text(lang, "l_agents"),
+    }) for w in workflows)
+    return _fill(templates["list"], {
+        "lang": lang, "title": _text(lang, "list_title"), "summary": _text(lang, "list_summary"),
+        "canonical": "%s/%sworkflows/" % (base, prefix), "alt_url": "%s/%sworkflows/" % (base, other[2]),
+        "alt_lang": other[1], "alt_label": ALT_LABEL[lang], "license_footer": _text(lang, "license_list"),
+        "root": "../" * (2 if prefix else 1), "items_html": items,
+        "jsonld": _json({"@context": "https://schema.org", "@type": "ItemList", "inLanguage": lang,
+                         "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": w["title"][key],
+                                              "url": "%s/%sworkflows/%s/" % (base, prefix, w["id"])}
+                                             for i, w in enumerate(workflows)]}),
+        "discuss_url": "https://github.com/%s/discussions" % repo, "discuss_text": _text(lang, "discuss"),
+        "review_note": _text(lang, "review_note"), "license": schema.LICENSE, "license_url": LICENSE_URL,
+    })
+
+
+def sitemap(out, base, dated):
+    """sitemap.xml over every .html under out except the templates and 404.html, with the other language where it exists."""
+    rels = []
+    for root, dirs, files in os.walk(out):
+        dirs[:] = [d for d in dirs if d != "templates" and not os.path.islink(os.path.join(root, d))]
+        for name in files:
+            rel = os.path.relpath(os.path.join(root, name), out).replace(os.sep, "/")
+            if name.endswith(".html") and rel != "404.html" and not os.path.islink(os.path.join(root, name)):
+                rels.append(rel)
+    rels = sorted(rels)
+    have = set(rels)
+
+    def url(rel):
+        rel = re.sub(r"(^|/)index\.html$", r"\1", rel)
+        return base + "/" + rel
+
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
+    for rel in rels:
+        zh = rel.startswith("zh/")
+        twin = rel[3:] if zh else "zh/" + rel
+        lines.append("<url><loc>%s</loc>" % xml_escape(url(rel)))
+        if rel in dated:
+            lines.append("<lastmod>%s</lastmod>" % dated[rel])
+        if twin in have:
+            en, cn = (twin, rel) if zh else (rel, twin)
+            for hreflang, target in (("en", en), ("zh-Hant", cn), ("x-default", en)):
+                lines.append('<xhtml:link rel="alternate" hreflang="%s" href="%s"/>' % (hreflang, xml_escape(url(target))))
+        lines.append("</url>")
+    lines.append("</urlset>")
+    return "\n".join(lines) + "\n"
+
+
+def build(workflows, out, templates_dir, repo, base):
+    """Writes the pages of the (already checked) workflows under out; returns the number of pages.
+
+    out/workflows and out/zh/workflows are made again every time and are for these pages only."""
+    if not REPO.fullmatch(repo):
+        raise BuildError(i18n.t("hub.bad_repo"))
+    if not BASE.fullmatch(base):
+        raise BuildError(i18n.t("hub.bad_base_url"))
+    base = base.rstrip("/")
+    pages, dated = {}, {}
+    ordered = sorted(workflows, key=lambda w: w["id"])
+    for key, lang, prefix in PAGE_LANGS:
+        templates = load_templates(templates_dir, key)
+        pages[prefix + "workflows/index.html"] = list_page(ordered, key, lang, templates, repo, base)
+        for w in ordered:
+            rel = "%sworkflows/%s/index.html" % (prefix, w["id"])
+            pages[rel] = flow_page(w, key, lang, templates, repo, base)
+            dated[rel] = w["updated"]
+    for prefix in ("", "zh/"):
+        target = os.path.join(out, prefix + "workflows")
+        if os.path.islink(target):
+            raise BuildError(i18n.t("hub.stray"))
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+    for rel, text in pages.items():
+        path = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
+        f.write(sitemap(out, base, dated))
+    return len(pages)

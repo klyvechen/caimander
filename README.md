@@ -212,6 +212,17 @@ caimander guard allow <project>/<card> --tokens 50000
 
 `install`, `uninstall` and `allow` check for a terminal, and the guard refuses a tool call whose command or file path runs them or touches the limits, override or config file. Both are speed bumps, not locks: a command built at run time gets through, and a terminal can be faked by the same user. The files are mode 0600. Each scan keeps a second copy of this week's used numbers in the ledger (`state.db`) and takes the higher of the two, so deleting the limits file or some logs does not lower what the guard sees; this only raises the bar for the same user. The hook reads only the limits file, which takes a few milliseconds (about 30 ms with Python's start-up).
 
+## Workflow hub
+
+`workflows/<id>/workflow.json` holds shared ways to run a team of agents (roles, who hands over to whom, a few cards to start with). Format: [SPEC.md](SPEC.md) section 15. To send one, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+```sh
+python3 -m caimander hub check                      # format check and a scan for dangerous intent; exit 1 on a problem
+python3 -m caimander hub build --repo owner/name --base-url https://owner.github.io/name
+```
+
+`hub build` checks first, then writes `site/workflows/`, `site/zh/workflows/` and `site/sitemap.xml` from the templates in `site/templates/` (the generated folders are not committed; CI makes them). The pages are static: no script of ours, no tracker, no third-party file. Every workflow page says "read it yourself before you paste it to an agent" and links to the project's GitHub Discussions. The scan is a net with holes and a help for the reviewer, not a promise: a person reads every change, and you read a workflow yourself before you paste it.
+
 ## Safety
 
 - The board is read-only: GET only, no scripts, no forms. Outside links appear only on project detail pages, and only from your own config.
@@ -221,4 +232,4 @@ caimander guard allow <project>/<card> --tokens 50000
 
 ## License
 
-MIT
+The caimander program (everything outside `workflows/`) is MIT, see [LICENSE](LICENSE). The workflow files in `workflows/` (and the pages made from them) are contributions under CC BY 4.0, see [workflows/LICENSE](workflows/LICENSE). Generated pages carry the content license in their footer.

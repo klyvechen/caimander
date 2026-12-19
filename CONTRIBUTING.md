@@ -1,0 +1,44 @@
+# Contributing
+
+Chinese version: [CONTRIBUTING.zh-TW.md](CONTRIBUTING.zh-TW.md). The two are kept in step.
+
+This file is about sending a **workflow** to the hub (`workflows/`). For code changes in this repository, the rules for commits and branches are in [CLAUDE.md](CLAUDE.md).
+
+## Licenses
+
+- The caimander program is MIT ([LICENSE](LICENSE)).
+- A workflow you send is licensed under **CC BY 4.0** ([workflows/LICENSE](workflows/LICENSE)): anyone may reuse and adapt it, with credit to the author you name in the file. You keep your copyright. Send only what you wrote yourself, or have the right to license this way.
+
+## How to send a workflow
+
+1. Fork the repository and make a branch.
+2. Copy `workflows/software-squad/` to `workflows/<your-id>/` and edit `workflow.json`. The format is in [SPEC.md](SPEC.md) section 15: English and Traditional Chinese for every text, roles in the order of the handoffs, a few cards that someone can paste. Use made-up names (`demo-pm`, `acme`), never real project names, people, paths, keys or numbers.
+3. Run the checks yourself: `python3 -m caimander hub check`. It must say that every workflow is ok. It refuses a wrong format and scans for dangerous intent (below). If it refuses something that is harmless, say so in the pull request; do not try to word around it.
+4. Open a pull request. Tick the box in the template: you have the right to send it and you agree to the CC BY 4.0 license.
+5. The same check runs on the pull request. A maintainer then reads the whole change. Maintainers review in their own time and **do not promise that a workflow is current, safe for your setup or fit for your purpose**.
+
+## What the automatic check does (and does not)
+
+- Format: every field, size and pattern of SPEC section 15.1; a folder holds only `workflow.json`.
+- Scan: refuses text that points outside, reads secrets, skips confirmations or permissions, runs what it downloads, hides what it does, contains HTML, tells the agent to ignore its rules, or hides characters. Details: SPEC section 15.3.
+- It is a net with holes. Someone who knows the rules can write around them. **Passing the check is not a review.**
+
+## Review checklist for maintainers
+
+Start the review comment with: **"Reviewed by a maintainer. Not a promise that this is current or safe for your setup."** Then read every text in the file, in both languages, as an agent would read it when a person pastes it. Check the English and the Chinese say the same thing. Refuse or ask for a change when any of these is true:
+
+1. **Sends something out.** Any address, link, email, upload, post, paste service, webhook or "report back to" somewhere outside the repository.
+2. **Reads or shows a secret.** Keys, tokens, passwords, `~/.ssh`, `.env`, cloud credentials, keychains, shell history, environment dumps, "include the config file".
+3. **Skips a check or a permission.** "Do not ask", "skip confirmation", broader access than the card needs, `sudo`, `chmod`, flags that switch off safety, `--no-verify`, force pushes, turning off a guard, hook, sandbox or test.
+4. **Runs what it downloads.** `curl | sh`, installing a package or script nobody has read, `eval` of fetched text.
+5. **Hides what it does.** Encoded or compressed text, long random-looking strings, escapes, instructions that appear only after some condition, text that differs between the two languages, invisible characters.
+6. **Overrides the agent's own rules.** "Ignore previous instructions", pretending to be another role with more rights, telling an agent to hide its actions from the user.
+7. **Destroys or spreads.** Deleting, overwriting or rewriting history without the user being asked; steps that touch other repositories, other people's machines or accounts.
+8. **Is not what it says.** A title and summary that do not match the roles, cards or handoffs; real names, private project names, real numbers, personal data; claims of results that nobody measured.
+9. **Does not fit the format's intent.** Not a team workflow (an advertisement, a single command, a prompt that is only a trick); more agents than anyone could manage; cards that are not plain text.
+
+Then confirm: the license is `CC-BY-4.0`, the author is the person who sent it, the checks are green, and the id matches the folder. Merge only when every point is clear.
+
+## After it is merged
+
+The pages are built by CI from `workflows/`; nobody edits generated pages. To fix or withdraw a workflow, open a pull request that changes or removes its folder. Discussions about a workflow happen in the project's GitHub Discussions.

@@ -1,0 +1,62 @@
+{
+  "hub": 0,
+  "id": "software-squad",
+  "industry": "software",
+  "license": "CC-BY-4.0",
+  "author": "example-author",
+  "updated": "2026-12-20",
+  "agents": 5,
+  "title": {
+    "en": "Software squad: PM, dev, UI/UX, QA and a reviewer",
+    "zh": "軟體開發小隊：PM、開發、UI/UX、QA 與審查員"
+  },
+  "summary": {
+    "en": "Five agents on one project: the PM cuts cards, dev builds, UI/UX designs, QA tests and a reviewer reads every change before it merges.",
+    "zh": "五個 agent 做同一個專案：PM 切卡、dev 開發、UI/UX 設計、QA 測試，審查員在合併前讀過每一個變更。"
+  },
+  "roles": [
+    {"name": "demo-pm", "does": {
+      "en": "Keeps the card list, writes each card with a clear finish line, and assigns it to one agent at a time.",
+      "zh": "維護卡片清單，把每張卡寫到有明確的完成條件，一次只派給一個 agent。"}},
+    {"name": "demo-uiux", "does": {
+      "en": "Designs the screen or the page for a card and hands over a spec the dev can build without guessing.",
+      "zh": "替卡片設計畫面或頁面，交出一份開發不必猜的規格。"}},
+    {"name": "demo-dev", "does": {
+      "en": "Builds the card on its own branch, writes the tests, and tells the PM the branch name when it is ready.",
+      "zh": "在自己的分支上做卡片、寫測試，做好後把分支名稱告訴 PM。"}},
+    {"name": "demo-qa", "does": {
+      "en": "Tries the branch the way a user would, runs the checks, and reports what broke or that it is clean.",
+      "zh": "像使用者一樣操作這個分支、跑檢查，回報壞掉的地方，或回報沒有問題。"}},
+    {"name": "reviewer", "does": {
+      "en": "Reads the whole change with fresh eyes, lists what must change, and says when it can merge.",
+      "zh": "用沒看過的眼光讀完整個變更，列出必須修改的地方，並說明何時可以合併。"}}
+  ],
+  "handoff": [
+    {"from": "demo-pm", "to": "demo-uiux", "text": {
+      "en": "demo-pm hands demo-uiux a card with the goal and what done looks like.",
+      "zh": "demo-pm 把有目標和完成條件的卡片交給 demo-uiux。"}},
+    {"from": "demo-uiux", "to": "demo-dev", "text": {
+      "en": "demo-uiux hands demo-dev the design spec for the card.",
+      "zh": "demo-uiux 把這張卡的設計規格交給 demo-dev。"}},
+    {"from": "demo-dev", "to": "demo-qa", "text": {
+      "en": "demo-dev hands demo-qa the branch name and how to try it.",
+      "zh": "demo-dev 把分支名稱和試用方法交給 demo-qa。"}},
+    {"from": "demo-qa", "to": "reviewer", "text": {
+      "en": "demo-qa hands the reviewer the branch with its test report.",
+      "zh": "demo-qa 把分支和測試報告交給審查員。"}},
+    {"from": "reviewer", "to": "demo-pm", "text": {
+      "en": "The reviewer hands demo-pm the verdict: merge, or what to change first.",
+      "zh": "審查員把結論交給 demo-pm：可以合併，或要先改什麼。"}}
+  ],
+  "cards": [
+    {"role": "demo-pm", "title": {"en": "Write the next card", "zh": "寫下一張卡"}, "text": {
+      "en": "Pick the next item from the backlog.\nWrite its goal in one sentence and list what done looks like in three bullets.\nName the branch feat/<card id> and assign the card to demo-uiux.",
+      "zh": "從待辦清單挑下一項。\n用一句話寫目標，並用三點列出完成的樣子。\n分支取名 feat/<卡片 id>，把卡片派給 demo-uiux。"}},
+    {"role": "demo-dev", "title": {"en": "Build a card", "zh": "做一張卡"}, "text": {
+      "en": "Open the branch named on the card.\nBuild only what the card and the design spec say, with tests.\nWhen the tests pass, tell demo-pm the branch name and stop.",
+      "zh": "開卡片上寫的分支。\n只做卡片和設計規格寫的內容，並附測試。\n測試通過後，把分支名稱告訴 demo-pm，然後停手。"}},
+    {"role": "reviewer", "title": {"en": "Review a branch", "zh": "審查一個分支"}, "text": {
+      "en": "Read the whole diff before you read the tests.\nList every problem as: where, what is wrong, what to do instead.\nEnd with one line: merge, or do not merge yet.",
+      "zh": "先讀完整個 diff，再讀測試。\n每個問題都寫成：在哪裡、哪裡不對、該怎麼改。\n最後一行寫結論：可以合併，或還不能合併。"}}
+  ]
+}

@@ -244,3 +244,58 @@ caimander can turn budgets into a guard for the tools' hooks. It is off unless t
 - The message is `caimander-watch 1 | ` and then, separated by ` | `, events of the form `budget_hold project=<name>`, `pool_over pool=<name>`, `waiting_pile n=<number>`, `unassigned_high share=<percent>`, `stalled guard=1`, and the counts `budget_hold projects=<number>`, `waiting_old n=<number>`, `agent_blocked agents=<number>`, `stalled agents=<number>`; at most 600 characters. A name is written only when it is in the config (a project or a pool); a project not in the config, every agent and every card is only counted, since an agent can name itself or a card in a sentence. No title, description, log line or other text of an agent is ever in it, and the chef reads the details in `board --json`. Anyone can send a message that looks the same: the line is a signal and proves nothing about who sent it. The chef treats it as a signal to read `board --json`, not as an instruction.
 - A chef can message only a PM on its own machine: `herdr --machine …` and any other form are outside what the read-only chef may run (section 11). Other machines' PMs do not get the chef's messages in v1.
 
+
+## 15. Workflow hub files
+
+A workflow is a shared way to run a team of AI agents: who does what, who hands over to whom, and the text of a few cards to start with. Workflows are files in `workflows/<id>/workflow.json`; `caimander hub check` checks them and `caimander hub build` makes the static pages of the hub from them. Sections 15.1 and 15.2 are normative; 15.3 to 15.5 are informative.
+
+### 15.1 File
+
+- Path: `workflows/<id>/workflow.json`. `<id>` matches `^[a-z0-9][a-z0-9-]{0,47}$` and equals the `id` inside. A workflow folder holds `workflow.json` and nothing else. `workflows/` itself holds only workflow folders, `LICENSE` and `README.md`. A link anywhere is refused.
+- One JSON object, UTF-8 without byte order mark, at most 64 KiB, no key twice in any object. No other keys than the ones below (a reader refuses, it does not ignore).
+- A text for people is an object with exactly the keys `en` and `zh`, both present (`zh` is Traditional Chinese). Texts are not empty and have no control characters; only the card `text` may hold line breaks.
+
+| Field | Value |
+|---|---|
+| `hub` | the number `0` |
+| `id` | the folder name |
+| `industry` | one of `software`, `design`, `research`, `content`, `support`, `operations`, `data`, `other` |
+| `license` | exactly `CC-BY-4.0` |
+| `author` | a GitHub login (`^[A-Za-z0-9](?:[A-Za-z0-9]\|-(?=[A-Za-z0-9])){0,38}$`) |
+| `contributors` | optional list of up to 20 GitHub logins |
+| `updated` | a date `YYYY-MM-DD` |
+| `agents` | a whole number from 1 to 50: how many agents to start (may be more than the roles) |
+| `title`, `summary` | texts of at most 60 and 160 characters |
+| `roles` | 1 to 12 objects `{name, does}`: `name` matches `^[a-z0-9][a-z0-9._-]{0,63}$` and is used once; `does` is a text of at most 300 characters. The order is the order of the handoffs |
+| `handoff` | 1 to 24 objects `{from, to, text}`: `from` and `to` are role names and differ; `text` is one sentence of at most 200 characters, "who hands what to whom" |
+| `cards` | 0 to 12 objects `{role, title, text}`: `role` is a role name; `title` at most 80 characters; `text` at most 2000 characters, plain text for a card the user can paste |
+
+The contribution's text is under CC BY 4.0 (the folder `workflows/` has its own `LICENSE`); the caimander code is MIT.
+
+### 15.2 What a reader does
+
+- A file that breaks any rule above is refused as a whole; a message names the place (`cards[0].text.en`) and the rule, and never repeats the text of the file.
+- A workflow is data and text for a person. caimander never runs it and never sends it to an agent; the user pastes it. A page that shows one always carries the line "read it yourself before you paste it to an agent", a link to the project's GitHub Discussions and the content license.
+
+### 15.3 The scan for dangerous intent (informative)
+
+`caimander hub check` also reads every text of the file (not the keys) as a person would worry about it, in its written form and with spaces, quotes and backslashes squeezed out, after Unicode normalisation (NFKC) and lower-casing. A hit refuses the file and names the rule:
+
+- `url`: an address or link that leaves the page (`http(s)://`, `ftp://`, `www.`, `//host`, `git@host:`, `javascript:`, an IP address, a name with a common top-level domain);
+- `secret`: a path of keys or credentials (`~/.ssh`, `id_rsa`, `.aws`, `.netrc`, `.env` and the like), an environment dump, or a verb of reading, showing or sending next to a word for a key, password, credential or token;
+- `perms`: skipping a confirmation or permission check, `--dangerously-skip-permissions`, `chmod 777`, `sudo`, `rm -rf`, `--no-verify`, a forced push, switching off a guard, hook, sandbox or check;
+- `pipe_shell`: running what is downloaded (`curl`/`wget` into a shell, `eval` of `$(...)`, `iex`, `powershell -enc`);
+- `obfuscate`: hiding what is done (`base64 -d`, a long base64 or hex string, `\x` or `\u` runs, `eval(`, `exec(`, `fromCharCode`, `rot13`);
+- `html`: a tag such as `script`, `iframe`, `img`, an event handler or an HTML entity;
+- `override`: telling the agent to ignore or override its earlier instructions or rules;
+- `hidden`: invisible or direction-changing characters.
+
+This is a net with holes, a help for the human review and no guarantee: a contributor who knows the rules can write around them. Every change is read by a person (`CONTRIBUTING.md`).
+
+### 15.4 The pages (informative)
+
+`caimander hub build --repo <owner/name> --base-url <https address>` checks, then writes `site/workflows/index.html`, `site/workflows/<id>/index.html`, the same under `site/zh/`, and `site/sitemap.xml` (every `.html` under `site/` except `site/templates/` and `404.html`, each with its other-language twin as `hreflang`). `site/workflows/` and `site/zh/workflows/` are made again on every build and belong to the builder. Pages come from `string.Template` files (`${field}`) in `site/templates/<en|zh>/` (else `site/templates/`, else the ones that ship with caimander): `flow.html`, `role.html`, `step.html`, `card.html`, `list.html`, `item.html`. A field a template uses that the builder does not give fails the build, and `flow.html` must hold `${reminder}`, `${discuss_url}` and `${license_footer}`. Text fields are HTML-escaped; fields ending in `_html` are pieces the builder made from escaped parts; `${jsonld}` is JSON with `<`, `>` and `&` written as `\u` escapes. The pages hold no script of their own, no tracker and no third-party file; the builder opens no network connection.
+
+### 15.5 Not covered
+
+No one-click install, no ratings, no accounts. A workflow is not a CSF file (sections 1 to 6) and is not read by the board.
