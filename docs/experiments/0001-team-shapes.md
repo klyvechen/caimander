@@ -432,3 +432,20 @@ One pack per run, made by `blind_pack.py` and read by the scorer with the fixed 
 - **Screenshots:** the program of the pack is started with a made-up house (two suites, two tenants, a common meter, settled and draft periods, an invoice with a partial payment, notifications) and the main pages are shot at **390 px** and **1440 px** wide as the owner, as the tenant and as a visitor who is not logged in. `PAGES.md` lists every page, the role and the HTTP status (a page that does not exist is shown as 404 or 403, which is a finding).
 - **The reviewer (Fable 5.2)** gets `GRADER.md`, the three `STAGE` files and the pack, and nothing else. It lists problems in five categories (correctness risks, security, data consistency, maintainability, interface) with a place, a reason and a severity (high 3, medium 2, low 1), and answers the fixed checklist of `GRADER.md` (17 items; section 3 lists 16. The weighted problem list is the primary measure of section 13; the checklist answers are reported next to it, not as the problem count). Its answer is one JSON object. **A reviewer's answer is not given back to anybody before all packs of the batch are in.**
 - **Before the first real use**, the instruction was tried once on the reference program, to see that the table can be filled in; that answer is not part of the data.
+
+## 16. Blind review of the pilot (first batch)
+
+**This is the pilot. It is not the main evidence** (section 14). Each of the two first-batch packs was reviewed by **two independent, fresh Fable 5.2 reviewers** with the same `GRADER.md`; the reviewers did not know each other, got only their own folder (the pack, `GRADER.md`, the three `STAGE` files), no mapping and no word about groups or the experiment, and were run in random order. The code of a pack is not linked to a run here; **the table code to run is not opened** until the experimenter's team says so.
+
+| pack | reviewer | problems (high / medium / low) | weighted (3/2/1) | checklist items answered `no` (of 17) |
+|---|---|---|---|---|
+| R35 | 1 | 28 (0 / 10 / 18) | 38 | 6, 13 |
+| R35 | 2 | 29 (0 / 9 / 20) | 38 | 6, 13 |
+| R50 | 1 | 26 (0 / 5 / 21) | 31 | 16 |
+| R50 | 2 | 31 (0 / 11 / 20) | 42 | 16 |
+
+(Checklist item 6: bad input is not refused cleanly; 13: code structure; 16: the group's own tests.)
+
+- **The reviewers disagree with each other.** For R35 the two weighted counts are equal (38 and 38). For R50 they are 31 and 42, a gap of 11, which is 26 % of the larger count (35 % of the smaller). The checklist answers `no` were the same for both reviewers of a pack. No pack got a `high` problem from any reviewer.
+- **Limits, as the reviewers wrote them:** nobody ran the program or its tests (code and screenshots were read only); there were no screenshots for the caretaker, the administrator, the 401 page, error states, the amend form, print or keyboard focus, so these were judged from code; `harness.py` and `public_tests.py` are not in the pack, so what the group's tests set up could not be read; one reviewer opened all 40 screenshots and says so, the others did not all say so; one read the group's test file in full only to its line 345. The reviewers were interrupted once by an API usage limit and then continued in the same context; each wrote its own answer.
+- **Rule from the second batch on:** every pack is reviewed by **two** independent reviewers and the **mean** of the weighted counts is used; if the two differ by **more than 30 %** (the gap divided by the larger count), a **third** independent reviewer is added and the **median** of the three is used. All answers are recorded, not only the used ones. This rule is made after seeing the pilot (R50: 31 against 42 is 26 %, below the line; it would not have triggered); it is not part of the pre-registration of section 11 and is stated so that the second batch is judged by a fixed rule.
