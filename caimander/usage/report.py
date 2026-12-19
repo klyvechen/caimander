@@ -87,10 +87,8 @@ def _week(day, monday):
     return 0 if back <= 0 else (back + 6) // 7
 
 
-def window_of(events, hours, now):
-    """The window at `now` from [(time, counted tokens)] of one pool (SPEC 12): a window starts at the first use after the
-    last one ended and covers [start, start + hours). Returns (start, used) as epoch seconds and a number, or (None, 0) when
-    no window is running at `now`. Uses later than `now` are ignored."""
+def _chain(events, hours, now):
+    """(start of the last window begun at or before now, its tokens), or (None, 0). See window_of."""
     start, used, length = None, 0, hours * 3600
     for at, counted in sorted(events):
         if at > now:
@@ -98,7 +96,20 @@ def window_of(events, hours, now):
         if start is None or at >= start + length:
             start, used = at, 0
         used += counted
-    return (start, used) if start is not None and now < start + length else (None, 0)
+    return start, used
+
+
+def window_of(events, hours, now):
+    """The window at `now` from [(time, counted tokens)] of one pool (SPEC 12): a window starts at the first use after the
+    last one ended and covers [start, start + hours). Returns (start, used) as epoch seconds and a number, or (None, 0) when
+    no window is running at `now`. Uses later than `now` are ignored."""
+    start, used = _chain(events, hours, now)
+    return (start, used) if start is not None and now < start + hours * 3600 else (None, 0)
+
+
+def last_window_start(events, hours, now):
+    """Where the last window began, running or not: the point the next scan carries on from (SPEC 12)."""
+    return _chain(events, hours, now)[0]
 
 
 def _window(pool, events, now):

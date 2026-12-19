@@ -146,3 +146,71 @@ class LedgerTest(unittest.TestCase):
             with mock.patch.object(usage, "CACHE_DIR", cache):
                 self.assertEqual({"claude": [(T0 + 9 * H, 10)]}, usage._window_events(c, now - 21 * 86400))
                 self.assertEqual({}, usage._window_events(cfg(pools=(Pool("claude", 1, ("claude-",)),)), 0))
+
+
+class CarryOnTest(unittest.TestCase):
+    H5 = 5 * H
+
+    def test_continuous_use_for_30_days_has_one_start_however_the_floor_moves(self):
+        # one use every hour for 30 days: windows are [0,5h), [5h,10h)... from the very first use
+        events = [(T0 + n * H, 1) for n in range(30 * 24)]
+        truth = lambda now: report.window_of(events, 5, now)
+        anchor = None
+        for step in range(30 * 24 - 1):                       # a scan every hour; the floor (21 days) moves with it
+            now = T0 + step * H + H // 2
+            floor = now - 21 * 86400
+            seen = [e for e in events if e[0] >= (anchor if anchor is not None else floor)]
+            self.assertEqual(truth(now), report.window_of(seen, 5, now), step)
+            last = report.last_window_start(seen, 5, now)
+            anchor = last if last is not None else anchor
+            self.assertEqual(0, (anchor - T0) % self.H5)       # always one of the real starts, never a shifted one
+
+    def test_without_the_carried_start_a_moving_floor_would_shift_the_windows(self):
+        events = [(T0 + n * H, 1) for n in range(30 * 24)]
+        now = T0 + 29 * 24 * H + 30 * 60
+        floor = now - 21 * 86400
+        shifted = report.window_of([e for e in events if e[0] >= floor], 5, now)
+        self.assertNotEqual(report.window_of(events, 5, now), shifted)   # the case P1 closes
+
+    def test_the_start_is_kept_in_the_ledger_and_dropped_when_the_length_changes(self):
+        import tempfile
+        from caimander import usage
+        with tempfile.TemporaryDirectory() as cache:
+            c = cfg(pools=(Pool("claude", 1000, ("claude-",), 5, None),))
+            with mock.patch.object(usage, "CACHE_DIR", cache):
+                self.assertEqual({}, usage._anchors(c, 0))
+                usage._anchors(c, 0, {"claude": T0})
+                self.assertEqual({"claude": T0}, usage._anchors(c, 0))
+                self.assertEqual({}, usage._anchors(c, T0 + 1))                     # older than the ledger keeps
+                c3 = cfg(pools=(Pool("claude", 1000, ("claude-",), 3, None),))
+                self.assertEqual({}, usage._anchors(c3, 0))                          # another length: start again
+
+    def test_events_before_the_carried_start_are_not_asked_for(self):
+        import sqlite3
+        import tempfile
+        from caimander import usage
+        with tempfile.TemporaryDirectory() as cache:
+            db = sqlite3.connect(os.path.join(cache, "state.db"))
+            db.execute(usage.ENTRIES)
+            db.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                           [(str(n), "claude", "d", "ag", "p", "f", "claude-x", 1, 0, 0, 0, T0 + n * H) for n in range(10)])
+            db.commit()
+            db.close()
+            c = cfg(pools=(Pool("claude", 1000, ("claude-",), 5, None),))
+            with mock.patch.object(usage, "CACHE_DIR", cache):
+                got = usage._window_events(c, T0, {"claude": T0 + 7 * H})
+            self.assertEqual([T0 + n * H for n in (7, 8, 9)], [at for at, _ in got["claude"]])
+
+
+class ResetDayTest(unittest.TestCase):
+    def test_a_reset_on_another_day_shows_the_day(self):
+        pool = dict(name="claude", budget=1000, measured=True, used=100, level="ok", remaining=900, per_day_avg=10,
+                    over_day=None, projected_end=None, committed=0, over_committed=None, by_project=[])
+        now = datetime.now().astimezone()
+        for hours, expect_day in ((0, False), (30, True)):
+            end = now.replace(hour=12, minute=0, second=0, microsecond=0) + __import__("datetime").timedelta(hours=hours)
+            win = dict(hours=5, used=1, limit=None, start=now.isoformat(), resets_at=end.isoformat())
+            i18n.set_lang("en")
+            html = board.pool_row(SimpleNamespace(pools=(dict(pool, window=win),)))
+            shown = i18n.when(end.date())
+            self.assertEqual(expect_day, shown in html, (hours, shown))

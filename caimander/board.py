@@ -458,7 +458,8 @@ def pool_row(usage):
             if win["start"] is None:
                 lines.append('<p class="pf pw"><b>%s</b> %s</p>' % (t("pool.win"), t("pool.win_none")))
             else:
-                reset = datetime.fromisoformat(win["resets_at"]).astimezone().strftime("%H:%M")
+                end = datetime.fromisoformat(win["resets_at"]).astimezone()
+                reset = end.strftime("%H:%M") if end.date() == datetime.now().astimezone().date() else "%s %s" % (weekday_when(end.date()), end.strftime("%H:%M"))
                 if win["limit"]:
                     wp = round(win["used"] * 100 / win["limit"])
                     figs = "%s · <b>%d%%</b>" % (t("pool.win_figures", used=tok(win["used"]), limit=tok(win["limit"])), wp)

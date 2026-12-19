@@ -46,30 +46,57 @@ def update(data, config):
     return gather(data, config)[0]
 
 
-def _window_events(config, since):
-    """{pool: [(time, counted tokens)]} from this machine's ledger, for the pools that have a window (SPEC 12)."""
-    names = {p.name for p in config.pools if p.window_hours}
+WINDOW_TABLE = "CREATE TABLE IF NOT EXISTS pool_window (pool TEXT PRIMARY KEY, hours INT, start REAL)"
+
+
+def _window_events(config, floor, anchors=None):
+    """{pool: [(time, counted tokens)]} from this machine's ledger, for the pools that have a window (SPEC 12).
+
+    A pool with an anchor (where its last window began, kept from the scan before) is read from there; without one, from the
+    floor. Only the rows from the oldest start needed are asked for."""
+    anchors = anchors or {}
+    names = {p.name: anchors.get(p.name, floor) for p in config.pools if p.window_hours}
     if not names:
         return {}
     db = sqlite3.connect(os.path.join(os.path.expanduser(CACHE_DIR), "state.db"), timeout=60)
     try:
         events = {}
         for model, at, counted in db.execute("SELECT model, at, input + output + cache_write FROM entries WHERE at IS NOT NULL AND at >= ? AND (source != 'records' "
-                                  "OR agent NOT IN (SELECT agent FROM entries WHERE source != 'records'))", (since,)):
+                                  "OR agent NOT IN (SELECT agent FROM entries WHERE source != 'records'))", (min(names.values()),)):
             name = report.pool_of(model, config.pools)
-            if name in names and counted:
+            if name in names and counted and at >= names[name]:
                 events.setdefault(name, []).append((at, counted))
         return events
     finally:
         db.close()
 
 
-def _pools(totals, today, config):
+def _anchors(config, floor, save=None):
+    """{pool: start of its last window} kept in state.db: read it (save is None), or store `save` ({pool: start})."""
+    db = sqlite3.connect(os.path.join(os.path.expanduser(CACHE_DIR), "state.db"), timeout=60)
+    try:
+        db.execute(WINDOW_TABLE)
+        if save is not None:
+            hours = {p.name: p.window_hours for p in config.pools}
+            db.executemany("INSERT OR REPLACE INTO pool_window VALUES (?,?,?)", [(k, hours[k], v) for k, v in save.items()])
+            db.commit()
+            return save
+        hours = {p.name: p.window_hours for p in config.pools if p.window_hours}
+        return {k: v for k, h, v in db.execute("SELECT pool, hours, start FROM pool_window")
+                if hours.get(k) == h and v >= floor}  # a changed length, or a start older than the ledger keeps, is not carried on
+    finally:
+        db.close()
+
+
+def _pools(totals, today, config, now):
     """The pool table; a failure in it must not take the rest of the usage (and the board) down with it."""
     try:
-        now = datetime.now().timestamp()
+        floor = now - KEEP_DAYS * 86400
         try:
-            events = _window_events(config, now - KEEP_DAYS * 86400)
+            events = _window_events(config, floor, _anchors(config, floor))
+            starts = {p.name: report.last_window_start(events.get(p.name, ()), p.window_hours, now)
+                      for p in config.pools if p.window_hours}
+            _anchors(config, floor, {k: v for k, v in starts.items() if v is not None})
         except sqlite3.Error:  # the weekly numbers stay even when the windows cannot be read
             events = {}
         return report.pools_table(totals, today, config, events, now)
@@ -107,7 +134,7 @@ def gather(data, config, write=True):
         cards, newly = limits.card_table(config, summary, known), ()
     return summary._replace(
         worktrees_truncated=limits.directories_counted(config.project_paths)[1],
-        pools=_pools(totals, today, config),
+        pools=_pools(totals, today, config, data.at.timestamp()),
         invalid_lines=invalid + sum(m.get("bad", 0) for m in memo["files"].values()),
         truncated_files=truncated + sum(bool(m.get("truncated")) for m in memo["files"].values()),
         notes=notes, skills=skill_table, cards=cards, guard=config.guard.enabled, guard_stale=stale, new_agents=newly,
