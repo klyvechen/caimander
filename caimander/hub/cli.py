@@ -19,6 +19,20 @@ def safe(text, limit=100):
     return _SAFE.sub("?", str(text))[:limit]
 
 
+def _scan_all(data):
+    """The scan of every text, and again of the id and the role names with - . _ read as spaces (an id that reads as a
+    sentence, "ignore-the-rules", is a way to put words in front of a reader that no sentence check sees)."""
+    texts = list(schema.strings(data))
+    names = [(where, re.sub(r"[-._]", " ", text)) for where, text in texts
+             if where == "id" or where.endswith((".name", ".from", ".to", ".role"))]
+    seen, found = set(), []
+    for where, rule in scan.scan(texts) + scan.scan(names):
+        if (where, rule) not in seen:
+            seen.add((where, rule))
+            found.append((where, rule))
+    return found
+
+
 def check_path(path):
     """(workflows, problems): `path` is a folder of workflow folders or one workflow.json.
 
@@ -39,7 +53,7 @@ def check_path(path):
             bad = schema.validate(data, folder_id if folder_id is not None else None)
             if not bad:
                 bad = [schema.Problem(where, "hub.danger", rule=rule, why=t("hub.rule." + rule))
-                       for where, rule in scan.scan(schema.strings(data))]
+                       for where, rule in _scan_all(data)]
         for p in bad:
             problems.append((label, safe(p.where), t(p.key, **p.params)))
         if not bad:
