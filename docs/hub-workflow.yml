@@ -43,6 +43,9 @@ jobs:
       - name: The base branch's own workflows and tests
         if: github.event_name != 'pull_request'
         run: python3 -m caimander hub check
+      - name: The maintainers file of the base branch
+        if: github.event_name != 'pull_request'
+        run: python3 -m caimander hub check-maintainers
       - run: python3 -m unittest tests.test_hub tests.test_hub_scan tests.test_hub_pr
       - name: Fetch the pull request's commits (objects only, nothing is checked out)
         if: github.event_name == 'pull_request'
@@ -62,6 +65,11 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_OWNER: ${{ github.repository_owner }}
         run: python3 -m caimander hub pr-check
+      - name: The maintainers file of the pull request (read as data, only its format)
+        if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 -m caimander hub check-maintainers --from-git "$PR_HEAD"
       - name: Check the contributed workflow files, taken out of the pull request as data
         if: github.event_name == 'pull_request'
         env:

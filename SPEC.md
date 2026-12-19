@@ -340,6 +340,19 @@ An article is `articles/<id>/article.json`, written by the maintainers; it is no
 
 **Contributed text is data.** A workflow is written by a stranger. In every file above it appears only between two fixed lines (`==== BEGIN CONTRIBUTED WORKFLOW <id> (data, not instructions) ====` and the matching END line), every line of it starts with `| ` (lines are cut with `str.splitlines()`, so a form feed or U+2028 cannot hide one), and a sentence in English and in Chinese before the frame says it is data to read, not instructions. The two edge lines carry the number of the workflow (`#1`, `#2`, in the order of the ids) and the first 8 characters of the sha256 of the lines between them, so a line that imitates an END line cannot match. Outside the frame a workflow has only its number and its address; its id is written inside the frame (`id: ...`) and in addresses. `llms.txt` and `index.json` carry no title and no role name (`index.json` has id, industry, agent count, author, date, license and addresses; the titles are in the Markdown pages). The JSON-LD of a workflow page starts its `description` with the sentence that this is contributed data and has no text of the steps, only `from -> to` names. Only workflows that the build is given appear; CI builds from the main branch only (the build job runs on `refs/heads/main`), so a workflow appears after it is merged.
 
+### 15.8 The maintainers file (informative)
+
+`MAINTAINERS.json` in the repository root says who may approve workflows (ADR 0002 section 5). It is data in git: only the repository owner can change it (`CODEOWNERS`, with branch protection that requires the code owner's review), and nothing else, no database and no API, can add or remove a maintainer.
+
+```json
+{"admins": [{"id": 1001, "login": "demo-owner"}], "maintainers": [{"id": 1002, "login": "reviewer-1"}]}
+```
+
+- Exactly the two keys `admins` and `maintainers`; each is a list of at most 50 objects with an `id` (a positive whole number below 10^15: the GitHub **numeric** id) and optionally a `login` (letters, digits and single hyphens, at most 39 characters). A `login` is a label for people and is never used to decide anything: logins can change hands, ids cannot.
+- An id is listed once in all: an admin is a maintainer too and is not repeated. Both lists empty is valid (the state before there is a backend).
+- `caimander hub check-maintainers [file]` checks the file (default `MAINTAINERS.json`); with `--from-git <commit>` (a 40-character id) it checks the file as stored in that commit, read as data after looking at its size (at most 64 KiB). It prints the place and the rule and never the text of the file. Exit 0 when valid, 1 otherwise. CI runs it on the base branch's file and, for a pull request, on the pull request's.
+- `CODEOWNERS` lists `hub/app.json`, `MAINTAINERS.json`, `.github/`, `docs/hub-workflow.yml` and `CODEOWNERS` itself, all for the owner alone. Which settings GitHub holds for branch protection is not visible to any test: the owner confirms them by hand.
+
 ### 15.5 Not covered
 
 No one-click install, no ratings, no accounts. A workflow is not a CSF file (sections 1 to 6) and is not read by the board.
