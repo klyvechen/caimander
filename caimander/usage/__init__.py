@@ -212,7 +212,7 @@ def _update(data, config, cache, path):
         if memo.get("codex_places") != places:  # once per change of folders: sessions that had no project get one
             codex.forget(memo["files"])
             memo["codex_places"] = places
-        _remember_tasks(memo, data.agents, known, config.machine, oldest)
+        _remember_tasks(memo, data.agents, known, config.machine, oldest, agent_project)
         commits.refresh(memo, config.project_paths, data.at.timestamp(), data.at.timestamp() - KEEP_DAYS * 86400)
         _read(db, memo, config, agent_project, data.at, oldest)
         db.execute("DELETE FROM entries WHERE day < ?", (oldest.isoformat(),))
@@ -305,7 +305,7 @@ def _totals(db, machine, agent_project, commit_index):
     return totals
 
 
-def _remember_tasks(state, agents, known, machine, oldest):
+def _remember_tasks(state, agents, known, machine, oldest, agent_project):
     """Task ids per project (for branch names) and when each agent's doing cards changed."""
     for p in known:
         ids = set(state["features"].get(p.name, []))
@@ -315,12 +315,16 @@ def _remember_tasks(state, agents, known, machine, oldest):
         if a.error or a.updated is None or a.machine != machine:  # no file: herdr state only (M10)
             continue
         doing = sorted((t["id"] or "") for t in a.tasks if t["status"] == "doing")
+        project = agent_project.get(a.agent, a.project)  # the place events are put in (the user's mapping wins)
+        ids = set(state["features"].get(project, []))
+        ids.update(i for i in doing if i)  # its own card is known there even when the status file says another project
+        state["features"][project] = sorted(ids)
         history = state["doing"].setdefault(a.agent, [])
         when = a.updated.timestamp()
         # shortcut: changes between two reads are missed; read more often to catch them.
-        if not history or (history[-1][1] != doing and when > history[-1][0]):
-            history.append([when, doing])
-        cut = [i for i, (t, _) in enumerate(history) if date.fromtimestamp(t) < oldest]
+        if not history or (history[-1][1:] != [doing, project] and when > history[-1][0]):
+            history.append([when, doing, project])  # older entries have no project: they count for any
+        cut = [i for i, entry in enumerate(history) if date.fromtimestamp(entry[0]) < oldest]
         del history[:max(cut, default=0)]  # keep the last one before the cut: it still applies
 
 
@@ -331,11 +335,13 @@ def _feature(state, project, event):
         if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(task_id), branch):
             return task_id
     doing = None
-    for when, ids in state["doing"].get(event.agent, []):
+    for when, ids, *scope in state["doing"].get(event.agent, []):
         if when > event.when.timestamp():
             break
-        doing = ids
-    return doing[0] if doing and len(doing) == 1 and doing[0] else None
+        doing = ids if not scope or scope[0] == project else None  # the card of another project is not this work
+    if doing and len(doing) == 1 and doing[0] in state["features"].get(project, []):
+        return doing[0]
+    return None
 
 
 def _summary(totals, today, known, shared, machines_read):

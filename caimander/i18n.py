@@ -82,7 +82,7 @@ EN = {
     "col.updated": "Updated", "col.status": "Status", "col.title": "Title and description",
     "file.ok": "OK", "file.stale": "Stale", "file.legacy": "legacy",
     # sources
-    "source.unreachable": "Can't read {machine}", "source.no_states": "No agent states from {machine}",
+    "source.unreachable": "Can't read {machine}", "source.dirs_unreadable": "{machine}: {n} status folder(s) cannot be read", "source.no_states": "No agent states from {machine}",
     "remote.no_tokens": "No token data from {machine} yet",
     "remote.old_tokens": "Token data from {machine} is as of {time}",
     # cli and server
@@ -301,7 +301,7 @@ ZH = {
     "col.agent": "agent", "col.machine": "機器", "col.state": "狀態", "col.file": "進度檔",
     "col.updated": "最後更新", "col.status": "狀態", "col.title": "完整標題與描述",
     "file.ok": "正常", "file.stale": "過期", "file.legacy": "舊版",
-    "source.unreachable": "讀不到 {machine}", "source.no_states": "{machine} 的 agent 狀態無法取得",
+    "source.unreachable": "讀不到 {machine}", "source.dirs_unreadable": "{machine} 有 {n} 個狀態目錄無法讀取", "source.no_states": "{machine} 的 agent 狀態無法取得",
     "remote.no_tokens": "{machine} 的 token 還讀不到",
     "remote.old_tokens": "{machine} 的 token 資料停在 {time}",
     "cli.error": "錯誤：{message}",
