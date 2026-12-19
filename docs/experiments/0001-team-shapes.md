@@ -128,7 +128,7 @@ Neither block says anything about taste in colour or style.
 
 ## 5. Hidden tests: isolation, custody, and what is published
 
-- **What there is.** `public_tests.py` (15 tests, in this repository). The hidden tests (about 130 tests in several files) and the reference program that proves the tests are right (they all pass on it, and mutated copies of it are caught) are
+- **What there is.** `public_tests.py` (15 tests, in this repository). The hidden tests (about 190 tests in several files) and the reference program that proves the tests are right (they all pass on it, and mutated copies of it are caught) are
   kept **out of the groups' reach**.
 - **Why a mode or a hash is not enough.** The groups' agents, if they ran as the user's own account, could read every file that account can read: the user's home folder, other agents' transcripts, anything the account's
   `ssh` keys reach. A hash in the repository proves what the tests were, but does not hide them.

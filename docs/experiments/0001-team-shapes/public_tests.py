@@ -4,7 +4,7 @@
     python3 public_tests.py [--stage=1,2] -- python3 roommeter.py [--verbose]
 
 Prints one FAIL line per failed test and, last, `PASS n/15` (`--stage=1` runs the five of part 1 only). The real check has about a
-hundred and thirty more tests that nobody sees; these fifteen only tell you that the basics are in place.
+hundred and ninety more tests that nobody sees; these fifteen only tell you that the basics are in place.
 """
 import os
 import sys
