@@ -296,18 +296,27 @@ def build_list(arts, L, templates, base):
 
 
 def pages(arts, templates_dir, repo, base):
-    """({relative path: page text}, {relative path: date}) for every article and the two list pages."""
-    out, dated = {}, {}
+    """({relative path: page text}, {relative path: date}, {paths to leave out of the sitemap}) for every article and the two
+    list pages. A page of made-up numbers (sample) is noindex and not in the sitemap; neither is the list when every article is one."""
+    out, dated, skip = {}, {}, set()
     if not arts:
-        return out, dated
+        return out, dated, skip
+    all_sample = all(d["sample"] for d in arts)
     for L, prefix in LANGS:
         try:
             templates = _templates(templates_dir, L)
             out[prefix + "articles/index.html"] = build_list(arts, L, templates, base)
+            if all_sample:
+                out[prefix + "articles/index.html"] = out[prefix + "articles/index.html"].replace(
+                    "</head>", '<meta name="robots" content="noindex">\n</head>', 1)
+                skip.add(prefix + "articles/index.html")
             for d in arts:
                 rel = "%sarticles/%s/index.html" % (prefix, d["id"])
                 out[rel] = build_page(d, L, templates, repo, base)
                 dated[rel] = d["updated"]
+                if d["sample"]:
+                    skip.add(rel)
+                    del dated[rel]
         except (KeyError, TypeError, ValueError, IndexError, AttributeError, ZeroDivisionError):
             raise BuildError(i18n.t("hub.article_bad", name="*"))
-    return out, dated
+    return out, dated, skip

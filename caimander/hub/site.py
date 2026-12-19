@@ -155,14 +155,14 @@ def list_page(workflows, key, lang, templates, repo, base):
     })
 
 
-def sitemap(out, base, dated):
+def sitemap(out, base, dated, skip=()):
     """sitemap.xml over every .html under out except the templates and 404.html, with the other language where it exists."""
     rels = []
     for root, dirs, files in os.walk(out):
         dirs[:] = [d for d in dirs if d != "templates" and not os.path.islink(os.path.join(root, d))]
         for name in files:
             rel = os.path.relpath(os.path.join(root, name), out).replace(os.sep, "/")
-            if name.endswith(".html") and rel != "404.html" and not os.path.islink(os.path.join(root, name)):
+            if name.endswith(".html") and rel != "404.html" and rel not in skip and not os.path.islink(os.path.join(root, name)):
                 rels.append(rel)
     rels = sorted(rels)
     have = set(rels)
@@ -207,7 +207,7 @@ def build(workflows, out, templates_dir, repo, base, article_list=()):
             pages[rel] = flow_page(w, key, lang, templates, repo, base)
             dated[rel] = w["updated"]
     from . import articles  # here: articles imports names from this module
-    more, more_dated = articles.pages(sorted(article_list, key=lambda a: a["id"]), templates_dir, repo, base)
+    more, more_dated, skip = articles.pages(sorted(article_list, key=lambda a: a["id"]), templates_dir, repo, base)
     pages.update(more)
     dated.update(more_dated)
     for prefix in ("", "zh/"):
@@ -224,7 +224,7 @@ def build(workflows, out, templates_dir, repo, base, article_list=()):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
-            f.write(sitemap(out, base, dated))
+            f.write(sitemap(out, base, dated, skip))
     except (OSError, UnicodeError):  # a fixed message: the error text could carry a path or a piece of a workflow
         raise BuildError(i18n.t("hub.write_failed"))
     return len(pages)

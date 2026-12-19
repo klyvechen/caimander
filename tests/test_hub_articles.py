@@ -60,9 +60,30 @@ class BuildTest(Case):
         self.assertIn("https://github.com/acme/demo/discussions?discussions_q=roommeter", en)
         smap = self.page(out, "sitemap.xml")
         for rel in ("articles/", "articles/roommeter/", "zh/articles/", "zh/articles/roommeter/"):
+            self.assertNotIn("<loc>%s/%s</loc>" % (BASE, rel), smap)  # the article is made-up numbers: noindex, not in the sitemap
+        self.assertIn('<meta name="robots" content="noindex">', self.page(out, "articles/index.html"))
+
+    def test_a_real_article_is_in_the_sitemap_with_the_other_language_and_a_date(self):
+        data = sample()
+        data["sample"] = False
+        smap = self.page(self.build(data), "sitemap.xml")
+        for rel in ("articles/", "articles/roommeter/", "zh/articles/", "zh/articles/roommeter/"):
             self.assertIn("<loc>%s/%s</loc>" % (BASE, rel), smap)
         self.assertIn('hreflang="zh-Hant" href="%s/zh/articles/roommeter/"' % BASE, smap)
         self.assertRegex(smap, r"<loc>%s/articles/roommeter/</loc>\n<lastmod>\d{4}-\d{2}-\d{2}</lastmod>" % re.escape(BASE))
+        self.assertNotIn("noindex", self.page(self.build(data), "articles/index.html"))
+
+    def test_a_list_with_one_real_article_among_samples_stays_indexed(self):
+        other = sample()
+        other["id"], other["sample"] = "second", False
+        self.write(other)
+        self.write(sample())
+        out = os.path.join(self.tmp, "site")
+        site.build([], out, TEMPLATES, REPO, BASE, articles.load(os.path.join(self.tmp, "articles")))
+        smap = self.page(out, "sitemap.xml")
+        self.assertIn("<loc>%s/articles/</loc>" % BASE, smap)
+        self.assertIn("<loc>%s/articles/second/</loc>" % BASE, smap)
+        self.assertNotIn("<loc>%s/articles/roommeter/</loc>" % BASE, smap)
 
     def test_json_ld_is_an_article_and_the_list_an_item_list(self):
         out = self.build(sample())
