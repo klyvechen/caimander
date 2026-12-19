@@ -61,7 +61,7 @@ def common_meter_and_the_odd_yuan():
         totals = {t["tenant_id"]: t["total"] for t in doc["bill"]["tenants"]}
         # the 1 yuan of the common meter is split in two: the odd yuan goes to the lower tenant id
         assert totals == {tenants[0]["id"]: 11, tenants[1]["id"]: 20}, "totals: %r" % totals
-        assert doc["bill"]["total"] == 31 and doc["bill"]["owner_absorbed"] == 0, "bill: %r" % doc["bill"]
+        assert doc["bill"]["total"] == 31 and doc["bill"]["landlord_absorbed"] == 0, "bill: %r" % doc["bill"]
 
 
 @test("stage1")
@@ -75,7 +75,7 @@ def decreasing_reading_and_rollover():
                                                                    "readings": [reading(m, 50, 40)]})
         assert status == 422 and doc["error"] == "reading_decreased" and doc["message"], "decreasing: %s %r" % (status, doc)
         doc = period(c, gid, "2031-01-01", "2031-01-31", rid, [reading(m, 50, 40, rollover=True)])
-        assert doc["bill"]["meters"][0]["usage"] == 9990, "9999 -> 0 -> 40 from 50 is 9990: %r" % doc["bill"]["meters"][0]["usage"]
+        assert doc["bill"]["meters"][0]["usage"] == "9990.00", "9999 -> 0 -> 40 from 50 is 9990: %r" % doc["bill"]["meters"][0]["usage"]
 
 
 @test("stage1")
