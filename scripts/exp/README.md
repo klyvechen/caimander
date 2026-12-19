@@ -28,6 +28,7 @@ Limits per run: 50 million tokens (input + output + cache write, counted from th
   normal holds the start back and checks again every `--gate-interval` (120 s). Runs that are going are never stopped.
   Each hold is one line on stdout and one entry in `summary.json` under `_waits` (time, run, free swap in MB, level; no other text).
   `--start-gap` (10 s) is the pause after each start. Where the values cannot be read (not macOS) nothing is held back.
+- A file `STOP-<run name>` (for example `STOP-C-2`) in the control folder stops only that run (STOPPED); the others go on. `STOP` still stops everything.
 - `--first-run K` numbers the runs from K (`A-K` to `A-<runs-per-group>`); with `--only-runs` all of them are one batch, so the
   second batch can start alone: `run-all.sh --first-run 2 --only-runs`. An existing `summary.json` is kept and added to. An empty
   run folder left by an earlier failed start is reused; a folder with files in it is still refused.

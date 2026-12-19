@@ -215,6 +215,10 @@ class Control:
     def stopped(self):
         return os.path.exists(self.stop_file)
 
+    def run_stopped(self, name):
+        """STOP or a file STOP-<run name> (STOP-C-2) in the control folder: that one run ends as STOPPED, the others go on."""
+        return self.stopped() or os.path.exists(os.path.join(os.path.dirname(self.stop_file), "STOP-" + name))
+
     def kill_all(self):
         with self.lock:
             procs = list(self.live.values())
@@ -272,7 +276,7 @@ def run_one(control, group, number, results):
         write_json(path, record)
         begun = time.time()
         for stage in STAGES:
-            if control.stopped():
+            if control.run_stopped(name):
                 reason = "STOPPED"
                 break
             if stage > 1:  # the next part is not in the folder before this moment
@@ -291,7 +295,7 @@ def run_one(control, group, number, results):
             last_check, ended = 0.0, None
             while proc.poll() is None:
                 time.sleep(args.tick)
-                if control.stopped():
+                if control.run_stopped(name):
                     ended = "STOPPED"
                 elif time.time() - begun > args.wall:
                     ended = "WALL_LIMIT"

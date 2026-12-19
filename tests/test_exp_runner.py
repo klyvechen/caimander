@@ -254,6 +254,26 @@ class LoadTest(Base):
             self.assertTrue({"A-1", "B-1", "C-1", "A-2", "B-2", "C-2"} <= set(json.load(f)))
 
 
+class OneRunStopTest(Base):
+    def test_a_file_named_for_one_run_stops_only_that_run(self):
+        real = runner.run_one
+
+        def late(control, group, number, results):
+            if (group, number) == ("C", 1):  # the file turns up while the run is going
+                threading.Timer(0.1, lambda: open(os.path.join(self.control, "STOP-C-1"), "w").close()).start()
+            real(control, group, number, results)
+        with mock.patch.object(runner, "run_one", late), mock.patch.dict(os.environ, {"EXP_FAKE_SLEEP": "1"}):
+            self.go("--runs-per-group", "1")
+        ends = {n: self.record(n)["end_reason"] for n in ("A-1", "B-1", "C-1")}
+        self.assertEqual({"A-1": "COMPLETE", "B-1": "COMPLETE", "C-1": "STOPPED"}, ends)
+
+    def test_a_run_whose_file_is_there_before_it_starts_is_stopped_at_once(self):
+        open(os.path.join(self.control, "STOP-B-1"), "w").close()
+        self.go("--runs-per-group", "1")
+        self.assertEqual("STOPPED", self.record("B-1")["end_reason"])
+        self.assertEqual("COMPLETE", self.record("A-1")["end_reason"])
+
+
 class ProbeTest(unittest.TestCase):
     def test_reads_free_swap_and_the_pressure_word(self):
         outs = iter(["total = 14336.00M  used = 13302.44M  free = 1.50G  (encrypted)\n", "4\n"])
