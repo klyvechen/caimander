@@ -398,6 +398,20 @@ def follow_one(conn, cfg, api, tok, row, pull, now):
 def reconcile(conn, cfg, api, tok, now):
     """One look at the bot's open pull requests (one list) against the submissions that are `pr_open`: each submission is followed;
     an open pull request of the bot that no submission has is closed and its branch deleted. Returns how many submissions ended."""
+    was_due = conn.execute("SELECT due FROM stray_check").fetchone()[0] == 1
+    conn.execute("UPDATE stray_check SET due = 0")        # cleared first: a deletion during this look sets it again, and it is not lost
+    try:
+        done, complete = _reconcile(conn, cfg, api, tok, now)
+    except BaseException:
+        if was_due:
+            conn.execute("UPDATE stray_check SET due = 1")         # not finished: the next round looks again
+        raise
+    if was_due and not complete:
+        conn.execute("UPDATE stray_check SET due = 1")             # a partial list proves nothing about strays: look again
+    return done
+
+
+def _reconcile(conn, cfg, api, tok, now):
     fork_token, repo_token = tok
     listed, complete = _pages(api, "/repos/%s/pulls?state=open" % cfg.repo, repo_token)
     ours = {p["number"]: p for p in listed if isinstance(p, dict) and (p.get("user") or {}).get("id") == cfg.bot_user_id}
@@ -414,8 +428,7 @@ def reconcile(conn, cfg, api, tok, now):
             if number not in known and HUB_BRANCH.fullmatch(str((pull.get("head") or {}).get("ref", ""))):
                 close_pull(cfg, api, repo_token, number)
                 delete_branch(cfg, api, fork_token, pull["head"]["ref"])
-        conn.execute("UPDATE stray_check SET due = 0")        # only when every stray was dealt with (a failure above leaves it due)
-    return done
+    return done, complete
 
 
 def run_once(conn, cfg, now, api=None, poll=True):
