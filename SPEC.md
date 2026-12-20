@@ -372,6 +372,7 @@ Read from environment variables only; no secret and no host name is in the repos
 | `HUB_DB_PATH` | the SQLite file | required |
 | `HUB_ADDRESS_KEY` | the secret of the daily address hash (16.10) | required, at least 32 characters |
 | `HUB_ID_HASH_KEY` | the secret of the hash of a GitHub numeric id, used for blocks and the deletion list (16.12). **It is never rotated** (a new one would unblock everybody), so it is not the address key and may not equal it | required with the sign-in settings, at least 32 characters |
+| `HUB_MIN_ACCOUNT_DAYS` | the least age of the GitHub account that may make a draft or submit (16.15) | optional, 0 to 3650, default 7 |
 | `HUB_APPENDER_SOCKET` | the local socket of the appender (16.13), an absolute path | optional; without it a block or an approval cannot be made (fail closed) |
 | `HUB_DB_PATH`, `HUB_ID_HASH_KEY`, `HUB_APPENDER_SOCKET`, `HUB_ADMIN_SOCKET`, `HUB_ADMIN_HOST`, `HUB_ADMIN_HEADER`, `HUB_ADMIN_OPERATORS`, optional `HUB_ADMIN_GROUP` | the admin program only (16.14), **and nothing else**: it reads no sign-in setting and no address key. The socket it listens on (absolute, at most 100 characters), the one name it answers to (`Host`), the header the tailnet proxy sets, the list `identity:number,...`, and the system group the socket is given | all needed except the group |
 | `HUB_HOST` | where to listen | default `127.0.0.1`; only this machine (`127.0.0.1`, any `127.x.x.x`, `localhost`) is accepted until the launch checklist of the plan is done: **the service binds no public address**. IPv6 (`::1`) is refused because the local server speaks IPv4 only |
@@ -400,6 +401,13 @@ Every answer is JSON with `Content-Type: application/json`, `Cache-Control: no-s
 | `unauthorized` | 401 | no session, an unknown one, or one that is over |
 | `bad_origin` | 403 | a state-changing call whose `Origin` is missing or is not the app's own (16.8); on the admin program an `Origin` that is not its own (16.14) |
 | `bad_host` | 400 | the admin program's `Host` is not its own name (16.14) |
+| `bad_workflow` | 422 | the body is not exactly `{"workflow": {...}}`, the workflow is not an object with a valid `id`, its id is not the one of the submission, or the file is over 64 KiB once written (16.15) |
+| `check_failed` | 422 | a submit whose file still has problems; the answer carries `error.problems` (16.15) |
+| `licence_required` | 422 | a submit without exactly the statement `CC-BY-4.0` (16.15) |
+| `notice_required` | 422 | a submit that does not name the current privacy-notice version (16.15) |
+| `id_taken` | 409 | the workflow id is in git, held by someone, in a submission, or already the caller's own: the same answer for every reason (16.15) |
+| `invalid_state` | 409 | the call is not allowed in the submission's state (16.15) |
+| `unchanged` | 409 | a returned submission sent again with the same content (16.15) |
 | `bad_csrf` | 403 | a state-changing call without the right `X-CSRF-Token` (16.8) |
 | `not_found` | 404 | no such route |
 | `method_not_allowed` | 405 | the route exists for other methods (`Allow` lists them) |
@@ -549,3 +557,49 @@ Each line also carries `at`, `by`, a number `seq` that starts at 1 and `prev`, t
 A body with a field more or less than listed, a number written as text or as `true`, or a reason outside `spam`, `abuse`, `other` is `400 bad_json`. No route lists, reads or returns a submission's text. An audit target is a kind and a number, or exactly `idhash:<12 hex>` (a block) or `approval:<12 hex>` (a lookup) with the first 12 hex characters of a hash (a prefix that finds a row without naming anyone), never text (16.12).
 
 **The approval lookup answers from the off-machine record only.** The program asks the appender (16.13) one read-only question, `{"find": "<64 hex>"}`; the appender reads its own file and answers `{"approvals", "total", "skipped", "chain"}`: the **newest 20** approvals of that hash (the approving maintainer's numeric id, the submission number, the workflow slug, the time), **how many there are in all**, how many lines of the file **could not be read** (counted and skipped, never an error), and **whether the whole file is in order** (`verify`). The admin answer adds `found` (`total` above 0). **The database is never consulted**, so a database edited by hand to say `approved` does not make a hash approved: `found: false`. If the appender does not answer, or answers with anything but this shape, or the system user asking is not listed under `find` in `HUB_APPENDER_WRITERS`, it is `503 record_unavailable`, never "not found". **Read `chain` before trusting the answer**: `false`, or `skipped` above 0, means the record is damaged and neither "found" nor "not found" can be trusted. The owner uses this before merging a pull request (SPEC 15.8). It proves a line was written, not that a person made the approval after a break-in of the web process (plan section 5, item 6; 16.13).
+
+### 16.15 Submissions and ownership
+
+**Routes** (all need a session; those that change something also the `Origin` and CSRF token of 16.8 and a JSON object body):
+
+| Route | Body | Does |
+|---|---|---|
+| `POST /api/submissions` | `{"workflow": {...}}` | makes a **draft** and reserves its id (`ctx.intake("draft")`); `201` |
+| `PUT /api/submissions/{id}` | `{"workflow": {...}}` | replaces a draft or a returned submission (it goes back to `draft`); the workflow's `id` must be the reserved one (`ctx.intake("edit")`) |
+| `POST /api/submissions/{id}/submit` | `{"licence": "CC-BY-4.0", "notice_version": "<current>"}` | `draft` to `pending` (`ctx.intake("submit")`) |
+| `POST /api/submissions/{id}/withdraw` | `{}` | to `withdrawn` from `draft`, `pending`, `returned`, `scan_failed` or `closed`; needs no intake guard, so it works while intake is paused |
+| `GET /api/submissions/{id}` | | one of the caller's own |
+| `GET /api/submissions` | | the caller's own, newest first, at most 100, without `problems` |
+
+The queue routes (`/api/queue/...`) come with the review queue; likes, favourites and search with their own slices.
+
+**What an answer holds.** Only fixed fields: `id`, `workflow_id`, `state`, `content_hash`, `created`, `updated`, `licence_at`, `notice_version`, `problems`, and on one read `return_reason`. **No answer ever holds a piece of the submitted text, the draft included**: the form keeps its own copy to edit; reading a draft back is not offered. A problem is `{"where", "key", "message"}`: a place in the file (`roles[0].does.en`), the key of the message and the one-line message of `caimander hub check` (same wording, the service's language). An unknown field is reported with an empty place, so a name the writer chose is not echoed. The `problems` of a refused submit are in `error.problems`.
+
+**States and moves.** `draft`, `pending`, `returned`, `approved`, `pr_open`, `published`, `scan_failed`, `closed`, `withdrawn`. The only code that changes a state is `submissions.move`, which allows exactly:
+
+| From | To |
+|---|---|
+| `draft` | `pending`, `withdrawn` |
+| `pending` | `returned`, `approved`, `withdrawn` |
+| `returned` | `draft`, `withdrawn` |
+| `approved` | `pr_open`, `scan_failed`, `pending` (an edit after approval makes it pending again) |
+| `pr_open` | `published`, `closed` |
+| `scan_failed` | `draft`, `withdrawn` |
+| `closed` | `draft`, `withdrawn` |
+| `published`, `withdrawn` | nothing |
+
+Any other move is `409 invalid_state` (a test tries all 81 pairs). This part makes the moves of the owner (`draft` to `pending`, `returned` to `draft`, to `withdrawn`); the maintainers' moves come with the queue (approve, return) and the worker (the pull request).
+
+**On arrival.** The body is a JSON object with exactly the fields of the route. The workflow's `id` must match the id pattern of 15.1 or the answer is `bad_workflow` (nothing is stored). **`author` is set from the session's GitHub login**, whatever was sent. **`contributors` keeps only the submitter**: any other login is held back (`claimed`) for a maintainer to confirm in the queue and is not in the stored file. The stored bytes are the workflow written one way (JSON, two spaces, `ensure_ascii` off, a final newline; a lone surrogate stays as an escape), **at most 64 KiB**, and `content_hash` is the SHA-256 of exactly those bytes: what the queue will show and what approval will fix (ADR 0002 section 3). A draft may be saved with problems (they are listed); **submit checks the stored bytes again with today's rules** (format of 15.1, then the scan of 15.3, as the command does) and refuses with `check_failed` if any remain.
+
+**Licence and notice, by the API itself.** A submit must carry `"licence": "CC-BY-4.0"` (exactly, never assumed) and `"notice_version"` equal to the current version of the privacy notice (`1` until the notice is written, S12): otherwise `licence_required` / `notice_required`, a body with another field is `licence_required`. Success stores `licence_at`, `notice_version` and the same time in `consents`.
+
+**Account age.** `HUB_MIN_ACCOUNT_DAYS` (default 7): a GitHub account younger than that may neither make a draft nor submit (`account_too_new`). The creation date is read once at sign-in; a **missing or unreadable date is a refusal** with the same code (fail closed). Exactly the limit passes, one second short does not.
+
+**Ids and reservations.** An id is reserved for the user at the first draft for **30 days**; every change and the submit push it 30 days on; the worker deletes the rows that are over. An id is refused (`id_taken`, one answer for every reason, so nobody learns which) when it is in `workflow_owners` with no owner (it came from git: nobody may edit it here) or with another owner, is reserved by another user, or is in a live submission (`draft`, `pending`, `returned`, `approved`, `pr_open`, `scan_failed`), the caller's own included (they change that one). The owner of a published workflow (`workflow_owners.owner_github_id`) may make a new draft with that id: a change to their own file, by the same path. A maintainer marking an id as reserved comes with the queue slice.
+
+**Returned and unchanged.** When a submission is returned its hash is kept (`returned_hash`); a submit whose content hash equals it is `409 unchanged`: something must change first.
+
+**Others cannot see it.** Every route that names a submission looks it up **by id and owner together**: someone else's, one that does not exist and a value that is not a number all give the same `404 not_found`, byte for byte except the request id (a test compares them for every route and every state).
+
+**Limits on the real routes.** The guard of 16.12 and the row it allows are in one `BEGIN IMMEDIATE` on every route above, so twelve requests at once from one account get in at most 5 drafts or 3 pending, and twelve accounts at once into a queue with room for three get exactly three (three tests, each of which fails when the transaction is taken away). Pause, the block, the caps and the rate rules answer with their fixed codes on these routes.

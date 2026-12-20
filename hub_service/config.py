@@ -18,9 +18,10 @@ class ConfigError(Exception):
 
 class Config:
     def __init__(self, db_path, host, port, address_key, proxy_header=None, oauth=(None, None, None),
-                 github_url="https://github.com", github_api_url="https://api.github.com", id_hash_key=None, appender_socket=None):
+                 github_url="https://github.com", github_api_url="https://api.github.com", id_hash_key=None, appender_socket=None,
+                 min_account_days=7):
         self.db_path, self.host, self.port, self.address_key, self.proxy_header = db_path, host, port, address_key, proxy_header
-        self.id_hash_key, self.appender_socket = id_hash_key, appender_socket
+        self.id_hash_key, self.appender_socket, self.min_account_days = id_hash_key, appender_socket, min_account_days
         self.oauth_client_id, self.oauth_client_secret, self.oauth_redirect = oauth
         self.github_url, self.github_api_url = github_url, github_api_url
         parts = urllib.parse.urlsplit(self.oauth_redirect or "")
@@ -100,8 +101,11 @@ def load(env):
     sock = env.get("HUB_APPENDER_SOCKET", "")
     if sock and not os.path.isabs(sock):
         raise ConfigError("svc.config_path", "HUB_APPENDER_SOCKET")
+    days = env.get("HUB_MIN_ACCOUNT_DAYS", "7")
+    if not days.isascii() or not days.isdigit() or not 0 <= int(days) <= 3650:
+        raise ConfigError("svc.config_seconds_days", "HUB_MIN_ACCOUNT_DAYS")
     return Config(path, host, int(port), key, header or None, tuple(v or None for v in oauth), urls["HUB_GITHUB_URL"], urls["HUB_GITHUB_API_URL"],
-                  id_key or None, sock or None)
+                  id_key or None, sock or None, int(days))
 
 
 MAX_INTERVAL = 600              # a copy is believed 15 minutes (roles.MAX_AGE): one missed sync must not use it all up

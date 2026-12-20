@@ -13,7 +13,7 @@ from caimander import i18n
 from caimander.hub import maintainers
 from caimander.i18n import t
 
-from . import config, db, limits, log, roles
+from . import config, db, limits, log, roles, submissions
 
 
 class SyncError(Exception):
@@ -137,6 +137,7 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
                 log.logger.error("failure", exc_info=(type(error), None, None))
             if count % 12 == 0:
                 limits.prune(conn, now)              # about once a minute
+                submissions.release_expired(conn, now)
             count += 1
             sleep(5)                                 # looks every 5 seconds: a requested refresh does not wait for the interval
     except KeyboardInterrupt:

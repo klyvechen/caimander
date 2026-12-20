@@ -1,5 +1,5 @@
 """Sign-in, who am I, sign-out (SPEC 16.5)."""
-from . import auth, blocks, clock, github, roles
+from . import auth, blocks, clock, github, roles, submissions
 from .app import Raw, Reject, Route
 
 
@@ -87,4 +87,5 @@ ROUTES = {
     ("GET", "/api/me"): Route(me),
     ("POST", "/api/logout"): Route(logout),
     ("POST", "/api/logout-all"): Route(logout_all),
+    **submissions.ROUTES,
 }
