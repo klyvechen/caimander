@@ -87,7 +87,31 @@ ALTER TABLE submissions ADD COLUMN pr_retry INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE pr_notes (
   submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, kind TEXT NOT NULL, note_id INTEGER NOT NULL, github_id INTEGER NOT NULL,
   body TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (submission_id, kind, note_id));
+"""),
+    # The published workflows as the worker last read them from the files, and the search index over them (SPEC 16.18).
+    (10, """
+CREATE TABLE published (workflow_id TEXT PRIMARY KEY, title_en TEXT NOT NULL, title_zh TEXT NOT NULL, summary_en TEXT NOT NULL,
+  summary_zh TEXT NOT NULL, industry TEXT NOT NULL, agents INTEGER NOT NULL);
+CREATE VIRTUAL TABLE search_index USING fts5(workflow_id UNINDEXED, title, summary, roles, tokenize = 'unicode61 remove_diacritics 2');
+CREATE TABLE index_state (id INTEGER PRIMARY KEY CHECK (id = 1), fingerprint TEXT, built TEXT);
+INSERT INTO index_state (id) VALUES (1);
 """)]
+
+
+class Unsupported(Exception):
+    """This SQLite has no FTS5 with the tokenizer the search index needs (SQLite 3.27 or newer): the service does not start."""
+
+
+def check_support():
+    if sqlite3.sqlite_version_info < (3, 27, 0):
+        raise Unsupported()
+    probe = sqlite3.connect(":memory:")
+    try:
+        probe.execute("CREATE VIRTUAL TABLE t USING fts5(x, tokenize = 'unicode61 remove_diacritics 2')")
+    except sqlite3.Error:
+        raise Unsupported()
+    finally:
+        probe.close()
 
 
 class TooNew(Exception):
@@ -127,6 +151,7 @@ def immediate(conn):
 
 def migrate(conn):
     """Apply what is missing, in order, each in one transaction; safe to run again. Returns the versions applied now."""
+    check_support()
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
     done = {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}
     if done - {v for v, _ in MIGRATIONS}:

@@ -112,8 +112,9 @@ MAX_INTERVAL = 600              # a copy is believed 15 minutes (roles.MAX_AGE):
 
 
 class WorkerConfig:
-    def __init__(self, db_path, maintainers_url, interval, app=None):
+    def __init__(self, db_path, maintainers_url, interval, app=None, workflows_dir=None):
         self.db_path, self.maintainers_url, self.interval, self.app = db_path, maintainers_url, interval, app
+        self.workflows_dir = workflows_dir          # the `workflows/` folder the pages are built from; the search index is built from it
 
 
 class AppConfig:
@@ -186,7 +187,10 @@ def load_worker(env):
     every = env.get("HUB_SYNC_SECONDS", "300")
     if not every.isascii() or not every.isdigit() or not 30 <= int(every) <= MAX_INTERVAL:
         raise ConfigError("svc.config_seconds", "HUB_SYNC_SECONDS")
-    return WorkerConfig(path, url, int(every), _load_app(env))
+    folder = env.get("HUB_WORKFLOWS_DIR", "")
+    if folder and not os.path.isabs(folder):
+        raise ConfigError("svc.config_path", "HUB_WORKFLOWS_DIR")
+    return WorkerConfig(path, url, int(every), _load_app(env), folder or None)
 
 
 KINDS = ("approval", "deletion", "block", "unblock", "revoke")

@@ -288,7 +288,7 @@ class WorkerTest(RolesBase):
             self.assertEqual(name, caught.exception.name)
         cfg = config.load_worker({"HUB_DB_PATH": "x.db", "HUB_MAINTAINERS_URL": "https://example.org/MAINTAINERS.json", "HUB_ADDRESS_KEY": "k" * 32,
                                   "HUB_OAUTH_CLIENT_SECRET": "s" * 20})
-        self.assertEqual({"db_path", "maintainers_url", "interval", "app"}, set(vars(cfg)))
+        self.assertEqual({"db_path", "maintainers_url", "interval", "app", "workflows_dir"}, set(vars(cfg)))
         self.assertIsNone(cfg.app)                        # without the App settings the worker holds no key setting at all
         self.assertEqual(300, cfg.interval)
 

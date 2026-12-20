@@ -180,6 +180,9 @@ def main(env=None):
     except db.TooNew:
         print(t("svc.db_too_new"), file=sys.stderr)
         return 2
+    except db.Unsupported:
+        print(t("svc.db_no_fts5"), file=sys.stderr)
+        return 2
     finally:
         conn.close()
     log.setup(sys.stderr)
