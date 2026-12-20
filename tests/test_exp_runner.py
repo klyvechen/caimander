@@ -367,10 +367,20 @@ class ContinueTest(Base):
         self.assertGreater(r["tokens"], 50000000)
 
     def test_the_time_limit_holds_during_a_resume(self):
-        self.go("--runs-per-group", "1", "--groups", "A", "--wall", "1", env={
-            "EXP_FAKE_STOP_FIRST": "1", "EXP_FAKE_CONT_SLEEP": "20"})
+        """The clock of the runner jumps past the limit the moment the resume starts, so the test does not depend on how long a
+        process takes to start on a busy machine (a real 1 second limit was passed by the first leg under load: continues 0)."""
+        jump = [0.0]
+        real_time, real_popen = time.time, runner.subprocess.Popen
+
+        def spy(cmd, *a, **k):
+            if "-p" in cmd and runner.CONTINUE % 1 in cmd:
+                jump[0] = 100000.0
+            return real_popen(cmd, *a, **k)
+        with mock.patch.object(runner.time, "time", lambda: real_time() + jump[0]), mock.patch.object(runner.subprocess, "Popen", spy):
+            self.go("--runs-per-group", "1", "--groups", "A", "--wall", "600", env={"EXP_FAKE_STOP_FIRST": "1", "EXP_FAKE_CONT_SLEEP": "20"})
         r = self.record("A-1")
         self.assertEqual(("OVER_TIME", 1), (r["end_reason"], r["continues"]))
+        self.assertEqual(100000.0, jump[0])   # the resume really was started: the end came from the limit, not from a short first leg
 
     def test_run_json_names_the_runner_version(self):
         self.go("--runs-per-group", "1", "--groups", "A")
