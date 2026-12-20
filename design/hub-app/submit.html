@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Submit a workflow · caimander hub</title>
+<link rel="icon" href="../../site/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../site/assets/site.css">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
+<a class="mark" href="search.html"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2" height="6" rx="1" fill="#525f5c"/></svg>caimander hub</a>
+<span class="who">Signed in as<b>demo-author</b></span><a class="lang" href="zh-submit.html" hreflang="zh-Hant" lang="zh-Hant">中文</a>
+<nav aria-label="App"><ul><li><a href="search.html">Search</a></li><li><a href="submit.html" aria-current="page">Submit</a></li><li><a href="mine.html">Mine</a></li><li><a href="account.html">Account</a></li></ul></nav>
+</header></div><main id="main"><div class="band"><div class="wrap phead slim"><h1>Submit a workflow</h1><p>Draft it here, check it, then send it to a maintainer.</p></div></div>
+<div class="wrap app">
+<p class="lead">Everything here is written twice, in English and in Traditional Chinese. Nothing you type is public until a maintainer approves it.</p>
+<section class="errsum" role="alert" aria-labelledby="es" tabindex="-1"><h2 id="es">2 problems to fix before you can submit</h2><ul><li><a href="#f-roles-1-does-zh">Role 2, what it does (中文)</a>: is empty</li><li><a href="#f-cards-0-text-en">Card 1, text (English)</a>: has a link: name the site in words instead</li></ul><p class="hint">Your draft is saved. Fix these and press Submit again.</p></section>
+<form id="wf" class="app-form" novalidate data-api="/api/submissions">
+<fieldset class="fs"><legend>Basics</legend>
+<div class="row3">
+<div class="field"><label for="f-id">Workflow id</label><input type="text" class="mono" id="f-id" name="id" value="release-train" maxlength="48" aria-describedby="f-id-h" autocapitalize="off" spellcheck="false"><p class="hint" id="f-id-h">a-z, 0-9 and -. It becomes the address and cannot change after the first save.</p></div>
+<div class="field"><label for="f-industry">Field</label><select id="f-industry" name="industry"><option>software</option><option>design</option><option>research</option><option>content</option><option>support</option><option>operations</option><option>data</option><option>other</option></select></div>
+<div class="field"><label for="f-agents">Agents to start</label><input type="number" id="f-agents" name="agents" min="1" max="50" value="4"></div>
+</div>
+<div class="pair"><div class="field"><label for="f-title-en">Title <small lang="en">English</small></label><input type="text" id="f-title-en" name="title.en" maxlength="60" aria-describedby="f-title-en-c" value="Release train for a small web team"><p class="count" id="f-title-en-c">34 / 60</p></div><div class="field"><label for="f-title-zh">Title <small lang="zh-Hant">中文</small></label><input type="text" id="f-title-zh" name="title.zh" maxlength="60" aria-describedby="f-title-zh-c" value="小型網頁團隊的發版列車"><p class="count" id="f-title-zh-c">11 / 60</p></div></div>
+<div class="pair"><div class="field"><label for="f-summary-en">Summary <small lang="en">English</small></label><textarea id="f-summary-en" name="summary.en" maxlength="160" aria-describedby="f-summary-en-c">Four agents ship a weekly release: plan, build, check, then a human says go.</textarea><p class="count" id="f-summary-en-c">76 / 160</p></div><div class="field"><label for="f-summary-zh">Summary <small lang="zh-Hant">中文</small></label><textarea id="f-summary-zh" name="summary.zh" maxlength="160" aria-describedby="f-summary-zh-c">四個 agent 每週發一次版：規劃、實作、檢查，最後由人決定要不要上線。</textarea><p class="count" id="f-summary-zh-c">37 / 160</p></div></div>
+<p class="hint">The author is you: the hub writes your GitHub login when you submit. There is no author field.</p>
+</fieldset>
+
+<fieldset class="fs"><legend>Roles, in handoff order</legend>
+<ol class="rep">
+<li><div class="rh"><b>Role</b><button type="button" class="link">Remove</button></div>
+<div class="field"><label for="f-roles-0-name">Role name</label><input type="text" class="mono" id="f-roles-0-name" value="demo-pm" autocapitalize="off" spellcheck="false"></div>
+<div class="pair"><div class="field"><label for="f-roles-0-does-en">What it does <small lang="en">English</small></label><textarea id="f-roles-0-does-en" name="roles.0.does.en" maxlength="300" aria-describedby="f-roles-0-does-en-c">Cuts the week&#x27;s cards and decides what goes in.</textarea><p class="count" id="f-roles-0-does-en-c">47 / 300</p></div><div class="field"><label for="f-roles-0-does-zh">What it does <small lang="zh-Hant">中文</small></label><textarea id="f-roles-0-does-zh" name="roles.0.does.zh" maxlength="300" aria-describedby="f-roles-0-does-zh-c">切本週的卡片，決定哪些要放進這次發版。</textarea><p class="count" id="f-roles-0-does-zh-c">19 / 300</p></div></div></li>
+<li><div class="rh"><b>Role</b><button type="button" class="link">Remove</button></div>
+<div class="field"><label for="f-roles-1-name">Role name</label><input type="text" class="mono" id="f-roles-1-name" value="demo-dev" autocapitalize="off" spellcheck="false"></div>
+<div class="pair"><div class="field"><label for="f-roles-1-does-en">What it does <small lang="en">English</small></label><textarea id="f-roles-1-does-en" name="roles.1.does.en" maxlength="300" aria-describedby="f-roles-1-does-en-c">Builds each card on its own branch.</textarea><p class="count" id="f-roles-1-does-en-c">35 / 300</p></div><div class="field bad"><label for="f-roles-1-does-zh">What it does <small lang="zh-Hant">中文</small></label><textarea id="f-roles-1-does-zh" name="roles.1.does.zh" maxlength="300" aria-describedby="f-roles-1-does-zh-c f-roles-1-does-zh-e"></textarea><p class="ferr" id="f-roles-1-does-zh-e">Is empty</p><p class="count" id="f-roles-1-does-zh-c">0 / 300</p></div></div></li>
+</ol>
+<div class="acts2"><button type="button" class="btn out sm">Add a role</button><span class="hint">1 to 12 roles</span></div>
+</fieldset>
+
+<fieldset class="fs"><legend>Handoffs</legend>
+<ol class="rep"><li><div class="rh"><b>Handoff</b><button type="button" class="link">Remove</button></div>
+<div class="pair"><div class="field"><label for="f-handoff-0-from">From</label><select id="f-handoff-0-from"><option>demo-pm</option><option>demo-dev</option></select></div>
+<div class="field"><label for="f-handoff-0-to">To</label><select id="f-handoff-0-to"><option>demo-dev</option><option>demo-pm</option></select></div></div>
+<div class="pair"><div class="field"><label for="f-handoff-0-text-en">Handoff, one sentence <small lang="en">English</small></label><input type="text" id="f-handoff-0-text-en" name="handoff.0.text.en" maxlength="200" aria-describedby="f-handoff-0-text-en-c" value="demo-pm hands demo-dev the cards for this week."><p class="count" id="f-handoff-0-text-en-c">47 / 200</p></div><div class="field"><label for="f-handoff-0-text-zh">Handoff, one sentence <small lang="zh-Hant">中文</small></label><input type="text" id="f-handoff-0-text-zh" name="handoff.0.text.zh" maxlength="200" aria-describedby="f-handoff-0-text-zh-c" value="demo-pm 把本週的卡片交給 demo-dev。"><p class="count" id="f-handoff-0-text-zh-c">26 / 200</p></div></div></li></ol>
+<div class="acts2"><button type="button" class="btn out sm">Add a handoff</button><span class="hint">1 to 24 handoffs</span></div>
+</fieldset>
+
+<fieldset class="fs"><legend>Cards people can paste (optional)</legend>
+<ol class="rep"><li><div class="rh"><b>Card</b><button type="button" class="link">Remove</button></div>
+<div class="field"><label for="f-cards-0-role">For role</label><select id="f-cards-0-role"><option>demo-dev</option><option>demo-pm</option></select></div>
+<div class="pair"><div class="field"><label for="f-cards-0-title-en">Card title <small lang="en">English</small></label><input type="text" id="f-cards-0-title-en" name="cards.0.title.en" maxlength="80" aria-describedby="f-cards-0-title-en-c" value="Build the card on its own branch"><p class="count" id="f-cards-0-title-en-c">32 / 80</p></div><div class="field"><label for="f-cards-0-title-zh">Card title <small lang="zh-Hant">中文</small></label><input type="text" id="f-cards-0-title-zh" name="cards.0.title.zh" maxlength="80" aria-describedby="f-cards-0-title-zh-c" value="在自己的分支做這張卡"><p class="count" id="f-cards-0-title-zh-c">10 / 80</p></div></div>
+<div class="pair"><div class="field bad"><label for="f-cards-0-text-en">Card text, plain text <small lang="en">English</small></label><textarea id="f-cards-0-text-en" name="cards.0.text.en" maxlength="2000" aria-describedby="f-cards-0-text-en-c f-cards-0-text-en-e">Open feat/&lt;card id&gt; from main. See https://example.com for the steps.</textarea><p class="ferr" id="f-cards-0-text-en-e">Has a link: name the site in words instead</p><p class="count" id="f-cards-0-text-en-c">69 / 2000</p></div><div class="field"><label for="f-cards-0-text-zh">Card text, plain text <small lang="zh-Hant">中文</small></label><textarea id="f-cards-0-text-zh" name="cards.0.text.zh" maxlength="2000" aria-describedby="f-cards-0-text-zh-c">從 main 開 feat/&lt;卡片代號&gt;。做完回報 PM。</textarea><p class="count" id="f-cards-0-text-zh-c">29 / 2000</p></div></div></li></ol>
+<div class="acts2"><button type="button" class="btn out sm">Add a card</button><span class="hint">0 to 12 cards</span></div>
+</fieldset>
+
+<fieldset class="fs"><legend>Others who helped (optional)</legend>
+<div class="field"><label for="f-contrib">GitHub logins, one per line</label><textarea id="f-contrib" aria-describedby="f-contrib-h">demo-helper</textarea>
+<p class="hint" id="f-contrib-h">A maintainer checks with each person before their name is added. Until then only you are listed.</p></div>
+</fieldset>
+
+<div class="acts2"><button type="submit" class="btn out" name="save">Save draft</button><span class="hint">Saved 14:02. Only you can see a draft.</span></div>
+
+<section class="stmt" aria-labelledby="before"><h2 id="before">Before you submit</h2>
+<label class="chk"><input type="checkbox" name="licence" value="CC-BY-4.0" required><span><b>I license this text under CC BY 4.0.</b>Anyone may copy and change it if they credit you. Your GitHub login is written in the file as its author.</span></label>
+<label class="chk"><input type="checkbox" name="notice_version" value="1" required><span><b>Once approved, it is public the moment the pull request opens, and that cannot be taken back.</b>GitHub keeps what was public, and others may already have copied it. Deleting your account later does not remove it from git history. <a href="privacy.html">Privacy notice, version 1</a></span></label>
+<div class="acts2"><button type="submit" class="btn go" name="submit">Submit for review</button></div>
+</section>
+</form>
+<noscript><p class="note warn"><b>This form needs the page's own script.</b>It is served from this address only, with no third-party code. Without it you can still search and read.</p></noscript>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><p>The app sets one sign-in cookie and nothing else: no trackers, no analytics, no third-party scripts.</p><p><a href="privacy.html">Privacy notice</a> · Workflow content CC BY 4.0 · Code MIT · <a href="../../site/index.html">Back to the hub</a></p></div></footer>
+</body>
+</html>
