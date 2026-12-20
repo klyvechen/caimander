@@ -1,0 +1,19 @@
+${restricted}
+<section aria-labelledby="me"><h2 id="me">${app.account.you}</h2>
+<dl class="kv mt"><div><dt>${app.account.login}</dt><dd><code>${login}</code></dd></div>
+<div><dt>${app.account.role}</dt><dd>${role}</dd></div>
+<div><dt>${app.account.last}</dt><dd>${last}</dd></div>
+<div><dt>${app.account.accepted}</dt><dd>${accepted}</dd></div></dl></section>
+<section aria-labelledby="ss"><h2 id="ss">${app.account.signout}</h2>
+<div class="acts2 mt"><button type="button" class="btn out" data-act="logout">${app.account.out_here}</button><button type="button" class="btn out" data-act="logout-all">${app.account.out_all}</button></div></section>
+<section aria-labelledby="ex"><h2 id="ex">${app.account.data}</h2>
+<p class="lead">${app.account.data_lead}</p>
+<div class="acts2 mt"><a class="btn out" href="/api/me/export" download="caimander-hub-data.json">${app.account.download}</a></div></section>
+<section class="danger" aria-labelledby="del"><h2 id="del">${app.account.delete}</h2>
+<div class="split">
+<div class="gone"><h3>${app.account.gone}</h3><ul>${gone}</ul></div>
+<div class="stays"><h3>${app.account.stays}</h3><ul>${stays}</ul><h3>${app.account.record}</h3><ul>${kept}</ul></div>
+</div>
+<div class="field"><label for="confirm-login">${app.account.confirm_login}</label><input type="text" id="confirm-login" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false" data-login="${login_value}"></div>
+<div class="acts2"><button type="button" class="btn del" data-act="delete-account" disabled>${app.account.delete_go}</button><a href="#ex">${app.account.download_first}</a></div>
+</section>

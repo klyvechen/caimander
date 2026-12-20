@@ -1,0 +1,41 @@
+<p class="lead">${app.submit.lead}</p>
+<p id="restored" class="hint" hidden>${app.submit.restored}</p>
+<p id="sent" class="note" role="status" hidden>${app.submit.sent}</p>
+<section class="errsum" id="errsum" role="alert" aria-labelledby="es" tabindex="-1" hidden><h2 id="es"></h2><ul id="es-list"></ul><p class="hint">${app.submit.saved_note}</p></section>
+<form id="wf" class="app-form" novalidate data-sid="${sid}" data-wid="${wid}" data-notice="${notice}">
+<fieldset class="fs"><legend>${app.submit.basics}</legend>
+<div class="row3">
+<div class="field"><label for="f-id">${app.submit.id}</label><input type="text" class="mono" id="f-id" data-path="id" maxlength="48" aria-describedby="f-id-h" autocapitalize="off" spellcheck="false"><p class="hint" id="f-id-h">${app.submit.id_hint}</p></div>
+<div class="field"><label for="f-industry">${app.submit.industry}</label><select id="f-industry" data-path="industry">${industries}</select></div>
+<div class="field"><label for="f-agents">${app.submit.agents}</label><input type="number" id="f-agents" data-path="agents" min="1" max="50" value="1"></div>
+</div>
+${title}${summary}
+<p class="hint">${app.submit.author_hint}</p>
+</fieldset>
+<fieldset class="fs"><legend>${app.submit.roles}</legend>
+<ol class="rep" id="roles"></ol>
+<div class="acts2"><button type="button" class="btn out sm" data-act="add" data-list="roles">${app.submit.add_role}</button><span class="hint">${app.submit.roles_hint}</span></div>
+</fieldset>
+<fieldset class="fs"><legend>${app.submit.handoffs}</legend>
+<ol class="rep" id="handoff"></ol>
+<div class="acts2"><button type="button" class="btn out sm" data-act="add" data-list="handoff">${app.submit.add_handoff}</button><span class="hint">${app.submit.handoffs_hint}</span></div>
+</fieldset>
+<fieldset class="fs"><legend>${app.submit.cards}</legend>
+<ol class="rep" id="cards"></ol>
+<div class="acts2"><button type="button" class="btn out sm" data-act="add" data-list="cards">${app.submit.add_card}</button><span class="hint">${app.submit.cards_hint}</span></div>
+</fieldset>
+<fieldset class="fs"><legend>${app.submit.others}</legend>
+<div class="field"><label for="f-contributors">${app.submit.logins}</label><textarea id="f-contributors" data-path="contributors" aria-describedby="f-contributors-h"></textarea>
+<p class="hint" id="f-contributors-h">${app.submit.others_hint}</p></div>
+</fieldset>
+<div class="acts2"><button type="submit" class="btn out" data-act="save">${app.submit.save}</button><span class="hint" id="saved" hidden>${app.submit.saved}</span></div>
+<section class="stmt" aria-labelledby="before"><h2 id="before">${app.submit.before}</h2>
+<label class="chk"><input type="checkbox" id="s-licence" value="CC-BY-4.0"><span><b>${app.submit.s1}</b>${app.submit.s1b}</span></label>
+<label class="chk"><input type="checkbox" id="s-notice" value="${notice}"><span><b>${app.submit.s2}</b>${app.submit.s2b} <a href="/privacy">${notice_link}</a></span></label>
+<div class="acts2"><button type="submit" class="btn go" data-act="submit">${app.submit.go}</button></div>
+</section>
+</form>
+<template id="t-roles">${t_role}</template>
+<template id="t-handoff">${t_handoff}</template>
+<template id="t-cards">${t_card}</template>
+<noscript><p class="note warn">${app.noscript}</p></noscript>

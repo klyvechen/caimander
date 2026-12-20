@@ -12,7 +12,7 @@ from tests.test_hub_submissions import SubBase
 
 ANON = ("", "")
 # What a person may type into a title, a role name, a card text or a reason.
-CORPUS = ["<script>alert(1)</script>", '"><img src=x onerror=alert(1)>', "&lt;b&gt; &amp; &#60;", "' onmouseover='alert(1)", "<!-- x -->", "${page.nav.home} $title",
+CORPUS = ["<script>alert(1)</script>", '"><img src=x onerror=alert(1)>', "&lt;b&gt; &amp; &#60;", "' onmouseover='alert(1)", "<!-- x -->", "${app.nav.search} $title",
           "</td></tr></table><h1>x</h1>", "‮<b>"]
 
 
@@ -31,9 +31,10 @@ class PageTest(SubBase):
         self.assertIn("layout", names)
         for name in names:
             text = open(os.path.join(pages.TEMPLATES, name + ".html"), encoding="utf-8").read()
+            text = text.replace('<script src="/assets/app.js" defer></script>', "")          # the one script, from our own address
             self.assertIsNone(re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|javascript:|<iframe|<object|<embed|//[a-z0-9.-]+\.[a-z]{2,}", text, re.I), name)
-        for path in ("/", "/privacy"):
-            text = self.page(path).body.decode()
+        for path in ("/", "/privacy", "/signin"):
+            text = self.page(path).body.decode().replace('<script src="/assets/app.js" defer></script>', "")
             self.assertIsNone(re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://", text, re.I), path)
             for ref in re.findall(r'(?:href|src|action)="([^"]*)"', text):
                 self.assertTrue(ref.startswith(("/", "#", "?")), ref)
@@ -44,8 +45,8 @@ class PageTest(SubBase):
         self.assertIn('<html lang="en">', en.body.decode())
         self.assertIn('<html lang="zh-Hant">', zh.body.decode())
         self.assertEqual(("en", "zh-Hant"), (dict(en.headers)["Content-Language"], dict(zh.headers)["Content-Language"]))
-        self.assertIn(i18n.EN["page.home.title"], en.body.decode())
-        self.assertIn(i18n.ZH["page.home.title"], zh.body.decode())
+        self.assertIn(i18n.EN["app.search.title"], en.body.decode())
+        self.assertIn(i18n.ZH["app.search.title"], zh.body.decode())
 
     def test_the_language_comes_from_the_query_then_accept_language_and_otherwise_english(self):
         for query, header, want in (("", "", "en"), ("lang=zh", "", "zh-Hant"), ("", "zh-TW,zh;q=0.9", "zh-Hant"), ("lang=en", "zh-TW", "en"),
@@ -58,16 +59,17 @@ class PageTest(SubBase):
             self.assertEqual(404, self.page("/assets/" + name).status, name)
 
     def test_the_page_texts_exist_in_both_languages_and_the_english_has_no_cjk(self):
-        keys = [k for k in i18n.EN if k.startswith(("page.", "notice."))]
-        self.assertGreater(len(keys), 40)
+        keys = [k for k in i18n.EN if k.startswith(("app.", "notice."))]
+        self.assertGreater(len(keys), 200)
         for key in keys:
-            self.assertIn(key, i18n.ZH, key)
+            if not key.endswith(".one"):                       # a plural form of the English only (the Chinese has none)
+                self.assertIn(key, i18n.ZH, key)
             self.assertFalse(any("一" <= ch <= "鿿" for ch in i18n.EN[key]), key)
-        for key in (k for k in i18n.ZH if k.startswith(("page.", "notice."))):
+        for key in (k for k in i18n.ZH if k.startswith(("app.", "notice."))):
             self.assertIn(key, i18n.EN, key)
         used = set()
         for name in os.listdir(pages.TEMPLATES):
-            used |= set(re.findall(r"\$\{((?:page|notice)\.[a-z0-9_.]+)\}", open(os.path.join(pages.TEMPLATES, name), encoding="utf-8").read()))
+            used |= set(re.findall(r"\$\{((?:app|notice)\.[a-z0-9_.]+)\}", open(os.path.join(pages.TEMPLATES, name), encoding="utf-8").read()))
         self.assertEqual(set(), {k for k in used if k not in i18n.EN})
 
 
@@ -77,7 +79,7 @@ class EscapeTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         with open(os.path.join(self.tmp.name, "probe.html"), "w", encoding="utf-8") as f:
-            f.write('<td>${title}</td><td title="${role}">${card}</td><p>${page.nav.home}</p>')
+            f.write('<td>${title}</td><td title="${role}">${card}</td><p>${app.nav.search}</p>')
 
     def test_a_corpus_in_a_title_a_role_an_attribute_and_a_card_is_text_and_never_a_tag(self):
         for lang in ("en", "zh-Hant"):
@@ -88,7 +90,7 @@ class EscapeTest(unittest.TestCase):
                 self.assertNotIn("<script", out)
                 self.assertNotIn("<h1", out)
                 self.assertEqual(3, out.count("<td") + out.count("<p>") - 0)          # the markup is the template's own, nothing was added
-                self.assertEqual(i18n.TEXT[lang]["page.nav.home"], re.search(r"<p>(.*?)</p>", out).group(1))
+                self.assertEqual(i18n.TEXT[lang]["app.nav.search"], re.search(r"<p>(.*?)</p>", out).group(1))
 
     def test_a_value_is_not_read_as_a_template_again(self):
         out = pages.render("probe", "en", folder=self.tmp.name, title="${role}", role="x", card="$card")
@@ -138,12 +140,13 @@ class NoticeTest(SubBase):
         for lang, query in (("en", "lang=en"), ("zh-Hant", "lang=zh")):
             text = self.call("GET", "/privacy", ANON, query=query).body.decode()
             for n in pages.POINTS:
-                self.assertIn(html.escape(i18n.TEXT[lang]["notice.point.%d" % n], quote=True), text)
-            self.assertIn("%s %s" % (i18n.TEXT[lang]["page.privacy.version"], pages.NOTICE_VERSION), text)
+                self.assertIn(html.escape(i18n.TEXT[lang]["notice.point.%d.h" % n], quote=True), text)
+                self.assertIn(html.escape(i18n.TEXT[lang]["notice.point.%d.p" % n], quote=True), text)
+            self.assertIn(html.escape(i18n.TEXT[lang]["app.privacy.draft"].format(v=pages.NOTICE_VERSION), quote=True), text)
         self.assertEqual(pages.NOTICE_VERSION, __import__("hub_service.submissions", fromlist=["x"]).NOTICE_VERSION)
 
     def test_the_notice_tells_the_things_the_adr_says_it_must_in_plain_words(self):
-        text = i18n.EN["notice.point.4"] + i18n.EN["notice.point.2"] + i18n.EN["notice.point.8"] + i18n.EN["notice.row.blocks.why"]
+        text = i18n.EN["notice.point.4.p"] + i18n.EN["notice.point.2.p"] + i18n.EN["notice.point.8.p"] + i18n.EN["notice.row.blocks.why"]
         for words in ("cannot be taken back", "CC BY 4.0", "pseudonymised, not anonymous", "24 months"):
             self.assertIn(words, text)
 

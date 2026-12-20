@@ -64,8 +64,9 @@ class AccessTest(ReviewBase):
                   ("POST", "/api/queue/%d/approve" % sid, {"content_hash": "a" * 64}), ("POST", "/api/queue/%d/return" % sid, {"reason": "x"}),
                   ("POST", "/api/queue/%d/confirm" % sid, {"index": 0, "content_hash": "a" * 64})]
         for method, path, body in routes:
-            answers = [self.call(method, path, 5001, body), self.call(method, path, ("none", "none"), body), self.call(method, path, 2003, body),
-                       self.call(method, path, 1001, body)]
+            answers = [self.call(method, path, 5001, body), self.call(method, path, ("none", "none"), body), self.call(method, path, 1001, body)]
+            refused = self.call(method, path, 2003, body)          # a blocked person's session is for their own data only (16.20): its one answer
+            self.assertEqual((403, "account_refused"), (refused.status, refused.code), path)
             self.assertEqual((403, "forbidden"), (answers[0].status, answers[0].code), path)
             self.assertTrue(all(a.same_as(answers[0]) for a in answers), (path, [a.body for a in answers]))
         self.assertEqual("pending", self.row(sid)["state"])

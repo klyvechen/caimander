@@ -1,12 +1,14 @@
-<h1>${page.privacy.title}</h1>
-<p>${page.privacy.intro}</p>
-<p class="meta">${page.privacy.version} ${version}</p>
-<h2>${page.privacy.points_title}</h2>
-<ol>
+<div class="doc"><article>
+${panel}
+<p class="ver">${draft}</p>
+<h2 id="ten">${app.privacy.points}</h2>
+<ol class="points10">
 ${points}</ol>
-<h2>${page.privacy.fields_title}</h2>
-<table>
-<thead><tr><th scope="col">${page.privacy.col.what}</th><th scope="col">${page.privacy.col.why}</th><th scope="col">${page.privacy.col.keep}</th><th scope="col">${page.privacy.col.fields}</th></tr></thead>
+<h2 id="fields">${app.privacy.fields}</h2>
+<div class="tbl"><table class="data fields"><caption>${app.privacy.caption}</caption>
+<thead><tr><th scope="col">${app.privacy.col.what}</th><th scope="col">${app.privacy.col.why}</th><th scope="col">${app.privacy.col.keep}</th><th scope="col">${app.privacy.col.fields}</th></tr></thead>
 <tbody>
-${rows}</tbody>
-</table>
+${rows}</tbody></table></div>
+<p>${app.privacy.not_kept}</p>
+<p>${app.privacy.record_note}</p>
+</article></div>

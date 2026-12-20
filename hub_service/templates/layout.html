@@ -1,17 +1,27 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="${lang_code}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="csrf-token" content="${csrf}">
+<title>${title} · caimander hub</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
 <link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">${page.skip}</a>
-<header><nav aria-label="${page.nav.label}"><a href="/">${page.nav.home}</a> <a href="/privacy">${page.nav.privacy}</a> <a href="?lang=${other}" hreflang="${other}">${page.lang.other}</a></nav></header>
-<main id="main">
+<a class="skip" href="#main">${app.skip}</a><div class="band"><header class="wrap nav">
+<a class="mark" href="/">${mark}caimander hub</a>
+${who}<a class="lang" href="${other_href}" hreflang="${other_code}" lang="${other_code}">${other_name}</a>
+<nav aria-label="${app.nav.label}"><ul>${nav}</ul></nav>
+</header></div>${banner}<div id="msgs" hidden${msgs}></div>
+<main id="main"><div class="band"><div class="wrap phead slim"><h1>${heading}</h1>${sub}</div></div>
+<div class="wrap app${wide}">
 ${body}
+</div>
 </main>
-<footer><a href="/privacy">${page.footer.privacy}</a></footer>
+<footer class="foot"><div class="wrap"><p>${app.foot.cookie}</p><p><a href="/privacy">${app.foot.privacy}</a> · ${app.foot.licence}${hub}</p></div></footer>
 </body>
 </html>

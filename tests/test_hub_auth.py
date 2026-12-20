@@ -386,7 +386,8 @@ class HardeningTest(Base):
     def test_the_routes_of_the_service_that_are_open_are_exactly_these(self):
         from hub_service import routes
         open_ones = sorted(path for (method, path), route in {**routes.ROUTES, **app._routes()}.items() if route.protected is False)
-        self.assertEqual(["/", "/api/health", "/assets/{name}", "/auth/github", "/auth/github/callback", "/privacy"], open_ones)
+        self.assertEqual(["/", "/account", "/api/health", "/assets/{name}", "/auth/github", "/auth/github/callback", "/deleted", "/mine", "/notice", "/privacy", "/queue",
+                          "/queue/{id}", "/search", "/signin", "/submit", "/submit/{id}"], open_ones)      # the pages read the session themselves (16.20)
 
 
 class AddressConfigTest(unittest.TestCase):

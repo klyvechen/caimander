@@ -1,0 +1,12 @@
+<div class="decide">
+<section aria-labelledby="ap"><h2 id="ap">${app.review.approve}</h2>
+<p>${app.review.approve_lead}</p>
+<details class="confirm"><summary class="btn go">${app.review.approve_open}</summary><div>
+<p><b>${app.review.approve_warn}</b></p>
+<div class="acts2"><button type="button" class="btn go" data-act="approve">${app.review.approve_yes}</button></div></div></details>
+</section>
+<section aria-labelledby="rt"><h2 id="rt">${app.review.return}</h2>
+<div class="field"><label for="reason">${app.review.reason}</label><input type="text" id="reason" maxlength="300" aria-describedby="reason-h"><p class="hint" id="reason-h">${app.review.reason_hint}</p></div>
+<div class="acts2"><button type="button" class="btn out" data-act="return">${app.review.return_go}</button></div>
+</section>
+</div>

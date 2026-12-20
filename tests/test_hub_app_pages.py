@@ -1,0 +1,259 @@
+"""The app's pages on the real routes (SPEC 16.20): who sees what, the restricted state, escaping in both languages, the two statements. Fake data only."""
+import html
+import json
+import os
+import re
+import tempfile
+import unittest
+
+from caimander import i18n
+from hub_service import blocks, clock, discover, pages, submissions
+from tests.test_hub_review import ReviewBase
+from tests.test_hub_submissions import BASE, workflow
+
+ANON = ("", "")
+HOSTILE = "<script>alert(1)</script>"
+APP_SCRIPT = '<script src="/assets/app.js" defer></script>'
+
+
+class PageBase(ReviewBase):
+    def setUp(self):
+        super().setUp()
+        i18n.set_lang("en")
+        self.addCleanup(i18n.set_lang, i18n.lang())
+        for number in (1001, 2001, 2002, 5001):
+            self.consent(number)
+        self.seen = []
+
+    def consent(self, number):
+        self.conn().execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (self.uid(number), submissions.NOTICE_VERSION, clock.iso(BASE)))
+
+    def get(self, path, who=1001, lang="en", query=""):
+        reply = self.call("GET", path, who, query=("lang=%s&%s" % (lang, query)).rstrip("&"))
+        if reply.status == 200:
+            self.seen.append(reply.body.decode())
+        return reply
+
+    def where(self, reply):
+        return dict(reply.headers).get("Location")
+
+
+class AccessTest(PageBase):
+    def test_a_signed_out_visitor_reads_search_and_the_notice_and_is_sent_to_sign_in_for_the_rest(self):
+        for path in ("/", "/search", "/signin", "/privacy", "/deleted"):
+            self.assertEqual(200, self.get(path, ANON).status, path)
+        for path in ("/mine", "/queue", "/queue/1", "/account", "/submit", "/submit/1", "/notice"):
+            reply = self.get(path, ANON)
+            self.assertEqual((302, "/signin"), (reply.status, self.where(reply)), path)
+
+    def test_a_person_who_has_not_read_the_current_notice_is_sent_to_it_and_continuing_records_the_version(self):
+        self.user(7001, "demo-new")
+        for path in ("/mine", "/account", "/submit", "/queue", "/search"):
+            reply = self.get(path, 7001)
+            self.assertEqual((302, "/notice"), (reply.status, self.where(reply)), path)
+        page = self.get("/notice", 7001).body.decode()
+        self.assertIn('data-act="consent" data-version="%s"' % submissions.NOTICE_VERSION, page)
+        self.assertIn(html.escape(i18n.EN["app.signin.notice_changed"]), page)
+        self.assertEqual(200, self.call("POST", "/api/consent", 7001, {"notice_version": submissions.NOTICE_VERSION}).status)
+        self.assertEqual(200, self.get("/mine", 7001).status)
+
+    def test_a_blocked_person_reaches_the_account_page_and_the_notice_and_nothing_else(self):
+        self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (blocks.id_hash(self.config.id_hash_key, 5001),))
+        for path in ("/mine", "/submit", "/queue", "/search", "/", "/signin"):
+            reply = self.get(path, 5001)
+            self.assertEqual((302, "/account"), (reply.status, self.where(reply)), path)
+        for lang in ("en", "zh"):
+            account = self.get("/account", 5001, lang).body.decode()
+            self.assertIn(html.escape(i18n.TEXT[pages.LANGS[lang]]["app.account.restricted"]), account)
+            self.assertNotIn('href="/submit"', account)
+            self.assertNotIn('href="/queue"', account)
+            self.assertIn('data-act="delete-account"', account)
+            self.assertNotIn("spam", account)                                                  # no reason, nobody who blocked
+        self.assertEqual(200, self.get("/privacy", 5001).status)
+
+    def test_a_blocked_session_older_than_12_hours_is_a_signed_out_visitor_on_the_pages_too(self):
+        self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (blocks.id_hash(self.config.id_hash_key, 5001),))
+        self.conn().execute("UPDATE sessions SET created = ? WHERE user_id = ?", (clock.iso(BASE - 13 * 3600), self.uid(5001)))
+        self.assertEqual("/signin", self.where(self.get("/account", 5001)))
+
+    def test_the_menu_shows_the_queue_to_maintainers_only(self):
+        self.assertNotIn('href="/queue"', self.get("/mine", 1001).body.decode())
+        self.assertIn('href="/queue"', self.get("/mine", 2001).body.decode())
+        self.assertEqual(403, self.get("/queue", 1001).status)
+
+
+class ContentTest(PageBase):
+    def test_my_submissions_show_ids_and_states_and_only_the_actions_that_fit(self):
+        draft = self.create("demo-draft")
+        waiting = self.pending("demo-waiting")
+        page = self.get("/mine").body.decode()
+        self.assertIn('href="/submit/%d"' % draft, page)
+        self.assertIn(i18n.EN["app.st.draft"], page)
+        self.assertIn(i18n.EN["app.st.pending"], page)
+        self.assertIn('data-act="withdraw" data-id="%d"' % waiting, page)
+        self.assertNotIn('href="/submit/%d"' % waiting, page)
+        self.assertIn("demo-waiting", page)
+        self.assertNotIn("Zebra", page)                                                       # no title: only the id
+        zh = self.get("/mine", lang="zh").body.decode()
+        self.assertIn(i18n.ZH["app.st.pending"], zh)
+
+    def test_the_queue_lists_numbers_and_the_review_page_shows_both_texts_in_their_frames_and_names_claimed_people_by_number(self):
+        mine = self.pending("demo-mine", who=1001)
+        self.user(1003, "demo-third")
+        self.consent(1003)
+        other = self.pending("demo-other", who=1003, contributors=["demo-third", "demo-friend"])
+        page = self.get("/queue", 1001 + 1000).body.decode()
+        self.assertIn('href="/queue/%d"' % mine, page)
+        self.assertIn('href="/queue/%d"' % other, page)
+        own = self.get("/queue", 2001)
+        self.assertEqual(200, own.status)
+        review = self.get("/queue/%d" % other, 2001).body.decode()
+        self.assertEqual(2, review.count('<pre class="framed"'))
+        self.assertIn("BEGIN CONTRIBUTED WORKFLOW", review)
+        self.assertIn(i18n.EN["app.review.claim"].format(n=1), review)
+        self.assertIn('data-act="approve"', review)
+        self.assertIn('data-act="confirm" data-index="0"', review)
+        self.assertEqual(1, review.count("<script"))                                           # only the one file of ours
+
+    def test_a_person_cannot_open_the_review_of_their_own_submission_to_decide_it(self):
+        mine = self.pending("demo-mine", who=2001)
+        review = self.get("/queue/%d" % mine, 2001).body.decode()
+        self.assertNotIn('data-act="approve"', review)
+
+    def test_the_account_page_lists_what_goes_and_what_stays_and_asks_for_the_login(self):
+        self.create("demo-draft")
+        page = self.get("/account").body.decode()
+        self.assertIn('data-login="demo-owner"', page)
+        self.assertIn(i18n.EN["app.account.gone3"].format(n=1), page)
+        self.assertIn('data-act="delete-account" disabled', page)
+        self.assertIn('href="/api/me/export"', page)
+        zh = self.get("/account", lang="zh").body.decode()
+        self.assertIn(i18n.ZH["app.account.gone3"].format(n=1), zh)
+
+    def test_the_submit_form_shows_both_statements_before_the_button_in_both_languages_and_every_field_in_both_languages(self):
+        for lang in ("en", "zh"):
+            table = i18n.TEXT[pages.LANGS[lang]]
+            page = self.get("/submit", lang=lang).body.decode()
+            first, second = (page.index(html.escape(table[k])) for k in ("app.submit.s1", "app.submit.s2"))
+            button = page.index('data-act="submit"')
+            self.assertLess(first, second)
+            self.assertLess(second, button)
+            self.assertIn('id="s-licence" value="CC-BY-4.0"', page)
+            self.assertIn('id="s-notice" value="%s"' % submissions.NOTICE_VERSION, page)
+            for field in ("f-title", "f-summary"):
+                self.assertIn('id="%s-en"' % field, page)
+                self.assertIn('id="%s-zh"' % field, page)
+            self.assertIn('id="f-roles-__N__-does-zh"', page)          # the template of one role, numbered by the script
+            self.assertNotIn("f-author", page)                          # the author is the session, never a field
+
+    def test_editing_is_only_for_my_own_submission_and_carries_its_id_which_cannot_change(self):
+        mine = self.create("demo-draft")
+        page = self.get("/submit/%d" % mine).body.decode()
+        self.assertIn('data-sid="%d" data-wid="demo-draft"' % mine, page)
+        self.assertEqual(404, self.get("/submit/%d" % mine, 1001 + 1000).status)
+        self.assertEqual(404, self.get("/submit/abc").status)
+
+    def test_a_workflow_link_to_the_site_exists_only_when_the_site_address_is_set(self):
+        discover_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(discover_dir.cleanup)
+        os.makedirs(os.path.join(discover_dir.name, "alpha-squad"))
+        data = workflow("alpha-squad")
+        data["title"] = {"en": "Zebra quartz squad", "zh": "晨會小隊"}
+        with open(os.path.join(discover_dir.name, "alpha-squad", "workflow.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        discover.rebuild(self.conn(), discover_dir.name, BASE)
+        page = self.get("/search", ANON, query="q=zebra").body.decode()
+        self.assertIn("Zebra quartz squad", page)
+        self.assertNotIn("/workflows/", page)
+        self.config.site_url = "https://hub.example.org"
+        page = self.get("/search", ANON, query="q=zebra").body.decode()
+        self.assertIn('href="https://hub.example.org/workflows/alpha-squad/"', page)
+        self.assertIn('href="https://hub.example.org"', page)
+
+
+class EscapeTest(PageBase):
+    def test_hostile_text_in_a_title_a_login_and_a_queue_entry_is_text_on_every_page_in_both_languages(self):
+        self.user(6001, "<b>x</b>&'\"")
+        self.consent(6001)
+        discover_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(discover_dir.cleanup)
+        os.makedirs(os.path.join(discover_dir.name, "gamma-lab"))
+        data = workflow("gamma-lab")
+        data["title"] = {"en": "Marker " + HOSTILE + " lab", "zh": "標記 " + HOSTILE}
+        with open(os.path.join(discover_dir.name, "gamma-lab", "workflow.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        discover.rebuild(self.conn(), discover_dir.name, BASE)
+        sid = self.pending("demo-hostile", who=1001)
+        row = self.conn().execute("SELECT workflow FROM submissions WHERE id = ?", (sid,)).fetchone()
+        evil = json.loads(row["workflow"])
+        evil["title"] = {"en": HOSTILE, "zh": '"><img src=x onerror=alert(1)>'}       # the scan refuses this on the way in; the page must still be safe if it ever got in
+        self.conn().execute("UPDATE submissions SET workflow = ? WHERE id = ?", (submissions.canonical(evil), sid))
+        for lang in ("en", "zh"):
+            for who in (ANON, 6001, 1001):
+                self.get("/search", who, lang, "q=marker" if lang == "en" else "q=%E6%A8%99%E8%A8%98")
+            self.get("/account", 6001, lang)
+            self.get("/mine", 1001, lang)
+            self.get("/queue", 2001, lang)
+            self.get("/queue/%d" % sid, 2001, lang)
+            self.get("/submit", 1001, lang)
+            self.get("/privacy", ANON, lang)
+        self.assertGreater(len(self.seen), 15)
+        for text in self.seen:
+            self.assertEqual(1, text.count("<script"), "only the script of ours")
+            self.assertNotIn("<img", text)
+            self.assertNotIn("<b>x</b>", text)
+        joined = "".join(self.seen)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", joined)
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", joined)
+
+    def test_no_page_has_an_inline_script_style_or_handler(self):
+        self.pending("demo-flow-x")
+        for path, who in (("/", ANON), ("/signin", ANON), ("/privacy", ANON), ("/mine", 1001), ("/queue", 2001), ("/account", 1001), ("/submit", 1001)):
+            text = self.get(path, who).body.decode().replace(APP_SCRIPT, "")
+            self.assertIsNone(re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|javascript:", text, re.I), path)
+
+
+class MessagesTest(PageBase):
+    def test_the_page_carries_the_error_texts_the_script_shows_in_the_language_of_the_page(self):
+        for lang, key in (("en", "en"), ("zh", "zh-Hant")):
+            page = self.get("/submit", 1001, lang).body.decode()
+            for code in ("licence_required", "notice_required", "check_failed", "internal") + (("check_failed.one",) if lang == "en" else ()):
+                self.assertIn('data-err-%s="%s"' % (code.replace("_", "-").replace(".", "-"), html.escape(i18n.TEXT[key]["app.err." + code], quote=True)), page)
+
+
+class SiteUrlTest(unittest.TestCase):
+    def test_the_site_address_is_optional_and_a_plain_web_address_in_its_one_form(self):
+        from hub_service import config
+        env = {"HUB_DB_PATH": "/x/hub.db", "HUB_ADDRESS_KEY": "k" * 32}
+        self.assertIsNone(config.load(env).site_url)
+        self.assertEqual("https://hub.example.org", config.load({**env, "HUB_SITE_URL": "https://Hub.example.org/"}).site_url)
+        for bad in ("hub.example.org", "javascript:alert(1)", "http://hub.example.org", "https://u:p@hub.example.org", "https://hub.example.org/?a=b"):
+            with self.assertRaises(config.ConfigError, msg=bad):
+                config.load({**env, "HUB_SITE_URL": bad})
+
+
+class ScriptTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(pages.STATIC, "app.js"), encoding="utf-8") as f:
+            self.js = f.read()
+
+    def test_the_script_puts_nothing_on_the_page_as_html_except_the_templates_of_our_own_page(self):
+        for bad in (r"insertAdjacentHTML", r"outerHTML\s*=", r"document\.write", r"\beval\(", r"new Function", r"\.src\s*=", r"importScripts"):
+            self.assertIsNone(re.search(bad, self.js), bad)
+        self.assertEqual(1, len(re.findall(r"\.innerHTML\s*=", self.js)))                      # holder.innerHTML = our own template, numbered
+        self.assertIn("holder.innerHTML = html", self.js)
+
+    def test_the_script_talks_only_to_its_own_address_and_sends_the_token_with_every_change(self):
+        self.assertIsNone(re.search(r"https?://", self.js))
+        self.assertIn('"X-CSRF-Token"', self.js)
+
+    def test_every_error_the_script_can_show_has_its_text_in_the_page_in_both_languages(self):
+        for lang in ("en", "zh-Hant"):
+            table = i18n.TEXT[lang]
+            for code in ("licence_required", "notice_required", "check_failed", "internal", "bad_workflow", "stale_hash", "same_person", "rate_limited",
+                         "invalid_state", "account_refused", "bad_reason", "unchanged", "id_taken"):
+                self.assertTrue(table["app.err." + code])
+
+
+if __name__ == "__main__":
+    unittest.main()
