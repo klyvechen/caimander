@@ -39,6 +39,7 @@ class Sink:
 class Case(unittest.TestCase):
     def setUp(self):
         i18n.set_lang("en")
+        bn.TOLD.clear()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = tmp.name
@@ -96,7 +97,7 @@ class MessageTest(Case):
         self.assertEqual(["acme-dev 等你確認，已 6 分鐘"], out["events"])
 
     def test_names_outside_the_rule_are_not_told(self):
-        names = ['Acme', 'a"b', "a.b", "a b", "a\\b", "x" * 65, "", "é"]
+        names = ['Acme', 'a"b', "a.b", "a b", "a\\b", "x" * 65, "", "é", "a-dev\n"]
         v = view(*[(n, "blocked") for n in names])
         self.check(v, settings(), NOW)
         out, mac, _, _ = self.check(v, settings(), NOW + 600)
@@ -107,10 +108,12 @@ class MessageTest(Case):
         with mock.patch("caimander.notify.subprocess.run") as run, mock.patch("caimander.notify.sys.platform", "darwin"):
             run.return_value.returncode = 0
             self.assertTrue(bn.notify.send("acme-dev is waiting for you to confirm, 5 min"))
-        argv, kw = run.call_args
-        self.assertIsInstance(argv[0], list)
-        self.assertFalse(kw.get("shell"))
-        self.assertFalse(bn.notify.send('x" & do shell script "y'))   # a quote never reaches osascript
+            argv, kw = run.call_args
+            self.assertIsInstance(argv[0], list)
+            self.assertFalse(kw.get("shell"))
+            run.reset_mock()
+            self.assertFalse(bn.notify.send('x" & do shell script "y'))   # a quote never reaches osascript
+            self.assertEqual(0, run.call_count)
 
 
 class TimingTest(Case):
@@ -129,9 +132,19 @@ class TimingTest(Case):
         self.check(v, c, NOW)
         self.assertEqual(1, len(self.check(v, c, NOW + 300)[0]["events"]))
         self.check(view(("acme-dev", "working")), c, NOW + 400)   # released
-        self.assertEqual([], self.check(v, c, NOW + 500)[0]["events"])   # a new count starts
-        self.assertEqual([], self.check(v, c, NOW + 700)[0]["events"])
-        self.assertEqual(1, len(self.check(v, c, NOW + 800)[0]["events"]))
+        self.check(view(("acme-dev", "working")), c, NOW + 700)   # and stays released longer than the grace
+        self.assertEqual([], self.check(v, c, NOW + 800)[0]["events"])   # a new count starts
+        self.assertEqual([], self.check(v, c, NOW + 1000)[0]["events"])
+        self.assertEqual(1, len(self.check(v, c, NOW + 1100)[0]["events"]))
+
+    def test_a_scan_that_misses_the_agent_for_a_moment_forgets_nothing(self):
+        v, c = view(("acme-dev", "blocked")), settings()
+        self.check(v, c, NOW)
+        self.check(view(), c, NOW + 100)   # herdr's list failed once
+        out = self.check(v, c, NOW + 300)[0]
+        self.assertEqual(1, len(out["events"]))   # the clock was not restarted
+        self.check(view(), c, NOW + 360)
+        self.assertEqual([], self.check(v, c, NOW + 420)[0]["events"])   # and it is not told twice
 
     def test_two_agents_are_counted_apart(self):
         c = settings()
@@ -151,6 +164,73 @@ class TimingTest(Case):
         out, mac, _, _ = self.check(v, c, NOW + 360)
         self.assertTrue(out["sent"])
         self.assertEqual(1, len(mac.calls))
+
+    def test_post_never_raises_whatever_the_request_does(self):
+        import http.client
+        with mock.patch("caimander.blocked_notify.urllib.request.build_opener") as opener:
+            for error in (http.client.BadStatusLine("x"), OverflowError("port"), OSError(TOPIC), ValueError(TOPIC), RuntimeError(TOPIC)):
+                opener.return_value.open.side_effect = error
+                self.assertFalse(bn.post(TOPIC, "t"))   # a garbage answer or a bad port must not stop the check after the desktop notice went
+
+    def test_a_state_that_cannot_be_written_does_not_repeat_the_notice(self):
+        v, c = view(("acme-dev", "blocked")), settings()
+        self.check(v, c, NOW)
+        with mock.patch("caimander.chef_watch.save", side_effect=OSError("disk full")):
+            first = self.check(v, c, NOW + 300)
+            again = self.check(v, c, NOW + 360)
+        self.assertEqual(1, len(first[1].calls))
+        self.assertEqual([], again[1].calls)
+
+    def test_the_notice_is_saved_before_the_next_one_is_sent(self):
+        c = settings()
+        names = [("a-dev", "blocked"), ("b-dev", "blocked")]
+        self.check(view(*names), c, NOW)
+        seen = []
+
+        def mac(text):
+            seen.append(os.path.exists(self.state) and open(self.state).read().count('"blocked:a-dev"'))
+            return True
+        self.check(view(*names), c, NOW + 300, mac=mac)
+        self.assertEqual(2, len(seen))
+        self.assertGreaterEqual(seen[1], 2)   # after the first was sent, its mark was already written (in since and in sent)
+
+    def test_a_state_file_that_is_deleted_restarts_the_clock_but_the_process_does_not_repeat(self):
+        v, c = view(("acme-dev", "blocked")), settings()
+        self.check(v, c, NOW)
+        self.assertEqual(1, len(self.check(v, c, NOW + 300)[0]["events"]))
+        os.remove(self.state)
+        self.assertEqual([], self.check(v, c, NOW + 400)[0]["events"])
+        self.assertEqual([], self.check(v, c, NOW + 2000)[0]["events"])
+
+    def test_a_name_that_is_not_text_is_skipped_not_a_crash(self):
+        v = {"projects": [{"name": "acme", "level": "ok", "cards": [], "agents": [{"name": None, "state": "blocked"}, {"name": 7, "state": "blocked"},
+                                                                                      {"name": "ok-dev\n", "state": "blocked"}, {"name": "ok-dev", "state": "blocked"}]}]}
+        self.check(v, settings(), NOW)
+        out = self.check(v, settings(), NOW + 300)[0]
+        self.assertEqual(["ok-dev is waiting for you to confirm, 5 min"], out["events"])
+
+    def test_several_agents_due_at_once_are_all_told(self):
+        names = [("a-dev", "blocked"), ("b-dev", "blocked"), ("c-dev", "blocked")]
+        self.check(view(*names), settings(), NOW)
+        out, mac, _, _ = self.check(view(*names), settings(), NOW + 300)
+        self.assertEqual(3, len(out["events"]))
+        self.assertEqual(3, len(mac.calls))
+
+    def test_a_failed_phone_post_is_logged_once_and_not_retried(self):
+        v, c = view(("acme-dev", "blocked")), settings(ntfy_topic_file=self.topic())
+        self.check(v, c, NOW)
+        _, _, _, err = self.check(v, c, NOW + 300, ntfy=Sink(False))
+        self.assertIn("phone notice could not be sent", err)
+        self.assertEqual([], self.check(v, c, NOW + 360)[0]["events"])
+
+    def test_the_topic_file_is_read_only_when_a_notice_is_due(self):
+        v, c = view(("acme-dev", "blocked")), settings(ntfy_topic_file=self.topic())
+        with mock.patch("caimander.blocked_notify.topic_address", wraps=bn.topic_address) as read:
+            self.check(v, c, NOW)
+            self.check(v, c, NOW + 100)
+            self.assertEqual(0, read.call_count)
+            self.check(v, c, NOW + 300)
+            self.assertEqual(1, read.call_count)
 
     def test_dry_run_sends_and_writes_nothing(self):
         v, c = view(("acme-dev", "blocked")), settings(ntfy_topic_file=self.topic())
@@ -196,6 +276,7 @@ class TopicTest(Case):
                     self.assertNotIn("secret-topic", text)
                     self.assertNotIn(path, text)
                 self.state = os.path.join(self.tmp, "state-%s.json" % name)   # a new count for the next case
+                bn.TOLD.clear()
 
     def test_a_file_of_another_user_is_refused(self):
         path = self.topic()
@@ -219,6 +300,7 @@ class TopicTest(Case):
         with mock.patch("caimander.blocked_notify.urllib.request.build_opener") as opener:
             opener.return_value.open.side_effect = OSError(TOPIC)
             self.assertFalse(bn.post(TOPIC, "text"))   # no raise: the address in the error is not passed on
+            opener.assert_called_once_with(bn._NoRedirect)   # the opener that refuses redirects, not the default one
 
 
 class LoopTest(Case):
@@ -234,7 +316,8 @@ class LoopTest(Case):
         with mock.patch("caimander.chef_watch.scan", return_value=(view(("acme-dev", "blocked")), None, NOW + 400)), \
                 mock.patch("caimander.blocked_notify.STATE", self.state), mock.patch("caimander.blocked_notify.check") as check:
             bn.run(c, dry_run=True)
-        self.assertTrue(check.called)
+        self.assertEqual(NOW + 400, check.call_args[0][2])   # the view and the clock of the scan went into the check
+        self.assertEqual(c, check.call_args[0][1])
 
 
 if __name__ == "__main__":

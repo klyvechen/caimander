@@ -335,7 +335,7 @@ def _notify(value):
         out["blocked_minutes"] = value["blocked_minutes"]
     path = value.get("ntfy_topic_file")
     if path is not None:
-        if not (isinstance(path, str) and 1 <= len(path) <= 1024 and "\0" not in path and path[0] in "/~"):
+        if not (isinstance(path, str) and 1 <= len(path) <= 1024 and "\0" not in path and (path[0] == "/" or path.startswith("~/"))):
             raise ValueError(t("config.notify"))  # an absolute path or one under ~; the message never repeats it
         out["ntfy_topic_file"] = path
     return Notify(**out)

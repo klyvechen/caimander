@@ -19,6 +19,8 @@ STATE = "~/.cache/caimander/blocked-notify.json"
 AGENT = re.compile(r"[a-z0-9_-]{1,64}")
 ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._~-]{1,100}){1,4}")  # no user, no query, no fragment
 MAX_FILE = 512
+GRACE = 180  # seconds an agent may be missing from a scan (a failed listing, a short gap) before it is forgotten
+TOLD = {}    # key -> time, kept by this process: a notice is not repeated when the state file cannot be written
 EVERY = 60   # seconds between two checks of serve: the wait is minutes, so a slow loop would make it late
 
 
@@ -34,6 +36,8 @@ def topic_address(path):
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > MAX_FILE:
             return None
         raw = os.read(fd, MAX_FILE + 1)
+        if len(raw) > MAX_FILE:
+            return None
     except OSError:
         return None
     finally:
@@ -57,7 +61,7 @@ def post(address, text):
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=10) as answer:
             return 200 <= answer.status < 300
-    except (OSError, ValueError):
+    except Exception:   # a garbage answer (HTTPException), a port out of range (OverflowError), anything: never raised, never shown
         return False
 
 
@@ -74,43 +78,61 @@ def check(view, config, now, path=STATE, dry_run=False, mac=notify.send, ntfy=po
         if existed is None:
             return {"events": [], "sent": False, "channels": [], "reason": "locked"}
         state = chef_watch.load(path, now, existed, 1)
-        names = sorted({a["name"] for p in view["projects"] for a in p["agents"] if a["state"] == chef_watch.BLOCKED and AGENT.fullmatch(a["name"])})
-        keys = {"blocked:" + n for n in names}
-        for key in list(state["since"]):
-            if key not in keys:
-                del state["since"][key]   # it has cleared: the next time starts the clock again
-        for key in list(state["sent"]):
-            if key not in keys:
-                del state["sent"][key]
+        blocked = {a["name"] for p in view["projects"] for a in p["agents"]
+                   if a["state"] == chef_watch.BLOCKED and isinstance(a["name"], str) and AGENT.fullmatch(a["name"])}
+        names = sorted(blocked)
+        for name in names:
+            state["sent"]["seen:" + name] = now   # when it was last seen blocked: a scan that misses it for a moment forgets nothing
+        for key in list(TOLD):
+            if key[len("blocked:"):] not in blocked and now - TOLD[key] > GRACE:
+                del TOLD[key]
+        for table in (state["since"], state["sent"]):
+            for key in list(table):
+                name = key.split(":", 1)[1] if ":" in key else key
+                if name not in blocked and now - state["sent"].get("seen:" + name, 0) > GRACE:
+                    del table[key]   # it has cleared: the next time starts the clock again
         due = []
         for name in names:
-            first = state["since"].setdefault("blocked:" + name, now)
-            if now - first >= settings.blocked_minutes * 60 and "blocked:" + name not in state["sent"]:
+            key = "blocked:" + name
+            first = state["since"].setdefault(key, now)
+            if now - first >= settings.blocked_minutes * 60 and key not in state["sent"] and key not in TOLD:
                 due.append((name, max(settings.blocked_minutes, int((now - first) // 60))))
         texts = [t("blocked.notify", agent=name, minutes=minutes) for name, minutes in due]
-        has_topic = bool(settings.ntfy_topic_file) and topic_address(settings.ntfy_topic_file) is not None
-        result = {"events": texts, "sent": False, "channels": ["macos"] + (["ntfy"] if has_topic else []), "reason": ""}
-        if dry_run or not due:
-            result["reason"] = "dry_run" if dry_run and due else ""
+        result = {"events": texts, "sent": False, "channels": [], "reason": ""}
+        if not due:
             if not dry_run:
-                chef_watch.save(path, state, now)
+                _save(path, state, now)
             return result
+        address = topic_address(settings.ntfy_topic_file) if settings.ntfy_topic_file else None   # read when a notice is due, dropped below
+        result["channels"] = ["macos"] + (["ntfy"] if address else [])
+        if dry_run:
+            result["reason"] = "dry_run"
+            return result
+        if settings.ntfy_topic_file and address is None:
+            _log("blocked.log_topic")
         for (name, _), text in zip(due, texts):
-            delivered = bool(mac(text))
-            if settings.ntfy_topic_file:
-                address = topic_address(settings.ntfy_topic_file)   # read now and dropped after: never kept
-                if address is None:
-                    _log("blocked.log_topic")
-                else:
-                    delivered = bool(ntfy(address, text)) or delivered
-                del address
-            if delivered:
-                state["sent"]["blocked:" + name] = now
+            desktop = bool(mac(text))
+            phone = bool(ntfy(address, text)) if address else None
+            if phone is False:
+                _log("blocked.log_phone")
+            if desktop or phone:
+                key = "blocked:" + name
+                TOLD[key] = now
+                state["sent"][key] = now
                 result["sent"] = True
+                _save(path, state, now)   # at once: a later failure must not make this one go again
             else:
                 _log("blocked.log_send")
-        chef_watch.save(path, state, now)
+        address = None
+        _save(path, state, now)
         return result
+
+
+def _save(path, state, now):
+    try:
+        chef_watch.save(path, state, now)
+    except OSError:
+        pass   # the process remembers (TOLD); the next check may write
 
 
 def run(config, dry_run=False, wait=True, now=None):
