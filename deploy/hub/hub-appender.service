@@ -1,0 +1,21 @@
+[Unit]
+Description=hub appender (the append-only record)
+After=network.target
+
+[Service]
+User=hub-appender
+Group=hub-appender
+EnvironmentFile=/etc/hub/appender.env
+RuntimeDirectory=hub-appender
+RuntimeDirectoryMode=0750
+UMask=0117
+ExecStart=/usr/bin/python3 -m hub_service.appender
+# the record file gets the append-only flag once: chattr +a /var/lib/hub-appender/record.log (launch checklist)
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hub-appender
+PrivateTmp=true
+NoNewPrivileges=true
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

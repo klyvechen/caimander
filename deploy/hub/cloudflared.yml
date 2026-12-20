@@ -1,0 +1,7 @@
+# /etc/cloudflared/config.yml -- the Tunnel of this hub only (its own domain, no inbound port). Credentials file: mode 0400.
+tunnel: <tunnel id>
+credentials-file: /etc/cloudflared/<tunnel id>.json
+ingress:
+  - hostname: hub.example.org
+    service: http://127.0.0.1:8080
+  - service: http_status:404

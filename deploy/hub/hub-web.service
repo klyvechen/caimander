@@ -1,0 +1,21 @@
+[Unit]
+Description=hub web process
+After=hub-appender.service
+Requires=hub-appender.service
+
+[Service]
+User=hub-web
+Group=hub-svc
+SupplementaryGroups=hub-appender
+EnvironmentFile=/etc/hub/web.env
+RuntimeDirectory=hub-web
+UMask=0007
+ExecStart=/usr/bin/gunicorn --bind unix:/run/hub-web/web.sock --workers 2 --threads 4 --timeout 30 --graceful-timeout 20 hub_service.wsgi:application
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hub
+PrivateTmp=true
+NoNewPrivileges=true
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

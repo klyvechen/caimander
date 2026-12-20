@@ -1,0 +1,20 @@
+[Unit]
+Description=hub worker (retention, role sync, index, pull requests)
+After=hub-web.service hub-appender.service
+Requires=hub-appender.service
+
+[Service]
+User=hub-worker
+Group=hub-svc
+SupplementaryGroups=hub-appender
+EnvironmentFile=/etc/hub/worker.env
+UMask=0007
+ExecStart=/usr/bin/python3 -m hub_service.worker
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hub /srv/hub
+PrivateTmp=true
+NoNewPrivileges=true
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

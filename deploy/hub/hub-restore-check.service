@@ -1,0 +1,11 @@
+[Unit]
+Description=monthly restore of the newest backup into a scratch folder
+
+[Service]
+Type=oneshot
+User=hub-backup
+Group=hub-svc
+EnvironmentFile=/etc/hub/backup.env
+# $HUB_RESTORE_FETCH copies the newest backup and its counts file from the far side into /var/tmp/hub-restore (the read credential lives on a
+# separate machine, not on this host); a difference in a row count makes the command fail and the notify command run
+ExecStart=/bin/sh -c 'set -e; rm -rf /var/tmp/hub-restore; mkdir -p /var/tmp/hub-restore; $HUB_RESTORE_FETCH /var/tmp/hub-restore; python3 -m hub_service.ops restore /var/tmp/hub-restore/backup --decrypt-cmd $HUB_BACKUP_DECRYPT --counts /var/tmp/hub-restore/counts.json /var/tmp/hub-restore/scratch || { $HUB_NOTIFY "monthly restore check failed"; exit 1; }'

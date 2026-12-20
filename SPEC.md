@@ -754,3 +754,36 @@ The service serves its own pages from `hub_service/pages.py`; the look is uiux's
 **Rules every page keeps.** (1) Templates are files in `hub_service/templates/`, read once; the layout wraps each page. (2) **Every value that is not the template's own markup or a text of the i18n tables is HTML-escaped** by the renderer (`pages.render`), quotes included; a value is never read as a template again, and a missing field is an error. Only html that the module made from its own templates (`Markup`) is passed through. A test renders a corpus (`<script>`, an attribute break, entities, a comment, a closing table) in both languages and checks that no tag of the data is in the output; **a later page needs no escaping of its own, and a template that writes a value some other way fails the template test**. (3) No inline script or style, no event attribute, no address that is not this service's own, so the CSP of 16.2 holds on every page; a test reads every template and every answer. (4) Texts are the i18n keys `app.*` and `notice.*`, in both tables, the English one without CJK. (5) The language is `?lang=en|zh`, else the first language of `Accept-Language`, else English; nothing is stored, and the answer says `Content-Language`. (6) Every page and file carries the security headers of 16.2, `no-store` included.
 
 **The notice and the schema.** `pages.NOTICE_ROWS` says for each row of the notice which stored columns it tells about; `pages.NOT_PERSONAL` lists the tables with no data about a person. **A test compares them with the schema after all migrations: a new column that is in no row, or a row for a column that does not exist, fails.** The page shows every row with its columns, why and how long, and the ten statements. The notice is a **draft** until the operator's details (statement 1), the named hosting and backup providers with their countries (5) and the breach route (10) are filled in and a qualified reader has read it (ADR 0002 section 13, items 7 and 8); the page says so. `NOTICE_VERSION` is the version a submitter accepts (16.15).
+
+
+### 16.21 Operations
+
+What runs the hub, how it is saved, how it is checked on the deployed host. The steps are in `docs/runbook/hub-runbook.md`, the list that must be true
+before the hub is public in `docs/runbook/launch-checklist.md`, the drills in `docs/runbook/drills.md`, the example files in `deploy/hub/`, and the host
+plan in `docs/plans/hub-vm-tunnel.md`. **Nothing in the repository holds a secret or the address of a live hub.**
+
+**The server.** `python3 -m hub_service` is the local demo server (one connection at a time, 10 seconds of silence). A production server runs
+`hub_service.wsgi:application` (built at the first request from the environment, migrations run first) under a server with workers and timeouts
+(for example `gunicorn --workers 2 --threads 4 --timeout 30`), behind a reverse proxy that buffers whole requests; the service itself keeps no state
+in memory. The database file is mode 0660 with a group shared only by the web process, the worker and the admin program.
+
+**The tool.** `python3 -m hub_service.ops` (standard library only):
+
+| Command | Does |
+|---|---|
+| `backup <db> --dir <dir>` or `--put-cmd <cmd...>` `[--encrypt-cmd <cmd...>]` | SQLite's online copy (safe while the service runs), encrypted by the command if one is given (a public-key tool, so the host cannot read its own backups), handed to the target under a **new name** with a `*.counts.json` beside it (table names and row counts only). **The tool has no delete and no overwrite**: a name that exists is `backup_exists`, and the code of the backup part holds none of the words that remove or replace (a test reads it) |
+| `restore <backup> <scratch> [--decrypt-cmd ...] [--counts <file>]` | decrypts, checks `PRAGMA integrity_check`, runs the migrations, **empties `sessions` and `oauth_attempts`**, writes `hub.db` (0600) in the scratch folder and compares every table with the counts file; a difference is printed and the exit status is 1 |
+| `rotation` | prints the settings the runbook rotates and the steps; the keyed-hash setting is never in it (a test checks) |
+| `ports <host> [--range 1-65535] [--allow 443]` | the open ports that are not allowed (exit 1 if any) |
+| `check <https url> [--proxy-header <name>] [--admin-host <name>]` | `Strict-Transport-Security` with `max-age` of at least 180 days; **a forged proxy header is ignored** (25 sign-in starts, each with another forged value, must meet the per-address limit's 429); SQLite 3.27+ with FTS5; with `--admin-host`, a forged identity and the admin name at the public address reach nothing |
+| `alert-disk <path> <MiB> --notify-cmd ...`, `alert-up <url> --notify-cmd ...` | run the notify command when free space is under the threshold, or when the health address does not answer 200 |
+
+The module also has the checks the launch checklist uses by hand: `mode_is`, `append_only` (`chflags` flags or `lsattr`), and `unreachable` (the
+addresses of a list that **can** be reached; from inside the VM the list must be empty: a private address, the host, a neighbour service, a tailnet host).
+
+**What a restore does and does not.** A restore brings back the database as of the backup, so deletions and blocks made after it are re-applied from the
+off-machine record (`hub_service.reapply`, 16.19); the worker starts last, after the record and the bot's open pull requests were read, and finds each
+pull request again by its branch name (16.17). Every session is gone after a restore.
+
+**What the checks do not prove.** They show the deployed settings at one moment. The record proves a write, not the truth (16.13); the launch checklist
+also needs a test with a real GitHub account, which has to be run by a person.

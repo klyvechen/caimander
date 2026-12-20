@@ -1,0 +1,10 @@
+[Unit]
+Description=hub daily backup (encrypted, added to a target that cannot be overwritten)
+
+[Service]
+Type=oneshot
+User=hub-backup
+Group=hub-svc
+EnvironmentFile=/etc/hub/backup.env
+# the heartbeat is the last word: it is sent only when the backup was delivered, so a silent failure is a missing ping on the far side
+ExecStart=/bin/sh -c 'python3 -m hub_service.ops backup /var/lib/hub/hub.db --put-cmd $HUB_BACKUP_PUT --encrypt-cmd $HUB_BACKUP_ENCRYPT && $HUB_HEARTBEAT'

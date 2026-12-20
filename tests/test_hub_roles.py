@@ -505,7 +505,11 @@ class NoOutgoingTest(RolesBase):
                     hits = [m.group(0).strip() for m in pattern.finditer(f.read())]
                 if hits:
                     found[name] = hits
-        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py", "admin.py", "publish.py"}, set(found), found)
+        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py", "admin.py", "publish.py", "ops.py"}, set(found), found)
+        for name in os.listdir(os.path.join(HERE, "hub_service")):         # ops.py is the operator's own tool (checks the deployed host): no service imports it
+            if name.endswith(".py") and name != "ops.py":
+                with open(os.path.join(HERE, "hub_service", name), encoding="utf-8") as f:
+                    self.assertNotRegex(f.read(), r"(?m)^\s*(from hub_service import [^\n]*\bops\b|from \.?ops\b|import hub_service\.ops)", name)
         with open(os.path.join(HERE, "hub_service", "record.py"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("AF_UNIX", text)              # the web process's record sender only ever talks to a socket on this machine

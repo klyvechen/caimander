@@ -1,0 +1,8 @@
+[Unit]
+Description=hub disk and uptime alerts
+
+[Service]
+Type=oneshot
+User=hub-backup
+EnvironmentFile=/etc/hub/backup.env
+ExecStart=/bin/sh -c 'python3 -m hub_service.ops alert-disk /var/lib/hub 2048 --notify-cmd $HUB_NOTIFY; python3 -m hub_service.ops alert-up http://127.0.0.1:8080/api/health --notify-cmd $HUB_NOTIFY; true'
