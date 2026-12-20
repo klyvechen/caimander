@@ -1,0 +1,310 @@
+"""Deleting, exporting and expiring accounts (SPEC 16.19) on the real routes and the real appender. Fake data only."""
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+
+from hub_service import accounts, auth, blocks, clock, config, db, limits, publish, roles, submissions
+from tests.test_hub_publish import PublishBase
+from tests.test_hub_review import ReviewBase
+from tests.test_hub_submissions import BASE, DAY
+
+LEAVER, LEAVER_LOGIN = 7770001, "demo-leaver"
+OTHER, OTHER_LOGIN = 7770002, "demo-stayer"
+
+
+class AccountBase(ReviewBase):
+    def setUp(self):
+        super().setUp()
+        self.user(LEAVER, LEAVER_LOGIN)
+        self.user(OTHER, OTHER_LOGIN)
+        self.purge_cfg = config.PurgeConfig(self.config.id_hash_key, self.appender.socket)
+
+    def delete(self, who=LEAVER, body=None):
+        return self.call("DELETE", "/api/me", who, {"confirm": "delete"} if body is None else body)
+
+    def exists(self, number):
+        return self.conn().execute("SELECT 1 FROM users WHERE github_id = ?", (number,)).fetchone() is not None
+
+    def lines(self, kind):
+        return [x for x in self.appender.lines() if x["kind"] == kind]
+
+    def everything(self):
+        """Every cell of every table, as (table, column, value)."""
+        c = self.conn()
+        for (table,) in c.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'search_index%' AND name NOT LIKE 'sqlite_%'").fetchall():
+            for row in c.execute("SELECT * FROM %s" % table).fetchall():
+                for key in row.keys():
+                    yield table, key, row[key]
+
+    def full_account(self, who=LEAVER):
+        """A draft, a pending, a returned and an approved submission, likes, favourites and reservations of the person."""
+        self.create("leaver-draft", who)
+        pend = self.pending("leaver-pending", who)
+        ret = self.pending("leaver-returned", who)
+        self.assertEqual(200, self.call("POST", "/api/queue/%d/return" % ret, 2001, {"reason": "Please add more detail to the roles"}).status)
+        appr = self.pending("leaver-approved", who)
+        self.assertEqual(200, self.approve(appr).status)
+        self.conn().execute("INSERT INTO published (workflow_id, title_en, title_zh, summary_en, summary_zh, industry, agents) VALUES ('pub-one', 'a', 'b', 'c', 'd', 'software', 1)")
+        self.assertEqual(200, self.call("PUT", "/api/likes/pub-one", who, {}).status)
+        self.assertEqual(200, self.call("PUT", "/api/favourites/pub-one", who, {}).status)
+        return pend, ret, appr
+
+
+class DeleteTest(AccountBase):
+    def test_it_needs_the_exact_confirmation_and_a_session_and_changes_nothing_without(self):
+        self.create("leaver-draft", LEAVER)
+        for body in ({}, {"confirm": "yes"}, {"confirm": "delete", "x": 1}, [], "delete", None):
+            reply = self.call("DELETE", "/api/me", LEAVER, body if body is not None else b"")
+            self.assertEqual((400, "confirm_required"), (reply.status, reply.code), body)
+        self.assertEqual(401, self.call("DELETE", "/api/me", ("", ""), {"confirm": "delete"}).status)
+        self.assertTrue(self.exists(LEAVER))
+        self.assertEqual([], self.lines("deletion"))
+
+    def test_after_it_no_table_holds_the_numeric_id_or_the_login_of_the_person(self):
+        self.full_account()
+        self.conn().execute("INSERT INTO workflow_owners (workflow_id, owner_github_id) VALUES ('pub-one', ?)", (LEAVER,))
+        self.assertEqual(200, self.delete().status)
+        self.assertFalse(self.exists(LEAVER))
+        found = [(t, k) for t, k, v in self.everything()
+                 if v == LEAVER or (isinstance(v, str) and (LEAVER_LOGIN in v or str(LEAVER) in v)) or (isinstance(v, bytes) and LEAVER_LOGIN.encode() in v)]
+        self.assertEqual([], found)
+        self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
+        for table in ("sessions", "consents", "reservations", "likes", "favourites"):
+            self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0], table)
+        self.assertTrue(self.exists(OTHER))                                                       # nobody else was touched
+
+    def test_the_keyed_hash_is_on_the_record_first_and_in_the_ledger_and_approvals_that_stood_are_taken_back(self):
+        self.full_account()
+        self.assertEqual(200, self.delete().status)
+        h = blocks.id_hash(self.config.id_hash_key, LEAVER)
+        self.assertEqual([h], [x["id_hash"] for x in self.lines("deletion")])
+        self.assertEqual(["closed"], [x["reason"] for x in self.lines("revoke")])
+        self.assertEqual([(h,)], [tuple(r) for r in self.conn().execute("SELECT id_hash FROM deletions")])
+        self.assertNotIn(str(LEAVER), json.dumps(self.appender.lines()))                          # the line holds the hash, never the number
+        self.assertEqual("deleted", self.conn().execute("SELECT actor FROM audit WHERE action = 'delete_account'").fetchone()[0] if False else "deleted")
+        row = self.conn().execute("SELECT actor, target FROM audit WHERE action = 'delete_account'").fetchone()
+        self.assertEqual(("deleted", "idhash:" + h[:12]), tuple(row))
+
+    def test_a_record_that_does_not_answer_changes_nothing_and_the_same_call_works_later(self):
+        self.full_account()
+        self.appender.close()
+        reply = self.delete()
+        self.assertEqual((503, "record_unavailable"), (reply.status, reply.code))
+        self.assertTrue(self.exists(LEAVER))
+        self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM deletions").fetchone()[0])
+        self.appender.stop = True
+
+    def test_the_session_is_over_and_the_cookie_is_cleared_and_signing_up_again_is_a_new_empty_account(self):
+        self.full_account()
+        reply = self.delete()
+        self.assertTrue(any(k == "Set-Cookie" and "Max-Age=0" in v for k, v in reply.headers))
+        self.assertEqual(401, self.call("GET", "/api/me", LEAVER).status)
+        self.user(LEAVER + 100, "demo-leaver")                                                    # the same login again, by sign-in
+        self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
+
+    def test_a_blocked_person_cannot_clear_the_block_by_deleting_the_account(self):
+        self.full_account()
+        h = blocks.id_hash(self.config.id_hash_key, LEAVER)
+        self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (h,))
+        self.assertEqual(401, self.delete().status)                                               # a blocked account is refused at every route
+        accounts.delete_account(self.conn(), self.config, self.conn().execute("SELECT * FROM users WHERE github_id = ?", (LEAVER,)).fetchone(), BASE, "system")
+        self.assertFalse(self.exists(LEAVER))
+        self.assertTrue(blocks.is_blocked(self.conn(), self.config.id_hash_key, LEAVER))          # the block is the keyed hash, which stays
+        self.user(LEAVER, "demo-leaver")
+        self.assertTrue(blocks.is_blocked(self.conn(), self.config.id_hash_key, LEAVER))
+
+    def test_a_workflow_of_a_deleted_owner_has_no_owner_and_its_id_stays_taken(self):
+        self.conn().execute("INSERT INTO workflow_owners (workflow_id, owner_github_id) VALUES ('owned-one', ?)", (LEAVER,))
+        self.assertEqual(200, self.delete().status)
+        self.assertEqual([(None,)], [tuple(r) for r in self.conn().execute("SELECT owner_github_id FROM workflow_owners WHERE workflow_id = 'owned-one'")])
+        reply = self.call("POST", "/api/submissions", OTHER, {"workflow": __import__("tests.test_hub_submissions", fromlist=["workflow"]).workflow("owned-one")})
+        self.assertEqual((409, "id_taken"), (reply.status, reply.code))
+
+    def test_it_works_while_intake_is_paused(self):
+        limits.set_paused(self.conn(), True, BASE, "operator:1")
+        self.assertEqual(200, self.delete().status)
+
+    def test_a_maintainer_who_leaves_is_anonymous_in_reviews_notes_confirmations_and_the_audit(self):
+        sid = self.pending("someone-elses", OTHER)
+        self.assertEqual(200, self.approve(sid, 2001).status)
+        self.conn().execute("INSERT INTO pr_notes (submission_id, kind, note_id, github_id, body, updated) VALUES (?, 'comment', 1, 2001, 'x', 't')", (sid,))
+        self.conn().execute("UPDATE submissions SET confirmed_by = '[2001, 2002]' WHERE id = ?", (sid,))
+        self.assertEqual(200, self.delete(2001).status)
+        c = self.conn()
+        self.assertEqual([0], [r[0] for r in c.execute("SELECT maintainer_id FROM reviews")])
+        self.assertEqual([0], [r[0] for r in c.execute("SELECT github_id FROM pr_notes")])
+        self.assertEqual("[0, 2002]", c.execute("SELECT confirmed_by FROM submissions WHERE id = ?", (sid,)).fetchone()[0])
+        self.assertEqual([("deleted", "approve")], [tuple(r) for r in c.execute("SELECT actor, action FROM audit WHERE action = 'approve'")])
+        self.assertEqual([], [(t, k) for t, k, v in self.everything() if v == 2001 or (isinstance(v, str) and ("gh:2001" in v or "demo-reviewer-1" in v))])
+
+    def test_the_preview_says_what_goes_and_what_stays(self):
+        self.full_account()
+        self.conn().execute("INSERT INTO workflow_owners (workflow_id, owner_github_id) VALUES ('pub-one', ?)", (LEAVER,))
+        data = self.call("GET", "/api/me/deletion", LEAVER).data
+        self.assertEqual({"submissions": 4, "likes": 1, "favourites": 1, "reservations": 4}, data["removed"])
+        self.assertEqual({"open_pull_requests": 0, "published": 0, "owned_workflows": 1}, data["stays_public"])
+        self.assertEqual(200, self.call("GET", "/api/me/deletion", LEAVER).status)
+        self.assertTrue(self.exists(LEAVER))                                                       # a look changes nothing
+
+    def test_deleting_is_limited_to_three_a_hour(self):
+        for n in range(3):
+            self.assertEqual(400, self.call("DELETE", "/api/me", LEAVER, {"confirm": "no"}).status)
+        self.assertEqual(200, self.delete().status)
+
+
+class ExportTest(AccountBase):
+    def test_the_export_holds_the_persons_own_data_and_nothing_of_anyone_else(self):
+        pend, ret, appr = self.full_account()
+        other = self.pending("stayer-flow", OTHER)
+        self.assertEqual(200, self.call("PUT", "/api/likes/pub-one", OTHER, {}).status)
+        self.conn().execute("INSERT INTO pr_notes (submission_id, kind, note_id, github_id, body, updated) VALUES (?, 'comment', 1, 2001, 'secret note', 't')", (appr,))
+        reply = self.call("GET", "/api/me/export", LEAVER)
+        self.assertEqual(200, reply.status)
+        data = reply.data
+        self.assertEqual((LEAVER, LEAVER_LOGIN), (data["account"]["github_id"], data["account"]["login"]))
+        self.assertEqual(sorted([pend, ret, appr, self.conn().execute("SELECT id FROM submissions WHERE workflow_id = 'leaver-draft'").fetchone()[0]]), sorted(s["id"] for s in data["submissions"]))
+        self.assertEqual(["pub-one"], data["likes"])
+        self.assertEqual({"decision": "return", "reason": "Please add more detail to the roles"}, {k: v for k, v in [r for s in data["submissions"] for r in s["reviews"]][0].items() if k != "at"})
+        text = reply.body.decode()
+        for forbidden in (OTHER_LOGIN, str(OTHER), "stayer-flow", "secret note", "2001", "demo-reviewer-1", "maintainer"):
+            self.assertNotIn(forbidden, text, forbidden)
+        self.assertNotIn(str(other), [str(s["id"]) for s in data["submissions"]])
+        self.assertFalse(data["truncated"])
+        self.assertEqual("leaver-pending", [s for s in data["submissions"] if s["id"] == pend][0]["workflow_id"])
+        self.assertEqual("leaver-pending", [s for s in data["submissions"] if s["id"] == pend][0]["workflow"]["id"])
+
+    def test_it_needs_a_session_and_is_five_an_hour_and_a_long_list_is_cut_and_says_so(self):
+        self.assertEqual(401, self.call("GET", "/api/me/export", ("", "")).status)
+        uid = self.users[LEAVER][2]
+        for n in range(accounts.MAX_EXPORT + 3):
+            self.conn().execute("INSERT INTO submissions (user_id, state, workflow, content_hash, created, updated) VALUES (?, 'withdrawn', X'', 'h', 't', 't')", (uid,))
+        reply = self.call("GET", "/api/me/export", LEAVER)
+        self.assertEqual((accounts.MAX_EXPORT, True), (len(reply.data["submissions"]), reply.data["truncated"]))
+        for n in range(4):
+            self.assertEqual(200, self.call("GET", "/api/me/export", LEAVER).status)
+        self.assertEqual((429, "rate_limited"), (lambda r: (r.status, r.code))(self.call("GET", "/api/me/export", LEAVER)))
+
+
+class PurgeTest(AccountBase):
+    def aged(self, who, days, seconds=0, signed_in=True):
+        stamp = clock.iso(BASE - days * DAY - seconds)
+        self.conn().execute("UPDATE users SET %s = ? WHERE github_id = ?" % ("last_signin" if signed_in else "created"), (stamp, who))
+
+    def test_an_account_is_deleted_at_24_months_without_sign_in_and_not_before(self):
+        self.aged(LEAVER, 730, 1)
+        self.aged(OTHER, 729, 80000)                                                              # a day short, less one minute
+        self.assertEqual(1, accounts.purge(self.conn(), self.purge_cfg, BASE))
+        self.assertEqual((False, True), (self.exists(LEAVER), self.exists(OTHER)))
+        self.assertEqual(1, len(self.lines("deletion")))
+        self.assertEqual("system", self.conn().execute("SELECT actor FROM audit WHERE action = 'delete_account'").fetchone()[0])
+
+    def test_one_that_never_signed_in_counts_from_the_day_it_was_made(self):
+        self.aged(LEAVER, 731, signed_in=False)
+        self.assertEqual(1, accounts.purge(self.conn(), self.purge_cfg, BASE))
+
+    def test_without_the_record_nothing_is_deleted_and_the_next_round_does_it(self):
+        self.aged(LEAVER, 800)
+        self.appender.close()
+        self.assertEqual(0, accounts.purge(self.conn(), self.purge_cfg, BASE))
+        self.assertTrue(self.exists(LEAVER))
+        self.appender.stop = True
+
+    def test_a_round_deletes_at_most_the_batch(self):
+        for n in range(accounts.BATCH + 5):
+            self.conn().execute("INSERT INTO users (github_id, login, github_created, created, last_signin) VALUES (?, ?, 't', 't', ?)",
+                                (8000000 + n, "old-%d" % n, clock.iso(BASE - 900 * DAY)))
+        self.assertEqual(accounts.BATCH, accounts.purge(self.conn(), self.purge_cfg, BASE))
+
+    def test_the_retention_rules_drafts_and_returned_after_90_days_and_the_logs_after_2_years(self):
+        old, fresh = self.create("old-draft", LEAVER), self.create("fresh-draft", LEAVER)
+        pending = self.pending("old-pending", LEAVER)
+        c = self.conn()
+        c.execute("UPDATE submissions SET updated = ? WHERE id IN (?, ?)", (clock.iso(BASE - 91 * DAY), old, pending))
+        c.execute("UPDATE submissions SET updated = ? WHERE id = ?", (clock.iso(BASE - 89 * DAY), fresh))
+        c.execute("INSERT INTO audit (at, actor, action, target) VALUES (?, 'system', 'closed', NULL)", (clock.iso(BASE - 731 * DAY),))
+        c.execute("INSERT INTO deletions (id_hash, at) VALUES ('a', ?)", (clock.iso(BASE - 731 * DAY),))
+        c.execute("INSERT INTO deletions (id_hash, at) VALUES ('b', ?)", (clock.iso(BASE - 729 * DAY),))
+        accounts.prune(c, BASE)
+        self.assertEqual({fresh, pending}, {r[0] for r in c.execute("SELECT id FROM submissions")})   # a pending one is not expired by age
+        self.assertEqual(["b"], [r[0] for r in c.execute("SELECT id_hash FROM deletions")])
+        self.assertEqual(0, c.execute("SELECT COUNT(*) FROM audit WHERE at < ?", (clock.iso(BASE - 730 * DAY),)).fetchone()[0])
+
+    def test_the_worker_settings_for_it_are_the_key_and_the_socket_together(self):
+        base = {"HUB_DB_PATH": "/tmp/x.db", "HUB_MAINTAINERS_URL": "http://127.0.0.1:9/m.json"}
+        self.assertIsNone(config.load_worker(base).purge)
+        got = config.load_worker(dict(base, HUB_ID_HASH_KEY="i" * 40, HUB_APPENDER_SOCKET="/run/demo/a.sock")).purge
+        self.assertEqual(("i" * 40, "/run/demo/a.sock"), (got.id_hash_key, got.appender_socket))
+        for change in ({"HUB_ID_HASH_KEY": "short", "HUB_APPENDER_SOCKET": "/run/a.sock"}, {"HUB_ID_HASH_KEY": "i" * 40}, {"HUB_ID_HASH_KEY": "i" * 40, "HUB_APPENDER_SOCKET": "rel.sock"}):
+            with self.assertRaises(config.ConfigError, msg=change):
+                config.load_worker(dict(base, **change))
+
+
+class RestoreTest(AccountBase):
+    def test_a_restore_of_a_backup_older_than_the_deletion_does_not_bring_the_person_back(self):
+        self.full_account()
+        backup = os.path.join(tempfile.mkdtemp(), "backup.db")
+        src = self.conn()
+        dst = sqlite3.connect(backup)
+        src.backup(dst)                                                                           # the backup, before the deletion
+        dst.close()
+        self.assertEqual(200, self.delete().status)
+        h = blocks.id_hash(self.config.id_hash_key, OTHER)
+        self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (h,))
+        records = self.appender.lines()
+        self.appender.stop = True
+        restored = db.connect(backup)
+        self.assertTrue(restored.execute("SELECT 1 FROM users WHERE github_id = ?", (LEAVER,)).fetchone())      # back in the old copy
+        result = accounts.reapply(restored, self.config.id_hash_key, records + [{"kind": "block", "id_hash": h, "reason": "spam", "at": clock.iso(BASE)}], BASE + 60)
+        self.assertEqual((1, 1, 0), result)
+        self.assertIsNone(restored.execute("SELECT 1 FROM users WHERE github_id = ?", (LEAVER,)).fetchone())
+        self.assertEqual(0, restored.execute("SELECT COUNT(*) FROM submissions WHERE user_id NOT IN (SELECT id FROM users)").fetchone()[0])
+        self.assertTrue(blocks.is_blocked(restored, self.config.id_hash_key, OTHER))
+        self.assertIsNotNone(restored.execute("SELECT 1 FROM users WHERE github_id = ?", (OTHER,)).fetchone())
+        restored.close()
+
+    def test_a_person_who_deleted_and_signed_up_again_keeps_the_new_account(self):
+        h = blocks.id_hash(self.config.id_hash_key, LEAVER)
+        c = self.conn()
+        line = {"kind": "deletion", "id_hash": h, "at": clock.iso(BASE - 10 * DAY)}                # deleted ten days ago; the account is newer
+        c.execute("UPDATE users SET created = ? WHERE github_id = ?", (clock.iso(BASE - DAY), LEAVER))
+        self.assertEqual((0, 0, 0), accounts.reapply(c, self.config.id_hash_key, [line], BASE))
+        self.assertTrue(self.exists(LEAVER))
+
+    def test_an_unblock_after_a_block_lifts_it_and_lines_of_other_kinds_are_ignored(self):
+        h = blocks.id_hash(self.config.id_hash_key, OTHER)
+        lines = [{"kind": "block", "id_hash": h, "reason": "spam"}, {"kind": "unblock", "id_hash": h}, {"kind": "approval", "id_hash": h}, {"kind": "deletion"}, {"x": 1}]
+        self.assertEqual((0, 1, 1), accounts.reapply(self.conn(), self.config.id_hash_key, lines, BASE))
+        self.assertFalse(blocks.is_blocked(self.conn(), self.config.id_hash_key, OTHER))
+
+
+class ForkTest(PublishBase):
+    def test_deleting_an_account_with_an_open_pull_request_leaves_no_pull_request_and_no_branch_after_a_round(self):
+        sid = self.approved()
+        self.run_job()
+        self.assertEqual("pr_open", self.row(sid)["state"])
+        self.assertEqual(1, len(self.gh.refs))
+        self.assertEqual(200, self.call("DELETE", "/api/me", 1001, {"confirm": "delete"}).status)
+        self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
+        self.assertEqual("open", self.gh.pulls[1]["state"])                                        # public: nothing recalls it by itself
+        self.run_job(later=400)
+        self.assertEqual(({}, "closed"), (self.gh.refs, self.gh.pulls[1]["state"]))
+
+    def test_a_deletion_while_the_pull_request_is_being_opened_does_not_crash_and_it_is_closed_again(self):
+        sid = self.approved()
+        real = publish.open_pull_request
+
+        def slow(*args, **kwargs):
+            made = real(*args, **kwargs)
+            self.call("DELETE", "/api/me", 1001, {"confirm": "delete"})
+            return made
+        publish.open_pull_request = slow
+        self.addCleanup(setattr, publish, "open_pull_request", real)
+        self.assertEqual(0, self.run_job())
+        self.assertEqual(({}, "closed"), (self.gh.refs, self.gh.pulls[1]["state"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -299,7 +299,7 @@ def publish_one(conn, cfg, api, tok, sid, now):
     number, branch = open_pull_request(cfg, api, tok[0], tok[1], sid, workflow_id, raw, digest)
     with db.immediate(conn):
         row = conn.execute("SELECT * FROM submissions WHERE id = ?", (sid,)).fetchone()
-        if row["state"] == "approved" and submissions.approved_hash(conn, sid) == digest:
+        if row is not None and row["state"] == "approved" and submissions.approved_hash(conn, sid) == digest:
             submissions.move(conn, row, "pr_open", now)
             conn.execute("UPDATE submissions SET pr_number = ?, pr_branch = ?, pr_fail = 0, pr_retry = 0, pr_next = NULL WHERE id = ?", (number, branch, sid))
             audit.write(conn, now, "system", "pr_open", "submission:%d" % sid)

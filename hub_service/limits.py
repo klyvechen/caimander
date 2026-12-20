@@ -4,7 +4,8 @@ from . import blocks, clock
 
 # rule: (how many, in how many seconds, counted by "address" or "account")
 RULES = {"draft": (30, 3600, "account"), "signin": (20, 600, "address"), "search": (20, 60, "account"), "like": (60, 60, "account"),
-         "submit": (10, 3600, "account"), "submit_new": (3, 3600, "account")}
+         "submit": (10, 3600, "account"), "submit_new": (3, 3600, "account"),
+         "export": (5, 3600, "account"), "delete_account": (3, 3600, "account")}
 NEW_ACCOUNT = 30 * 86400         # a GitHub account younger than this gets the stricter rule
 MAX_DRAFTS, MAX_PENDING, MAX_QUEUE = 5, 3, 50
 KEEP = max(window for _, window, _ in RULES.values())     # a counter is kept as long as the longest window needs it, no longer

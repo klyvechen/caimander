@@ -13,7 +13,7 @@ from . import auth, db, log
 
 MAX_BODY = 128 * 1024
 # The error codes and their statuses. A message never carries text from the request.
-ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_origin": 403, "bad_csrf": 403, "not_found": 404,
+ERRORS = {"bad_json": 400, "confirm_required": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_origin": 403, "bad_csrf": 403, "not_found": 404,
           "method_not_allowed": 405, "length_required": 411, "too_large": 413, "unsupported_media_type": 415, "internal": 500,
           "not_configured": 503, "roles_stale": 503, "forbidden": 403, "reauth_required": 401,
           "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
