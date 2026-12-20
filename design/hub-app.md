@@ -75,6 +75,7 @@ Each page: route (a suggestion; dev names them), blocks in order, states, phone.
 - Counters under every text field (`34 / 60`); over the limit the counter turns amber and bold (`.count.over`).
 - **Problems to fields**: a problem's `where` (`roles[1].does.zh`) maps to the field id `f-roles-1-does-zh` (dots and brackets become hyphens). A problem with an empty `where` (an unknown field) is listed in the summary only. The message is the problem's `message` (already in the service's language).
 - States: new (empty, id editable); saved draft; returned or `scan_failed` (the reason or problems shown above the form, the text restored from the browser's own copy: SPEC 16.15 does not read a draft back); a published workflow of your own (id locked, "a change makes a new pull request"); refused by a banner state (section 2).
+- **The draft's text lives in this browser.** SPEC 16.15 never reads a draft back, so the form keeps its copy in `localStorage` and puts it back on the next visit (`app.submit.restored`). Beside **Save draft** the line `app.submit.local` says so: "The text of a draft is kept in this browser only. In another browser you start from an empty form." / 「草稿的內容只存在這個瀏覽器。換一個瀏覽器，會從空白表單開始。」
 - "Already have a workflow.json?": a closed `<details>` above Basics with a textarea; `app.js` fills the form from it. Optional; leave it out of the first version if time is short.
 - Phone: bilingual pairs stack (English then Chinese); Basics stack; the buttons are full width.
 
@@ -94,7 +95,7 @@ Each page: route (a suggestion; dev names them), blocks in order, states, phone.
   1. one line: read the whole text in both languages; if you paste it to an AI, paste this framed version only;
   2. the hash box "Approving fixes exactly these bytes (SHA-256)" with the full hash, and the hint that the code on the frame's edge lines is the frame's own check, not this hash;
   3. **English** and **中文** framed views side by side (stacked under 900px): `pre.framed` on display black, the edge lines in `shell-ink`, every content line as the service sends it (`| ...`), scrollable, `tabindex="0"`;
-  4. **Contributors the author named**: each login with its tag (Not confirmed / Confirmed) and "They agreed: confirm"; the line that confirming changes the hash and reloads the page;
+  4. **Contributors the author named**: each as "Contributor N" with its tag (Not confirmed / Confirmed) and "They agreed: confirm"; the line that their logins are inside the frames above, and that confirming changes the hash and reloads the page. The login is shown **only inside the frame** (SPEC 16.16: the author's words leave the service only framed); this mockup first showed it outside, which was wrong;
   5. **Approve** and **Return with a reason** side by side (stacked on a phone).
 - Approve: the sentence that approval is the point of no return; the button **Approve…** opens a `<details class="confirm">` with "The pull request will be public at once…" and **Yes, approve these bytes** (sends the page's hash). Works without script for the reveal; the send needs `app.js`.
 - Return: one line input (300, counter), the hint "Name the place and the rule, for example `roles[1].does.zh: empty`. Do not quote the text: a reason that repeats 12 characters of it is refused."; **Return to the author**.
