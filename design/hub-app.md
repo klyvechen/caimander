@@ -52,6 +52,8 @@ Each page: route (a suggestion; dev names them), blocks in order, states, phone.
 
 ### 4.1 Sign in (`/signin`, mockup `signin.html`)
 - Blocks: a panel "Sign in with GitHub"; what GitHub tells us (number, login, account date) and why; "no email, no name, no picture; the access is used once and not kept"; the button **Continue to GitHub** (a link to `/auth/github`); link to the privacy notice; a line that reading needs no account.
+- **Consent at the first sign-in** (PM decision, section 6): right above the button, the sentence `app.signin.consent` "Signing in stores your GitHub number and login. See the privacy notice." with the link. A successful callback records the consent with the current `notice_version`.
+- **A new notice version**: when the person's last consent is of an older version, the first page after the callback is the notice itself with a panel at the top, `app.signin.notice_changed` "The privacy notice has changed since you last signed in. Read it, then continue." and **Continue** (records the new version); the person reaches the app only after it. Consent at submit is recorded separately, as before (SPEC 16.15).
 - States: `?error=` after a failed callback shows the banner `sign_in_failed` (one message for every reason, as SPEC 16.6). `not_configured` and `rate_limited` show their banners and keep the button.
 - Phone: one column, the button full width.
 
@@ -107,14 +109,17 @@ Each page: route (a suggestion; dev names them), blocks in order, states, phone.
 
 ### 4.7 Account and deletion (`/account`, mockup `account.html`, `zh-account.html`)
 - Blocks: **You** (login, role in words: Contributor / Maintainer / Admin, last sign-in to the day, the accepted notice version and date); **Sign out** (Sign out here, Sign out everywhere); **Your data** (Download my data → `GET /api/me/export`); likes and favourites lists (ids linking to the hub; remove buttons) may sit here too; **Delete my account** in an ink-bordered box.
-- Deletion, before the confirmation (ADR 9, "what goes, what stays"), with real counts:
+- Deletion, before the confirmation (ADR 9, "what goes, what stays"), with the counts of `GET /api/me/deletion` (SPEC 16.19: `removed`, `stays_public`, `stays_on_record`):
   - **Deleted at once**: your account and every sign-in; likes and favourites; drafts, returned and waiting submissions (N now); your name in the review log becomes "deleted user".
   - **Stays, because it is already public**: published workflows (N): in git under CC BY 4.0 with your login; a maintainer can replace the login in the current file on request, the history keeps it. Open pull requests (N): closed, but they and the fork's commits stay visible on GitHub. A keyed hash of your GitHub number for 2 years, so a restored backup does not bring the account back.
+  - **Kept in the off-machine record** (`stays_on_record`): lines that carry a keyed hash of your number and codes, never your login; and, if you approved submissions as a maintainer, those approvals with your GitHub number. This record is append-only and is never rewritten.
   - Lines with a count of 0 are left out, except the first group.
-- Confirm by typing the login (the button stays disabled until it matches; client side only, the API needs nothing more); **Delete my account** (ink); "Download my data first" link. After: a plain page "Your account is deleted." with a link to the hub.
+- Confirm by typing the login (the button stays disabled until it matches; client side only); **Delete my account** (ink) sends `DELETE /api/me` with the body `{"confirm": "delete"}`; "Download my data first" link. Errors: `confirm_required` (a broken script: shown as `internal`), `record_unavailable` (nothing was deleted, try again), `rate_limited` (3 an hour). After: a plain page "Your account is deleted." with a link to the hub; the cookie is already cleared.
+- Download my data: `GET /api/me/export` (5 an hour, `rate_limited`); when the answer says `truncated`, the line "Only your 200 newest submissions are in the file." under the button.
 
 ### 4.8 Privacy notice (`/privacy`, mockup `privacy.html`)
 - The version and date at the top, then "Ten things to know": the ten points of ADR 9 in order, each a numbered heading and a short paragraph; then "Everything we keep": the table of fields, why and how long (one row per stored column group, the same list the test compares with the columns); then what is not kept.
+- Point 2 also says what the off-machine record keeps after a deletion (SPEC 16.19): keyed hashes and codes, and a maintainer's GitHub number on each approval they made.
 - The numbers are the board's step squares (`display` black, white number). On a phone the table scrolls sideways inside its box.
 - The text in the mockup is a draft for dev and the owner; the owner has it read by someone qualified before launch (ADR 9). The `{braces}` are the operator, contact, addresses, hosting and backup providers with their countries, the age, the breach channel and the date.
 
@@ -155,6 +160,9 @@ Each page: route (a suggestion; dev names them), blocks in order, states, phone.
 | `app.err.account_too_new` | Your GitHub account must be {days} days old to submit. | GitHub 帳號要滿 {days} 天才能投稿。 | B |
 | `app.err.account_refused` | This account cannot submit. | 這個帳號不能投稿。 | B |
 | `app.err.record_unavailable` | This could not be recorded just now, so nothing was done. Try again in a minute. | 現在無法寫入紀錄，所以沒有執行。請一分鐘後再試。 | P |
+| `app.signin.consent` | Signing in stores your GitHub number and login. See the privacy notice. | 登入會存你的 GitHub 數字編號和帳號名稱，詳見隱私聲明。 | P (sign-in, above the button) |
+| `app.signin.notice_changed` | The privacy notice has changed since you last signed in. Read it, then continue. | 你上次登入之後，隱私聲明更新了。請讀過後再繼續。 | P (notice page after sign-in) |
+| `app.err.confirm_required` | (a broken script) shown as `app.err.internal` | （script 有問題）顯示 `app.err.internal` | B |
 | `app.err.not_configured` | Sign-in is not set up on this server yet. | 這台伺服器還沒設定登入。 | B |
 | `app.err.too_large` | That is too large to send (128 KiB at most). | 內容太大，最多 128 KiB。 | F |
 | `app.err.not_found` | Not found. | 找不到。 | R |
@@ -167,12 +175,12 @@ Each page: route (a suggestion; dev names them), blocks in order, states, phone.
 
 The page copy (headings, hints, buttons, the deletion lists, the ten points) is in the mockups in English, and for submit and account in Chinese; dev moves it into the tables as `app.<page>.<name>` keys. The Chinese of the other pages follows the same words: 搜尋、投稿、我的投稿、審核、帳號、等待審核、退回給你、送出審核、存成草稿、核准、退回、確認、登出所有裝置、下載我的資料、刪除帳號、隱私聲明.
 
-## 6. Open points for the PM
+## 6. Decisions (PM, 2026-12-20)
 
-1. **Titles on my submissions.** Plan S13 lists titles among the escaped data on "my submissions", but SPEC 16.15 says no answer holds a piece of the text. The design follows the SPEC (workflow id only). The escaping test there still has the return reason and the workflow id to cover.
-2. **Deletion and export routes.** `DELETE /api/me` and `GET /api/me/export` are in ADR 9 and plan S12 but not yet in SPEC 16; the account page assumes them.
-3. **Consent.** SPEC 16.15 writes the consent with the notice version at submit. If the owner also wants it at the first sign-in, the sign-in page needs a checkbox before "Continue to GitHub".
-4. **Like counts** stay off (plan S13) until the two decisions are written down.
+1. **My submissions shows the workflow id, not the title.** As SPEC 16.15: no answer holds a piece of the text. The id is the author's own and enough to recognise. The escaping test on that page covers the return reason and the id.
+2. **Deletion and export follow SPEC 16.19** (branch `feat/hub-s12`, in `main` once merged): `GET /api/me/deletion` for the lists before the button, `DELETE /api/me` with `{"confirm": "delete"}`, `GET /api/me/export`, and their codes (`confirm_required`, `record_unavailable`, `rate_limited`). Section 4.7 is written to it.
+3. **Consent at the first sign-in, too.** The sign-in page says before the button that signing in stores the GitHub number and login, with the notice link; a successful callback records the consent with `notice_version`. When the notice version changes, the next sign-in shows the new notice first and continues only after it. The consent at submit is still recorded on its own. Section 4.1 is written to it.
+4. **No like counts**, as before.
 
 ## 7. Checked
 
