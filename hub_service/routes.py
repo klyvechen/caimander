@@ -48,8 +48,7 @@ def callback(ctx):
     finally:
         token = None                    # read once and dropped: it is not stored, and nothing below uses it
     ctx.db.execute("DELETE FROM oauth_attempts WHERE state_hash = ?", (auth.digest(state),))
-    if blocks.is_blocked(ctx.db, ctx.config.id_hash_key, number):               # the same answer as any other failure: no reason is given
-        raise Reject("sign_in_failed", clear)
+    restricted = blocks.is_blocked(ctx.db, ctx.config.id_hash_key, number)    # a blocked person gets a session too, but only for their own data (16.20)
     now = clock.iso(ctx.now)
     ctx.db.execute("INSERT INTO users (github_id, login, github_created, created, last_signin) VALUES (?, ?, ?, ?, ?) "
                    "ON CONFLICT(github_id) DO UPDATE SET login = excluded.login, last_signin = excluded.last_signin",
@@ -60,7 +59,29 @@ def callback(ctx):
         auth.end_session(ctx.db, old)                           # a new session id after sign-in: nothing carries over
     session = auth.create_session(ctx.db, user, ctx.now)
     ctx.user_id = user
-    return Raw(302, [("Location", "/"), auth.cookie(auth.SESSION_COOKIE, session, auth.HARD), _clear(auth.STATE_COOKIE)])
+    return Raw(302, [("Location", _after_sign_in(ctx, user, restricted)), auth.cookie(auth.SESSION_COOKIE, session, auth.HARD), _clear(auth.STATE_COOKIE)])
+
+
+def _after_sign_in(ctx, user, restricted):
+    """Where the browser goes: the first sign-in records the consent to the current notice; a person whose last consent is of an older
+    version first reads the new one (`/notice`); a blocked person goes to the account page, which tells them what they can still do."""
+    last = ctx.db.execute("SELECT notice_version FROM consents WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT 1", (user,)).fetchone()
+    if last is None:
+        ctx.db.execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (user, submissions.NOTICE_VERSION, clock.iso(ctx.now)))
+    elif last["notice_version"] != submissions.NOTICE_VERSION:
+        return "/notice"
+    return "/account" if restricted else "/"
+
+
+def consent(ctx):
+    """POST /api/consent {notice_version}: the person has read the notice of that version (the page after a sign-in that found a new one)."""
+    body = ctx.json
+    if not isinstance(body, dict) or set(body) != {"notice_version"} or body["notice_version"] != submissions.NOTICE_VERSION:
+        raise Reject("notice_required")
+    last = ctx.db.execute("SELECT notice_version FROM consents WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT 1", (ctx.user_id,)).fetchone()
+    if last is None or last["notice_version"] != submissions.NOTICE_VERSION:
+        ctx.db.execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (ctx.user_id, submissions.NOTICE_VERSION, clock.iso(ctx.now)))
+    return 200, {"notice_version": submissions.NOTICE_VERSION}
 
 
 def me(ctx):
@@ -85,8 +106,9 @@ ROUTES = {
     ("GET", "/auth/github"): Route(start, False),
     ("GET", "/auth/github/callback"): Route(callback, False),
     ("GET", "/api/me"): Route(me),
-    ("POST", "/api/logout"): Route(logout),
-    ("POST", "/api/logout-all"): Route(logout_all),
+    ("POST", "/api/logout"): Route(logout, allow_blocked=True),
+    ("POST", "/api/logout-all"): Route(logout_all, allow_blocked=True),
+    ("POST", "/api/consent"): Route(consent, allow_blocked=True),
     **submissions.ROUTES,
     **review.ROUTES,
     **discover.ROUTES,

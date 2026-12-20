@@ -177,8 +177,8 @@ class LikeTest(DiscoverBase):
     def test_a_blocked_account_cannot_like_or_search(self):
         from hub_service import blocks
         self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (blocks.id_hash(self.config.id_hash_key, 1002),))
-        self.assertEqual(401, self.call("PUT", "/api/likes/alpha-squad", 1002, {}).status)
-        self.assertEqual(401, self.call("GET", "/api/search", 1002, query="q=zebra").status)
+        self.assertEqual((403, "account_refused"), (lambda r: (r.status, r.code))(self.call("PUT", "/api/likes/alpha-squad", 1002, {})))
+        self.assertEqual(403, self.call("GET", "/api/search", 1002, query="q=zebra").status)
 
 
 class SupportTest(unittest.TestCase):

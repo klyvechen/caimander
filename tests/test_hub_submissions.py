@@ -467,7 +467,7 @@ class LimitsOnRoutesTest(SubBase):
         import hub_service.blocks as blocks
         blocks_hash = blocks.id_hash("i" * 32, 1001)
         self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (blocks_hash,))
-        self.assertEqual(401, self.call("POST", "/api/submissions", 1001, {"workflow": workflow()}).status)
+        self.assertEqual((403, "account_refused"), (lambda r: (r.status, r.code))(self.call("POST", "/api/submissions", 1001, {"workflow": workflow()})))
 
 
 class ConcurrencyTest(SubBase):

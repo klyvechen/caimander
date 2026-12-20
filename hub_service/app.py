@@ -172,11 +172,15 @@ def _guard(ctx, method):
     row = auth.find_session(ctx.db, token, ctx.now) if token else None
     if row is None:
         raise Reject("unauthorized")
-    from . import blocks
+    from . import blocks, clock, roles
     github_id = ctx.db.execute("SELECT github_id FROM users WHERE id = ?", (row["user_id"],)).fetchone()["github_id"]
-    if blocks.is_blocked(ctx.db, ctx.config.id_hash_key, github_id) and not ctx.allow_blocked:     # a block ends the sessions made before it, too
-        auth.end_all(ctx.db, row["user_id"])
-        raise Reject("unauthorized")
+    if blocks.is_blocked(ctx.db, ctx.config.id_hash_key, github_id):
+        # A blocked person's session (sign-in gives one) is for their own data only: every other route gives the one answer, whatever the
+        # reason of the block, and the session is over after 12 hours like a maintainer's (SPEC 16.20).
+        if not ctx.allow_blocked:
+            raise Reject("account_refused")
+        if ctx.now - clock.seconds(row["created"]) >= roles.YOUNG:
+            raise Reject("reauth_required")
     ctx.user_id, ctx.session_token, ctx.session_hash = row["user_id"], token, row["token_hash"]
     if method in SAFE_METHODS:
         return
@@ -233,7 +237,7 @@ def make_app(config, routes=None, clock=time.time, guard=None):
                         try:
                             check(ctx, method)
                         except Reject as refused:
-                            if chosen.refusal:                      # no session, a bad token, a block: the same one answer
+                            if chosen.refusal and refused.code != "account_refused":     # no session, a bad token: the same one answer
                                 raise Reject(chosen.refusal)
                             raise
                     ctx.json, code = _body(environ, protected and method not in SAFE_METHODS)

@@ -283,6 +283,11 @@ class CapsAndPauseTest(LimitBase):
         self.assertEqual(["pause", "resume"], [r["action"] for r in conn.execute("SELECT action FROM audit ORDER BY id")])
 
 
+def auth_csrf(case, token):
+    from hub_service import auth
+    return auth.csrf_token(case.config.address_key, token)
+
+
 class BlockTest(LimitBase):
     def setUp(self):
         super().setUp()
@@ -292,18 +297,17 @@ class BlockTest(LimitBase):
     def block(self, number=1001):
         blocks.block(self.conn_, self.config, number, "spam", self.now[0], "admin:1")
 
-    def test_a_block_ends_sessions_made_before_it_and_refuses_sign_in_with_the_ordinary_failure(self):
+    def test_a_block_ends_sessions_made_before_it_and_a_new_sign_in_gives_a_session_for_the_persons_own_data_only(self):
         other, _ = self.user(1002, "demo-other")
         self.block()
         gone = self.me(self.token)
         self.assertEqual((401, "unauthorized"), (gone.status, self.code(gone)))
         self.assertEqual(200, self.me(other).status)                                            # nobody else is touched
-        state, handle, code = self.begin(person(1001, "demo-user"))
-        refused = self.finish(state, handle, code)
-        wrong = self.finish("wrong-state", handle, code)
-        self.assertEqual((400, {"code": "sign_in_failed"}), (refused.status, refused.json["error"]))
-        self.assertEqual((wrong.status, wrong.json["error"]), (refused.status, refused.json["error"]))   # it does not say why
-        self.assertEqual(1, len([r for r in self.rows("sessions")]))
+        token, reply = self.sign_in(person(1001, "demo-user"))
+        self.assertEqual("/account", reply.header("Location")[0])                                # the page that says what is still possible
+        refused = self.me(token)
+        self.assertEqual((403, "account_refused"), (refused.status, self.code(refused)))         # the one answer, whatever the reason of the block
+        self.assertEqual(200, self.post("/api/logout", token, auth_csrf(self, token)).status)
 
     def test_the_block_is_a_keyed_hash_and_the_audit_row_has_no_login_and_no_numeric_id(self):
         self.block()
