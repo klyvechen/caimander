@@ -288,12 +288,13 @@ class WorkerTest(RolesBase):
             self.assertEqual(name, caught.exception.name)
         cfg = config.load_worker({"HUB_DB_PATH": "x.db", "HUB_MAINTAINERS_URL": "https://example.org/MAINTAINERS.json", "HUB_ADDRESS_KEY": "k" * 32,
                                   "HUB_OAUTH_CLIENT_SECRET": "s" * 20})
-        self.assertEqual({"db_path", "maintainers_url", "interval"}, set(vars(cfg)))
+        self.assertEqual({"db_path", "maintainers_url", "interval", "app"}, set(vars(cfg)))
+        self.assertIsNone(cfg.app)                        # without the App settings the worker holds no key setting at all
         self.assertEqual(300, cfg.interval)
 
     def test_no_file_of_the_service_mentions_a_github_private_key_and_the_worker_does_not_load_the_web_parts(self):
         for name in sorted(os.listdir(os.path.join(HERE, "hub_service"))):
-            if name.endswith(".py"):
+            if name.endswith(".py") and name not in ("publish.py", "config.py"):          # only the pull-request job and its settings know a key
                 with open(os.path.join(HERE, "hub_service", name), encoding="utf-8") as f:
                     self.assertNotRegex(f.read().lower(), r"private[ _]?key|\bpem\b|\brsa\b", name)
         with open(os.path.join(HERE, "hub_service", "worker.py"), encoding="utf-8") as f:
@@ -504,7 +505,7 @@ class NoOutgoingTest(RolesBase):
                     hits = [m.group(0).strip() for m in pattern.finditer(f.read())]
                 if hits:
                     found[name] = hits
-        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py", "admin.py"}, set(found), found)
+        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py", "admin.py", "publish.py"}, set(found), found)
         with open(os.path.join(HERE, "hub_service", "record.py"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("AF_UNIX", text)              # the web process's record sender only ever talks to a socket on this machine

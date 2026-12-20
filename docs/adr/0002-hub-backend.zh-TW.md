@@ -186,6 +186,22 @@
 - **worker 可以重複執行。** 開 pull request 以投稿 id 加雜湊為鍵：建立分支或 pull request 前先找有沒有現成的，所以重試、當機或還原備份，都不會開出第二個。
 - **PR 狀態由 worker 輪詢**（只對外連線，每幾分鐘一次）；沒有 webhook，也沒有給 GitHub 連入的端點。
 
+**8.1 跨帳號的 pull request：文件寫了什麼、沒寫什麼（2026-12-20 查證）。** 目前設計用同一個 App 在兩個帳號的兩個儲存庫上動作（機器人的 fork 與本儲存庫）。讀過的頁面：[Create a pull request](https://docs.github.com/en/rest/pulls/pulls)、[Create a reference](https://docs.github.com/en/rest/git/refs)、[Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps)。
+- **頁面確認的。** 建立 PR 需要接收它的儲存庫的 **Pull requests: write** 權限，頁面寫：「要在公開儲存庫開啟或更新 PR，你必須對 head（來源分支）有寫入權」（跨儲存庫時 `head` 寫成 `username:branch`）。
+- **頁面沒寫的（手動試過之前不可倚賴）。** (a) 裝在**本儲存庫**、對 fork 分支沒有寫入權的安裝權杖，能不能開從該 fork 來的 PR：上面那句話暗示開 PR 的人要有 head 的寫入權，而開 PR 的權杖（裝在本儲存庫、範圍只有本儲存庫）沒有；目前設計用**第二個**權杖（fork 的 contents write）處理分支、第一個開 PR，所以可能被拒（403 或 422）。(b) 在 fork 建 ref 時 `sha` 只存在上游，會不會成功（fork 共用物件庫，相信可以，但頁面只寫「此 ref 的 SHA1」並列出 422「驗證失敗」）。(c) 沒有 `workflows` 權限的 App 能不能建一個檔案裡含上游 `.github/workflows` 的分支：權限頁把「建立 ref」與「建立或更新檔案內容」列在 Workflows 權限（write，另有附加條件）的表裡，沒有更多說明。我們自己只寫 `workflows/<id>/` 底下，不碰 `.github/`。
+- **結論。** 目前設計**文件並未證實**，第 5 步的手動測試必須照 (a)、(b)、(c) 用真帳號試，再加「fork 關閉 Actions」。在那之前不宣稱它可行。
+- **決定（2026-12-20）：維持 fork 設計，先用真帳號驗**（步驟在 `docs/plans/hub-github-manual-test.md`）。只有 fork 設計在那裡驗不過，才由使用者在下面的 A 與 B 之間選。
+- **替代方案 A：不用 fork，App 在本儲存庫寫分支。** App 只裝在本儲存庫（contents write、pull requests write、metadata read）；worker 把 `hub/<id>-<hash>` 推在這裡，開一般的同儲存庫 PR。ruleset **不能**寫成「這個 App 只能寫 `hub/*`」：有 contents write 的安裝，原則上能寫它的權杖碰得到的任何 ref，所以 A 只在下面**七項全部成立**時才安全，用前每項都手動檢查：
+  1. **分支 ruleset**：`hub/*` 以外的所有分支，建立、更新、刪除、強制推送都受限，App **不在**繞過名單；`hub/*` 只有 App 能建立與更新，從它來的 PR 絕不自動合併。
+  2. **`main` 的規則**：必須經 PR；必須有 **Code Owner** 審核（CODEOWNERS 指向維護者）；**有新提交就撤銷核准，最新一次推送必須重新核准**；任何人（含 App 與擁有者）都不能繞過；不可強制推送、不可刪除。
+  3. **tag ruleset**：建立、更新、刪除 tag 都受限，App 不在繞過名單（否則 App 能移動 release 或釘版所信任的 tag）。
+  4. **Actions 設定**：預設工作流程權杖唯讀；Actions 不能核准 PR；`hub/*` 分支只跑檢查，檢查的程式碼取自基底分支，而且**失敗即拒絕**（跑不起來的檢查是失敗的必要檢查，不是通過）。
+  5. **release 不可變**（或只有擁有者能發佈）：App 不能建立或編輯 release。
+  6. **環境 secrets 只限 `main`**（部署分支規則），儲存庫裡沒有 `hub/*` 的執行讀得到的 secret。
+  7. **App 沒有其他權限**：沒有 `workflows`、`administration`、`actions`、`secrets`、`environments`、`pages`；用測試列出 App 安裝時的權限。
+  A 換到的：一個帳號、一個安裝、一個權杖，沒有 fork 也沒有 fork 的 Actions 設定。代價：金鑰能在這裡寫分支，只有七項都成立時才安全。
+- **替代方案 B：專用機器人加 classic 個人存取權杖。** 機器人帳號**不是任何儲存庫的協作者**；權杖只有 `public_repo` 範圍；它推到自己的 fork，像任何外部使用者一樣對公開儲存庫開 PR，所以它**對本儲存庫的寫入權為零**。（fine-grained 權杖只有一個資源擁有者，蓋不到 fork 與本儲存庫，所以單一權杖只能用 classic。）代價：**長效權杖**放在 worker 的記憶體裡（不是把金鑰檔交給工具）、**手動輪替**、機器人帳號有兩步驟驗證要維護。如果 fork 設計用 App 權杖驗不過，**B 與 A 並列**：A 把風險集中在 App 在本儲存庫的權限，B 把風險集中在一個只能做任何陌生人都能做的事的權杖。
+
 **密鑰。**
 - OAuth client secret、App 私鑰、備份金鑰和加鑰雜湊的金鑰，放在主機的密鑰儲存處，或只有需要它的服務使用者可讀的檔案，**絕不進儲存庫**（push 前檢查本來就會拒絕長得像密鑰的字串）。定期輪替，一有懷疑就立刻輪替，**但加鑰雜湊的金鑰例外**：輪替會讓舊的封鎖與刪除雜湊比對不到，所以不輪替；它若外洩，那些雜湊可以拿已知的數字 id 去比對（id 是很小的數字），聲明把這視為假名化的限制（第 9 節）。若非換不可，只有在還握有舊金鑰時，才能用機器外的副本重算舊名單。
 

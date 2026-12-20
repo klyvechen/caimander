@@ -13,7 +13,7 @@ from caimander import i18n
 from caimander.hub import maintainers
 from caimander.i18n import t
 
-from . import config, db, limits, log, roles, submissions
+from . import config, db, limits, log, publish, roles, submissions
 
 
 class SyncError(Exception):
@@ -128,13 +128,29 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
     conn = db.connect(cfg.db_path)
     try:
         db.migrate(conn)
-        count, retry = 0, Retry()
+        if cfg.app is not None:
+            try:
+                publish.check_key_file(cfg.app)
+            except publish.KeyFileError:
+                print(t("svc.config_key_file", name="HUB_APP_KEY_FILE"), file=sys.stderr)
+                return 2
+        count, retry, pr_retry, last_look = 0, Retry(), Retry(), 0
+        api = publish.Api(cfg.app.api_url) if cfg.app is not None else None
         while rounds is None or count < rounds:
             now = int(clock())
             try:
                 run_if_due(conn, cfg, now, retry=retry)
             except Exception as error:               # the loop goes on; only the class name is kept
                 log.logger.error("failure", exc_info=(type(error), None, None))
+            if cfg.app is not None and count % 6 == 0 and pr_retry.ready(now):      # about every 30 seconds
+                try:
+                    look = now - last_look >= publish.POLL_EVERY            # the open pull requests are looked at every 5 minutes
+                    publish.run_once(conn, cfg.app, now, api=api, poll=look)
+                    last_look = now if look else last_look
+                    pr_retry.worked()
+                except Exception as error:           # no key, no network, GitHub down: wait, then try again
+                    pr_retry.failed(now)
+                    log.logger.error("publish round failure", exc_info=(type(error), None, None))
             if count % 12 == 0:
                 limits.prune(conn, now)              # about once a minute
                 submissions.release_expired(conn, now)

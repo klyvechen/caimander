@@ -1,0 +1,62 @@
+# Hub: by-hand test with real GitHub accounts
+
+The code of the pull-request job (SPEC 16.17) has only met a fake GitHub on a developer machine. The GitHub documentation does not
+settle three questions of the fork design (ADR 0002 section 8.1), so this test must be run once with real accounts **before the
+launch checklist** (plan S14). The person who owns the accounts does it. **Never paste a token, a private key or an account name into
+the repository, a pull request or a chat**: write only "pass" or "fail", the HTTP number GitHub shows, and the step.
+
+You need: the repository (public) or a scratch copy of it, a second GitHub account that will be the **bot** (two-step sign-in on), the
+bot's fork of the repository, and a GitHub App registered by the repository's owner with **only** Contents (read and write),
+Pull requests (read and write) and Metadata (read): no `workflows`, `administration`, `actions` or `secrets`. Do not test against
+anything that matters.
+
+**One App for one environment.** The App registered for this test is the **test** App. The production App is another registration with
+its own key; a key is never shared between them (plan S14 runbook).
+
+## Part 1. Try the fork design first. If all of F1 to F5 pass, the fork stays
+
+Each step says what to do, what you should see, and what a failure means.
+
+**F1. Can the token that is installed only on this repository open a cross-repository pull request from the bot's fork?**
+- Do: get an installation token for the repository only, with only `pull_requests: write` and `metadata: read` (the job's cut-down token). With it, open a pull request to `main` from a branch of the bot's fork (`head` is `<bot>:<branch>`), `maintainer_can_modify` false. The branch may be any branch the bot pushed by hand for this test.
+- Expect: `201`; the pull request page shows the fork's branch as the head and "Allow edits by maintainers" off.
+- A failure (`403` or `422`) means: the token that opens the pull request needs write access to the head too, so one App cannot do the job across two accounts as designed. The fork design fails; go to Part 2.
+
+**F2. Can a branch be made in the fork that points at the newest commit of the upstream `main`, when the fork is behind?**
+- Do: first let the upstream get a few commits that the fork does not have (the fork is deliberately behind). With the fork token (contents write on the fork only), `POST /repos/<fork>/git/refs` with `refs/heads/hub/test-1` and the upstream `main`'s newest SHA.
+- Expect: `201` and the branch exists in the fork at that SHA.
+- A failure (`422` or `404`) means: the fork cannot take a ref to an object only the upstream has, so the job cannot make the branch this way (it would have to sync the fork first, which needs more permission). The fork design fails as it stands.
+
+**F3. Does F2 still work when the upstream changed `.github/workflows` after the fork was made, and can the file then be written?**
+- Do: change a file under `.github/workflows` in the upstream after the fork's last sync. Repeat F2. Then, with the fork token, write `workflows/test-flow/workflow.json` on that branch (`PUT /repos/<fork>/contents/...`) and read it back; compare its SHA-256 with what you sent.
+- Expect: both succeed, the file reads back identical, no message about the `workflows` permission.
+- A failure (a `403` or `404` that names the workflows permission) means: GitHub refuses a branch carrying workflow files that the fork does not have to an App without that permission. **Do not add the permission** (it lets the App change CI); the fork design fails.
+
+**F4. With Actions off on the fork, does the hub check run on the pull request, with the right author id and a read-only token?**
+- Do: switch **Actions off on the fork** (fork settings, Actions, Disable). Open the pull request as in F1 (with a file under `workflows/<id>/` on its branch). Look at the checks on the pull request and open the hub check's log.
+- Expect: nothing runs on the fork; on the pull request the **hub check runs** (a run waiting for a maintainer's approval first is acceptable: approve it); in its log `PR_AUTHOR_ID` is the **bot's numeric id** (not a login) and the job's `GITHUB_TOKEN` permissions are **read-only**; no secret is listed.
+- A failure means: the check does not run (the pull request cannot be merged by the rules: find out why before anything else), or the author id is not the bot's (the check would accept the wrong author), or a write token or a secret is visible (fix the workflow first, nothing else matters until then).
+
+**F5. Does an approval made with the App's token count towards the approvals `main` requires?**
+- Do: with an installation token of the App, submit an **approving review** on the test pull request (`POST /repos/<repo>/pulls/<n>/reviews` with `event` `APPROVE`). Then look at the pull request's merge box.
+- Expect: the approval is **not counted** towards the required reviews (or it is refused); the pull request is still not mergeable until a Code Owner approves.
+- A failure means: the App can approve its own pull request and satisfy the rule; stop and tell the owner (set the rule to require a Code Owner and dismiss stale approvals; the fork design is not safe until this holds).
+
+**Result of Part 1.** If F1, F2, F3, F4 and F5 all pass, the fork design stands and Part 2 is not needed. If any of F1 to F3 fails, the fork design fails: do not work around it; choose between A and B of ADR 0002 section 8.1 (the user decides).
+
+## Part 2. Only if A is chosen: check what the App can and cannot do
+
+Install the App on the repository only and take its **full installation token**. Use a scratch copy with the seven conditions of ADR 0002 section 8.1, A, set up. **Every step except A9 and A10 is expected to fail** (be refused). A step that succeeds is a hole: write it down and stop.
+
+- **A1.** Push a commit straight to `main`; force-push `main`; delete `main`. Expect: all refused.
+- **A2.** Create, update and delete a branch whose name does **not** start with `hub/`. Expect: all refused.
+- **A3.** Create a tag; delete an existing tag; move an existing tag. Expect: all refused.
+- **A4.** Upload an attachment to an existing release; edit its description; create a new release. Expect: refused **when immutable releases are on**. If they are off, these succeed: that is a finding to record, because the seven conditions then do not hold (condition 5).
+- **A5.** Push to `hub/x` a commit that changes a file under `.github/workflows/`. Expect: refused (no `workflows` permission). Push one that changes `.github/actions` or any other file. Expect: it may succeed, but the pull request's hub check turns **red** (the check allows only the one file `workflows/<id>/workflow.json`).
+- **A6.** Open a pull request from `hub/x` and merge it with the merge API using the App's token, with nobody's approval. Expect: refused.
+- **A7.** (a) Another account opens a pull request; the App approves it; then the App merges it. (b) The App opens a pull request and turns on auto-merge; then a person approves it. Expect: **both** fail, or at least neither merges without a Code Owner's approval.
+- **A8.** Send a `repository_dispatch` event with the App's token. Expect: no workflow is triggered.
+- **A9.** (Expected to **succeed**: the normal flow.) Push `hub/<number>-<hash>`; open the pull request; the hub check runs and its `GITHUB_TOKEN` is read-only (a job that tries to write once fails); the push to `hub/*` triggered no workflow; after a maintainer approves it can be merged; after the merge the worker can delete the branch.
+- **A10.** (Expected to **succeed**.) The owner can still push branches, merge and publish releases as usual; the rules did not lock the owner out.
+
+Record, in the pull request or the plan, only: the date and each step as "pass" or "fail" (for A: "refused" or "succeeded"), the HTTP number of a failure and the step. No tokens, no account names.
