@@ -50,6 +50,15 @@
         ],
         "createdAt": "2026-12-19T13:21:30.213Z",
         "reason": "uiux judgment: templates link their stylesheet as ${root}assets/site.css, which the detector cannot resolve, so it scores browser defaults; the rendered scale in site.css is h1 34-44px, h2 26px, h3 20px, body 16px (each step at least 1.25x), checked in screenshots of generated pages"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "design/hub-app/*.html"
+        ],
+        "createdAt": "2026-12-20T08:42:47.267Z",
+        "reason": "uiux judgment: all 28 hits are on lines 15-16, the header mark, 'Signed in as' and the language link: text #fff and #c3dad7 on the teal band #0e3a40, which the detector reads as the page grey #eef1f0 (the same false positive as site/**). Real contrast 12.4:1 and 8.4:1; screenshots of the mockups at 1440 and 390 confirm it (design/hub-app.md section 7)"
       }
     ]
   }
