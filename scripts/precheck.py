@@ -13,6 +13,10 @@ PATTERNS = [
     ("家目錄路徑", re.compile(r"/(Users|home)/[A-Za-z0-9._-]+")),
     ("金鑰", re.compile(r"(?<![A-Za-z0-9])(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}"
                         r"|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})|-{5}BEGIN")),
+    # Made-up data only (docs/experiments): nothing shaped like a person's ID number, mobile number or street address.
+    ("身分證字號格式", re.compile(r"(?<![A-Za-z0-9])[A-Z][12][0-9]{8}(?![0-9])")),
+    ("手機號碼格式", re.compile(r"(?<![0-9])09[0-9]{2}[- ]?[0-9]{3}[- ]?[0-9]{3}(?![0-9])")),
+    ("地址格式", re.compile(r"[縣市][^\s]{0,8}[路街][0-9]+號|[0-9]+號[0-9]*樓|[0-9]+巷[0-9]*弄")),
     ("JWT", re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}")),
 ]
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})")

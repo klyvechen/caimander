@@ -67,6 +67,15 @@ class PrecheckTest(unittest.TestCase):
         result = self.precheck()
         self.assertEqual(0, result.returncode, result.stderr)
 
+    def test_personal_data_shapes(self):
+        for secret in ("A12345" + "6789", "0912-345" + "-678", "0912345" + "678", "台北市中山路" + "12號", "12" + "號3樓", "5" + "巷7弄"):
+            self.commit("ok\n" + secret + "\n")
+            self.assertIn("f.txt:2", self.precheck().stderr.decode(), secret)
+            self.git("update-ref", "-d", "HEAD")
+        self.commit("B1234567 0912 345 A1234567890 100 號\n")  # too short / too long / no digits before the word
+        result = self.precheck()
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_branch_and_tag_names(self):
         self.commit("hi\n")
         for ref in ("refs/heads/hushword-fix", "refs/tags/v1-HushWord"):
