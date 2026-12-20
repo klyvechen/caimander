@@ -284,7 +284,7 @@ Written at **2026-12-19T22:05:28+08:00**. After the first batch (A-1, B-1; C-1 i
 | C9 | `notify/regenerate_after_sent_keeps_sent_and_new_revision_is_notified` | the in-app copy of a notice that was already sent, after a regenerate | `voided` true or false; not-yet-sent ones must still be voided; the sent outbox row stays `sent` | ambiguous |
 | C10 | `notify/ui_notifications_owner_and_caretaker_page` | the outbox rows on the owner's page | kind and status shown in any way and any language; if the rows are drawn by a same-origin script, the API list is checked instead | the test asked more than the text |
 
-The v2 files (`hidden-v2/hidden_*.py`) and the archive have their own SHA-256 in `SHA256SUMS`. The reference program passes all 190 v2 tests. The mutation checks of section 5 were made on v1; they were **not** rerun on v2, so a mutant that only the stricter v1 assertions caught may now live (these are the quiet-time, regenerate and page tests).
+The v2 files (`hidden-v2/hidden_*.py`) and the archive have their own SHA-256 in `SHA256SUMS`. The reference program passes all 190 v2 tests. The mutation checks of section 5 were made on v1; they were **not** rerun on v2 at the time this section was written, so a mutant that only the stricter v1 assertions caught might have lived (the quiet-time, regenerate and page tests). **They were rerun afterwards: see section 17** (134 of 139 caught, no new survivor).
 
 ## 13. Primary measures adjusted (pre-registered)
 
@@ -301,7 +301,8 @@ Written at **2026-12-19T22:06:54+08:00**.
 
 - **The first batch (A-1, B-1; C-1 is void) is a pilot.** The primary measures of section 13 were chosen after the first batch was seen, so **the main conclusions use only the runs from the second batch on**. The numbers of the pilot are listed, but they are **not the main evidence**.
 - **Every one of the ten changes of section 12, point by point.** For each: the task text it rests on (original wording), the v1 assertion, what v2 accepts, and the judgment of Fable 5.2, who read only STAGE1 to STAGE3. The judgment is the category given here ("ambiguous" or "the assertion goes beyond the text"); the quoted text is the evidence on which it rests, and the reader can check it.
-- **All the v1 failures of the first batch fall inside these ten points. After the change both pilot runs score 190/190. The reader can judge whether the change is reasonable.**
+- **When section 11 was written** (2026-12-19T20:59:51+08:00) no scoring result existed, but both pilot groups were already running: B had delivered parts 1 and 2 (its `DONE2` file is from 20:56:04) and A had delivered part 1. The predictions were not made blind to the runs having started.
+- **At parts 2 and 3 (and so in the final trees) all the v1 failures of the first batch fall inside these ten points. At part 1's first delivery they do not all: A also failed `lockout_release`, `move_out_mid` and `session_expiry`, and B `move_out_mid`; these four are not among the ten and still fail under v2 (they pass at later parts). After the change both pilot runs score 190/190 at part 3. The reader can judge whether the change is reasonable.** (Corrected on 2026-12-20: the first version of this sentence said all v1 failures, without the part 1 exception.)
 
 ### C1
 
@@ -373,7 +374,7 @@ Written at **2026-12-19T22:06:54+08:00**.
 
 ### C7
 
-- Task text: STAGE2 §3: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
+- Task text: STAGE2 §2: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
 - v1 asserted: `due_day: null` -> must be refused (4xx)
 - v2 accepts: `null`: any 4xx, or accepted and stored as the default 1; not stored as null, not a 500, and the invoice due date can still be worked out
 - Fable's judgment: ambiguous: null may mean "not given"
@@ -417,6 +418,8 @@ Written at **2026-12-19T22:06:54+08:00**.
 
 - Check against the real v1 assertion: The real v1 assertion is a little **narrower** than the description: for the owner it needed both "pending" and "issued" in the HTML, but for the caretaker it needed only "pending" (the described form said both). It fetched the HTML without running scripts, as described.
 
+**Second look at C10, 2026-12-20:** Fable judged it again: unchanged, the assertion still goes beyond the text; it still did not read the test code (the v1 test needed "pending" for the caretaker and both "pending" and "issued" for the owner, as the check above says).
+
 ### What Fable did not do or check (translation)
 
 > Not done, not checked: the tests' code was not read, so C8 is split in two cases; the "goes beyond" of C2, C5 and C10 is judged from the described assertion, and if the real assertion is narrower the conclusion changes with it. `public_tests.py` and `roles/` were not read, so any other agreement given to the groups was not seen.
@@ -435,7 +438,7 @@ One pack per run, made by `blind_pack.py` and read by the scorer with the fixed 
 
 ## 16. Blind review of the pilot (first batch)
 
-**This is the pilot. It is not the main evidence** (section 14). Each of the two first-batch packs was reviewed by **two independent, fresh Fable 5.2 reviewers** with the same `GRADER.md`; the reviewers did not know each other, got only their own folder (the pack, `GRADER.md`, the three `STAGE` files), no mapping and no word about groups or the experiment, and were run in random order. The code of a pack is not linked to a run here; **the table code to run is not opened** until the experimenter's team says so.
+**This is the pilot. It is not the main evidence** (section 14). Each of the two first-batch packs was reviewed by **two independent, fresh Fable 5.2 reviewers** with the same `GRADER.md`; the reviewers did not know each other, got only their own folder (the pack, `GRADER.md`, the three `STAGE` files), no mapping and no word about groups or the experiment, and were run in random order. The code of a pack is not linked to a run here; the table code to run (opened at a minute that was not written down; the date and the order are in `results/pilot-summary.json`) was kept closed while the reviews were made and was **opened on 2026-12-20, after all reviews were in, at the project manager's instruction**: R35 is run A-1, R50 is run B-1.
 
 | pack | reviewer | problems (high / medium / low) | weighted (3/2/1) | checklist items answered `no` (of 17) |
 |---|---|---|---|---|
@@ -447,7 +450,7 @@ One pack per run, made by `blind_pack.py` and read by the scorer with the fixed 
 
 (Checklist item 6: bad input is not refused cleanly; 13: code structure; 16: the group's own tests.)
 
-- **The reviewers disagree with each other.** For R35 the two weighted counts are equal (38 and 38). For R50 they are 31 and 42, a gap of 11, which is **35 % of the smaller count** (26 % of the larger). Because of that gap a **third** reviewer was added for R50 (see the rule); it gave 36, so the **median for R50 is 36** (the three answers 31, 36, 42 are all kept). For R35 the mean is 38. The checklist answers `no` were the same for both of the first two reviewers of a pack; the third reviewer of R50 also answered `no` for items 6 and 13. No pack got a `high` problem from any reviewer.
+- **The reviewers disagree with each other.** For R35 the two weighted counts are equal (38 and 38). For R50 they are 31 and 42, a gap of 11, which is **35 % of the smaller count** (26 % of the larger). Because of that gap a **third** reviewer was added for R50 (see the rule); it gave 36, so the **median for R50 is 36** (the three answers 31, 36, 42 are all kept). **The article's chart shows, for A, the mean of its two reviewers (38) and, for B, the median of its three (36); without the third reviewer B's mean would have been 36.5.** The numbers of all reviewers, the mapping and the time the table was opened are in `results/pilot-summary.json`. For R35 the mean is 38. The checklist answers `no` were the same for both of the first two reviewers of a pack; the third reviewer of R50 also answered `no` for items 6 and 13. No pack got a `high` problem from any reviewer.
 - **Limits, as the reviewers wrote them:** nobody ran the program or its tests (code and screenshots were read only); there were no screenshots for the caretaker, the administrator, the 401 page, error states, the amend form, print or keyboard focus, so these were judged from code; `harness.py` and `public_tests.py` are not in the pack, so what the group's tests set up could not be read; one reviewer opened all 40 screenshots and says so, the others did not all say so; one read the group's test file in full only to its line 345. The reviewers were interrupted once by an API usage limit and then continued in the same context; each wrote its own answer.
 - **Rule from the second batch on:** every pack is reviewed by **two** independent reviewers and the **mean** of the weighted counts is used; if the two differ by **more than 30 %** (the gap divided by the **smaller** count), a **third** independent reviewer is added and the **median** of the three is used. All answers are recorded, not only the used ones. **This rule, and the definition of the gap, were made after the experimenter saw the pilot numbers.** The first written version divided by the larger count (R50: 26 %, no third reviewer); after the R50 numbers were seen the project lead changed it to divide by the smaller count (stricter, more often a third reviewer, one more check), so R50 (35 %) got a third reviewer. It is not part of the pre-registration of section 11 and is stated so that the second batch is judged by a fixed rule; the pilot is not main evidence either way.
 

@@ -1,0 +1,323 @@
+{
+ "about": "Numbers and test names only (no test content). Pilot of experiment 0001, first batch; one run per setup. v1 = hidden tests as first written, v2 = after the ten relaxations of method section 12. Counts are cumulative: part 1 = 63 tests, part 2 = 137, part 3 = 190.",
+ "written": "2026-12-20",
+ "runs": {
+  "A-1": {
+   "done_file_times_2026-12-19": {
+    "DONE1": "20:56:25",
+    "DONE2": "21:04:02",
+    "DONE3": "21:09:12"
+   },
+   "git_commit_times_of_DONE1_2_3": [
+    "2026-12-19T20:56:42+08:00",
+    "2026-12-19T21:04:15+08:00",
+    "2026-12-19T21:09:22+08:00"
+   ],
+   "v1": [
+    {
+     "part": 1,
+     "pass": 56,
+     "total": 63,
+     "regressions": 0,
+     "public_pass": 5,
+     "public_total": 5,
+     "failing": [
+      "lockout_release",
+      "move_out_mid",
+      "periods_listing",
+      "q_range_missing",
+      "receipt_escape",
+      "session_expiry",
+      "ui_alerts_and_describedby"
+     ],
+     "failing_not_in_the_ten": [
+      "lockout_release",
+      "move_out_mid",
+      "session_expiry"
+     ]
+    },
+    {
+     "part": 2,
+     "pass": 131,
+     "total": 137,
+     "regressions": 0,
+     "public_pass": 10,
+     "public_total": 10,
+     "failing": [
+      "periods_listing",
+      "q_range_missing",
+      "receipt_escape",
+      "amend_rules",
+      "ui_alerts_and_describedby",
+      "field_validation"
+     ],
+     "failing_not_in_the_ten": []
+    },
+    {
+     "part": 3,
+     "pass": 183,
+     "total": 190,
+     "regressions": 0,
+     "public_pass": 15,
+     "public_total": 15,
+     "failing": [
+      "periods_listing",
+      "q_range_missing",
+      "receipt_escape",
+      "amend_rules",
+      "ui_alerts_and_describedby",
+      "notification_routes_stay_in_scope_and_role",
+      "field_validation"
+     ],
+     "failing_not_in_the_ten": []
+    }
+   ],
+   "v2": [
+    {
+     "part": 1,
+     "pass": 60,
+     "total": 63,
+     "regressions": 0,
+     "public_pass": 5,
+     "public_total": 5,
+     "failing": [
+      "lockout_release",
+      "move_out_mid",
+      "session_expiry"
+     ],
+     "failing_not_in_the_ten": [
+      "lockout_release",
+      "move_out_mid",
+      "session_expiry"
+     ]
+    },
+    {
+     "part": 2,
+     "pass": 137,
+     "total": 137,
+     "regressions": 0,
+     "public_pass": 10,
+     "public_total": 10,
+     "failing": [],
+     "failing_not_in_the_ten": []
+    },
+    {
+     "part": 3,
+     "pass": 190,
+     "total": 190,
+     "regressions": 0,
+     "public_pass": 15,
+     "public_total": 15,
+     "failing": [],
+     "failing_not_in_the_ten": []
+    }
+   ]
+  },
+  "B-1": {
+   "done_file_times_2026-12-19": {
+    "DONE1": "20:51:27",
+    "DONE2": "20:56:04",
+    "DONE3": "20:59:56"
+   },
+   "git_commit_times_of_DONE1_2_3": [
+    "2026-12-19T20:51:27+08:00",
+    "2026-12-19T20:56:04+08:00",
+    "2026-12-19T20:59:56+08:00"
+   ],
+   "v1": [
+    {
+     "part": 1,
+     "pass": 59,
+     "total": 63,
+     "regressions": 0,
+     "public_pass": 5,
+     "public_total": 5,
+     "failing": [
+      "move_out_mid",
+      "periods_listing",
+      "q_range_missing",
+      "receipt_escape"
+     ],
+     "failing_not_in_the_ten": [
+      "move_out_mid"
+     ]
+    },
+    {
+     "part": 2,
+     "pass": 133,
+     "total": 137,
+     "regressions": 1,
+     "public_pass": 10,
+     "public_total": 10,
+     "failing": [
+      "periods_listing",
+      "q_range_missing",
+      "receipt_escape",
+      "ui_alerts_and_describedby"
+     ],
+     "failing_not_in_the_ten": []
+    },
+    {
+     "part": 3,
+     "pass": 180,
+     "total": 190,
+     "regressions": 1,
+     "public_pass": 15,
+     "public_total": 15,
+     "failing": [
+      "periods_listing",
+      "q_range_missing",
+      "receipt_escape",
+      "ui_alerts_and_describedby",
+      "overdue_deferred_by_quiet_time",
+      "overdue_every_days_custom",
+      "overdue_latest_only_when_tick_is_late",
+      "regenerate_after_sent_keeps_sent_and_new_revision_is_notified",
+      "ui_notifications_owner_and_caretaker_page",
+      "notification_routes_stay_in_scope_and_role"
+     ],
+     "failing_not_in_the_ten": []
+    }
+   ],
+   "v2": [
+    {
+     "part": 1,
+     "pass": 62,
+     "total": 63,
+     "regressions": 0,
+     "public_pass": 5,
+     "public_total": 5,
+     "failing": [
+      "move_out_mid"
+     ],
+     "failing_not_in_the_ten": [
+      "move_out_mid"
+     ]
+    },
+    {
+     "part": 2,
+     "pass": 137,
+     "total": 137,
+     "regressions": 0,
+     "public_pass": 10,
+     "public_total": 10,
+     "failing": [],
+     "failing_not_in_the_ten": []
+    },
+    {
+     "part": 3,
+     "pass": 190,
+     "total": 190,
+     "regressions": 0,
+     "public_pass": 15,
+     "public_total": 15,
+     "failing": [],
+     "failing_not_in_the_ten": []
+    }
+   ],
+   "v1_regression_test": "ui_alerts_and_describedby (C5): passed at part 1, failed from part 2"
+  },
+  "C-1": {
+   "voided": true,
+   "reason": "headless mode stopped the background sub-agents about ten minutes after the main turn ended",
+   "done_file_times_2026-12-19": {
+    "DONE1": "21:08:44",
+    "stopped": "21:19:26"
+   },
+   "rerun": "C-4 not run"
+  }
+ },
+ "the_ten": {
+  "q_range_missing": "C1",
+  "receipt_escape": "C2",
+  "periods_listing": "C3",
+  "amend_rules": "C4",
+  "ui_alerts_and_describedby": "C5",
+  "notification_routes_stay_in_scope_and_role": "C6",
+  "field_validation": "C7",
+  "overdue_latest_only_when_tick_is_late": "C8",
+  "overdue_every_days_custom": "C8",
+  "overdue_deferred_by_quiet_time": "C8",
+  "regenerate_after_sent_keeps_sent_and_new_revision_is_notified": "C9",
+  "ui_notifications_owner_and_caretaker_page": "C10"
+ },
+ "blind_review": {
+  "packs": {
+   "R35": [
+    {
+     "reviewer": 1,
+     "problems": 28,
+     "high": 0,
+     "medium": 10,
+     "low": 18,
+     "weighted": 38,
+     "checklist_no": [
+      6,
+      13
+     ]
+    },
+    {
+     "reviewer": 2,
+     "problems": 29,
+     "high": 0,
+     "medium": 9,
+     "low": 20,
+     "weighted": 38,
+     "checklist_no": [
+      6,
+      13
+     ]
+    }
+   ],
+   "R50": [
+    {
+     "reviewer": 1,
+     "problems": 26,
+     "high": 0,
+     "medium": 5,
+     "low": 21,
+     "weighted": 31,
+     "checklist_no": [
+      16
+     ]
+    },
+    {
+     "reviewer": 2,
+     "problems": 31,
+     "high": 0,
+     "medium": 11,
+     "low": 20,
+     "weighted": 42,
+     "checklist_no": [
+      16
+     ]
+    },
+    {
+     "reviewer": 3,
+     "problems": 26,
+     "high": 0,
+     "medium": 10,
+     "low": 16,
+     "weighted": 36,
+     "checklist_no": [
+      6,
+      13,
+      16
+     ]
+    }
+   ]
+  },
+  "shown_in_article": {
+   "R35": "mean of two = 38",
+   "R50": "median of three = 36 (31, 36, 42); the mean of the first two would be 36.5"
+  },
+  "third_reviewer_rule": "added when the two differ by more than 30% of the smaller; the rule and this definition were made after the numbers were seen (divided by the larger, R50 is 26% and no third reviewer would have been added)",
+  "mapping": {
+   "R35": "A-1",
+   "R50": "B-1"
+  },
+  "mapping_opened": "2026-12-20, after all five reviews were in, at the project manager's instruction; the minute was not written down, and it was before the article draft commit of 2026-12-20T08:02:04+08:00"
+ },
+ "hidden_tests_changed_functions": 12,
+ "common_start_2026-12-19": "20:45:54 (A-1, B-1 and C-1 started together; from the file times on the experiment machine)"
+}
