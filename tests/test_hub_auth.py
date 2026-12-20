@@ -167,9 +167,9 @@ class Base(unittest.TestCase):
         out = self.app(environ, lambda status, headers: seen.update(status=int(status.split()[0]), headers=headers))
         return Reply(seen["status"], seen["headers"], b"".join(out))
 
-    def begin(self, user=None):
+    def begin(self, user=None, query=""):
         """Starts a sign-in and 'authorizes' it at the fake GitHub. Returns (state, handle cookie value, code)."""
-        start = self.call("GET", "/auth/github")
+        start = self.call("GET", "/auth/github", query=query)
         self.assertEqual(302, start.status)
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(start.header("Location")[0]).query)
         handle = start.cookies()[auth.STATE_COOKIE].split(";")[0].split("=", 1)[1]
@@ -182,8 +182,8 @@ class Base(unittest.TestCase):
         return self.call("GET", "/auth/github/callback", cookies={auth.STATE_COOKIE: handle, **more.pop("cookies", {})},
                          query=urllib.parse.urlencode({"code": code, "state": state}), **more)
 
-    def sign_in(self, user=None, cookies=None, read_notice=True):
-        state, handle, code = self.begin(user)
+    def sign_in(self, user=None, cookies=None, read_notice=True, query=""):
+        state, handle, code = self.begin(user, query)
         reply = self.finish(state, handle, code, cookies=cookies or {})
         self.assertEqual(302, reply.status, reply.body)
         token = reply.cookies()[auth.SESSION_COOKIE].split(";")[0].split("=", 1)[1]

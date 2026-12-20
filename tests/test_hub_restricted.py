@@ -96,5 +96,14 @@ class SignInConsentTest(LimitBase):
         self.assertEqual("/account", again.header("Location")[0])
 
 
+    def test_the_language_of_the_page_comes_back_with_the_person_and_nothing_else_is_kept(self):
+        for n, (query, where) in enumerate((("lang=zh", "/notice?lang=zh"), ("lang=en", "/notice?lang=en"), ("", "/notice"), ("lang=fr", "/notice"), ("lang=zh%00", "/notice"))):
+            reply = self.sign_in(person(3001 + n, "demo-user-%d" % n), read_notice=False, query=query)[1]
+            self.assertEqual([where], reply.header("Location"), query)
+        self.assertEqual([], self.rows("oauth_attempts"))                    # used up and gone with the sign-in: the language is not kept
+        self.begin(query="lang=zh")
+        self.assertEqual(["zh"], [r["lang"] for r in self.rows("oauth_attempts")])
+
+
 if __name__ == "__main__":
     unittest.main()

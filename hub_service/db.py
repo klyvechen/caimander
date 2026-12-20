@@ -98,7 +98,9 @@ INSERT INTO index_state (id) VALUES (1);
 """), (11, """
 CREATE TABLE stray_check (id INTEGER PRIMARY KEY CHECK (id = 1), due INTEGER NOT NULL);
 INSERT INTO stray_check (id, due) VALUES (1, 0);
-"""), (12, "autoincrement")]
+"""), (12, "autoincrement"), (13, """
+ALTER TABLE oauth_attempts ADD COLUMN lang TEXT;
+""")]
 
 
 def _autoincrement(conn):

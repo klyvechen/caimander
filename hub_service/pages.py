@@ -31,7 +31,7 @@ NOTICE_ROWS = {
     "account": ["users.id", "users.github_id", "users.login", "users.role", "users.github_created", "users.created", "users.last_signin",
                 "role_cache.github_id", "role_cache.role"],
     "session": ["sessions.token_hash", "sessions.user_id", "sessions.created", "sessions.expires", "oauth_attempts.state_hash",
-                "oauth_attempts.verifier", "oauth_attempts.expires", "oauth_attempts.used", "oauth_attempts.handle_hash"],
+                "oauth_attempts.verifier", "oauth_attempts.expires", "oauth_attempts.used", "oauth_attempts.handle_hash", "oauth_attempts.lang"],
     "consent": ["consents.user_id", "consents.notice_version", "consents.at", "submissions.notice_version", "submissions.licence_at"],
     "submission": ["submissions.id", "submissions.user_id", "submissions.state", "submissions.workflow", "submissions.content_hash",
                    "submissions.scan_result", "submissions.created", "submissions.updated", "submissions.workflow_id", "submissions.returned_hash",
@@ -258,7 +258,7 @@ def signin(ctx):
         return go(ctx, "/account" if v.restricted else "/")
     error = ctx.query.get("error")
     banner = banner_for(lang, error, ctx) if error in ("sign_in_failed", "not_configured", "rate_limited") else ""
-    return view(ctx, None, lang, text(lang, "app.signin.title"), Markup(render("signin", lang)), sub=text(lang, "app.signin.sub"), banner=banner, current="signin")
+    return view(ctx, None, lang, text(lang, "app.signin.title"), Markup(render("signin", lang, lang_q="?lang=" + explicit_lang(ctx.environ) if explicit_lang(ctx.environ) else "")), sub=text(lang, "app.signin.sub"), banner=banner, current="signin")
 
 
 def notice(ctx):

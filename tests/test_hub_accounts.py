@@ -447,7 +447,7 @@ class FixesTest(AccountBase):
         conn.execute("INSERT INTO reviews (submission_id, maintainer_id, decision, at) VALUES (1, 5, 'approve', 't')")
         before = {t: [tuple(r) for r in conn.execute("SELECT * FROM %s" % t)] for t in ("users", "submissions", "sessions", "reviews")}
         indexes = sorted(r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('users', 'submissions')"))
-        self.assertEqual([12], db.migrate(conn))
+        self.assertEqual([12, 13], db.migrate(conn))
         self.assertEqual(before, {t: [tuple(r) for r in conn.execute("SELECT * FROM %s" % t)] for t in before})
         self.assertEqual(indexes, sorted(r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('users', 'submissions')")))
         self.assertEqual([], conn.execute("PRAGMA foreign_key_check").fetchall())

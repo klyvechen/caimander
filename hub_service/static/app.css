@@ -187,3 +187,4 @@ table.fields th{text-align:left}
 [aria-invalid=true]{border:2px solid var(--budget-warn)}
 .rows .st{justify-self:start}
 .tbl table.fields{min-width:640px}
+table.fields td:nth-child(4){white-space:normal;text-align:left}

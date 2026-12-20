@@ -392,8 +392,22 @@
       return;
     }
     var licence = doc.getElementById("s-licence"), notice = doc.getElementById("s-notice");
-    if (!licence.checked) { busy(button, false); fail({ code: "licence_required" }); licence.focus(); return; }
-    if (!notice.checked) { busy(button, false); fail({ code: "notice_required" }); notice.focus(); return; }
+    clearProblems();
+    var missing = !licence.checked ? [licence, "licence_required"] : !notice.checked ? [notice, "notice_required"] : null;
+    if (missing) {
+      busy(button, false);
+      fail({ code: missing[1] });                                       // the form's box at the top
+      var text = say(missing[1]);
+      [missing[0].closest("label"), button].forEach(function (where, i) {   // under the statement, and next to the button
+        var note = doc.createElement("p");
+        note.className = "ferr";
+        note.id = "statement-err-" + i;
+        note.textContent = text;
+        if (i === 0) where.insertAdjacentElement("afterend", note); else where.parentNode.insertBefore(note, where);
+      });
+      missing[0].focus();                                               // the first error
+      return;
+    }
     save().then(function (data) {
       if (!data || (data.problems && data.problems.length)) { busy(button, false); return null; }
       return api("POST", "/api/submissions/" + sid + "/submit", { licence: licence.value, notice_version: notice.value }).then(function (r) {

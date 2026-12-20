@@ -160,6 +160,20 @@ class LangTravelsTest(PageBase):
         self.assertIn("function nav(where)", js)
 
 
+class Round3Test(PageBase):
+    def test_the_sign_in_button_carries_the_language_and_the_script_shows_a_missing_statement_by_the_checkbox_and_the_button(self):
+        self.assertIn('href="/auth/github?lang=zh"', self.get("/signin", ANON, "zh").body.decode())
+        self.assertIn('href="/auth/github"', self.get("/signin", ANON).body.decode())
+        with open(os.path.join(pages.STATIC, "app.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn('"statement-err-"', js)
+        self.assertIn("missing[0].focus()", js)
+
+    def test_the_fields_column_of_the_notice_wraps(self):
+        with open(os.path.join(pages.STATIC, "app.css"), encoding="utf-8") as f:
+            self.assertIn("table.fields td:nth-child(4){white-space:normal", f.read())
+
+
 class OtherLinkTest(PageBase):
     def test_the_language_switch_never_points_at_another_site(self):
         for path in ("//evil.example/x", "/\\evil.example", "evil", ""):

@@ -18,8 +18,9 @@ def start(ctx):
     ctx.limit("signin")
     state, handle, (verifier, challenge) = auth.new_token(), auth.new_token(), auth.pkce()
     ctx.db.execute("DELETE FROM oauth_attempts WHERE expires < ?", (clock.iso(ctx.now),))
-    ctx.db.execute("INSERT INTO oauth_attempts (state_hash, verifier, expires, used, handle_hash) VALUES (?, ?, ?, 0, ?)",
-                   (auth.digest(state), verifier, clock.iso(ctx.now + auth.ATTEMPT), auth.digest(handle)))
+    lang = ctx.query.get("lang")        # the language of the page the person pressed the button on comes back with them (en or zh, nothing else is kept)
+    ctx.db.execute("INSERT INTO oauth_attempts (state_hash, verifier, expires, used, handle_hash, lang) VALUES (?, ?, ?, 0, ?, ?)",
+                   (auth.digest(state), verifier, clock.iso(ctx.now + auth.ATTEMPT), auth.digest(handle), lang if lang in ("en", "zh") else None))
     return Raw(302, [("Location", github.authorize_url(ctx.config, state, challenge)),
                      auth.cookie(auth.STATE_COOKIE, handle, auth.ATTEMPT)])
 
@@ -36,7 +37,7 @@ def callback(ctx):
     code, state = query.get("code"), query.get("state")
     if not code or not state or not handle:
         raise Reject("sign_in_failed", clear)
-    row = ctx.db.execute("SELECT verifier, expires, handle_hash FROM oauth_attempts WHERE state_hash = ?", (auth.digest(state),)).fetchone()
+    row = ctx.db.execute("SELECT verifier, expires, handle_hash, lang FROM oauth_attempts WHERE state_hash = ?", (auth.digest(state),)).fetchone()
     taken = ctx.db.execute("UPDATE oauth_attempts SET used = 1 WHERE state_hash = ? AND used = 0", (auth.digest(state),)).rowcount
     if row is None or taken != 1 or ctx.now >= clock.seconds(row["expires"]) or not auth.same(row["handle_hash"], auth.digest(handle)):
         raise Reject("sign_in_failed", clear)
@@ -59,7 +60,10 @@ def callback(ctx):
         auth.end_session(ctx.db, old)                           # a new session id after sign-in: nothing carries over
     session = auth.create_session(ctx.db, user, ctx.now)
     ctx.user_id = user
-    return Raw(302, [("Location", _after_sign_in(ctx, user, restricted)), auth.cookie(auth.SESSION_COOKIE, session, auth.HARD), _clear(auth.STATE_COOKIE)])
+    where = _after_sign_in(ctx, user, restricted)
+    if row["lang"]:
+        where += "?lang=" + row["lang"]
+    return Raw(302, [("Location", where), auth.cookie(auth.SESSION_COOKIE, session, auth.HARD), _clear(auth.STATE_COOKIE)])
 
 
 def _after_sign_in(ctx, user, restricted):
