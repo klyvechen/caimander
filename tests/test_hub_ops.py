@@ -910,7 +910,7 @@ class DeployFilesTest(unittest.TestCase):
 
     def test_the_settings_in_the_example_are_known_to_the_service_or_the_spec(self):
         spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
-        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh") + read("restore", "hub-record-check.sh")
+        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh") + read("restore", "hub-record-check.sh") + read("restore", "fetch-local-record.sh")
         for name in set(re.findall(r"HUB_[A-Z_]+", read("hub", "env.example") + read("restore", "restore.env.example"))):
             self.assertIn(name, text, name)
 
@@ -1079,11 +1079,23 @@ class DeployFilesTest(unittest.TestCase):
 
     def test_the_restore_machine_reads_the_record_through_one_forced_command_and_nothing_else(self):
         sshd = read("hub", "00-hub.conf")
-        self.assertRegex(sshd, r"(?m)^AllowUsers hub-operator hub-recordread$")
+        self.assertRegex(sshd, r"(?m)^AllowUsers hub-operator@\S+ hub-recordread@\S+")          # a user only from its own device's address
         block = sshd[sshd.index("Match User hub-recordread"):]
         self.assertIn("ForceCommand /bin/cat /var/lib/hub-appender/record.log", block)
-        for setting in ("PermitTTY no", "AllowTcpForwarding no", "AllowAgentForwarding no", "X11Forwarding no"):
+        for setting in ("DisableForwarding yes", "AllowStreamLocalForwarding no", "PermitUserRC no", "PermitTTY no", "AllowTcpForwarding no",
+                        "AllowAgentForwarding no", "X11Forwarding no", "PermitTunnel no"):
             self.assertIn(setting, block)
+        self.assertRegex(sshd[:sshd.index("Match User")], r"(?m)^AllowStreamLocalForwarding no$")          # and for everybody else
+        self.assertIn("Tailscale SSH must be OFF", sshd)
+        self.assertIn("--shell /bin/sh", sshd)
+        fetch = read("restore", "fetch-local-record.sh")
+        self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(RESTORE, "fetch-local-record.sh")]).returncode)
+        for need in ("StrictHostKeyChecking=yes", "UserKnownHostsFile=/etc/hub-restore/known_hosts", "IdentitiesOnly=yes", "BatchMode=yes", "$folder/record.log"):
+            self.assertIn(need, fetch)
+        self.assertIn("HUB_RECORD_VM=", read("restore", "restore.env.example"))
+        checklist = open(os.path.join(ROOT, "docs", "runbook", "launch-checklist.md"), encoding="utf-8").read()
+        for need in ("Tailscale SSH is off", "no_batches", "`-L` to a Unix socket", "sshd -T -C user=hub-recordread", "user=hub-operator", "hub-recordread` is in `hub-ship`"):
+            self.assertIn(need, checklist, need)
         self.assertEqual(1, len(re.findall(r"(?m)^Match ", sshd)))
         for name in ("hub-vm-tunnel.md", "hub-vm-tunnel.zh-TW.md"):
             self.assertIn("hub-recordread", open(os.path.join(ROOT, "docs", "plans", name), encoding="utf-8").read(), name)   # the tailnet rule is in the plan

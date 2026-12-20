@@ -60,8 +60,10 @@ Docker and libvirt both write firewall rules, and each can undo the other's. So:
 A VM that joins the tailnet could reach every node on it and so skip the separation from the home network. Rules:
 
 - The tailnet's access rules give the VM **a tag**. They allow **only the owner's devices to connect to the VM**, and only to **port 22 and the admin
-  interface**, **and the restore machine's own tag to port 22, for the user `hub-recordread` only** (it reads the appender's record file by one forced
-  command for the daily check of the record, `docs/runbook/hub-runbook.md` section 7; `deploy/hub/00-hub.conf`). **Every connection the VM starts to any tailnet node is refused.** If the off-machine record target is itself a tailnet node, the rules
+  interface**, **and the restore machine's own tag to port 22** (it reads the appender's record file by one forced command for the daily check of the
+  record, `docs/runbook/hub-runbook.md` section 7). **The tailnet's rules can limit devices and ports, not users**: which user may log in from where is
+  the job of sshd (`deploy/hub/00-hub.conf`: `AllowUsers hub-operator@<the owner's device address> hub-recordread@<the restore machine's address>`, and a
+  forced command for the second). **Tailscale SSH stays off on the VM**: with it on, tailscaled answers on port 22 and sshd's settings do not apply. **Every connection the VM starts to any tailnet node is refused.** If the off-machine record target is itself a tailnet node, the rules
   open **that one port** from the VM to that one node and nothing else.
 - The VM's own firewall repeats it (`deploy/hub/nftables-vm.conf` has no outgoing rule for the tailnet interface except that one case).
 - **The check script gains the test**: from inside the VM, a connection to a host on the tailnet **must fail**

@@ -38,7 +38,7 @@ Docker 和 libvirt 都會寫防火牆規則，彼此可能蓋掉對方。所以�
 
 VM 若加入 tailnet，就能連到上面所有節點，等於繞過和家裡網路的隔離。規則：
 
-- tailnet 的存取規則給 VM **一個 tag**。只允許**擁有者的裝置連到 VM**，而且只到 **22 埠與管理介面**；**另外准還原機器自己的 tag 連 VM 的 22 埠，只限使用者 `hub-recordread`**（它用一條強制指令讀 appender 的紀錄檔，做每日紀錄檢查，見 `docs/runbook/hub-runbook.md` 第 7 節與 `deploy/hub/00-hub.conf`）。**VM 主動連到任何 tailnet 節點一律拒絕。** 如果站外紀錄目標本身是 tailnet 節點，規則只開**從 VM 到那一個節點的那一個埠**，其他都不開。
+- tailnet 的存取規則給 VM **一個 tag**。只允許**擁有者的裝置連到 VM**，而且只到 **22 埠與管理介面**；**另外准還原機器自己的 tag 連 VM 的 22 埠**（它用一條強制指令讀 appender 的紀錄檔，做每日紀錄檢查，見 `docs/runbook/hub-runbook.md` 第 7 節）。**tailnet 的規則只能限到裝置與埠，限不到使用者**：哪個使用者能從哪裡登入由 sshd 管（`deploy/hub/00-hub.conf`：`AllowUsers hub-operator@<擁有者裝置位址> hub-recordread@<還原機位址>`，第二個再加強制指令）。**VM 上的 Tailscale SSH 保持關閉**：開著的話 22 埠由 tailscaled 接手，sshd 的設定不生效。**VM 主動連到任何 tailnet 節點一律拒絕。** 如果站外紀錄目標本身是 tailnet 節點，規則只開**從 VM 到那一個節點的那一個埠**，其他都不開。
 - VM 自己的防火牆再重複一次（`deploy/hub/nftables-vm.conf` 除了那個例外，沒有對 tailnet 介面的外送規則）。
 - **檢查腳本加一項測試**：從 VM 內連到 tailnet 上的主機**必須失敗**（`hub_service.ops.unreachable` 帶 tailnet 位址）；上線清單 A5 記下結果。
 
