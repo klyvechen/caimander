@@ -64,6 +64,25 @@ class BuildTest(Case):
         self.assertNotIn("noindex", self.page(out, "articles/index.html"))
         self.assertNotIn("Placeholder numbers", en)
 
+    def test_the_check_column_the_fable_paragraph_and_the_summary_link_are_shown_in_both_languages(self):
+        arts = articles.load(os.path.join(ROOT, "articles"))
+        out = os.path.join(self.tmp, "site")
+        site.build([], out, TEMPLATES, REPO, BASE, arts)
+        for rel, col, title in (("articles/roommeter/index.html", "Experimenter&#x27;s check", "What Fable did not do or check"),
+                                ("zh/articles/roommeter/index.html", "實驗者對照", "Fable 沒做、沒驗的")):
+            page = self.page(out, rel)
+            self.assertIn("<th scope=\"col\">%s</th>" % col, page)
+            self.assertIn("<h3>%s</h3>" % title.replace("'", "&#x27;"), page)
+            self.assertIn("pilot-summary.json)</a>" if rel.startswith("articles") else "pilot-summary.json）</a>", page)
+            self.assertIn("second look" if rel.startswith("articles") else "補判", page)  # the C10 second look is in its own line of the check cell
+            self.assertIn("<br>", page)
+
+    def test_the_check_column_is_left_out_when_no_row_has_a_check(self):
+        data = sample()
+        out = self.build(data)
+        self.assertNotIn("Experimenter", self.page(out, "articles/roommeter/index.html"))
+        self.assertNotIn("pilot-summary", self.page(out, "articles/roommeter/index.html"))
+
     def test_a_real_article_is_in_the_sitemap_with_the_other_language_and_a_date(self):
         data = sample()
         data["sample"] = False
@@ -277,6 +296,7 @@ class RefusedTest(Case):
         self.refused(lambda d: d.update(id="other"))  # the id is the folder name
         self.refused(lambda d: d.update(updated="yesterday"))
         self.refused(lambda d: d.update(author_url="javascript:alert(1)"))
+        self.refused(lambda d: d.update(pilot_summary_url="javascript:alert(1)"))
         self.refused(lambda d: d["groups"][0].update(code_url="http://example.org/x"))
         self.refused(lambda d: d["groups"][0].update(key='A" onload="x'))
         self.refused(lambda d: d["metrics"][0].update(key='a b"'))

@@ -29,7 +29,8 @@ L10N = {
                pilot="pilot", pilot_only_note="Each setup has only its pilot run so far. Each ring is that run; there is no mean, and one run cannot rank the setups.",
                pilot_label="pilot", pilot_note="Bars are the mean of each setup's runs after the pilot; filled dots are those runs. Hollow dots are the pilot run, which is not used as main evidence.",
                c_id="#", c_question="Question (original text)", c_before="Original assertion", c_after="Accepted after the change",
-               c_verdict="Fable verdict and reason", c_none="No hidden test was changed."),
+               c_verdict="Fable verdict and reason", c_check="Experimenter's check", c_none="No hidden test was changed.",
+               c_notdone="What Fable did not do or check", pilot_summary_link="Numbers and test names (pilot-summary.json)"),
     "zh": dict(lang="zh-Hant", pre="zh/", alt_pre="", alt_lang="en", alt_label="English", stage="階段", mean="平均",
                run="第", setup="組別", agents="個 agent", agent="個 agent", sample_tag="示意數字",
                chart_note="長條是每組各次的平均，圓點是每一次的結果。",
@@ -40,7 +41,8 @@ L10N = {
                pilot="試跑", pilot_only_note="目前每組只有試跑。每個圓圈就是那一次的結果，沒有平均；只跑一次，不能拿來分高下。",
                pilot_label="試跑", pilot_note="長條是每組試跑以外各次的平均，實心點是那幾次的結果。空心點是試跑，不當主要證據。",
                c_id="#", c_question="題目（原文）", c_before="原本的斷言", c_after="修改後接受的範圍",
-               c_verdict="Fable 判定與理由", c_none="沒有修改任何隱藏測試。"),
+               c_verdict="Fable 判定與理由", c_check="實驗者對照", c_none="沒有修改任何隱藏測試。",
+               c_notdone="Fable 沒做、沒驗的", pilot_summary_link="數字與測試名稱（pilot-summary.json）"),
 }
 
 e = html.escape
@@ -176,16 +178,26 @@ def table(m, stages, groups, means, L, sample=False, pilot=0, caveat=""):
             f'{"" if only else "<th scope=" + chr(34) + "col" + chr(34) + ">" + e(t["mean"]) + "</th>"}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
+def _lines(v, L):
+    """A text with ' | ' (or a full-width bar) in it is shown as separate lines; every part is escaped."""
+    return "<br>".join(e(x) for x in re.split(r" \| |　｜", txt(v, L)))
+
+
 def corrections(d, L):
     t = L10N[L]
     rows = d.get("corrections") or []
     if not rows:
         return f"<p>{e(t['c_none'])}</p>"
-    head = "".join(f'<th scope="col">{e(t[k])}</th>' for k in ("c_id", "c_question", "c_before", "c_after", "c_verdict"))
+    check = any("check" in c for c in rows)  # an article without the experimenter's check keeps the five columns
+    head = "".join(f'<th scope="col">{e(t[k])}</th>' for k in ("c_id", "c_question", "c_before", "c_after", "c_verdict") + (("c_check",) if check else ()))
     body = "".join(f'<tr><th scope="row">{e(c["id"])}</th><td>{e(txt(c["question"], L))}</td><td>{e(txt(c["before"], L))}</td>'
-                   f'<td>{e(txt(c["after"], L))}</td><td><span class="verdict">{e(txt(c["verdict"], L))}</span> {e(txt(c["reason"], L))}</td></tr>'
+                   f'<td>{e(txt(c["after"], L))}</td><td><span class="verdict">{e(txt(c["verdict"], L))}</span> {e(txt(c["reason"], L))}</td>'
+                   + (f'<td>{_lines(c["check"], L)}</td>' if check and "check" in c else "<td></td>" if check else "") + "</tr>"
                    for c in rows)
-    return f'<div class="tbl"><table class="data corr"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+    out = f'<div class="tbl"><table class="data corr"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+    if d.get("fable_not_done"):  # what the reviewer says it did not do stands under its table
+        out += f'<h3>{e(t["c_notdone"])}</h3><p>{e(txt(d["fable_not_done"], L))}</p>'
+    return out
 
 
 def legend(d, L, ring=False):
@@ -237,6 +249,7 @@ def _check(d, folder):
           and all(isinstance(d.get(k), str) and DATE.fullmatch(d[k]) for k in ("published", "updated"))
           and isinstance(d.get("sample"), bool) and isinstance(d.get("author"), str)
           and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
+          and (d.get("pilot_summary_url") is None or (isinstance(d["pilot_summary_url"], str) and URL.fullmatch(d["pilot_summary_url"])))
           and isinstance(d.get("groups"), list) and d["groups"] and isinstance(d.get("metrics"), list)
           and len({g.get("key") for g in d["groups"] if isinstance(g, dict)}) == len(d["groups"])
           and len({m.get("key") for m in d["metrics"] if isinstance(m, dict)}) == len(d["metrics"])
@@ -339,6 +352,7 @@ def build_page(d, L, templates, repo, base):
     hdr = ("<tr><th scope=\"col\">Setup</th><th scope=\"col\">Agents</th><th scope=\"col\">Model</th><th scope=\"col\">Roles</th><th scope=\"col\">Code</th></tr>" if L == "en"
            else "<tr><th scope=\"col\">組別</th><th scope=\"col\">agent 數</th><th scope=\"col\">模型</th><th scope=\"col\">角色</th><th scope=\"col\">程式碼</th></tr>")
     links = (f'<li><a href="{e(d["data_url"])}">{e(t["data_link"])}</a></li>' +
+             (f'<li><a href="{e(d["pilot_summary_url"])}">{e(t["pilot_summary_link"])}</a></li>' if d.get("pilot_summary_url") else "") +
              "".join(f'<li><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></li>' for g in d["groups"]))
     canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
     mark = t["sample_tag"] + ". " if d["sample"] else ""  # the same sentence in the meta description, the headline and the table captions
