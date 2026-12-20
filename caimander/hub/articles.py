@@ -188,13 +188,18 @@ def corrections(d, L):
     rows = d.get("corrections") or []
     if not rows:
         return f"<p>{e(t['c_none'])}</p>"
-    check = any("check" in c for c in rows)  # an article without the experimenter's check keeps the five columns
-    head = "".join(f'<th scope="col">{e(t[k])}</th>' for k in ("c_id", "c_question", "c_before", "c_after", "c_verdict") + (("c_check",) if check else ()))
-    body = "".join(f'<tr><th scope="row">{e(c["id"])}</th><td>{e(txt(c["question"], L))}</td><td>{e(txt(c["before"], L))}</td>'
-                   f'<td>{e(txt(c["after"], L))}</td><td><span class="verdict">{e(txt(c["verdict"], L))}</span> {e(txt(c["reason"], L))}</td>'
-                   + (f'<td>{_lines(c["check"], L)}</td>' if check and "check" in c else "<td></td>" if check else "") + "</tr>"
-                   for c in rows)
-    out = f'<div class="tbl"><table class="data corr"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+    # one labelled block per changed test, not a table: the cells are paragraphs, and six narrow columns
+    # made rows screens tall and pushed the last column out of sight
+    def block(k, body, cls=""):
+        return f'<div class="{cls}"><dt>{e(t[k])}</dt><dd>{body}</dd></div>' if cls else f'<div><dt>{e(t[k])}</dt><dd>{body}</dd></div>'
+    items = "".join(
+        f'<li id="corr-{e(c["id"])}"><h3 class="cid">{e(c["id"])}</h3><dl>'
+        + block("c_question", e(txt(c["question"], L)), "wide")
+        + block("c_before", e(txt(c["before"], L))) + block("c_after", e(txt(c["after"], L)))
+        + block("c_verdict", f'<b class="verdict">{e(txt(c["verdict"], L))}</b> {e(txt(c["reason"], L))}', "wide")
+        + (block("c_check", _lines(c["check"], L), "wide check") if "check" in c else "")
+        + "</dl></li>" for c in rows)
+    out = f'<ol class="corr">{items}</ol>'
     if d.get("fable_not_done"):  # what the reviewer says it did not do stands under its table
         out += f'<h3>{e(t["c_notdone"])}</h3><p>{e(txt(d["fable_not_done"], L))}</p>'
     return out

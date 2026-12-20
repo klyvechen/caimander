@@ -115,8 +115,8 @@
     "zh": "隱藏測試通過率，最初版本（v1）"
    },
    "note": {
-    "en": "Cumulative: A 56/63, 131/137, 183/190; B 59/63, 133/137, 180/190. Pilot, 1 run each. At parts 2 and 3 every v1 failure falls in the ten items of the table below, which were then relaxed; at part 1 a few failures (A 3, B 1) are not in the ten and still fail under v2. Source: graderun_v1 results and the git history of each run; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
-    "zh": "累計：A 56/63、131/137、183/190；B 59/63、133/137、180/190。試跑，各 1 次。第 2、3 段 v1 的失敗全落在下表十項，之後已放寬；第 1 段另有少數失敗（A 3 個、B 1 個）不在十項裡，v2 仍然失敗。來源：graderun_v1 結果與各 run 的 git 歷史；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+    "en": "Cumulative: A 56/63, 131/137, 183/190; B 59/63, 133/137, 180/190. Pilot, 1 run each. At parts 2 and 3 every v1 failure falls in the ten items listed below, which were then relaxed; at part 1 a few failures (A 3, B 1) are not in the ten and still fail under v2. Source: graderun_v1 results and the git history of each run; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
+    "zh": "累計：A 56/63、131/137、183/190；B 59/63、133/137、180/190。試跑，各 1 次。第 2、3 段 v1 的失敗全落在下面列出的十項，之後已放寬；第 1 段另有少數失敗（A 3 個、B 1 個）不在十項裡，v2 仍然失敗。來源：graderun_v1 結果與各 run 的 git 歷史；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
    },
    "runs": {
     "A": [
@@ -275,8 +275,8 @@
  ],
  "findings": {
   "en": [
-   "Both setups delivered all three parts. After we relaxed ten hidden assertions (table below), both scored 190 of 190 with 0 regressions; as first written, A scored 183 of 190 and B 180 of 190 (B with one regression). One run each cannot show a difference between them, and the final pass rate cannot rank them: both are at the ceiling.",
-   "The ten changes came after we saw the first results. The v1 failures of the final programs (A 7, B 10) all fall in those ten items; at part 1's first delivery A also failed three tests (lockout_release, move_out_mid, session_expiry) and B one (move_out_mid) that are not among the ten, and later parts fixed them. Another model (Fable 5.2, called in by the same team, which read only the task text) judged six of the ten ambiguous and four as an assertion beyond the task text. The table gives the task wording, the old assertion, the new range, Fable's reason and, in a separate column, the experimenter's check against the real assertion, so you can judge whether it was fair. Ten items changed 12 test functions (C8 is three). The primary measures were fixed after this, so this batch is a pilot and not main evidence.",
+   "Both setups delivered all three parts. After we relaxed ten hidden assertions (listed below), both scored 190 of 190 with 0 regressions; as first written, A scored 183 of 190 and B 180 of 190 (B with one regression). One run each cannot show a difference between them, and the final pass rate cannot rank them: both are at the ceiling.",
+   "The ten changes came after we saw the first results. The v1 failures of the final programs (A 7, B 10) all fall in those ten items; at part 1's first delivery A also failed three tests (lockout_release, move_out_mid, session_expiry) and B one (move_out_mid) that are not among the ten, and later parts fixed them. Another model (Fable 5.2, called in by the same team, which read only the task text) judged six of the ten ambiguous and four as an assertion beyond the task text. The list gives the task wording, the old assertion, the new range, Fable's reason and, in a separate part, the experimenter's check against the real assertion, so you can judge whether it was fair. Ten items changed 12 test functions (C8 is three). The primary measures were fixed after this, so this batch is a pilot and not main evidence.",
    "Blind review: A 38 (two reviewers, 38 and 38), B 36 (three reviewers, 31, 36, 42). The first two reviewers of B differ by 35% of the smaller count, so the spread between reviewers needs a number of its own. Nobody found a high-severity problem. The reviewers saw the code and the screenshots, not the program running.",
    "B was faster on the clock (14:02 against 23:18), but the two ran together on a busy machine, so it is a reference only. Tokens: not obtained.",
    "Set against the predictions, written at 2026-12-19T20:59:51+08:00 before any scoring result existed (at that time both groups were already running and B had delivered its first two parts): 1 (pass rate C above B about A): cannot be tested, C has no valid run and A and B tie at the ceiling. 2 (tokens): not obtained. 3 (regressions: C fewest, A most): A had 0 and B had 1 as first written, 0 and 0 after the change, so A did not have the most. 4 (blind review fewest for C): C has no run; A 38, B 36. 5 (interface score C clearly higher): not worked out. 6 (what could prove it wrong): v1 B 180 against A 183 with 1 regression for B; v2 both 190.",
@@ -284,7 +284,7 @@
   ],
   "zh": [
    "兩組都交了三段。我們放寬十項隱藏斷言（見下表）之後，兩組都是 190／190、回歸 0；最初的 v1 版本 A 是 183／190、B 是 180／190（B 有 1 個回歸）。各一次，看不出兩組的差別；最終通過率也排不出名次：兩組都碰到天花板。",
-   "這十項修改是看過第一批結果之後才做的。最終程式的 v1 失敗（A 7 個、B 10 個）全落在這十項；第 1 段第一次交付時，A 另外失敗三個（lockout_release、move_out_mid、session_expiry）、B 另外失敗一個（move_out_mid），不在十項裡，後面的段落修掉了。另一個模型（Fable 5.2，同一團隊叫來，只讀題目文字）判定其中六項題目含糊、四項斷言超出題目。下表列出題目原文、舊斷言、新的接受範圍、Fable 的理由，並以獨立一欄列出實驗者拿實際斷言做的對照，請讀者自行判斷合不合理。十項共改了 12 個測試函式（C8 有三個）。主要指標是在這之後才定的，所以這一批是試跑，不當主要證據。",
+   "這十項修改是看過第一批結果之後才做的。最終程式的 v1 失敗（A 7 個、B 10 個）全落在這十項；第 1 段第一次交付時，A 另外失敗三個（lockout_release、move_out_mid、session_expiry）、B 另外失敗一個（move_out_mid），不在十項裡，後面的段落修掉了。另一個模型（Fable 5.2，同一團隊叫來，只讀題目文字）判定其中六項題目含糊、四項斷言超出題目。下面逐項列出題目原文、舊斷言、新的接受範圍、Fable 的理由，並以獨立一欄列出實驗者拿實際斷言做的對照，請讀者自行判斷合不合理。十項共改了 12 個測試函式（C8 有三個）。主要指標是在這之後才定的，所以這一批是試跑，不當主要證據。",
    "盲審：A 38（兩位評審，38 與 38）、B 36（三位評審，31、36、42）。B 前兩位評審的差距是較小者的 35%，所以評審之間的離散也要有自己的數字。沒有人找到高嚴重度問題。評審看到的是程式碼與截圖，沒有看到程式在跑。",
    "B 的時鐘時間較短（14:02 對 23:18），但兩者在忙碌的機器上同時跑，只供參考。token：還沒取得。",
    "對照預測，寫於 2026-12-19T20:59:51+08:00，早於任何評分結果（當時兩組已在執行，B 已交出前兩段）：1（通過率 C 高於 B 約等於 A）：無法檢驗，C 沒有有效的執行，A、B 都在天花板。2（token）：未取得。3（回歸：C 最少、A 最多）：最初 A 是 0、B 是 1，修改後兩者都是 0，所以 A 不是最多。4（盲審問題 C 最少）：C 沒有執行；A 38、B 36。5（介面分 C 明顯較高）：沒有算。6（可能被推翻的情況）：v1 B 180 對 A 183，B 有 1 個回歸；v2 兩組都是 190。",
@@ -295,7 +295,7 @@
   "en": [
    "One run per setup: nothing here shows how much a single setup varies from run to run. Read every number as one example.",
    "B changes the model (Sonnet 5.5; A uses Opus 5.5) and the team size at once, so a difference cannot be put down to either one. A control with an Opus 5.5 dev and qa pair would separate them.",
-   "The hidden tests were relaxed after the results were seen (ten items). The v2 numbers are the ones to read, together with the table; the v1 numbers are shown so that nothing is hidden.",
+   "The hidden tests were relaxed after the results were seen (ten items). The v2 numbers are the ones to read, together with the list of changes; the v1 numbers are shown so that nothing is hidden.",
    "A and B ran at the same time on one machine, so minutes depend on load. C-1 was voided and C-4 has not run.",
    "The blind review: reviewers read code and screenshots, never ran the program, saw no screenshots of the caretaker, the administrator, error states, print or keyboard focus, and could not read the groups' own test harness. The same pack reviewed twice gave 38 and 38 for A and 31 and 42 for B.",
    "Not done in the pilot: tokens (not readable yet), the interface score, a total score. The v2 tests were mutation-checked afterwards: 134 of 139 faults are caught; of the five survivors we judge four equivalent (our judgment) and the fifth is a copy with the wrong line, replaced by another that is caught (method section 17)."
@@ -303,7 +303,7 @@
   "zh": [
    "每組只有一次：看不出單一組合每次之間會差多少。每個數字都只當一個例子。",
    "B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。",
-   "隱藏測試是看過結果之後放寬的（十項）。請看 v2 的數字並對照那張表；v1 的數字照列，是為了不隱藏任何東西。",
+   "隱藏測試是看過結果之後放寬的（十項）。請看 v2 的數字並對照修改清單；v1 的數字照列，是為了不隱藏任何東西。",
    "A、B 同時在一台機器上跑，分鐘數受負載影響。C-1 作廢，C-4 還沒跑。",
    "盲審：評審讀程式碼與截圖，沒有執行程式，沒有代管、管理員、錯誤狀態、列印或鍵盤焦點的截圖，也讀不到各組自己的測試 harness。同一包審兩次，A 是 38 與 38，B 是 31 與 42。",
    "試跑沒有做的：token（還讀不到）、介面分、總分。v2 測試事後做過變異驗證：139 個錯誤抓到 134 個；五個存活者中，四個我們判斷是等價的（我們的判斷），第五個是改錯行的副本，已被另一個抓到的取代（方法第 17 節）。"
@@ -527,8 +527,8 @@
     "zh": "理由（Fable 原文）：C8 分兩種情況，請對照測試實際的時間： - 預期的是「當天 09:00」的那一筆（tick 在同一天 07:00 跑）：測試斷言和題目相反，應改測試｜接受：07:00 不產生，09:00 之後的 tick 才產生｜STAGE3 §1 寫 `due_today` 是「the due date at `send_time`」，tick 只做「that is due (its time has come)」的；07:00 時 09:00 還沒到。 - 預期的是「前一天或更早 09:00」的那一筆（那時沒跑 tick，第一次 tick 落在今天 07:00）：含糊｜接受 07:00 就產生，或 07:00 不產生、08:00 之後的 tick 才產生｜原文是「a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then」。「a time」可以只指通知預定的時間（09:00 不在安靜時段，所以照做），也可以讀成安靜時段內什麼都不產生、不送（安靜時段的用意就是 07:00 不打擾人）。"
    },
    "check": {
-    "en": "Compared with the real times: the three tests (`overdue_latest_only_when_tick_is_late`, `overdue_every_days_custom`, `overdue_deferred_by_quiet_time`) all belong to case (2), the notices of earlier days at a first tick inside the quiet time (07:00 or 22:59 Taipei). **None of them is case (1).** The \"opposite\" part of case (1) therefore needed no test change.",
-    "zh": "對照實際的時間：三個測試（`overdue_latest_only_when_tick_is_late`、`overdue_every_days_custom`、`overdue_deferred_by_quiet_time`）都屬於情況 (2)，也就是安靜時段內（台北 07:00 或 22:59）的第一次 tick 要不要產生前幾天的通知。**沒有任何一個是情況 (1)。** 所以情況 (1)「斷言與題目相反」的那一半沒有需要改的測試。"
+    "en": "Compared with the real times: the three tests (`overdue_latest_only_when_tick_is_late`, `overdue_every_days_custom`, `overdue_deferred_by_quiet_time`) all belong to case (2), the notices of earlier days at a first tick inside the quiet time (07:00 or 22:59 Taipei). None of them is case (1). The \"opposite\" part of case (1) therefore needed no test change.",
+    "zh": "對照實際的時間：三個測試（`overdue_latest_only_when_tick_is_late`、`overdue_every_days_custom`、`overdue_deferred_by_quiet_time`）都屬於情況 (2)，也就是安靜時段內（台北 07:00 或 22:59）的第一次 tick 要不要產生前幾天的通知。沒有任何一個是情況 (1)。 所以情況 (1)「斷言與題目相反」的那一半沒有需要改的測試。"
    }
   },
   {
@@ -581,14 +581,14 @@
     "zh": "理由（Fable 原文）：C10 測試斷言超出題目｜接受：頁面用任何方式標出每一列的種類和狀態（原始代碼、翻譯後的文字都算）；若頁面用同源腳本顯示，改成執行後再檢查，或改查 API｜STAGE3 §3 只寫房客頁顯示「kind, date, balance and lines」、屋主頁顯示「status, attempts and last error」，沒規定畫面上要出現 `pending`、`issued` 這兩個英文代碼（題目自己的警告訊息就是中文結尾，介面做成中文是合理的）。題目也沒規定內容必須在不執行腳本的 HTML 裡；這一點比較弱，若公開測試已經用同樣的抓法，可以維持，只放寬文字。"
    },
    "check": {
-    "en": "The real v1 assertion is a little **narrower** than the description: for the owner it needed both \"pending\" and \"issued\" in the HTML, but for the caretaker it needed only \"pending\" (the described form said both). It fetched the HTML without running scripts, as described. | Fable's second look, 2026-12-20 (from Fable, not the experimenter): unchanged, the assertion still goes beyond the text; Fable still did not read the test code.",
+    "en": "The real v1 assertion is a little narrower than the description: for the owner it needed both \"pending\" and \"issued\" in the HTML, but for the caretaker it needed only \"pending\" (the described form said both). It fetched the HTML without running scripts, as described. | Fable's second look, 2026-12-20 (from Fable, not the experimenter): unchanged, the assertion still goes beyond the text; Fable still did not read the test code.",
     "zh": "實際的 v1 斷言比描述**窄一點**：對屋主要求 HTML 裡同時有 \"pending\" 與 \"issued\"，對代管只要求 \"pending\"（描述寫的是兩者）。抓法如描述，不執行 script。　｜Fable 2026-12-20 補判（Fable 的，不是實驗者的）：不變，斷言仍超出題目；仍未看測試程式。"
    }
   }
  ],
  "fable_not_done": {
-  "en": "Translated from Chinese, what Fable wrote it did not do or check: it did not read the hidden-test code, so C8 is split in two cases; the 'goes beyond the text' of C2, C5 and C10 is judged from the assertion as described, and if the real assertion is narrower the conclusion changes with it; it did not read public_tests.py or the role files, so any other agreement given to the groups was not seen. The 'Experimenter's check' column compares each judgment with the real v1 assertion; it is the experimenter's, not Fable's.",
-  "zh": "原文：沒做、沒驗的：沒看隱藏測試的程式，所以 C8 分成兩種情況；C2、C5、C10 的「超出」是依描述的斷言判斷，若實際斷言較窄，結論要跟著改。沒看 public_tests.py 和 roles/ 裡有沒有另外給各組的約定。　〔實驗者註：「實驗者對照」欄把每項判定與實際的 v1 斷言對照，那是實驗者寫的，不是 Fable 寫的。〕"
+  "en": "Translated from Chinese, what Fable wrote it did not do or check: it did not read the hidden-test code, so C8 is split in two cases; the 'goes beyond the text' of C2, C5 and C10 is judged from the assertion as described, and if the real assertion is narrower the conclusion changes with it; it did not read public_tests.py or the role files, so any other agreement given to the groups was not seen. The 'Experimenter's check' part compares each judgment with the real v1 assertion; it is the experimenter's, not Fable's.",
+  "zh": "原文：沒做、沒驗的：沒看隱藏測試的程式，所以 C8 分成兩種情況；C2、C5、C10 的「超出」是依描述的斷言判斷，若實際斷言較窄，結論要跟著改。沒看 public_tests.py 和 roles/ 裡有沒有另外給各組的約定。　〔實驗者註：「實驗者對照」一項把每項判定與實際的 v1 斷言對照，那是實驗者寫的，不是 Fable 寫的。〕"
  },
  "pilot_summary_url": "https://github.com/klyvechen/caimander/blob/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/results/pilot-summary.json"
 }

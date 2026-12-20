@@ -241,9 +241,17 @@ svg.chart .vl{font:600 12px/1 var(--mono);fill:var(--ink);text-anchor:middle}
 .sw.ring{background:#fff;border:2.5px solid;border-radius:50%;width:11px;height:11px}
 .sw.ring.sw-A{border-color:#257de0}.sw.ring.sw-B{border-color:#00a19a}.sw.ring.sw-C{border-color:#6a4ce2}
 .fig .caveat{display:block;color:var(--warn);font-weight:600}
-table.corr td,table.corr th{white-space:normal;text-align:left;vertical-align:top;min-width:8em}
-table.corr td:first-child,table.corr th:first-child{min-width:0;font-family:var(--mono)}
-table.corr .verdict{font-weight:600;color:var(--ink)}
+ol.corr{list-style:none;padding:0!important;margin:16px 0 0!important;display:grid;gap:12px}
+ol.corr>li{margin:0!important;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:14px 16px 16px}
+ol.corr .cid{font:700 15px/1 var(--mono);margin:0 0 10px;color:var(--ink)}
+ol.corr dl{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:0}
+ol.corr dl>div{min-width:0}
+ol.corr dl>.wide{grid-column:1/-1}
+ol.corr dt{font-size:13px;font-weight:600;color:var(--ink2);margin:0 0 3px}
+ol.corr dd{margin:0;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+ol.corr .check{border-top:1px dashed var(--line);padding-top:10px}
+ol.corr .verdict{font-weight:600;color:var(--ink)}
+@media (max-width:600px){ol.corr dl{grid-template-columns:1fr}ol.corr>li{padding:12px}}
 th.pilot{font-style:italic}
 svg.chart .smp{fill:var(--ink2);font-weight:600;font-size:12px}
 .fig figcaption{font-size:14px;color:var(--ink3);margin-top:6px}

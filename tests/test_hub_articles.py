@@ -71,7 +71,7 @@ class BuildTest(Case):
         for rel, col, title in (("articles/roommeter/index.html", "Experimenter&#x27;s check", "What Fable did not do or check"),
                                 ("zh/articles/roommeter/index.html", "實驗者對照", "Fable 沒做、沒驗的")):
             page = self.page(out, rel)
-            self.assertIn("<th scope=\"col\">%s</th>" % col, page)
+            self.assertIn("<dt>%s</dt>" % col, page)
             self.assertIn("<h3>%s</h3>" % title.replace("'", "&#x27;"), page)
             self.assertIn("pilot-summary.json)</a>" if rel.startswith("articles") else "pilot-summary.json）</a>", page)
             self.assertIn("second look" if rel.startswith("articles") else "補判", page)  # the C10 second look is in its own line of the check cell
@@ -237,11 +237,11 @@ class PilotAndCorrectionsTest(Case):
         for cap in caps:
             self.assertTrue(cap.startswith('<b class="caveat">3 runs per setup'), cap[:80])
 
-    def test_corrections_are_a_table_escaped_and_none_says_so(self):
+    def test_corrections_are_labelled_blocks_escaped_and_none_says_so(self):
         data = sample()
         data["corrections"][0]["question"]["en"] = "<script>x</script>"
         page = self.page(self.build(data), "articles/roommeter/index.html")
-        self.assertIn('table class="data corr"', page)
+        self.assertIn('<ol class="corr">', page)
         self.assertIn("&lt;script&gt;x&lt;/script&gt;", page)
         self.assertNotIn("<script>x", page)
         data["corrections"] = []
