@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>帳號 · caimander hub</title>
+<link rel="icon" href="../../site/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../site/assets/site.css">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
+<a class="mark" href="search.html"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2" height="6" rx="1" fill="#525f5c"/></svg>caimander hub</a>
+<span class="who">已登入<b>demo-author</b></span><a class="lang" href="account.html" hreflang="en" lang="en">English</a>
+<nav aria-label="App"><ul><li><a href="zh-search.html">搜尋</a></li><li><a href="zh-submit.html">投稿</a></li><li><a href="zh-mine.html">我的投稿</a></li><li><a href="zh-account.html" aria-current="page">帳號</a></li></ul></nav>
+</header></div><main id="main"><div class="band"><div class="wrap phead slim"><h1>帳號</h1></div></div>
+<div class="wrap app">
+<section aria-labelledby="me"><h2 id="me">你的資料</h2>
+<dl class="kv mt"><div><dt>GitHub 登入名稱</dt><dd><code>demo-author</code></dd></div>
+<div><dt>身分</dt><dd>投稿者</dd></div>
+<div><dt>上次登入</dt><dd>2026-12-20</dd></div>
+<div><dt>同意的隱私聲明</dt><dd>第 1 版，2026-12-18</dd></div></dl></section>
+<section aria-labelledby="ss"><h2 id="ss">登出</h2>
+<div class="acts2 mt"><button type="button" class="btn out">登出這台裝置</button><button type="button" class="btn out">登出所有裝置</button></div></section>
+<section aria-labelledby="ex"><h2 id="ex">你的資料檔</h2>
+<p class="lead">hub 保存的你的資料和投稿，整理成一個 JSON 檔。</p>
+<div class="acts2 mt"><a class="btn out" href="/api/me/export" download>下載我的資料</a></div></section>
+<section class="danger" aria-labelledby="del"><h2 id="del">刪除帳號</h2>
+<div class="split">
+<div class="gone"><h3>立刻刪除</h3><ul>
+<li>你的帳號和所有登入</li><li>按讚和收藏</li>
+<li>草稿、被退回和等待審核的投稿（目前 3 件）</li>
+<li>審核紀錄裡的名字，改成「已刪除的使用者」</li></ul></div>
+<div class="stays"><h3>會留下，因為已經公開</h3><ul>
+<li>已發布的工作流程（1 件）：在 git 裡，CC BY 4.0，寫著你的登入名稱。可以請維護者把目前檔案裡的名字換掉，但 git 歷史會留著。</li>
+<li>開著的 pull request（1 件）會被關閉，但它和 fork 的 commit 仍然留在 GitHub 上看得到。</li>
+<li>你 GitHub 號碼的加密雜湊保留 2 年，避免從備份還原時帳號又回來。</li>
+<li>存在機器外的紀錄只有加密雜湊和代碼，沒有你的登入名稱，而且不會被改寫。</li></ul></div>
+</div>
+<div class="field"><label for="confirm-login">輸入你的登入名稱來確認</label><input type="text" id="confirm-login" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<div class="acts2"><button type="button" class="btn del" disabled>刪除我的帳號</button><a href="#ex">先下載我的資料</a></div>
+</section>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><p>這個 app 只設一個登入用的 cookie，沒有追蹤、沒有分析工具、沒有第三方 script。</p><p><a href="privacy.html">隱私聲明</a> · 工作流程內容 CC BY 4.0 · 程式 MIT · <a href="../../site/zh/index.html">回到 hub</a></p></div></footer>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>投稿工作流程 · caimander hub</title>
+<link rel="icon" href="../../site/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../site/assets/site.css">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a><div class="band"><header class="wrap nav">
+<a class="mark" href="search.html"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2" height="6" rx="1" fill="#525f5c"/></svg>caimander hub</a>
+<span class="who">已登入<b>demo-author</b></span><a class="lang" href="submit.html" hreflang="en" lang="en">English</a>
+<nav aria-label="App"><ul><li><a href="zh-search.html">搜尋</a></li><li><a href="zh-submit.html" aria-current="page">投稿</a></li><li><a href="zh-mine.html">我的投稿</a></li><li><a href="zh-account.html">帳號</a></li></ul></nav>
+</header></div><main id="main"><div class="band"><div class="wrap phead slim"><h1>投稿工作流程</h1><p>在這裡寫草稿、檢查，然後送給維護者審。</p></div></div>
+<div class="wrap app">
+<p class="lead">每個欄位都要寫英文和繁體中文兩份。維護者核准之前，你寫的東西都不公開。</p>
+<section class="errsum" role="alert" aria-labelledby="es" tabindex="-1"><h2 id="es">送出前還有 2 個問題要改</h2><ul><li><a href="#f-roles-1-does-zh">角色 2 的工作（中文）</a>：是空的</li><li><a href="#f-cards-0-text-en">建議卡 1 的內容（English）</a>：有連結，請改用文字說明網站名稱</li></ul><p class="hint">草稿已經存好。改完再按一次「送出審核」。</p></section>
+<form id="wf" class="app-form" novalidate data-api="/api/submissions">
+<fieldset class="fs"><legend>基本資料</legend>
+<div class="row3">
+<div class="field"><label for="f-id">工作流程代號</label><input type="text" class="mono" id="f-id" name="id" value="release-train" maxlength="48" aria-describedby="f-id-h" autocapitalize="off" spellcheck="false"><p class="hint" id="f-id-h">只能用 a-z、0-9 和 -。會變成網址，第一次存檔後不能改。</p></div>
+<div class="field"><label for="f-industry">領域</label><select id="f-industry" name="industry"><option>software</option><option>design</option><option>research</option><option>content</option><option>support</option><option>operations</option><option>data</option><option>other</option></select></div>
+<div class="field"><label for="f-agents">要開幾個 agent</label><input type="number" id="f-agents" name="agents" min="1" max="50" value="4"></div>
+</div>
+<div class="pair"><div class="field"><label for="f-title-en">標題 <small lang="en">English</small></label><input type="text" id="f-title-en" name="title.en" maxlength="60" aria-describedby="f-title-en-c" value="Release train for a small web team"><p class="count" id="f-title-en-c">34 / 60</p></div><div class="field"><label for="f-title-zh">標題 <small lang="zh-Hant">中文</small></label><input type="text" id="f-title-zh" name="title.zh" maxlength="60" aria-describedby="f-title-zh-c" value="小型網頁團隊的發版列車"><p class="count" id="f-title-zh-c">11 / 60</p></div></div>
+<div class="pair"><div class="field"><label for="f-summary-en">摘要 <small lang="en">English</small></label><textarea id="f-summary-en" name="summary.en" maxlength="160" aria-describedby="f-summary-en-c">Four agents ship a weekly release: plan, build, check, then a human says go.</textarea><p class="count" id="f-summary-en-c">76 / 160</p></div><div class="field"><label for="f-summary-zh">摘要 <small lang="zh-Hant">中文</small></label><textarea id="f-summary-zh" name="summary.zh" maxlength="160" aria-describedby="f-summary-zh-c">四個 agent 每週發一次版：規劃、實作、檢查，最後由人決定要不要上線。</textarea><p class="count" id="f-summary-zh-c">37 / 160</p></div></div>
+<p class="hint">作者就是你：送出時 hub 會自動寫上你的 GitHub 登入名稱，所以沒有作者欄位。</p>
+</fieldset>
+
+<fieldset class="fs"><legend>角色（照交接順序）</legend>
+<ol class="rep">
+<li><div class="rh"><b>角色</b><button type="button" class="link">移除</button></div>
+<div class="field"><label for="f-roles-0-name">角色名稱</label><input type="text" class="mono" id="f-roles-0-name" value="demo-pm" autocapitalize="off" spellcheck="false"></div>
+<div class="pair"><div class="field"><label for="f-roles-0-does-en">負責什麼 <small lang="en">English</small></label><textarea id="f-roles-0-does-en" name="roles.0.does.en" maxlength="300" aria-describedby="f-roles-0-does-en-c">Cuts the week&#x27;s cards and decides what goes in.</textarea><p class="count" id="f-roles-0-does-en-c">47 / 300</p></div><div class="field"><label for="f-roles-0-does-zh">負責什麼 <small lang="zh-Hant">中文</small></label><textarea id="f-roles-0-does-zh" name="roles.0.does.zh" maxlength="300" aria-describedby="f-roles-0-does-zh-c">切本週的卡片，決定哪些要放進這次發版。</textarea><p class="count" id="f-roles-0-does-zh-c">19 / 300</p></div></div></li>
+<li><div class="rh"><b>角色</b><button type="button" class="link">移除</button></div>
+<div class="field"><label for="f-roles-1-name">角色名稱</label><input type="text" class="mono" id="f-roles-1-name" value="demo-dev" autocapitalize="off" spellcheck="false"></div>
+<div class="pair"><div class="field"><label for="f-roles-1-does-en">負責什麼 <small lang="en">English</small></label><textarea id="f-roles-1-does-en" name="roles.1.does.en" maxlength="300" aria-describedby="f-roles-1-does-en-c">Builds each card on its own branch.</textarea><p class="count" id="f-roles-1-does-en-c">35 / 300</p></div><div class="field bad"><label for="f-roles-1-does-zh">負責什麼 <small lang="zh-Hant">中文</small></label><textarea id="f-roles-1-does-zh" name="roles.1.does.zh" maxlength="300" aria-describedby="f-roles-1-does-zh-c f-roles-1-does-zh-e"></textarea><p class="ferr" id="f-roles-1-does-zh-e">是空的</p><p class="count" id="f-roles-1-does-zh-c">0 / 300</p></div></div></li>
+</ol>
+<div class="acts2"><button type="button" class="btn out sm">新增角色</button><span class="hint">1 到 12 個角色</span></div>
+</fieldset>
+
+<fieldset class="fs"><legend>交接</legend>
+<ol class="rep"><li><div class="rh"><b>交接</b><button type="button" class="link">移除</button></div>
+<div class="pair"><div class="field"><label for="f-handoff-0-from">從</label><select id="f-handoff-0-from"><option>demo-pm</option><option>demo-dev</option></select></div>
+<div class="field"><label for="f-handoff-0-to">交給</label><select id="f-handoff-0-to"><option>demo-dev</option><option>demo-pm</option></select></div></div>
+<div class="pair"><div class="field"><label for="f-handoff-0-text-en">交接說明，一句話 <small lang="en">English</small></label><input type="text" id="f-handoff-0-text-en" name="handoff.0.text.en" maxlength="200" aria-describedby="f-handoff-0-text-en-c" value="demo-pm hands demo-dev the cards for this week."><p class="count" id="f-handoff-0-text-en-c">47 / 200</p></div><div class="field"><label for="f-handoff-0-text-zh">交接說明，一句話 <small lang="zh-Hant">中文</small></label><input type="text" id="f-handoff-0-text-zh" name="handoff.0.text.zh" maxlength="200" aria-describedby="f-handoff-0-text-zh-c" value="demo-pm 把本週的卡片交給 demo-dev。"><p class="count" id="f-handoff-0-text-zh-c">26 / 200</p></div></div></li></ol>
+<div class="acts2"><button type="button" class="btn out sm">新增交接</button><span class="hint">1 到 24 個交接</span></div>
+</fieldset>
+
+<fieldset class="fs"><legend>給人貼上的建議卡（選填）</legend>
+<ol class="rep"><li><div class="rh"><b>建議卡</b><button type="button" class="link">移除</button></div>
+<div class="field"><label for="f-cards-0-role">給哪個角色</label><select id="f-cards-0-role"><option>demo-dev</option><option>demo-pm</option></select></div>
+<div class="pair"><div class="field"><label for="f-cards-0-title-en">卡片標題 <small lang="en">English</small></label><input type="text" id="f-cards-0-title-en" name="cards.0.title.en" maxlength="80" aria-describedby="f-cards-0-title-en-c" value="Build the card on its own branch"><p class="count" id="f-cards-0-title-en-c">32 / 80</p></div><div class="field"><label for="f-cards-0-title-zh">卡片標題 <small lang="zh-Hant">中文</small></label><input type="text" id="f-cards-0-title-zh" name="cards.0.title.zh" maxlength="80" aria-describedby="f-cards-0-title-zh-c" value="在自己的分支做這張卡"><p class="count" id="f-cards-0-title-zh-c">10 / 80</p></div></div>
+<div class="pair"><div class="field bad"><label for="f-cards-0-text-en">卡片內容（純文字） <small lang="en">English</small></label><textarea id="f-cards-0-text-en" name="cards.0.text.en" maxlength="2000" aria-describedby="f-cards-0-text-en-c f-cards-0-text-en-e">Open feat/&lt;card id&gt; from main. See https://example.com for the steps.</textarea><p class="ferr" id="f-cards-0-text-en-e">有連結，請改用文字說明網站名稱</p><p class="count" id="f-cards-0-text-en-c">69 / 2000</p></div><div class="field"><label for="f-cards-0-text-zh">卡片內容（純文字） <small lang="zh-Hant">中文</small></label><textarea id="f-cards-0-text-zh" name="cards.0.text.zh" maxlength="2000" aria-describedby="f-cards-0-text-zh-c">從 main 開 feat/&lt;卡片代號&gt;。做完回報 PM。</textarea><p class="count" id="f-cards-0-text-zh-c">29 / 2000</p></div></div></li></ol>
+<div class="acts2"><button type="button" class="btn out sm">新增建議卡</button><span class="hint">0 到 12 張</span></div>
+</fieldset>
+
+<fieldset class="fs"><legend>其他協作者（選填）</legend>
+<div class="field"><label for="f-contrib">GitHub 登入名稱，一行一個</label><textarea id="f-contrib" aria-describedby="f-contrib-h">demo-helper</textarea>
+<p class="hint" id="f-contrib-h">維護者會先跟每個人確認，確認後才加上名字。在那之前只會列你。</p></div>
+</fieldset>
+
+<div class="acts2"><button type="submit" class="btn out" name="save">存成草稿</button><span class="hint">14:02 已存。草稿只有你看得到。</span></div>
+
+<section class="stmt" aria-labelledby="before"><h2 id="before">送出前請先讀</h2>
+<label class="chk"><input type="checkbox" name="licence" value="CC-BY-4.0" required><span><b>我同意這份內容以 CC BY 4.0 授權。</b>任何人只要標明作者是你，就可以複製和修改。你的 GitHub 登入名稱會寫在檔案裡，當作作者。</span></label>
+<label class="chk"><input type="checkbox" name="notice_version" value="1" required><span><b>核准後，pull request 一開就公開，而且收不回來。</b>GitHub 會留下公開過的內容，別人也可能已經複製。之後刪除帳號，也不會從 git 歷史裡消失。 <a href="zh-privacy.html">隱私聲明第 1 版</a></span></label>
+<div class="acts2"><button type="submit" class="btn go" name="submit">送出審核</button></div>
+</section>
+</form>
+<noscript><p class="note warn"><b>這個表單需要本站自己的 script。</b>它只從這個網址載入，沒有第三方程式。沒有它的話，仍然可以搜尋和閱讀。</p></noscript>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><p>這個 app 只設一個登入用的 cookie，沒有追蹤、沒有分析工具、沒有第三方 script。</p><p><a href="privacy.html">隱私聲明</a> · 工作流程內容 CC BY 4.0 · 程式 MIT · <a href="../../site/zh/index.html">回到 hub</a></p></div></footer>
+</body>
+</html>

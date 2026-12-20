@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Account · caimander hub</title>
+<link rel="icon" href="../../site/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../site/assets/site.css">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
+<a class="mark" href="search.html"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2" height="6" rx="1" fill="#525f5c"/></svg>caimander hub</a>
+<span class="who">Signed in as<b>demo-author</b></span><a class="lang" href="zh-account.html" hreflang="zh-Hant" lang="zh-Hant">中文</a>
+<nav aria-label="App"><ul><li><a href="search.html">Search</a></li><li><a href="submit.html">Submit</a></li><li><a href="mine.html">Mine</a></li><li><a href="account.html" aria-current="page">Account</a></li></ul></nav>
+</header></div><main id="main"><div class="band"><div class="wrap phead slim"><h1>Account</h1></div></div>
+<div class="wrap app">
+<section aria-labelledby="me"><h2 id="me">You</h2>
+<dl class="kv mt"><div><dt>GitHub login</dt><dd><code>demo-author</code></dd></div>
+<div><dt>Role</dt><dd>Contributor</dd></div>
+<div><dt>Last sign-in</dt><dd>2026-12-20</dd></div>
+<div><dt>Privacy notice accepted</dt><dd>Version 1, 2026-12-18</dd></div></dl></section>
+<section aria-labelledby="ss"><h2 id="ss">Sign out</h2>
+<div class="acts2 mt"><button type="button" class="btn out">Sign out here</button><button type="button" class="btn out">Sign out everywhere</button></div></section>
+<section aria-labelledby="ex"><h2 id="ex">Your data</h2>
+<p class="lead">Everything the hub keeps about you and your submissions, as one JSON file.</p>
+<div class="acts2 mt"><a class="btn out" href="/api/me/export" download>Download my data</a></div></section>
+<section class="danger" aria-labelledby="del"><h2 id="del">Delete my account</h2>
+<div class="split">
+<div class="gone"><h3>Deleted at once</h3><ul>
+<li>Your account and every sign-in</li><li>Likes and favourites</li>
+<li>Drafts, returned and waiting submissions (3 now)</li>
+<li>Your name in the review log: it becomes “deleted user”</li></ul></div>
+<div class="stays"><h3>Stays, because it is already public</h3><ul>
+<li>Published workflows (1): in git under CC BY 4.0 with your login. A maintainer can replace the login in the current file on request; the history keeps it.</li>
+<li>The open pull request (1) is closed, but it and the fork's commits stay visible on GitHub.</li>
+<li>A keyed hash of your GitHub number for 2 years, so a restored backup does not bring the account back.</li>
+<li>The off-machine record keeps keyed hashes and codes, never your login. It is never rewritten.</li></ul></div>
+</div>
+<div class="field"><label for="confirm-login">Type your login to confirm</label><input type="text" id="confirm-login" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<div class="acts2"><button type="button" class="btn del" disabled>Delete my account</button><a href="#ex">Download my data first</a></div>
+</section>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><p>The app sets one sign-in cookie and nothing else: no trackers, no analytics, no third-party scripts.</p><p><a href="privacy.html">Privacy notice</a> · Workflow content CC BY 4.0 · Code MIT · <a href="../../site/index.html">Back to the hub</a></p></div></footer>
+</body>
+</html>
