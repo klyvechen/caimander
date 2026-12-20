@@ -255,8 +255,19 @@ class ApprovalLookupTest(AdminBase):
         record.send(self.appender.socket, self.APPROVAL)
         data = self.lookup().json["data"]
         self.assertEqual({"approvals": [{"maintainer": 1001, "submission": 5, "workflow": "demo-flow", "at": "2027-01-15T08:00:00Z"}],
-                          "total": 1, "skipped": 0, "chain": True, "found": True}, data)
+                          "total": 1, "revokes": [], "total_revokes": 0, "skipped": 0, "chain": True, "found": True}, data)
         self.assertEqual([("operator:7", "lookup", "approval:" + HEX[:12])], self.audit_rows())
+
+    def test_a_revoke_of_the_same_hash_is_listed_with_the_approval_so_the_owner_sees_it_was_taken_back(self):
+        record.send(self.appender.socket, self.APPROVAL)
+        record.send(self.appender.socket, {"kind": "revoke", "submission": 5, "workflow": "demo-flow", "content_hash": HEX, "reason": "edited"})
+        record.send(self.appender.socket, {"kind": "revoke", "submission": 6, "workflow": "demo-flow", "content_hash": "b" * 64, "reason": "edited"})
+        data = self.lookup().json["data"]
+        self.assertEqual((1, 1), (data["total"], data["total_revokes"]))
+        self.assertEqual([{"submission": 5, "workflow": "demo-flow", "reason": "edited", "at": "2027-01-15T08:00:00Z"}], data["revokes"])
+        for bad in ({"reason": "other"}, {"reason": None}, {"extra": 1}):
+            with self.assertRaises(record.Unavailable):
+                record.send(self.appender.socket, dict({"kind": "revoke", "submission": 5, "workflow": "demo-flow", "content_hash": HEX, "reason": "edited"}, **bad))
 
     def test_the_newest_20_come_first_and_the_total_counts_them_all(self):
         for n in range(25):

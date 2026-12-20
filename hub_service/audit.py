@@ -4,8 +4,8 @@ import re
 
 from . import clock
 
-ACTIONS = ("block", "unblock", "pause", "resume", "approve", "return", "delete_account", "refresh_roles", "lookup", "confirm")
-ACTOR = re.compile(r"(system|(user|maintainer|admin|operator):[0-9]{1,15})")
+ACTIONS = ("block", "unblock", "pause", "resume", "approve", "return", "delete_account", "refresh_roles", "lookup", "confirm", "scan_failed", "closed")
+ACTOR = re.compile(r"(system|(user|maintainer|admin|operator):[0-9]{1,15}|(maintainer|admin):gh:[0-9]{1,15})")      # `gh:` is the GitHub numeric id
 TARGET = re.compile(r"(((user|submission|maintainer|admin):[0-9]{1,15})|((idhash|approval):[0-9a-f]{12}))?")   # a kind and a number, or the first 12 characters of a hash: never a name or a text
 
 

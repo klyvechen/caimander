@@ -72,7 +72,9 @@ CREATE UNIQUE INDEX submissions_live ON submissions(workflow_id)
   WHERE workflow_id != '' AND state IN ('draft', 'pending', 'returned', 'approved', 'pr_open', 'scan_failed', 'closed');
 """),
     # The contributors a maintainer has confirmed (SPEC 16.16).
-    (7, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';")]
+    (7, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';"),
+    # Who confirmed a contributor (GitHub numeric ids): the same person may not then approve it (SPEC 16.16).
+    (8, "ALTER TABLE submissions ADD COLUMN confirmed_by TEXT NOT NULL DEFAULT '[]';")]
 
 
 class TooNew(Exception):

@@ -20,16 +20,16 @@ MAX_RESERVED = 10               # ids one account holds at once
 # state -> the states it may move to (ADR 0002 section 3). Anything else is refused.
 MOVES = {
     "draft": {"pending", "withdrawn"},
-    "pending": {"returned", "approved", "scan_failed", "withdrawn"},
+    "pending": {"returned", "approved", "scan_failed", "withdrawn", "closed"},
     "returned": {"draft", "withdrawn"},
-    "approved": {"pr_open", "scan_failed", "pending"},          # an edit after approval makes it pending again
+    "approved": {"pr_open", "scan_failed", "pending", "draft", "closed"},     # a change by the owner makes it a draft again; pending only by the worker's own stop
     "pr_open": {"published", "closed"},
     "scan_failed": {"draft", "withdrawn"},
     "closed": {"draft", "withdrawn"},
     "published": set(),
     "withdrawn": set(),
 }
-EDITABLE = ("draft", "returned", "approved")        # an edit of an approved one makes it pending again (and clears the approval)
+EDITABLE = ("draft", "returned", "approved", "scan_failed")        # a change makes it a draft again; an approved one must then be submitted again
 WITHDRAWABLE = ("draft", "pending", "returned", "scan_failed", "closed")
 ID_PARAM = re.compile(r"[0-9]{1,12}")
 
@@ -39,6 +39,16 @@ def move(conn, row, new_state, now):
     if new_state not in MOVES.get(row["state"], ()):
         raise Reject("invalid_state")
     conn.execute("UPDATE submissions SET state = ?, updated = ? WHERE id = ?", (new_state, clock.iso(now), row["id"]))
+
+
+def revoke(config, row, reason):
+    """Tell the off-machine record that the approval of this hash no longer stands. Reject(record_unavailable) when it cannot be
+    told: nothing that leaves `approved` does so unseen."""
+    from . import record
+    try:
+        record.send(config.appender_socket, {"kind": "revoke", "submission": row["id"], "workflow": row["workflow_id"], "content_hash": row["content_hash"], "reason": reason})
+    except record.Unavailable:
+        raise Reject("record_unavailable")
 
 
 def canonical(data):
@@ -187,26 +197,27 @@ def create(ctx):
 
 
 def replace(ctx, sid):
-    """PUT: the whole workflow again. A returned submission goes back to a draft."""
+    """PUT: the whole workflow again. Whatever it was (returned, approved, failed the scan), it is a draft again and must be
+    submitted again: the checks, the licence and the notice are then made once more."""
     row = _mine(ctx, sid)
     data = _workflow(ctx, ("workflow",))
-    if row["state"] not in EDITABLE:
-        raise Reject("invalid_state")
     if data["id"] != row["workflow_id"]:
         raise Reject("bad_workflow")                              # the id is the one that was reserved
     who = _login(ctx)
     raw, digest, problems, claimed = prepare(data, who["login"])
     if len(raw) > schema.MAX_BYTES:
         raise Reject("bad_workflow")
-    with counted(ctx, "submit" if row["state"] == "approved" else "edit"):         # back in the queue: the caps of the queue apply
-        row = _mine(ctx, sid)                                         # again, inside: it may have changed meanwhile
+    with counted(ctx, "edit"):
+        row = _mine(ctx, sid)                                         # the state is judged here, inside: it may have changed meanwhile
         if row["state"] not in EDITABLE:
             raise Reject("invalid_state")
-        if row["state"] == "returned":
+        if row["state"] == "approved":
+            if digest == row["content_hash"]:
+                raise Reject("unchanged")                             # the same text changes nothing, and does not take the approval away
+            revoke(ctx.config, row, "edited")
+        if row["state"] != "draft":
             move(ctx.db, row, "draft", ctx.now)
-        elif row["state"] == "approved":
-            move(ctx.db, row, "pending", ctx.now)
-        ctx.db.execute("UPDATE submissions SET workflow = ?, content_hash = ?, scan_result = ?, claimed = ?, confirmed = '[]', updated = ? WHERE id = ?",
+        ctx.db.execute("UPDATE submissions SET workflow = ?, content_hash = ?, scan_result = ?, claimed = ?, confirmed = '[]', confirmed_by = '[]', updated = ? WHERE id = ?",
                        (raw, digest, _store_problems(problems), json.dumps(claimed), clock.iso(ctx.now), row["id"]))
         touch(ctx.db, ctx.user_id, row["workflow_id"], ctx.now)
         row = ctx.db.execute("SELECT * FROM submissions WHERE id = ?", (row["id"],)).fetchone()
