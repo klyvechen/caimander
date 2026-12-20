@@ -284,7 +284,7 @@ Written at **2026-12-19T22:05:28+08:00**. After the first batch (A-1, B-1; C-1 i
 | C9 | `notify/regenerate_after_sent_keeps_sent_and_new_revision_is_notified` | the in-app copy of a notice that was already sent, after a regenerate | `voided` true or false; not-yet-sent ones must still be voided; the sent outbox row stays `sent` | ambiguous |
 | C10 | `notify/ui_notifications_owner_and_caretaker_page` | the outbox rows on the owner's page | kind and status shown in any way and any language; if the rows are drawn by a same-origin script, the API list is checked instead | the test asked more than the text |
 
-The v2 files (`hidden-v2/hidden_*.py`) and the archive have their own SHA-256 in `SHA256SUMS`. The reference program passes all 190 v2 tests. The mutation checks of section 5 were made on v1; they were **not** rerun on v2, so a mutant that only the stricter v1 assertions caught may now live (these are the quiet-time, regenerate and page tests).
+The v2 files (`hidden-v2/hidden_*.py`) and the archive have their own SHA-256 in `SHA256SUMS`. The reference program passes all 190 v2 tests. The mutation checks of section 5 were made on v1; they were **not** rerun on v2 at the time this section was written, so a mutant that only the stricter v1 assertions caught might have lived (the quiet-time, regenerate and page tests). **They were rerun afterwards: see section 17** (134 of 139 caught, no new survivor).
 
 ## 13. Primary measures adjusted (pre-registered)
 
@@ -301,6 +301,7 @@ Written at **2026-12-19T22:06:54+08:00**.
 
 - **The first batch (A-1, B-1; C-1 is void) is a pilot.** The primary measures of section 13 were chosen after the first batch was seen, so **the main conclusions use only the runs from the second batch on**. The numbers of the pilot are listed, but they are **not the main evidence**.
 - **Every one of the ten changes of section 12, point by point.** For each: the task text it rests on (original wording), the v1 assertion, what v2 accepts, and the judgment of Fable 5.2, who read only STAGE1 to STAGE3. The judgment is the category given here ("ambiguous" or "the assertion goes beyond the text"); the quoted text is the evidence on which it rests, and the reader can check it.
+- **When section 11 was written** (2026-12-19T20:59:51+08:00) no scoring result existed, but both pilot groups were already running: B had delivered parts 1 and 2 (its `DONE2` file is from 20:56:04) and A had delivered part 1. The predictions were not made blind to the runs having started.
 - **At parts 2 and 3 (and so in the final trees) all the v1 failures of the first batch fall inside these ten points. At part 1's first delivery they do not all: A also failed `lockout_release`, `move_out_mid` and `session_expiry`, and B `move_out_mid`; these four are not among the ten and still fail under v2 (they pass at later parts). After the change both pilot runs score 190/190 at part 3. The reader can judge whether the change is reasonable.** (Corrected on 2026-12-20: the first version of this sentence said all v1 failures, without the part 1 exception.)
 
 ### C1
@@ -373,7 +374,7 @@ Written at **2026-12-19T22:06:54+08:00**.
 
 ### C7
 
-- Task text: STAGE2 §3: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
+- Task text: STAGE2 §2: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
 - v1 asserted: `due_day: null` -> must be refused (4xx)
 - v2 accepts: `null`: any 4xx, or accepted and stored as the default 1; not stored as null, not a 500, and the invoice due date can still be worked out
 - Fable's judgment: ambiguous: null may mean "not given"
@@ -416,6 +417,8 @@ Written at **2026-12-19T22:06:54+08:00**.
   > The test's assertion goes beyond the text. Accept: the page marks each row's kind and status in any way (the raw code or translated words both count); if the page shows them with a same-origin script, check after running it, or check the API instead. STAGE3 §3 only says the tenant page shows "kind, date, balance and lines" and the owner page "status, attempts and last error"; it does not require the English codes `pending`, `issued` to appear on screen (the task's own warning text ends in Chinese; a Chinese interface is reasonable). It also does not require the content to be in the HTML without running scripts; this point is weaker, and if the public test already fetches the same way, that way may stay and only the words be relaxed.
 
 - Check against the real v1 assertion: The real v1 assertion is a little **narrower** than the description: for the owner it needed both "pending" and "issued" in the HTML, but for the caretaker it needed only "pending" (the described form said both). It fetched the HTML without running scripts, as described.
+
+**Second look at C10, 2026-12-20:** Fable judged it again: unchanged, the assertion still goes beyond the text; it still did not read the test code (the v1 test needed "pending" for the caretaker and both "pending" and "issued" for the owner, as the check above says).
 
 ### What Fable did not do or check (translation)
 

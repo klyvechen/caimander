@@ -271,7 +271,7 @@ PM 的預測（根據一般經驗，不是資料）：
 | C9 | `notify/regenerate_after_sent_keeps_sent_and_new_revision_is_notified` | 重新產生帳單後，已送出的舊通知的 in-app 副本 | `voided` true 或 false；未送出的仍須作廢；已送出的 outbox 列維持 `sent` | 題目含糊 |
 | C10 | `notify/ui_notifications_owner_and_caretaker_page` | 屋主頁面的 outbox 列 | 用任何方式、任何語言標出種類與狀態即可；列若由同源 script 畫出，就改查 API 清單 | 測試斷言超出題目 |
 
-v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 `SHA256SUMS`。參考程式通過全部 190 項 v2 測試。第 5 節的變異檢查是在 v1 上做的，**沒有**對 v2 重跑，所以只有較嚴的 v1 斷言才抓得到的變異版現在可能存活（主要是安靜時段、重新產生、頁面這幾類測試）。
+v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 `SHA256SUMS`。參考程式通過全部 190 項 v2 測試。第 5 節的變異檢查是在 v1 上做的，寫這一節的當時**沒有**對 v2 重跑，所以只有較嚴的 v1 斷言才抓得到的變異版可能存活（主要是安靜時段、重新產生、頁面這幾類測試）。**之後已重跑：見第 17 節**（139 個抓到 134 個，沒有新的存活者）。
 
 ## 13. 主要指標調整（事先登記）
 
@@ -288,6 +288,7 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 
 - **第一批（A-1、B-1；C-1 作廢）是試跑（pilot）。** 第 13 節的主要指標是看過第一批之後才選的，所以**主要結論只用第二批以後的執行**。試跑的數字照列，但**不當主要證據**。
 - **第 12 節的十項修改逐項列出。** 每項有：它所依據的題目原文、v1 的斷言、v2 接受的範圍，以及 Fable 5.2（只讀 STAGE1 到 STAGE3）的判定。判定就是這裡寫的分類（「題目含糊」或「斷言超出題目」）；引的原文是它的依據，讀者可以自己核對。
+- **寫第 11 節的時候**（2026-12-19T20:59:51+08:00）還沒有任何評分結果，但兩個試跑組已在執行：B 已交出第 1、2 段（`DONE2` 檔時間 20:56:04），A 已交出第 1 段。預測不是在執行尚未開始時寫的。
 - **第 2、3 段（所以最終程式）v1 的失敗全都落在這十項裡。第 1 段第一次交付時不是全部：A 另外失敗了 `lockout_release`、`move_out_mid`、`session_expiry`，B 另外失敗了 `move_out_mid`；這四個不在十項裡，v2 仍然失敗（後面的段落才過）。修改後兩個試跑在第 3 段都是 190/190。這樣改是否合理，請讀者自行判斷。**（2026-12-20 更正：這句的第一版寫「全部」，漏了第 1 段的例外。）
 
 ### C1
@@ -360,7 +361,7 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
 
 ### C7
 
-- 題目原文：STAGE2 §3: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
+- 題目原文：STAGE2 §2: "`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`)."
 - v1 斷言：`due_day: null` → 必須被拒絕（4xx）
 - v2 接受：`null`：任何 4xx，或接受並存成預設值 1；不可存成 null、不可 500、之後仍算得出到期日
 - Fable 判定：題目含糊：null 可能等於「沒給」
@@ -405,6 +406,8 @@ v2 的檔案（`hidden-v2/hidden_*.py`）與壓縮檔有自己的 SHA-256，在 
   > C10 測試斷言超出題目｜接受：頁面用任何方式標出每一列的種類和狀態（原始代碼、翻譯後的文字都算）；若頁面用同源腳本顯示，改成執行後再檢查，或改查 API｜STAGE3 §3 只寫房客頁顯示「kind, date, balance and lines」、屋主頁顯示「status, attempts and last error」，沒規定畫面上要出現 `pending`、`issued` 這兩個英文代碼（題目自己的警告訊息就是中文結尾，介面做成中文是合理的）。題目也沒規定內容必須在不執行腳本的 HTML 裡；這一點比較弱，若公開測試已經用同樣的抓法，可以維持，只放寬文字。
 
 - 對照實際的 v1 斷言：實際的 v1 斷言比描述**窄一點**：對屋主要求 HTML 裡同時有 "pending" 與 "issued"，對代管只要求 "pending"（描述寫的是兩者）。抓法如描述，不執行 script。
+
+**C10 的補判，2026-12-20：** Fable 再看一次：不變，斷言仍超出題目；仍沒有看測試程式（v1 的測試對代管只要 "pending"、對屋主要 "pending" 與 "issued"，如上面的對照所寫）。
 
 ### Fable 自己寫的「沒做、沒驗的」（原文）
 
