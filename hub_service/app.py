@@ -19,7 +19,7 @@ ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_orig
           "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
           "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503, "bad_host": 400,
           "bad_workflow": 422, "check_failed": 422, "licence_required": 422, "notice_required": 422, "id_taken": 409,
-          "invalid_state": 409, "unchanged": 409, "too_many_reserved": 429}
+          "invalid_state": 409, "unchanged": 409, "own_submission": 403, "stale_hash": 409, "bad_reason": 422, "reason_quotes_submission": 422, "same_person": 403, "too_many_reserved": 429}
 SAFE_METHODS = ("GET", "HEAD")
 # No inline script, no third-party origin; the pages of later parts load everything from their own address.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -44,8 +44,8 @@ class Raw:
 class Route:
     """A route is **protected unless it is registered with `protected=False`**: it needs a live session, and every method but
     GET and HEAD also needs the CSRF token and the right Origin. Forgetting to say anything is the safe case."""
-    def __init__(self, handler, protected=True):
-        self.handler, self.protected = handler, protected
+    def __init__(self, handler, protected=True, refusal=None):
+        self.handler, self.protected, self.refusal = handler, protected, refusal
 
 
 class Context:
@@ -227,7 +227,12 @@ def make_app(config, routes=None, clock=time.time, guard=None):
                 ctx.route_args = args
                 try:
                     if protected:
-                        check(ctx, method)
+                        try:
+                            check(ctx, method)
+                        except Reject as refused:
+                            if chosen.refusal:                      # no session, a bad token, a block: the same one answer
+                                raise Reject(chosen.refusal)
+                            raise
                     ctx.json, code = _body(environ, protected and method not in SAFE_METHODS)
                     if code:
                         raise Reject(code)

@@ -37,7 +37,12 @@ KINDS = {
     "deletion": ({"id_hash": lambda v: _text(v, HEX)}),
     "block": ({"id_hash": lambda v: _text(v, HEX), "reason": lambda v: v in REASONS}),
     "unblock": ({"id_hash": lambda v: _text(v, HEX)}),
+    # An approval that no longer stands: its text was changed, it was never saved, the account was blocked, the second scan or the
+    # worker's check refused it. Read together with `approval` (SPEC 16.13).
+    "revoke": ({"submission": lambda v: _int(v, 10 ** 12), "workflow": lambda v: _text(v, WORKFLOW), "content_hash": lambda v: _text(v, HEX),
+                "reason": lambda v: v in REVOKE_REASONS}),
 }
+REVOKE_REASONS = ("edited", "not_saved", "blocked", "scan_failed", "hash_changed", "closed")
 
 
 def well_formed(record):
@@ -201,7 +206,7 @@ def asked(line):
 def find(path, content_hash, limit=20):
     """What the file holds for one content hash: `{"approvals": [newest first, at most `limit`], "total": n, "skipped": bad lines,
     "chain": whether `verify` finds the whole file in order}`. A line that cannot be read is counted and skipped, never an error."""
-    found, total, skipped = [], 0, 0
+    found, revoked, total, skipped = [], [], 0, 0
     try:
         with open(path, "rb") as f:
             for raw in f:
@@ -210,12 +215,14 @@ def find(path, content_hash, limit=20):
                     if record.get("kind") == "approval" and record["content_hash"] == content_hash:
                         total += 1
                         found.append({k: record[k] for k in ("maintainer", "submission", "workflow", "at")})
+                    elif record.get("kind") == "revoke" and record["content_hash"] == content_hash:
+                        revoked.append({k: record[k] for k in ("submission", "workflow", "reason", "at")})
                 except (ValueError, KeyError, TypeError, AttributeError):
                     skipped += 1
         chain = verify(path) is None
     except FileNotFoundError:
         chain = True
-    return {"approvals": found[::-1][:limit], "total": total, "skipped": skipped, "chain": chain}
+    return {"approvals": found[::-1][:limit], "total": total, "revokes": revoked[::-1][:limit], "total_revokes": len(revoked), "skipped": skipped, "chain": chain}
 
 
 def _read_line(conn, deadline):

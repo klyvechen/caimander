@@ -617,13 +617,14 @@ class SettingsTest(unittest.TestCase):
 
     def test_the_appender_settings_are_two_absolute_paths_and_the_socket_of_the_web_process_too(self):
         good = {"HUB_APPENDER_SOCKET": "/run/demo/a.sock", "HUB_APPENDER_FILE": "/var/demo/record.jsonl",
-                "HUB_APPENDER_WRITERS": "approval=1001;deletion=1001;block=1001,1002;unblock=1001,1002"}
+                "HUB_APPENDER_WRITERS": "approval=1001;deletion=1001;block=1001,1002;unblock=1001,1002;revoke=1001,1002"}
         loaded = config.load_appender(good)
         self.assertEqual(("/run/demo/a.sock", "/var/demo/record.jsonl"), (loaded.socket, loaded.file))
-        self.assertEqual({"approval": {1001}, "deletion": {1001}, "block": {1001, 1002}, "unblock": {1001, 1002}}, loaded.writers)
-        for bad in ("", "approval=1001", "approval=1001;deletion=1001;block=1001;unblock=", "approval=0;deletion=1;block=1;unblock=1",
-                    "approval=1;approval=2;deletion=1;block=1;unblock=1", "approval=x;deletion=1;block=1;unblock=1",
-                    "approval=1;deletion=1;block=1;unblock=1;other=1", "approval=-1;deletion=1;block=1;unblock=1"):
+        self.assertEqual({"approval": {1001}, "deletion": {1001}, "block": {1001, 1002}, "unblock": {1001, 1002}, "revoke": {1001, 1002}}, loaded.writers)
+        for bad in ("", "approval=1001", "approval=1001;deletion=1001;block=1001;unblock=1;revoke=", "approval=0;deletion=1;block=1;unblock=1;revoke=1",
+                    "approval=1;approval=2;deletion=1;block=1;unblock=1;revoke=1", "approval=x;deletion=1;block=1;unblock=1;revoke=1",
+                    "approval=1;deletion=1;block=1;unblock=1;revoke=1;other=1", "approval=-1;deletion=1;block=1;unblock=1;revoke=1",
+                    "approval=1;deletion=1;block=1;unblock=1"):
             with self.assertRaises(config.ConfigError, msg=bad) as caught:
                 config.load_appender(dict(good, HUB_APPENDER_WRITERS=bad))
             self.assertEqual("HUB_APPENDER_WRITERS", caught.exception.name)

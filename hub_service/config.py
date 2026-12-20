@@ -131,7 +131,7 @@ def load_worker(env):
     return WorkerConfig(path, url, int(every))
 
 
-KINDS = ("approval", "deletion", "block", "unblock")
+KINDS = ("approval", "deletion", "block", "unblock", "revoke")
 
 
 class AppenderConfig:

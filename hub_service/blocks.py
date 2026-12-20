@@ -32,6 +32,21 @@ def block(conn, config, github_id, reason, now, actor):
     conn.execute("INSERT OR REPLACE INTO blocks (id_hash, reason_code, at) VALUES (?, ?, ?)", (h, reason, clock.iso(now)))
     conn.execute("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE github_id = ?)", (github_id,))
     audit.write(conn, now, actor, "block", "idhash:" + h[:12])
+    close_open(conn, config, github_id, now, actor)
+
+
+def close_open(conn, config, github_id, now, actor):
+    """What the blocked account has waiting (pending or approved) is closed, each with an audit row; an approval that stood is
+    revoked in the record (best effort: the block is in force either way and the worker refuses a blocked submitter)."""
+    from . import submissions
+    for row in conn.execute("SELECT s.* FROM submissions s JOIN users u ON u.id = s.user_id WHERE u.github_id = ? AND s.state IN ('pending', 'approved')", (github_id,)).fetchall():
+        if row["state"] == "approved":
+            try:
+                submissions.revoke(config, row, "blocked")
+            except Exception:
+                pass
+        submissions.move(conn, row, "closed", now)
+        audit.write(conn, now, actor, "closed", "submission:%d" % row["id"])
 
 
 def unblock(conn, config, github_id, now, actor):
