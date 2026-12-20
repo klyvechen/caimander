@@ -13,7 +13,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from hub_service import config, publish, roles, submissions
+from hub_service import blocks, config, publish, roles, submissions
 from tests.test_hub_review import ReviewBase
 from tests.test_hub_submissions import BASE, MARK, workflow
 
@@ -146,7 +146,7 @@ class PublishBase(ReviewBase):
         super().setUp()
         self.gh = FakeGitHub(self.pub)
         self.addCleanup(self.gh.stop)
-        self.app_cfg = config.AppConfig(self.gh.url, 4242, self.key, REPO, FORK, "main")
+        self.app_cfg = config.AppConfig(self.gh.url, 4242, self.key, REPO, FORK, "main", self.appender.socket)
 
     def approved(self, wid="demo-flow-1", who=1001):
         sid = self.pending(wid, who)
@@ -154,7 +154,7 @@ class PublishBase(ReviewBase):
         return sid
 
     def run_job(self, now=None):
-        return publish.run_once(self.conn(), self.app_cfg, int(now or self.now[0]))
+        return publish.run_once(self.conn(), self.app_cfg, int(now or self.now[0]), id_key=self.config.id_hash_key)
 
     def pulls(self):
         return [c for c in self.gh.calls if c[0] == "POST" and c[1] == "/repos/%s/pulls" % REPO]
@@ -239,11 +239,26 @@ class StopTest(PublishBase):
         self.assertIsNone(submissions.approved_hash(self.conn(), sid))
         self.assertEqual(0, len(self.gh.pulls))
         self.assertEqual("hash_changed", self.conn().execute("SELECT action FROM audit ORDER BY id DESC").fetchone()[0])
+        self.assertEqual([("approval", None), ("revoke", "hash_changed")], [(x["kind"], x.get("reason")) for x in self.appender.lines()])     # taken back in the record
         self.assertEqual("stale_hash", self.approve(sid, digest=old).code)
         self.assertEqual(200, self.approve(sid, 2002).status)                                    # the maintainers approve what is there now
         self.assertEqual(1, self.run_job())
         branch = self.row(sid)["pr_branch"]
         self.assertEqual("renamed-9", json.loads(self.gh.files[(branch, "workflows/demo-flow-1/workflow.json")])["author"])
+
+    def test_a_submitter_blocked_after_the_approval_is_closed_and_revoked_and_nothing_is_opened(self):
+        sid = self.approved()
+        self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (blocks.id_hash(self.config.id_hash_key, 1001),))
+        self.assertEqual(0, self.run_job())
+        self.assertEqual(("closed", 0, "blocked"), (self.row(sid)["state"], len(self.gh.pulls), self.appender.lines()[-1]["reason"]))
+
+    def test_without_the_record_a_stop_is_not_made_and_the_next_round_tries_again(self):
+        sid = self.approved()
+        self.conn().execute("UPDATE users SET login = 'renamed-8' WHERE github_id = 1001")
+        self.appender.close()
+        self.run_job()
+        self.assertEqual("approved", self.row(sid)["state"])                                    # an approval is not dropped unseen
+        self.appender.stop = True
 
     def test_bytes_that_are_not_the_ones_approved_are_never_sent(self):
         sid = self.approved()
@@ -261,6 +276,7 @@ class StopTest(PublishBase):
         self.addCleanup(setattr, submissions, "check", real)
         self.assertEqual(0, self.run_job())
         self.assertEqual(("scan_failed", 0), (self.row(sid)["state"], len(self.gh.pulls)))
+        self.assertEqual("scan_failed", self.appender.lines()[-1]["reason"])
         self.assertIsNone(submissions.approved_hash(self.conn(), sid))
 
     def test_a_change_by_the_owner_while_the_call_was_in_flight_closes_the_pull_request_that_was_opened(self):
@@ -367,10 +383,10 @@ class KeyTest(PublishBase):
     def test_the_settings_of_the_app_are_all_or_none_and_the_fork_is_not_the_owners(self):
         base = {"HUB_DB_PATH": "/tmp/x.db", "HUB_MAINTAINERS_URL": "http://127.0.0.1:9/m.json"}
         self.assertIsNone(config.load_worker(base).app)
-        full = dict(base, HUB_APP_ID="4242", HUB_APP_KEY_FILE="/etc/demo/k.pem", HUB_REPO=REPO, HUB_FORK=FORK)
+        full = dict(base, HUB_APP_ID="4242", HUB_APP_KEY_FILE="/etc/demo/k.pem", HUB_REPO=REPO, HUB_FORK=FORK, HUB_APPENDER_SOCKET="/run/demo/a.sock")
         got = config.load_worker(full).app
         self.assertEqual((4242, REPO, FORK, "main", "https://api.github.com"), (got.app_id, got.repo, got.fork, got.base_branch, got.api_url))
-        for name in config.APP_NAMES:
+        for name in config.APP_NAMES + ("HUB_APPENDER_SOCKET",):
             partial = dict(full)
             del partial[name]
             with self.assertRaises(config.ConfigError):

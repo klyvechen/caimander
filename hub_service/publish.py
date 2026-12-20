@@ -12,7 +12,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import audit, clock, db, log, roles, submissions
+from . import audit, blocks, clock, db, log, roles, submissions
+from .app import Reject
 
 # What the code asks GitHub for: the list of ADR 0002 section 8, nothing more. There is no `workflows` permission, no
 # administration, and on the repository itself no contents write.
@@ -101,23 +102,30 @@ def pr_text(row_id, workflow_id, digest):
     return ("Submitted through the hub, approved by a maintainer.\n\nSubmission: %d\nWorkflow: %s\nContent-SHA256: %s\n" % (row_id, workflow_id, digest))
 
 
-def _stop(conn, row, now, to, action):
+def _stop(conn, cfg, row, now, to, action):
+    """Leave `approved`: the record is told first (`revoke`; Reject(record_unavailable) rolls the stop back and it is tried again)."""
+    submissions.revoke(cfg, row, action)
     submissions.move(conn, row, to, now)
     audit.write(conn, now, "system", action, "submission:%d" % row["id"])
 
 
-def check_before_opening(conn, sid, now):
+def check_before_opening(conn, cfg, sid, now, id_key=None):
     """Under one write: the approval still stands, the bytes are the ones approved, the author is the login the account has now
     (a rename since the approval changes the file, so the hash: then it stops and asks for a new approval), and today's scan
     still passes. Returns (raw, digest, workflow_id) to go ahead, or None after it has moved the row."""
     with db.immediate(conn):
-        row = conn.execute("SELECT s.*, u.login AS login FROM submissions s JOIN users u ON u.id = s.user_id WHERE s.id = ?", (sid,)).fetchone()
+        row = conn.execute("SELECT s.*, u.login AS login, u.github_id AS submitter FROM submissions s JOIN users u ON u.id = s.user_id WHERE s.id = ?", (sid,)).fetchone()
         if row is None or row["state"] != "approved":
+            return None
+        if id_key and blocks.is_blocked(conn, id_key, row["submitter"]):
+            submissions.revoke(cfg, row, "blocked")
+            submissions.move(conn, row, "closed", now)                               # a blocked account's submission is never opened
+            audit.write(conn, now, "system", "closed", "submission:%d" % sid)
             return None
         approved = submissions.approved_hash(conn, sid)
         raw = bytes(row["workflow"])
         if approved is None or hashlib.sha256(raw).hexdigest() != approved:
-            _stop(conn, row, now, "pending", "hash_changed")                    # not what was approved: a new approval is needed
+            _stop(conn, cfg, row, now, "pending", "hash_changed")                    # not what was approved: a new approval is needed
             return None
         data = json.loads(raw.decode("utf-8"))
         old = data.get("author")
@@ -127,12 +135,12 @@ def check_before_opening(conn, sid, now):
                 data["contributors"] = [row["login"] if c == old else c for c in data["contributors"]]
             new = submissions.canonical(data)
             conn.execute("UPDATE submissions SET workflow = ?, content_hash = ?, scan_result = '[]' WHERE id = ?", (new, hashlib.sha256(new).hexdigest(), sid))
-            _stop(conn, row, now, "pending", "hash_changed")
+            _stop(conn, cfg, row, now, "pending", "hash_changed")
             return None
         problems = submissions.check(data)
         if problems:
             conn.execute("UPDATE submissions SET scan_result = ? WHERE id = ?", (submissions._store_problems(problems), sid))
-            _stop(conn, row, now, "scan_failed", "scan_failed")
+            _stop(conn, cfg, row, now, "scan_failed", "scan_failed")
             return None
         return raw, approved, row["workflow_id"]
 
@@ -165,8 +173,8 @@ def open_pull_request(cfg, api, fork_token, repo_token, sid, workflow_id, raw, d
     return made["number"]
 
 
-def publish_one(conn, cfg, api, tok, sid, now):
-    checked = check_before_opening(conn, sid, now)
+def publish_one(conn, cfg, api, tok, sid, now, id_key=None):
+    checked = check_before_opening(conn, cfg, sid, now, id_key)
     if checked is None:
         return False
     raw, digest, workflow_id = checked
@@ -221,7 +229,7 @@ def poll_one(conn, cfg, api, repo_token, row, now):
             audit.write(conn, now, "system", "closed", "submission:%d" % row["id"])
 
 
-def run_once(conn, cfg, now, api=None):
+def run_once(conn, cfg, now, api=None, id_key=None):
     """One round: open what is approved, follow what is open. Returns the number of things done; an ApiError for one
     submission leaves it as it was and goes on with the next. No work, no call to GitHub at all."""
     api = api or Api(cfg.api_url)
@@ -233,8 +241,8 @@ def run_once(conn, cfg, now, api=None):
     done = 0
     for sid in waiting:
         try:
-            done += publish_one(conn, cfg, api, tok, sid, now)
-        except (ApiError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
+            done += publish_one(conn, cfg, api, tok, sid, now, id_key)
+        except (ApiError, Reject, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
             log.logger.error("publish failure", exc_info=(type(error), None, None))
     for row in open_ones:
         try:

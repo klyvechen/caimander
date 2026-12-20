@@ -119,13 +119,23 @@ class WorkerConfig:
 class AppConfig:
     """The GitHub App's settings for the pull-request job: the API address, the App's number, the path of the key file (only the
     worker's settings hold it), the repository, the bot account's fork, the branch the pull request is for."""
-    def __init__(self, api_url, app_id, key_file, repo, fork, base_branch):
+    def __init__(self, api_url, app_id, key_file, repo, fork, base_branch, appender_socket=None):
         self.api_url, self.app_id, self.key_file, self.repo, self.fork, self.base_branch = api_url, app_id, key_file, repo, fork, base_branch
+        self.appender_socket = appender_socket          # where a `revoke` is sent when the worker stops an approval (SPEC 16.13)
 
 
 APP_NAMES = ("HUB_APP_ID", "HUB_APP_KEY_FILE", "HUB_REPO", "HUB_FORK")
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}")
+
+
+def _socket(env):
+    value = env.get("HUB_APPENDER_SOCKET", "")
+    if not value:
+        raise ConfigError("svc.config_missing", "HUB_APPENDER_SOCKET")        # without the record the worker cannot take an approval back
+    if not os.path.isabs(value):
+        raise ConfigError("svc.config_path", "HUB_APPENDER_SOCKET")
+    return value
 
 
 def _load_app(env):
@@ -149,7 +159,7 @@ def _load_app(env):
     if not BRANCH.fullmatch(branch):
         raise ConfigError("svc.config_repo", "HUB_BASE_BRANCH")
     return AppConfig(_address("HUB_GITHUB_API_URL", env.get("HUB_GITHUB_API_URL") or "https://api.github.com"), int(app_id), key_file,
-                     env["HUB_REPO"], env["HUB_FORK"], branch)
+                     env["HUB_REPO"], env["HUB_FORK"], branch, _socket(env))
 
 
 def load_worker(env):
@@ -167,7 +177,7 @@ def load_worker(env):
     return WorkerConfig(path, url, int(every), _load_app(env))
 
 
-KINDS = ("approval", "deletion", "block", "unblock")
+KINDS = ("approval", "deletion", "block", "unblock", "revoke")
 
 
 class AppenderConfig:

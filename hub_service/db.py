@@ -73,8 +73,11 @@ CREATE UNIQUE INDEX submissions_live ON submissions(workflow_id)
 """),
     # The contributors a maintainer has confirmed (SPEC 16.16).
     (7, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';"),
+    # Who confirmed a contributor (GitHub numeric ids): the same person may not then approve it (SPEC 16.16).
+    (8, "ALTER TABLE submissions ADD COLUMN confirmed_by TEXT NOT NULL DEFAULT '[]';"),
+
     # The pull request (SPEC 16.17) and the comments of maintainers taken from it.
-    (8, """
+    (9, """
 ALTER TABLE submissions ADD COLUMN pr_number INTEGER;
 ALTER TABLE submissions ADD COLUMN pr_branch TEXT;
 ALTER TABLE submissions ADD COLUMN close_reason TEXT;
