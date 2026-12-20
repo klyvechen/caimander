@@ -250,7 +250,7 @@ svg.chart .smp{fill:var(--ink2);font-weight:600;font-size:12px}
 .fig .caveat{display:block;color:var(--warn);font-weight:600}
 .numbers{margin-top:10px}
 .numbers summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--teal)}
-@media (max-width:600px){.method dl>div{grid-template-columns:1fr;gap:2px}.fig{padding:12px}svg.chart{font-size:16px}svg.chart .smp{font-size:14px}svg.chart .vl{font-size:15px}}
+@media (max-width:600px){.method dl>div{grid-template-columns:1fr;gap:2px}.fig{padding:12px}svg.chart{font-size:16px}svg.chart .smp{font-size:14px}svg.chart .vl{font-size:14px}}
 
 /* definition and FAQ */
 .defn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px}

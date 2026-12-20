@@ -81,6 +81,10 @@ def chart(m, stages, groups, L, uid, sample, pilot=0):
     only = pilot_only(m, pilot)
     peak = max(max(max(r) for r in m["runs"][g] if r) for g in groups)
     ymax, step = (100, 25) if m.get("max") == 100 else nice_max(peak)
+    # room for the longest axis label ("10 min" at the phone's larger text), so it is never cut at the left edge
+    longest = max(len(fmt(i * step, m["unit"])) for i in range(int(round(ymax / step)) + 1))
+    left = max(left, 14 + 10 * longest)
+    pw = W - left - 12
     y = lambda v: top + ph - v / ymax * ph
     out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-labelledby="{uid}-t" class="chart">',
            f'<title id="{uid}-t">{e(txt(m["title"], L))}. {e(note(t, pilot, only))}</title><defs>',
@@ -101,7 +105,7 @@ def chart(m, stages, groups, L, uid, sample, pilot=0):
             out.append(f'<text x="{left + slot * si + slot / 2:.1f}" y="{top + ph + 38:.1f}" class="sl sn">{e(short(stages[si], L))}</text>')
             continue
         if only:  # no bar: a mean of pilot runs would look like evidence; a ring in the setup's colour per run
-            pitch = 44  # wider than a bar slot so two value labels never touch
+            pitch = 64  # wide enough that two value labels ("95.2%") never touch, also on a phone
             first = left + slot * si + slot / 2 - pitch * (len(groups) - 1) / 2
             for gi, g in enumerate(groups):
                 cx0 = first + gi * pitch
@@ -111,8 +115,8 @@ def chart(m, stages, groups, L, uid, sample, pilot=0):
                     out.append(f'<circle cx="{cx:.1f}" cy="{y(rv):.1f}" r="6" class="ring" stroke="{COLOR[g]}"><title>{g} · {e(txt(st, L))}: {e(t["pilot_label"])} {e(fmt(rv, m["unit"]))}</title></circle>')
                 if len(rs) == 1:
                     out.append(f'<text x="{cx0:.1f}" y="{y(rs[0]) - 11:.1f}" class="vl">{e(fmt(rs[0], m["unit"]))}</text>')
-                out.append(f'<text x="{cx0:.1f}" y="{top + ph + 16:.1f}" class="gl">{g}</text>')
-            out.append(f'<text x="{left + slot * si + slot / 2:.1f}" y="{top + ph + 38:.1f}" class="sl sn">{e(short(stages[si], L))}</text>')
+                out.append(f'<text x="{cx0:.1f}" y="{top + ph + 22:.1f}" class="gl">{g}</text>')  # clear of a ring at 0
+            out.append(f'<text x="{left + slot * si + slot / 2:.1f}" y="{top + ph + 42:.1f}" class="sl sn">{e(short(stages[si], L))}</text>')
             continue
         for gi, g in enumerate(groups):
             x = x0 + gi * (bw + gap)

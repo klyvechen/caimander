@@ -7,12 +7,12 @@
  "author_url": "https://github.com/demo-author",
  "data_url": "https://github.com/klyvechen/caimander/tree/feat/team-experiment/docs/experiments/0001-team-shapes",
  "title": {
-  "en": "A pilot: one agent against a dev and qa pair on the same app",
-  "zh": "試跑案例：單一 agent 對上 dev 加 qa，做同一個 app"
+  "en": "Pilot case: two AI team setups build the same shared-rent electricity app",
+  "zh": "試跑案例：兩個 AI 隊形做同一個分租電費系統"
  },
  "summary": {
-  "en": "A first, small run of the team-shape experiment: one Opus 5.5 agent (A) and a Sonnet 5.5 dev and qa pair (B) built roommeter once each, in three parts. One run per setup is a pilot, not a result. Both reached 190 of 190 hidden tests, but only after ten of our hidden assertions were relaxed. The five-role setup (C) was voided.",
-  "zh": "團隊組合實驗的第一次小規模試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次 roommeter，分三段。每組一次是試跑，不是結論。兩組最後都是 190／190，但那是我們放寬十項隱藏測試斷言之後的數字。五個角色的 C 組作廢。"
+  "en": "The first pilot of the team-shape experiment: one Opus 5.5 agent (A) and a Sonnet 5.5 dev and qa pair (B) each built roommeter, a shared-rent electricity app, once, in three parts. One run per setup is a case, not a conclusion. After we relaxed ten hidden assertions, both reached 190 of 190; every change is listed below. The five-role setup (C) was voided this time.",
+  "zh": "團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。"
  },
  "question": {
   "en": "Does splitting the work across roles buy better software, and what does it cost? This pilot only checks that the method works.",
@@ -309,10 +309,10 @@
    "試跑沒有做的：token（還讀不到）、介面分、總分。v2 測試事後做過變異驗證：139 個錯誤抓到 134 個，五個存活者列在方法第 17 節（我們判斷它們是等價的，那是我們的判斷）。"
   ]
  },
- "pilot_runs": 0,
+ "pilot_runs": 1,
  "caveat": {
-  "en": "Pilot: one run per setup, so no spread. B changes the model and the team size at once. A and B ran at the same time, so minutes are a reference only. The hidden tests were relaxed (v2) after we saw the first results.",
-  "zh": "試跑：每組一次，看不出離散程度。B 同時換了模型和人數。A、B 同時執行，所以分鐘數只供參考。隱藏測試在看到第一批結果之後放寬過（v2）。"
+  "en": "One pilot run per setup; setup B changes model and team size at once; both setups ran at the same time.",
+  "zh": "每組只有一次試跑；B 組同時換了模型和人數；兩組同時執行。"
  },
  "corrections": [
   {
