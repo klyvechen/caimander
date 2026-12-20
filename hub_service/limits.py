@@ -75,9 +75,12 @@ def intake(ctx, kind):
         if kind == "draft" and count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state IN ('draft', 'returned')", ctx.user_id) >= MAX_DRAFTS:
             raise Reject("too_many_drafts")
         ctx.limit("draft")
+        ctx.charged = "draft"
         return
     if count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state = 'pending'", ctx.user_id) >= MAX_PENDING:
         raise Reject("too_many_pending")
     if count("SELECT COUNT(*) FROM submissions WHERE state = 'pending'") >= MAX_QUEUE:
         raise Reject("queue_full")
-    ctx.limit("submit_new" if age < NEW_ACCOUNT else "submit")
+    rule = "submit_new" if age < NEW_ACCOUNT else "submit"
+    ctx.limit(rule)
+    ctx.charged = rule

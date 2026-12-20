@@ -107,7 +107,7 @@ class SubBase(unittest.TestCase):
 
     def call(self, method, path, who=1001, body=None, query=""):
         token, csrf = self.users[who][:2] if who in self.users else (who or ("", ""))
-        raw = b"" if body is None else json.dumps(body).encode()
+        raw = b"" if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
         environ = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": query, "wsgi.input": io.BytesIO(raw), "CONTENT_LENGTH": str(len(raw)),
                    "REMOTE_ADDR": "203.0.113.9", "HTTP_HOST": "127.0.0.1:8765", "CONTENT_TYPE": "application/json",
                    "HTTP_COOKIE": "%s=%s" % (auth.SESSION_COOKIE, token), "HTTP_ORIGIN": ORIGIN, "HTTP_X_CSRF_TOKEN": csrf}
@@ -331,13 +331,9 @@ class OwnershipTest(SubBase):
         self.assertEqual("id_taken", self.call("POST", "/api/submissions", 1002, {"workflow": workflow("mine-published")}).code)
 
     def test_a_reservation_is_released_after_30_days_without_use_and_use_extends_it(self):
-        sid = self.create("held-name")
+        self.conn().execute("INSERT INTO reservations (workflow_id, user_id, expires) VALUES ('held-name', ?, ?)", (self.uid(1001), clock.iso(BASE + 30 * DAY)))
         self.now[0] = BASE + 30 * DAY - 1
-        self.relogin(1001)
         self.relogin(1002)
-        self.assertEqual("id_taken", self.call("POST", "/api/submissions", 1002, {"workflow": workflow("held-name")}).code)
-        # the first draft is still a live submission, so give it up; only the reservation then keeps the id
-        self.assertEqual(200, self.call("POST", "/api/submissions/%d/withdraw" % sid, 1001, {}).status)
         self.assertEqual("id_taken", self.call("POST", "/api/submissions", 1002, {"workflow": workflow("held-name")}).code)
         self.now[0] = BASE + 30 * DAY
         self.assertEqual(201, self.call("POST", "/api/submissions", 1002, {"workflow": workflow("held-name")}).status)
@@ -532,6 +528,127 @@ def corpus():
              and not n.value.startswith(("hub.", "test_"))}
     texts |= {"a" + chr(c) + "b" for c in (0xE0041, 0xE0020, 0x00AD, 0x034F, 0xFE0F, 0x180B, 0x115F, 0x3164, 0x2800, 0x200B, 0x202E, 0x2066, 0xD800, 0xE000, 0x0007, 0x2028)}
     return sorted(texts)
+
+
+class ReviewFixesTest(SubBase):
+    """What the review of the first part asked for (A1 to A6)."""
+
+    def setUp(self):
+        super().setUp()
+        self.user(1001, "demo-owner")
+        self.user(1002, "demo-other")
+
+    def test_a_withdraw_frees_the_id_and_drops_the_text_and_750_cycles_leave_at_most_10_reservations(self):
+        for n in range(750):
+            self.now[0] = BASE + n * 130                                         # under the 30 an hour of the draft rule
+            if n % 20 == 0:
+                self.relogin(1001)
+            sid = self.create("cycle-%d" % n)
+            self.assertEqual(200, self.call("POST", "/api/submissions/%d/withdraw" % sid, 1001, {}).status)
+        c = self.conn()
+        self.assertLessEqual(c.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 10)
+        row = c.execute("SELECT * FROM submissions WHERE workflow_id = 'cycle-3'").fetchone()
+        self.assertEqual((b"", "withdrawn"), (bytes(row["workflow"]), row["state"]))
+        self.assertRegex(row["content_hash"], "^[0-9a-f]{64}$")                        # the hash and the state are what is kept
+        self.relogin(1002)
+        self.assertEqual(201, self.call("POST", "/api/submissions", 1002, {"workflow": workflow("cycle-0")}).status)
+
+    def test_an_account_holds_at_most_10_ids_at_once_with_a_fixed_code(self):
+        c = self.conn()
+        for n in range(10):
+            c.execute("INSERT INTO reservations (workflow_id, user_id, expires) VALUES (?, ?, ?)", ("held-%d" % n, self.uid(1001), clock.iso(BASE + 30 * DAY)))
+        over = self.call("POST", "/api/submissions", 1001, {"workflow": workflow("one-more")})
+        self.assertEqual((429, "too_many_reserved"), (over.status, over.code))
+        self.assertEqual(201, self.call("POST", "/api/submissions", 1001, {"workflow": workflow("held-3")}).status)       # one it holds already
+        self.assertEqual(0, c.execute("SELECT COUNT(*) FROM submissions WHERE workflow_id = 'one-more'").fetchone()[0])
+
+    def test_a_try_that_is_refused_for_a_business_reason_still_counts_the_31st_is_rate_limited(self):
+        self.create("taken-name", who=1002)
+        codes = [self.call("POST", "/api/submissions", 1001, {"workflow": workflow("taken-name")}).code for _ in range(31)]
+        self.assertEqual(["id_taken"] * 30 + ["rate_limited"], codes)
+        self.assertEqual(30, self.conn().execute("SELECT COUNT(*) FROM rate_events WHERE rule = 'draft' AND key = ?", ("u:%d" % self.uid(1001),)).fetchone()[0])
+
+    def test_a_submit_that_fails_the_check_counts_and_so_does_one_in_the_wrong_state(self):
+        sid = self.create("bad-one", zzz=1)
+        codes = [self.submit(sid).code for _ in range(11)]
+        self.assertEqual(["check_failed"] * 10 + ["rate_limited"], codes)
+        self.assertEqual("draft", self.row(sid)["state"])
+
+    def test_a_good_try_is_counted_once(self):
+        self.create("fine-one")
+        self.assertEqual(1, self.conn().execute("SELECT COUNT(*) FROM rate_events WHERE rule = 'draft'").fetchone()[0])
+
+    def test_closed_keeps_the_id_and_the_database_itself_allows_one_live_submission_per_id(self):
+        self.put_row(1001, "was-closed", "closed")
+        self.assertEqual("id_taken", self.call("POST", "/api/submissions", 1002, {"workflow": workflow("was-closed")}).code)
+        self.assertEqual("id_taken", self.call("POST", "/api/submissions", 1001, {"workflow": workflow("was-closed")}).code)
+        self.assertEqual(200, self.call("POST", "/api/submissions/%d/withdraw" % self.conn().execute("SELECT id FROM submissions WHERE workflow_id = 'was-closed'").fetchone()[0], 1001, {}).status)
+        self.assertEqual(201, self.call("POST", "/api/submissions", 1002, {"workflow": workflow("was-closed")}).status)
+        c = self.conn()
+        with self.assertRaises(Exception) as caught:
+            self.put_row(1001, "was-closed", "pending")
+        self.assertIn("UNIQUE", str(caught.exception))
+        self.put_row(1001, "was-closed", "withdrawn")                                   # a finished one does not count
+        self.put_row(1001, "was-closed", "published")
+
+    def test_unchanged_looks_at_the_last_return_of_the_same_account_and_id_so_withdraw_and_start_again_is_refused(self):
+        sid = self.create("sent-back")
+        c = self.conn()
+        c.execute("UPDATE submissions SET returned_hash = content_hash WHERE id = ?", (sid,))
+        self.assertEqual("unchanged", self.submit(sid).code)
+        self.call("POST", "/api/submissions/%d/withdraw" % sid, 1001, {})
+        again = self.create("sent-back")
+        self.assertEqual("unchanged", self.submit(again).code)
+        self.assertEqual("draft", self.row(again)["state"])
+        self.assertEqual(200, self.call("PUT", "/api/submissions/%d" % again, 1001, {"workflow": workflow("sent-back", agents=3)}).status)
+        self.assertEqual(200, self.submit(again).status)
+        other = self.create("sent-back-2", who=1002)                                    # somebody else's return is not mine
+        self.assertEqual(200, self.submit(other, 1002).status)
+
+    def test_a_renamed_account_submits_under_the_new_login_with_a_new_hash_and_ownership_follows_the_numeric_id(self):
+        sid = self.create("renamed", contributors=["demo-owner"])
+        before = self.row(sid)["content_hash"]
+        self.conn().execute("UPDATE users SET login = 'new-name-9' WHERE github_id = 1001")
+        reply = self.submit(sid)
+        self.assertEqual(200, reply.status, reply.body)
+        row = self.row(sid)
+        stored = json.loads(bytes(row["workflow"]))
+        self.assertEqual(("new-name-9", ["new-name-9"]), (stored["author"], stored["contributors"]))
+        self.assertEqual(hashlib.sha256(bytes(row["workflow"])).hexdigest(), row["content_hash"])
+        self.assertNotEqual(before, row["content_hash"])
+        self.assertEqual(row["content_hash"], reply.data["content_hash"])
+        self.assertEqual(200, self.call("GET", "/api/submissions/%d" % sid, 1001).status)             # still the owner by the account, not the name
+
+    def test_contributors_hold_the_login_of_the_session_whatever_the_case_that_was_sent(self):
+        sid = self.create("case-one", contributors=["DEMO-OWNER", "friend-x"])
+        stored = json.loads(bytes(self.row(sid)["workflow"]))
+        self.assertEqual(["demo-owner"], stored["contributors"])
+        self.assertEqual(["friend-x"], json.loads(self.row(sid)["claimed"]))
+
+    def test_the_list_comes_in_pages_of_100_with_before(self):
+        for n in range(105):
+            self.put_row(1001, "old-%d" % n, "withdrawn")
+        first = self.call("GET", "/api/submissions", 1001)
+        self.assertEqual(100, len(first.data["submissions"]))
+        ids = [x["id"] for x in first.data["submissions"]]
+        self.assertEqual(sorted(ids, reverse=True), ids)
+        self.assertEqual(ids[-1], first.data["next_before"])
+        second = self.call("GET", "/api/submissions", 1001, query="before=%d" % first.data["next_before"])
+        self.assertEqual((5, None), (len(second.data["submissions"]), second.data["next_before"]))
+        self.assertTrue(set(ids).isdisjoint(x["id"] for x in second.data["submissions"]))
+        self.assertEqual(404, self.call("GET", "/api/submissions", 1001, query="before=abc").status)
+
+    def test_a_lone_surrogate_and_a_5000_digit_number_are_answered_and_never_a_500(self):
+        title = workflow("odd-one")
+        title["title"]["zh"] = "\ud800\udc00x\ud800"
+        for body in (json.dumps({"workflow": title}).encode(),
+                     json.dumps({"workflow": workflow("odd-two")}).encode().replace(b'"agents": ', b'"agents": ' + b"7" * 5000 + b", \"x\": ", 1)):
+            reply = self.call("POST", "/api/submissions", 1001, body)
+            self.assertLess(reply.status, 500, reply.body)
+            if reply.status == 201:
+                sub = self.submit(reply.data["id"])
+                self.assertLess(sub.status, 500, sub.body)
+                self.assertEqual(422, sub.status)
 
 
 class CorpusTest(SubBase):

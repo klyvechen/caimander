@@ -66,8 +66,13 @@ ALTER TABLE submissions ADD COLUMN returned_hash TEXT;
 ALTER TABLE submissions ADD COLUMN claimed TEXT NOT NULL DEFAULT '[]';
 CREATE INDEX submissions_workflow ON submissions(workflow_id);
 """),
+    # One live submission per workflow id, whatever the code does (SPEC 16.15).
+    (6, """
+CREATE UNIQUE INDEX submissions_live ON submissions(workflow_id)
+  WHERE workflow_id != '' AND state IN ('draft', 'pending', 'returned', 'approved', 'pr_open', 'scan_failed', 'closed');
+"""),
     # The contributors a maintainer has confirmed (SPEC 16.16).
-    (6, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';")]
+    (7, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';")]
 
 
 class TooNew(Exception):

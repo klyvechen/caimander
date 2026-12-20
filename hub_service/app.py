@@ -19,7 +19,7 @@ ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_orig
           "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
           "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503, "bad_host": 400,
           "bad_workflow": 422, "check_failed": 422, "licence_required": 422, "notice_required": 422, "id_taken": 409,
-          "invalid_state": 409, "unchanged": 409, "own_submission": 403, "stale_hash": 409, "bad_reason": 422}
+          "invalid_state": 409, "unchanged": 409, "own_submission": 403, "stale_hash": 409, "bad_reason": 422, "too_many_reserved": 429}
 SAFE_METHODS = ("GET", "HEAD")
 # No inline script, no third-party origin; the pages of later parts load everything from their own address.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -52,6 +52,7 @@ class Context:
     def __init__(self, config, request_id, body, environ, now):
         self.config, self.request_id, self.json, self.environ, self.now = config, request_id, body, environ, now
         self.user_id, self.session_token, self.session_hash, self.headers, self._db = None, None, None, [], None
+        self.charged = None             # the rate rule the intake guard counted in the open transaction (see submissions.counted)
         self.route_args = ()            # what the `{name}` parts of the route matched, in order
         self.operator = None            # the admin program's caller (a number), never a user
 
