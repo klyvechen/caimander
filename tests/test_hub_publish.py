@@ -31,6 +31,8 @@ class FakeGitHub:
         self.public_key, self.calls, self.fail = public_key, [], []
         self.refs, self.files, self.pulls, self.comments, self.reviews = {}, {}, {}, {}, {}
         self.expires = EXPIRES
+        self.fail_status = 500
+        self.on_patch = None
         self.main = "a" * 40
         fake = self
 
@@ -74,7 +76,7 @@ class FakeGitHub:
         for needle in list(self.fail):
             if needle == "%s %s" % (method, path):
                 self.fail.remove(needle)
-                return 500, {"message": "boom"}
+                return self.fail_status, {"message": "boom"}
         token = auth.replace("Bearer ", "")
         m = re.fullmatch(r"/repos/([^/]+/[^/]+)/installation", path)
         if m:
@@ -132,6 +134,8 @@ class FakeGitHub:
         if m:
             pull = self.pulls[int(m.group(1))]
             if method == "PATCH":
+                if self.on_patch:
+                    self.on_patch()
                 pull["state"] = body["state"]
             return 200, pull
         m = re.fullmatch(r"issues/(\d+)/comments", rest)
@@ -470,7 +474,8 @@ class ExistingPullTest(PublishBase):
                 self.assertEqual("pr_open", row["state"], change)
                 self.assertNotEqual(1, row["pr_number"], change)
                 self.assertTrue(row["pr_branch"].endswith("-1"), row["pr_branch"])
-                self.assertEqual("closed", self.gh.pulls[1]["state"] if "user" not in change else self.gh.pulls[1]["state"] or "closed")
+                ours = "user__id" not in change and "head__ref" not in change
+                self.assertEqual("closed" if ours else "open", self.gh.pulls[1]["state"], change)         # one that is not the bot's own is left alone
 
     def test_the_file_on_the_branch_of_an_existing_pull_request_must_have_the_approved_hash(self):
         sid = self.approved()
@@ -524,16 +529,19 @@ class ReconcileTest(PublishBase):
     def test_a_pull_request_of_the_bot_that_no_submission_has_is_closed_and_its_branch_deleted_and_others_are_left(self):
         sid = self.approved()
         self.run_job()
-        self.gh.refs["hub/99-stray"] = self.gh.main
-        self.gh.pulls[7] = {"number": 7, "state": "open", "merged": False, "head": {"label": "demo-bot:hub/99-stray", "ref": "hub/99-stray", "repo": {"full_name": FORK}},
+        stray = "hub/99-" + "a" * 64
+        self.gh.refs[stray] = self.gh.main
+        self.gh.pulls[7] = {"number": 7, "state": "open", "merged": False, "head": {"label": "demo-bot:" + stray, "ref": stray, "repo": {"full_name": FORK}},
                             "base": {"ref": "main"}, "user": {"id": BOT}, "body": ""}
+        self.gh.pulls[10] = {"number": 10, "state": "open", "merged": False, "head": {"label": "x:" + stray, "ref": stray, "repo": {"full_name": FORK}},
+                             "base": {"ref": "main"}, "user": {"id": 42}, "body": ""}                                     # a stranger with the same branch name
         self.gh.pulls[8] = {"number": 8, "state": "open", "merged": False, "head": {"label": "demo-bot:fix", "ref": "fix", "repo": {"full_name": FORK}},
                             "base": {"ref": "main"}, "user": {"id": BOT}, "body": ""}
         self.gh.pulls[9] = {"number": 9, "state": "open", "merged": False, "head": {"label": "x:hub/1-a", "ref": "hub/1-a", "repo": {"full_name": "x/y"}},
                             "base": {"ref": "main"}, "user": {"id": 42}, "body": ""}
         self.run_job(later=400)
-        self.assertEqual(("closed", "open", "open", "open"), tuple(self.gh.pulls[n]["state"] for n in (7, 8, 9, 1)))
-        self.assertNotIn("hub/99-stray", self.gh.refs)
+        self.assertEqual(("closed", "open", "open", "open", "open"), tuple(self.gh.pulls[n]["state"] for n in (7, 8, 9, 10, 1)))
+        self.assertNotIn(stray, self.gh.refs)
         self.assertEqual("pr_open", self.row(sid)["state"])
 
     def test_the_branch_is_deleted_when_the_pull_request_ends_either_way(self):
@@ -578,6 +586,7 @@ class FailureTest(PublishBase):
     def test_a_submission_that_keeps_failing_waits_longer_each_time_and_at_the_limit_is_closed_with_a_reason_the_owner_sees(self):
         sid = self.approved()
         waits = []
+        self.gh.fail_status = 422
         for n in range(publish.MAX_FAILS):
             self.gh.fail.append("GET /repos/%s/pulls" % REPO)
             before = len(self.gh.calls)
@@ -620,6 +629,70 @@ class FailureTest(PublishBase):
             self.run_job(later=400)
         self.assertEqual("published", self.row(second)["state"])
         self.assertNotIn("secret-text-in-message", "\n".join(logged.output))
+
+
+class OutageTest(PublishBase):
+    def test_a_github_outage_of_an_hour_waits_and_counts_nothing_so_nothing_is_closed(self):
+        sid = self.approved()
+        for step in range(14):
+            self.gh.fail.append("GET /repos/%s/pulls" % REPO)                                   # a 500 each time
+            self.run_job(later=300)
+        row = self.row(sid)
+        self.assertEqual(("approved", 0), (row["state"], row["pr_fail"]))
+        self.gh.fail_status = 503
+        self.gh.fail.append("GET /repos/%s/pulls" % REPO)
+        self.run_job(later=4000)
+        self.assertEqual(("approved", 0), (self.row(sid)["state"], self.row(sid)["pr_fail"]))
+        self.gh.fail.clear()
+        self.assertEqual(1, self.run_job(later=4000))                                            # it is back: the job goes on
+        self.assertEqual("pr_open", self.row(sid)["state"])
+
+    def test_a_refusal_of_the_content_with_422_counts_but_403_and_429_only_wait(self):
+        sid = self.approved()
+        for status, counted in ((403, 0), (429, 0), (422, 1)):
+            self.gh.fail_status = status
+            self.gh.fail.append("GET /repos/%s/pulls" % REPO)
+            before = self.row(sid)["pr_fail"]
+            self.run_job(later=4000)
+            self.assertEqual(before + counted, self.row(sid)["pr_fail"], status)
+
+
+class LockTest(PublishBase):
+    def test_no_call_to_github_is_made_while_the_database_is_locked_for_writing(self):
+        import sqlite3
+        sid = self.approved()
+        self.run_job()
+        self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (blocks.id_hash(self.config.id_hash_key, 1001),))
+        seen = []
+
+        def probe():
+            other = sqlite3.connect(self.config.db_path, timeout=0.3, isolation_level=None)
+            try:
+                other.execute("BEGIN IMMEDIATE")
+                other.execute("ROLLBACK")
+                seen.append("free")
+            except sqlite3.OperationalError:
+                seen.append("locked")
+            finally:
+                other.close()
+        self.gh.on_patch = probe
+        self.run_job(later=400)
+        self.assertEqual((["free"], "closed"), (seen, self.row(sid)["state"]))
+
+
+class StaleRolesTest(FollowTest):
+    def test_with_a_stale_copy_of_the_roles_no_note_is_taken_and_none_is_deleted(self):
+        sid, number = self.opened()
+        self.gh.comments.setdefault(number, []).append({"id": 1, "body": "keep me", "updated_at": "2030-01-01T00:00:00Z", "user": {"id": 2001, "login": "x", "type": "User"}})
+        self.run_job(later=400)
+        self.assertEqual(1, self.conn().execute("SELECT COUNT(*) FROM pr_notes").fetchone()[0])
+        self.now[0] += 3600                                                                      # the copy of the roles is now too old
+        self.gh.comments[number][0]["body"] = "changed"
+        self.run_job(later=400)
+        self.assertEqual([("keep me",)], [tuple(r) for r in self.conn().execute("SELECT body FROM pr_notes")])
+        self.sync([2001, 2002])
+        self.run_job(later=400)
+        self.assertEqual([("changed",)], [tuple(r) for r in self.conn().execute("SELECT body FROM pr_notes")])
 
 
 class NotesTest(FollowTest):

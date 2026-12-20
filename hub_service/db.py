@@ -83,6 +83,7 @@ ALTER TABLE submissions ADD COLUMN pr_branch TEXT;
 ALTER TABLE submissions ADD COLUMN close_reason TEXT;
 ALTER TABLE submissions ADD COLUMN pr_fail INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE submissions ADD COLUMN pr_next TEXT;
+ALTER TABLE submissions ADD COLUMN pr_retry INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE pr_notes (
   submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, kind TEXT NOT NULL, note_id INTEGER NOT NULL, github_id INTEGER NOT NULL,
   body TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (submission_id, kind, note_id));
