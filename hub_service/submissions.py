@@ -1,5 +1,6 @@
 """Submissions and their ownership (SPEC 16.15): drafts, the checks on arrival, ids, the states and the moves between them. No
 answer here ever holds a piece of the submitted text: a problem is a place in the file and a fixed key, nothing the writer chose."""
+import contextlib
 import hashlib
 import json
 import re
@@ -13,7 +14,8 @@ from .app import Reject, Route
 LICENCE = schema.LICENSE
 NOTICE_VERSION = "1"            # the version of the privacy notice a submitter accepts (the notice itself comes with S12)
 RESERVE_SECONDS = 30 * 86400
-LIVE = ("draft", "pending", "returned", "approved", "pr_open", "scan_failed")     # states in which an id is in use
+LIVE = ("draft", "pending", "returned", "approved", "pr_open", "scan_failed", "closed")     # states in which an id is in use
+MAX_RESERVED = 10               # ids one account holds at once
 
 # state -> the states it may move to (ADR 0002 section 3). Anything else is refused.
 MOVES = {
@@ -76,7 +78,7 @@ def prepare(data, login):
         for entry in data["contributors"]:
             if isinstance(entry, str) and schema.LOGIN.fullmatch(entry) and entry.lower() != login.lower() and entry not in claimed:
                 claimed.append(entry)
-        data["contributors"] = [x for x in data["contributors"] if isinstance(x, str) and x.lower() == login.lower()][:1]
+        data["contributors"] = [login] if any(isinstance(x, str) and x.lower() == login.lower() for x in data["contributors"]) else []
     raw = canonical(data)
     return raw, hashlib.sha256(raw).hexdigest(), check(data), claimed[:schema.MAX_CONTRIBUTORS]
 
@@ -98,12 +100,35 @@ def reserve(conn, user_id, github_id, workflow_id, now):
     marks = ",".join("?" * len(LIVE))
     if conn.execute("SELECT 1 FROM submissions WHERE workflow_id = ? AND state IN (%s)" % marks, (workflow_id,) + LIVE).fetchone():
         raise Reject("id_taken")
+    if held is None and conn.execute("SELECT COUNT(*) FROM reservations WHERE user_id = ?", (user_id,)).fetchone()[0] >= MAX_RESERVED:
+        raise Reject("too_many_reserved")
     conn.execute("INSERT OR REPLACE INTO reservations (workflow_id, user_id, expires) VALUES (?, ?, ?)",
                  (workflow_id, user_id, clock.iso(now + RESERVE_SECONDS)))
 
 
 def touch(conn, user_id, workflow_id, now):
     conn.execute("UPDATE reservations SET expires = ? WHERE workflow_id = ? AND user_id = ?", (clock.iso(now + RESERVE_SECONDS), workflow_id, user_id))
+
+
+@contextlib.contextmanager
+def counted(ctx, kind):
+    """The intake guard and the write in one transaction (SPEC 16.12). A refusal that comes **after** the guard (an id that is
+    taken, a file that fails the check, a state that does not allow it) rolls the transaction back, and the use of the rate rule
+    the guard counted is counted again outside it: a try that is refused still costs one. A refusal of the guard itself
+    (a cap, a block, the rate rule) is not counted twice."""
+    ctx.charged = None
+    try:
+        with db.immediate(ctx.db):
+            ctx.intake(kind)
+            yield
+    except Reject as refused:
+        if ctx.charged and refused.code != "rate_limited":
+            rule, ctx.charged = ctx.charged, None
+            try:
+                ctx.limit(rule)
+            except Reject:
+                pass                                              # at the limit already: the refusal that was meant stands
+        raise
 
 
 def _login(ctx):
@@ -151,8 +176,7 @@ def create(ctx):
     if len(raw) > schema.MAX_BYTES:
         raise Reject("bad_workflow")
     now = clock.iso(ctx.now)
-    with db.immediate(ctx.db):
-        ctx.intake("draft")
+    with counted(ctx, "draft"):
         reserve(ctx.db, ctx.user_id, who["github_id"], data["id"], ctx.now)
         cursor = ctx.db.execute(
             "INSERT INTO submissions (user_id, state, workflow, content_hash, scan_result, created, updated, workflow_id, claimed) "
@@ -174,8 +198,7 @@ def replace(ctx, sid):
     raw, digest, problems, claimed = prepare(data, who["login"])
     if len(raw) > schema.MAX_BYTES:
         raise Reject("bad_workflow")
-    with db.immediate(ctx.db):
-        ctx.intake("edit")
+    with counted(ctx, "edit"):
         row = _mine(ctx, sid)                                         # again, inside: it may have changed meanwhile
         if row["state"] not in EDITABLE:
             raise Reject("invalid_state")
@@ -199,19 +222,29 @@ def submit(ctx, sid):
         raise Reject("notice_required")                            # the version of the notice that is current
     if row["state"] != "draft":
         raise Reject("invalid_state")
-    with db.immediate(ctx.db):
-        ctx.intake("submit")
+    who = _login(ctx)
+    with counted(ctx, "submit"):
         row = _mine(ctx, sid)
         if row["state"] != "draft":
             raise Reject("invalid_state")
-        if row["returned_hash"] and row["returned_hash"] == row["content_hash"]:
-            raise Reject("unchanged")                              # it was returned as it is: change something first
-        problems = check(json.loads(row["workflow"].decode("utf-8")))     # again, with today's rules, on the stored bytes
+        # The author is the login the account has now (it may have been renamed since the draft); the file and its hash follow.
+        data = json.loads(bytes(row["workflow"]).decode("utf-8"))
+        data["author"] = who["login"]
+        if data.get("contributors"):
+            data["contributors"] = [who["login"]]
+        raw = canonical(data)
+        digest = hashlib.sha256(raw).hexdigest()
+        last = ctx.db.execute("SELECT returned_hash FROM submissions WHERE user_id = ? AND workflow_id = ? AND returned_hash IS NOT NULL AND returned_hash != '' "
+                              "ORDER BY id DESC LIMIT 1", (ctx.user_id, row["workflow_id"])).fetchone()
+        if last is not None and last["returned_hash"] == digest:
+            raise Reject("unchanged")                              # it was returned as it is (also after a withdraw and a new draft)
+        problems = check(data)                                     # again, with today's rules, on the bytes that will be kept
         if problems:
             raise Reject("check_failed", problems=describe(problems))
         now = clock.iso(ctx.now)
         move(ctx.db, row, "pending", ctx.now)
-        ctx.db.execute("UPDATE submissions SET licence_at = ?, notice_version = ?, scan_result = '[]' WHERE id = ?", (now, NOTICE_VERSION, row["id"]))
+        ctx.db.execute("UPDATE submissions SET workflow = ?, content_hash = ?, licence_at = ?, notice_version = ?, scan_result = '[]' WHERE id = ?",
+                       (raw, digest, now, NOTICE_VERSION, row["id"]))
         ctx.db.execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (ctx.user_id, NOTICE_VERSION, now))
         touch(ctx.db, ctx.user_id, row["workflow_id"], ctx.now)
         row = ctx.db.execute("SELECT * FROM submissions WHERE id = ?", (row["id"],)).fetchone()
@@ -227,6 +260,9 @@ def withdraw(ctx, sid):
         if row["state"] not in WITHDRAWABLE:
             raise Reject("invalid_state")
         move(ctx.db, row, "withdrawn", ctx.now)
+        # Only the hash and the state are kept; the id is free for anyone at once.
+        ctx.db.execute("UPDATE submissions SET workflow = x'', scan_result = '[]', claimed = '[]' WHERE id = ?", (row["id"],))
+        ctx.db.execute("DELETE FROM reservations WHERE workflow_id = ? AND user_id = ?", (row["workflow_id"], ctx.user_id))
         row = ctx.db.execute("SELECT * FROM submissions WHERE id = ?", (row["id"],)).fetchone()
     return 200, _shape(row)
 
@@ -240,8 +276,14 @@ def read_one(ctx, sid):
 
 
 def read_all(ctx):
-    rows = ctx.db.execute("SELECT * FROM submissions WHERE user_id = ? ORDER BY id DESC LIMIT 100", (ctx.user_id,)).fetchall()
-    return 200, {"submissions": [{k: v for k, v in _shape(r).items() if k != "problems"} for r in rows]}
+    """The caller's own, newest first, 100 at a time; `before=<id>` asks for the page after the one that ended at that id."""
+    before = ctx.query.get("before")
+    if before is not None and not ID_PARAM.fullmatch(before):
+        raise Reject("not_found")
+    rows = ctx.db.execute("SELECT * FROM submissions WHERE user_id = ? AND id < ? ORDER BY id DESC LIMIT 100",
+                          (ctx.user_id, int(before) if before else 10 ** 13)).fetchall()
+    return 200, {"submissions": [{k: v for k, v in _shape(r).items() if k != "problems"} for r in rows],
+                 "next_before": rows[-1]["id"] if len(rows) == 100 else None}
 
 
 def _with_id(handler):

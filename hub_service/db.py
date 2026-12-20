@@ -65,6 +65,11 @@ ALTER TABLE submissions ADD COLUMN notice_version TEXT;
 ALTER TABLE submissions ADD COLUMN returned_hash TEXT;
 ALTER TABLE submissions ADD COLUMN claimed TEXT NOT NULL DEFAULT '[]';
 CREATE INDEX submissions_workflow ON submissions(workflow_id);
+"""),
+    # One live submission per workflow id, whatever the code does (SPEC 16.15).
+    (6, """
+CREATE UNIQUE INDEX submissions_live ON submissions(workflow_id)
+  WHERE workflow_id != '' AND state IN ('draft', 'pending', 'returned', 'approved', 'pr_open', 'scan_failed', 'closed');
 """)]
 
 
