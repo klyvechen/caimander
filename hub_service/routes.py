@@ -63,14 +63,12 @@ def callback(ctx):
 
 
 def _after_sign_in(ctx, user, restricted):
-    """Where the browser goes: the first sign-in records the consent to the current notice; a person whose last consent is of an older
-    version first reads the new one (`/notice`); a blocked person goes to the account page, which tells them what they can still do."""
-    last = ctx.db.execute("SELECT notice_version FROM consents WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT 1", (user,)).fetchone()
-    if last is None:
-        ctx.db.execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (user, submissions.NOTICE_VERSION, clock.iso(ctx.now)))
-    elif last["notice_version"] != submissions.NOTICE_VERSION:
-        return "/notice"
-    return "/account" if restricted else "/"
+    """Where the browser goes. Signing in does not record a consent: a person who has not read the current notice (new, or a new
+    version) goes to it first and records it with its Continue button (`POST /api/consent`). A blocked person goes to the account page,
+    which tells them what they can still do and needs no consent for it."""
+    if restricted:
+        return "/account"
+    return "/" if auth.consented(ctx.db, user) else "/notice"
 
 
 def consent(ctx):

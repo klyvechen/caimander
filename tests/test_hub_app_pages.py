@@ -1,5 +1,6 @@
 """The app's pages on the real routes (SPEC 16.20): who sees what, the restricted state, escaping in both languages, the two statements. Fake data only."""
 import html
+import io
 import json
 import os
 import re
@@ -7,9 +8,9 @@ import tempfile
 import unittest
 
 from caimander import i18n
-from hub_service import blocks, clock, discover, pages, submissions
+from hub_service import auth, blocks, clock, discover, pages, submissions
 from tests.test_hub_review import ReviewBase
-from tests.test_hub_submissions import BASE, workflow
+from tests.test_hub_submissions import BASE, ORIGIN, workflow
 
 ANON = ("", "")
 HOSTILE = "<script>alert(1)</script>"
@@ -21,8 +22,6 @@ class PageBase(ReviewBase):
         super().setUp()
         i18n.set_lang("en")
         self.addCleanup(i18n.set_lang, i18n.lang())
-        for number in (1001, 2001, 2002, 5001):
-            self.consent(number)
         self.seen = []
 
     def consent(self, number):
@@ -47,7 +46,7 @@ class AccessTest(PageBase):
             self.assertEqual((302, "/signin"), (reply.status, self.where(reply)), path)
 
     def test_a_person_who_has_not_read_the_current_notice_is_sent_to_it_and_continuing_records_the_version(self):
-        self.user(7001, "demo-new")
+        self.user(7001, "demo-new", consent=False)
         for path in ("/mine", "/account", "/submit", "/queue", "/search"):
             reply = self.get(path, 7001)
             self.assertEqual((302, "/notice"), (reply.status, self.where(reply)), path)
@@ -82,6 +81,63 @@ class AccessTest(PageBase):
         self.assertEqual(403, self.get("/queue", 1001).status)
 
 
+class HardeningTest(PageBase):
+    def raw(self, method, path, who=1001, **env):
+        token, csrf = self.users[who][:2] if who in self.users else ("", "")
+        environ = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": "", "wsgi.input": io.BytesIO(b""), "CONTENT_LENGTH": "0",
+                   "REMOTE_ADDR": "203.0.113.9", "HTTP_HOST": "127.0.0.1:8765", "HTTP_COOKIE": "%s=%s" % (auth.SESSION_COOKIE, token),
+                   "HTTP_ORIGIN": ORIGIN, "HTTP_X_CSRF_TOKEN": csrf}
+        environ.update(env)
+        seen = {}
+        body = b"".join(self.app(environ, lambda status, headers: seen.update(status=int(status.split()[0]), headers=dict(headers))))
+        return seen["status"], seen["headers"], body
+
+    def test_a_page_cannot_be_framed_and_the_other_headers_stay(self):
+        status, headers, _ = self.raw("GET", "/privacy")
+        self.assertEqual("DENY", headers["X-Frame-Options"])
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+
+    def test_a_call_without_a_json_content_type_is_refused_and_the_script_always_sends_one(self):
+        self.assertEqual(415, self.raw("POST", "/api/logout")[0])
+        self.assertEqual(415, self.raw("DELETE", "/api/likes/x")[0])
+        with open(os.path.join(pages.STATIC, "app.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn('"Content-Type": "application/json" }', js)
+        self.assertNotIn('headers["Content-Type"]', js)                                           # not added only when there is a body
+
+    def test_a_browser_gets_a_page_for_an_address_that_is_not_there_and_a_program_gets_json(self):
+        status, headers, body = self.raw("GET", "/no-such-page", HTTP_ACCEPT="text/html,application/xhtml+xml")
+        self.assertEqual((404, "text/html; charset=utf-8"), (status, headers["Content-Type"]))
+        self.assertIn(html.escape(i18n.EN["app.err.not_found"]), body.decode())
+        self.assertEqual("application/json", self.raw("GET", "/no-such-page")[1]["Content-Type"])
+        self.assertEqual("application/json", self.raw("GET", "/api/no-such", HTTP_ACCEPT="text/html")[1]["Content-Type"])
+
+    def test_a_blocked_person_has_no_search_in_the_menu_and_reaches_the_account_page_even_with_an_old_notice(self):
+        self.conn().execute("INSERT INTO blocks (id_hash, reason_code, at) VALUES (?, 'spam', 't')", (blocks.id_hash(self.config.id_hash_key, 5001),))
+        self.conn().execute("DELETE FROM consents WHERE user_id = ?", (self.uid(5001),))
+        page = self.get("/account", 5001)
+        self.assertEqual(200, page.status)
+        self.assertNotIn('href="/search"', page.body.decode())
+        self.assertIn('data-act="delete-account"', page.body.decode())
+
+    def test_the_footer_and_the_notice_say_where_an_unsent_draft_is_kept_and_when_it_goes(self):
+        for lang in ("en", "zh"):
+            table = i18n.TEXT[pages.LANGS[lang]]
+            text = self.get("/privacy", ANON, lang).body.decode()
+            self.assertIn(html.escape(table["app.foot.drafts"]), text)
+            self.assertIn(html.escape(table["app.privacy.drafts"]), text)
+
+    def test_the_script_clears_every_draft_when_the_person_leaves_and_keys_a_draft_by_account(self):
+        with open(os.path.join(pages.STATIC, "app.js"), encoding="utf-8") as f:
+            js = f.read()
+        for call in ('done(r, "/mine", true)', 'done(r, "/deleted", true)'):
+            self.assertIn(call, js)
+        self.assertEqual(2, js.count('"/signin", true)'))
+        self.assertIn("form.dataset.account", js)
+        self.assertIn("lock(true)", js)                                                           # an edit page cannot save before the saved text is loaded
+        self.assertIn('data-account="%d"' % self.uid(1001), self.get("/submit").body.decode())
+
+
 class ContentTest(PageBase):
     def test_my_submissions_show_ids_and_states_and_only_the_actions_that_fit(self):
         draft = self.create("demo-draft")
@@ -100,7 +156,6 @@ class ContentTest(PageBase):
     def test_the_queue_lists_numbers_and_the_review_page_shows_both_texts_in_their_frames_and_names_claimed_people_by_number(self):
         mine = self.pending("demo-mine", who=1001)
         self.user(1003, "demo-third")
-        self.consent(1003)
         other = self.pending("demo-other", who=1003, contributors=["demo-third", "demo-friend"])
         page = self.get("/queue", 1001 + 1000).body.decode()
         self.assertIn('href="/queue/%d"' % mine, page)
@@ -174,7 +229,6 @@ class ContentTest(PageBase):
 class EscapeTest(PageBase):
     def test_hostile_text_in_a_title_a_login_and_a_queue_entry_is_text_on_every_page_in_both_languages(self):
         self.user(6001, "<b>x</b>&'\"")
-        self.consent(6001)
         discover_dir = tempfile.TemporaryDirectory()
         self.addCleanup(discover_dir.cleanup)
         os.makedirs(os.path.join(discover_dir.name, "gamma-lab"))
@@ -240,8 +294,8 @@ class ScriptTest(unittest.TestCase):
     def test_the_script_puts_nothing_on_the_page_as_html_except_the_templates_of_our_own_page(self):
         for bad in (r"insertAdjacentHTML", r"outerHTML\s*=", r"document\.write", r"\beval\(", r"new Function", r"\.src\s*=", r"importScripts"):
             self.assertIsNone(re.search(bad, self.js), bad)
-        self.assertEqual(1, len(re.findall(r"\.innerHTML\s*=", self.js)))                      # holder.innerHTML = our own template, numbered
-        self.assertIn("holder.innerHTML = html", self.js)
+        self.assertIsNone(re.search(r"innerHTML", self.js))                                      # a list item is a clone of the template, its numbers set on attributes
+        self.assertIn("cloneNode(true)", self.js)
 
     def test_the_script_talks_only_to_its_own_address_and_sends_the_token_with_every_change(self):
         self.assertIsNone(re.search(r"https?://", self.js))

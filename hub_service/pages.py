@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES, STATIC = os.path.join(HERE, "templates"), os.path.join(HERE, "static")
 LANGS = {"en": "en", "zh": "zh-Hant"}                    # the `?lang=` value and the Accept-Language prefix -> the table
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
-         ".ico": "image/x-icon", ".woff2": "font/woff2"}
+         ".ico": "image/x-icon"}
 FILE = re.compile(r"[a-z0-9][a-z0-9._-]*")
 NOTICE_VERSION = submissions.NOTICE_VERSION
 
@@ -161,7 +161,7 @@ def member(ctx, restricted_ok=False, notice_ok=False):
         return None, go("/signin")
     if v.restricted and not restricted_ok:
         return None, go("/account")
-    if not v.consented and not notice_ok:
+    if not v.consented and not notice_ok and not (v.restricted and restricted_ok):       # a blocked person reaches their data without the notice
         return None, go("/notice")
     return v, None
 
@@ -194,7 +194,8 @@ def shell(ctx, v, lang, title, body, *, sub="", banner="", current="", wide=Fals
     """The whole page. `title` is already text (escaped here once); `body` is Markup from our templates."""
     other, link = _other_link(ctx, lang)
     other_lang = LANGS[other]
-    nav_items = [("search", "/search")] + ([("submit", "/submit"), ("mine", "/mine")] if v and not v.restricted else [])
+    nav_items = [] if v and v.restricted else [("search", "/search")]
+    nav_items += [("submit", "/submit"), ("mine", "/mine")] if v and not v.restricted else []
     if v and not v.restricted and v.role in ("maintainer", "admin"):
         nav_items.append(("queue", "/queue"))
     nav_items.append(("account", "/account") if v else ("signin", "/signin"))
@@ -209,11 +210,6 @@ def shell(ctx, v, lang, title, body, *, sub="", banner="", current="", wide=Fals
                   nav=Markup(nav), banner=Markup(render("banner", lang, text=banner) if banner else ""),
                   sub=Markup("<p>%s</p>" % html.escape(sub) if sub else ""), body=body, wide=" wide" if wide else "", msgs=Markup(msgs),
                   hub=Markup(render("hublink", lang, href=site) if site else ""))
-
-
-def reply(ctx, v, lang, body, title_key, *, status=200, **more):
-    page = shell(ctx, v, lang, text(lang, title_key) if "{" not in i18n.TEXT[lang][title_key] else title_key, body, **more)
-    return Raw(status, [("Content-Type", "text/html; charset=utf-8"), ("Content-Language", lang)], page.encode("utf-8"))
 
 
 def view(ctx, v, lang, title, body, **more):
@@ -472,11 +468,16 @@ def submit(ctx):
     handoff = render("t_handoff", lang, text=pair("handoff-__N__-text", t("app.submit.handoff_text"), "handoff.__N__.text", False, schema.STEP))
     card = render("t_card", lang, title=pair("cards-__N__-title", t("app.submit.card_title"), "cards.__N__.title", False, schema.CARD_TITLE),
                   body=pair("cards-__N__-text", t("app.submit.card_text"), "cards.__N__.text", True, schema.CARD_TEXT))
-    body = Markup(render("submit", lang, sid=sid, wid=own["workflow_id"] if own else "", industries=industries, notice=NOTICE_VERSION, notice_link=text(lang, "app.submit.notice_link", v=NOTICE_VERSION),
+    body = Markup(render("submit", lang, account=v.id, sid=sid, wid=own["workflow_id"] if own else "", industries=industries, notice=NOTICE_VERSION, notice_link=text(lang, "app.submit.notice_link", v=NOTICE_VERSION),
                          title=pair("title", t("app.submit.title_f"), "title", False, schema.TITLE),
                          summary=pair("summary", t("app.submit.summary_f"), "summary", True, schema.SUMMARY),
                          t_role=Markup(role), t_handoff=Markup(handoff), t_card=Markup(card)))
     return view(ctx, v, lang, text(lang, "app.submit.title"), body, sub=text(lang, "app.submit.sub"), current="submit")
+
+
+def not_found(ctx):
+    """A page that is not there, for a person at the address bar: the same frame, not a line of JSON."""
+    return refused(ctx, None, choose_lang(ctx.environ), Reject("not_found"))
 
 
 def asset(ctx):
@@ -487,10 +488,6 @@ def asset(ctx):
     with open(path, "rb") as f:
         data = f.read()
     return Raw(200, [("Content-Type", TYPES[os.path.splitext(name)[1]])], data)
-
-
-def _with_id(handler):
-    return handler
 
 
 ROUTES = {

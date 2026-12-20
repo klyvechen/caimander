@@ -56,6 +56,13 @@ def create_session(conn, user_id, now):
     return token
 
 
+def consented(conn, user_id):
+    """The person's last recorded consent is to the notice version that is current."""
+    from . import submissions
+    last = conn.execute("SELECT notice_version FROM consents WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT 1", (user_id,)).fetchone()
+    return last is not None and last["notice_version"] == submissions.NOTICE_VERSION
+
+
 def find_session(conn, token, now):
     """The session row for this cookie value, slid forward by use; None (and the row deleted) when it is over."""
     row = conn.execute("SELECT token_hash, user_id, created, expires FROM sessions WHERE token_hash = ?", (digest(token),)).fetchone()

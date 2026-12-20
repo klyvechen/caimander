@@ -286,6 +286,7 @@ def read_one(ctx, sid):
     shown = _shape(row)
     review = ctx.db.execute("SELECT reason FROM reviews WHERE submission_id = ? AND decision = 'return' ORDER BY id DESC LIMIT 1", (row["id"],)).fetchone()
     shown["return_reason"] = review["reason"] if review and row["state"] in ("returned", "draft") else None
+    shown["workflow"] = json.loads(row["workflow"])                # the person's own text, to fill the edit form from the server (the author is theirs)
     return 200, shown
 
 

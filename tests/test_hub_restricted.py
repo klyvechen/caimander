@@ -58,34 +58,42 @@ class SignInConsentTest(LimitBase):
     def consents(self):
         return [tuple(r) for r in self.conn().execute("SELECT notice_version FROM consents ORDER BY rowid")]
 
-    def test_the_first_sign_in_records_the_consent_to_the_current_notice_and_goes_home(self):
-        token, reply = self.sign_in(person(1001, "demo-user"))
-        self.assertEqual(("/",), tuple(reply.header("Location")))
-        self.assertEqual([(submissions.NOTICE_VERSION,)], self.consents())
-        self.sign_in(person(1001, "demo-user"))
-        self.assertEqual(1, len(self.consents()))                                                # the same version again: nothing more
+    def test_a_first_sign_in_records_nothing_and_goes_to_the_notice_and_the_api_refuses_until_continue(self):
+        token, reply = self.sign_in(person(1001, "demo-user"), read_notice=False)
+        self.assertEqual("/notice", reply.header("Location")[0])
+        self.assertEqual([], self.consents())
+        csrf = auth.csrf_token(self.config.address_key, token)
+        self.assertEqual((403, "consent_required"), (lambda r: (r.status, r.json["error"]["code"]))(self.call("GET", "/api/me", cookies=self.session(token))))
+        for path in ("/api/me/export", "/api/me/deletion"):                                         # the person's own data needs no consent
+            self.assertEqual(200, self.call("GET", path, cookies=self.session(token)).status, path)
+        self.assertEqual("notice_required", self.post("/api/consent", token, csrf, body=b'{"notice_version": "0"}').json["error"]["code"])
+        self.assertEqual(200, self.post("/api/consent", token, csrf, body=b'{"notice_version": "1"}').status)
+        self.assertEqual(200, self.post("/api/consent", token, csrf, body=b'{"notice_version": "1"}').status)    # again: still one row
+        self.assertEqual([("1",)], self.consents())
+        self.assertEqual(200, self.call("GET", "/api/me", cookies=self.session(token)).status)
+        self.assertEqual("/", self.sign_in(person(1001, "demo-user"), read_notice=False)[1].header("Location")[0])
 
     def test_a_new_version_sends_the_person_to_the_notice_first_and_is_recorded_only_when_they_continue(self):
-        token, _ = self.sign_in(person(1001, "demo-user"))
+        self.sign_in(person(1001, "demo-user"))
         submissions.NOTICE_VERSION = "2"
-        token, reply = self.sign_in(person(1001, "demo-user"))
+        token, reply = self.sign_in(person(1001, "demo-user"), read_notice=False)
         self.assertEqual("/notice", reply.header("Location")[0])
         self.assertEqual([("1",)], self.consents())
-        csrf = self.me(token).json["data"]["csrf_token"]
-        self.assertEqual("notice_required", self.post("/api/consent", token, csrf, body=b'{"notice_version": "1"}').json["error"]["code"])
+        csrf = auth.csrf_token(self.config.address_key, token)
+        self.assertEqual("consent_required", self.call("GET", "/api/me", cookies=self.session(token)).json["error"]["code"])
         self.assertEqual(200, self.post("/api/consent", token, csrf, body=b'{"notice_version": "2"}').status)
-        self.assertEqual(200, self.post("/api/consent", token, csrf, body=b'{"notice_version": "2"}').status)        # again: still one row
         self.assertEqual([("1",), ("2",)], self.consents())
 
-    def test_a_blocked_person_signs_in_to_the_account_page_and_the_consent_is_kept_the_same_way(self):
+    def test_a_blocked_person_goes_to_the_account_page_with_or_without_the_notice_and_still_reaches_their_data(self):
         self.user(1001, "demo-user")
         blocks.block(self.conn(), self.config, 1001, "spam", self.now[0], "admin:1")
-        token, reply = self.sign_in(person(1001, "demo-user"))
+        token, reply = self.sign_in(person(1001, "demo-user"), read_notice=False)
         self.assertEqual("/account", reply.header("Location")[0])
         self.assertEqual(1, len([r for r in self.rows("sessions")]))
+        self.assertEqual(200, self.call("GET", "/api/me/export", cookies=self.session(token)).status)
         submissions.NOTICE_VERSION = "2"
-        _, again = self.sign_in(person(1001, "demo-user"))
-        self.assertEqual("/notice", again.header("Location")[0])
+        _, again = self.sign_in(person(1001, "demo-user"), read_notice=False)
+        self.assertEqual("/account", again.header("Location")[0])
 
 
 if __name__ == "__main__":

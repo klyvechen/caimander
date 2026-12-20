@@ -88,13 +88,15 @@ class SubBase(unittest.TestCase):
         self.addCleanup(c.close)
         return c
 
-    def user(self, number=1001, login=None, created=None):
+    def user(self, number=1001, login=None, created=None, consent=True):
         """A signed-in user without the GitHub round trip: the row and a session. Returns (token, csrf)."""
         login = login or "demo-user-%d" % number
         c = self.conn()
         created = clock.iso(BASE - 3000 * DAY) if created is None else created
         c.execute("INSERT INTO users (github_id, login, github_created, created) VALUES (?, ?, ?, ?)", (number, login, created, clock.iso(BASE)))
         uid = c.execute("SELECT id FROM users WHERE github_id = ?", (number,)).fetchone()["id"]
+        if consent:                 # the notice is read (the API refuses a person who has not, 16.20); `consent=False` is a new account
+            c.execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (uid, submissions.NOTICE_VERSION, clock.iso(BASE)))
         token = auth.create_session(c, uid, BASE)
         self.users[number] = (token, auth.csrf_token(self.config.address_key, token), uid, login)
         return self.users[number][:2]
@@ -167,6 +169,7 @@ class DraftTest(SubBase):
         self.call("PUT", "/api/submissions/%d" % sid, 1001, {"workflow": workflow(extra_field_ZEBRA=MARK)})
         self.submit(sid)                                                                             # refused: the problems come back
         self.call("GET", "/api/submissions/%d" % sid, 1001)
+        self.bodies.pop()                                                  # the owner's own read holds their own text (to fill the edit form); nobody else's answer does
         self.call("GET", "/api/submissions", 1001)
         self.call("GET", "/api/submissions/%d" % sid, 1002)
         self.call("POST", "/api/submissions/%d/withdraw" % sid, 1001)
@@ -237,7 +240,8 @@ class SubmitTest(SubBase):
         self.assertEqual(200, reply.status, reply.body)
         self.assertEqual(("pending", clock.iso(BASE), submissions.NOTICE_VERSION), (reply.data["state"], reply.data["licence_at"], reply.data["notice_version"]))
         consent = self.conn().execute("SELECT * FROM consents").fetchall()
-        self.assertEqual([(self.uid(1001), submissions.NOTICE_VERSION, clock.iso(BASE))], [(c["user_id"], c["notice_version"], c["at"]) for c in consent])
+        row = (self.uid(1001), submissions.NOTICE_VERSION, clock.iso(BASE))
+        self.assertEqual([row, row], [(c["user_id"], c["notice_version"], c["at"]) for c in consent])      # the notice read at sign-in, and the one stated at submit
 
     def test_without_the_licence_statement_or_the_current_notice_the_api_itself_refuses(self):
         sid = self.create()
@@ -250,7 +254,7 @@ class SubmitTest(SubBase):
             reply = self.call("POST", "/api/submissions/%d/submit" % sid, 1001, body)
             self.assertEqual((422, code), (reply.status, reply.code), body)
         self.assertEqual("draft", self.row(sid)["state"])
-        self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM consents").fetchone()[0])
+        self.assertEqual(1, self.conn().execute("SELECT COUNT(*) FROM consents").fetchone()[0])       # only the one of the sign-in
 
     def test_a_draft_with_problems_is_refused_with_the_list_and_stays_a_draft(self):
         data = workflow()
@@ -307,7 +311,7 @@ class OwnershipTest(SubBase):
         sid = self.create()
         mine = self.call("GET", "/api/submissions/%d" % sid, 1001)
         self.assertEqual(200, mine.status)
-        self.assertEqual({"id", "workflow_id", "state", "content_hash", "created", "updated", "licence_at", "notice_version", "problems", "close_reason", "return_reason"}, set(mine.data))
+        self.assertEqual({"id", "workflow_id", "state", "content_hash", "created", "updated", "licence_at", "notice_version", "problems", "close_reason", "return_reason", "workflow"}, set(mine.data))
         listed = self.call("GET", "/api/submissions", 1001).data["submissions"]
         self.assertEqual([sid], [s["id"] for s in listed])
         self.assertNotIn("problems", listed[0])

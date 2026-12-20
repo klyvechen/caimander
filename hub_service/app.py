@@ -19,12 +19,12 @@ ERRORS = {"bad_json": 400, "confirm_required": 400, "sign_in_failed": 400, "unau
           "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
           "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503, "bad_host": 400,
           "bad_workflow": 422, "check_failed": 422, "licence_required": 422, "notice_required": 422, "id_taken": 409,
-          "invalid_state": 409, "unchanged": 409, "own_submission": 403, "stale_hash": 409, "bad_reason": 422, "reason_quotes_submission": 422, "same_person": 403, "too_many_reserved": 429, "bad_query": 400}
+          "invalid_state": 409, "unchanged": 409, "own_submission": 403, "stale_hash": 409, "bad_reason": 422, "reason_quotes_submission": 422, "same_person": 403, "too_many_reserved": 429, "bad_query": 400, "consent_required": 403}
 SAFE_METHODS = ("GET", "HEAD")
 # No inline script, no third-party origin; the pages of later parts load everything from their own address.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-SECURITY_HEADERS = [("Content-Security-Policy", CSP), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+SECURITY_HEADERS = [("Content-Security-Policy", CSP), ("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
                     ("Cache-Control", "no-store")]
 
 
@@ -181,6 +181,10 @@ def _guard(ctx, method):
             raise Reject("account_refused")
         if ctx.now - clock.seconds(row["created"]) >= roles.YOUNG:
             raise Reject("reauth_required")
+    if not ctx.allow_blocked and not auth.consented(ctx.db, row["user_id"]):
+        # A person who has not read the current notice (a new account, or a new version) can only read it, sign out, and take or delete
+        # their own data: the routes of `allow_blocked` and `POST /api/consent` (SPEC 16.20).
+        raise Reject("consent_required")
     ctx.user_id, ctx.session_token, ctx.session_hash = row["user_id"], token, row["token_hash"]
     if method in SAFE_METHODS:
         return
@@ -227,6 +231,10 @@ def make_app(config, routes=None, clock=time.time, guard=None):
                 code = "method_not_allowed" if allowed else "not_found"
                 extra = [("Allow", ", ".join(sorted(set(allowed))))] if allowed else []
                 status, payload = failure(code, request_id)
+                if code == "not_found" and method in SAFE_METHODS and not path.startswith("/api/") and "text/html" in environ.get("HTTP_ACCEPT", ""):       # a browser gets a page; a program gets the JSON
+                    from . import pages
+                    payload = pages.not_found(Context(config, request_id, None, environ, int(clock())))
+                    status = payload.status
             else:
                 protected = chosen.protected is not False       # a route is open only when it says so
                 ctx = Context(config, request_id, None, environ, int(clock()))

@@ -32,13 +32,14 @@
   function fail(error, vars) {
     var code = error && error.code ? error.code : "internal";
     if (code === "unauthorized" || code === "reauth_required") { window.location.assign("/signin"); return; }
+    if (code === "consent_required") { window.location.assign("/notice"); return; }
     banner(say(code, vars || { request_id: error && error.request_id || "" }));
   }
 
   function api(method, path, body) {
-    var headers = { "X-CSRF-Token": token };
+    var headers = { "X-CSRF-Token": token, "Content-Type": "application/json" };       // always: the service takes JSON only
     var init = { method: method, headers: headers, credentials: "same-origin" };
-    if (body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
+    if (method !== "GET") init.body = JSON.stringify(body === undefined ? {} : body);
     return fetch(path, init).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (json) {
         if (response.ok && json.ok !== false) return { ok: true, data: json.data };
@@ -54,18 +55,27 @@
     if (on) button.setAttribute("aria-busy", "true"); else button.removeAttribute("aria-busy");
   }
 
+  var DRAFT = "hub-draft-";
+  function clearDrafts() {
+    try {
+      var keys = [];
+      for (var i = 0; i < window.localStorage.length; i++) keys.push(window.localStorage.key(i));
+      keys.forEach(function (k) { if (k && k.indexOf(DRAFT) === 0) window.localStorage.removeItem(k); });
+    } catch (e) { /* storage is off: nothing was kept */ }
+  }
+
   // ---- buttons of the pages ----
   var actions = {
-    logout: function () { return api("POST", "/api/logout", {}).then(function (r) { done(r, "/signin"); }); },
-    "logout-all": function () { return api("POST", "/api/logout-all", {}).then(function (r) { done(r, "/signin"); }); },
+    logout: function () { return api("POST", "/api/logout", {}).then(function (r) { done(r, "/signin", true); }); },
+    "logout-all": function () { return api("POST", "/api/logout-all", {}).then(function (r) { done(r, "/signin", true); }); },
     consent: function (button) {
       return api("POST", "/api/consent", { notice_version: button.dataset.version }).then(function (r) { done(r, "/"); });
     },
     withdraw: function (button) {
-      return api("POST", "/api/submissions/" + button.dataset.id + "/withdraw", {}).then(function (r) { done(r, "/mine"); });
+      return api("POST", "/api/submissions/" + button.dataset.id + "/withdraw", {}).then(function (r) { done(r, "/mine", true); });
     },
     "delete-account": function () {
-      return api("DELETE", "/api/me", { confirm: "delete" }).then(function (r) { done(r, "/deleted"); });
+      return api("DELETE", "/api/me", { confirm: "delete" }).then(function (r) { done(r, "/deleted", true); });
     },
     mark: function (button) {
       var on = button.getAttribute("aria-pressed") === "true";
@@ -91,8 +101,9 @@
         .then(function (r) { if (!r.ok) return fail(r.error); window.location.reload(); });
     }
   };
-  function done(result, where) {
+  function done(result, where, clear) {
     if (!result.ok) return fail(result.error);
+    if (clear) clearDrafts();
     window.location.assign(where);
   }
   function finished(result) {
@@ -122,19 +133,20 @@
   var lists = { roles: doc.getElementById("roles"), handoff: doc.getElementById("handoff"), cards: doc.getElementById("cards") };
   var limits = { roles: 12, handoff: 24, cards: 12 };
   var summary = doc.getElementById("errsum");
-  var storeKey = "hub-draft-" + (form.dataset.sid || "new");
   var sid = form.dataset.sid || "";
+  var storeKey = DRAFT + form.dataset.account + "-" + (sid || "new");        // the account is in the key: another person's draft is never put back
 
   function field(path) { return doc.getElementById("f-" + path.replace(/\[(\d+)\]/g, "-$1").replace(/\./g, "-")); }
   function addItem(name, values) {
     var list = lists[name];
     if (list.children.length >= limits[name]) return null;
     var n = list.children.length;
-    var tpl = doc.getElementById("t-" + name);
-    var html = tpl.innerHTML.replace(/__N__/g, String(n));
-    var holder = doc.createElement("template");
-    holder.innerHTML = html;
-    var item = holder.content.firstElementChild;
+    var item = doc.getElementById("t-" + name).content.firstElementChild.cloneNode(true);
+    Array.prototype.forEach.call(item.querySelectorAll("*"), function (el) {
+      Array.prototype.forEach.call(el.attributes, function (a) {
+        if (a.value.indexOf("__N__") >= 0) el.setAttribute(a.name, a.value.replace(/__N__/g, String(n)));
+      });
+    });
     list.appendChild(item);
     wireCounts(item);
     refreshRoles();
@@ -245,7 +257,8 @@
     counts();
   }
   function remember() {
-    try { window.localStorage.setItem(storeKey, JSON.stringify(build())); } catch (e) { /* storage is off: nothing is kept in the browser */ }
+    if (locked) return;
+    try { window.localStorage.setItem(storeKey, JSON.stringify({ at: new Date().toISOString(), w: build() })); } catch (e) { /* storage is off: nothing is kept in the browser */ }
   }
 
   function problemsList(problems, code) {
@@ -288,8 +301,12 @@
       if (!sid) {
         sid = String(r.data.id);
         form.dataset.sid = sid;
-        try { window.localStorage.setItem("hub-draft-" + sid, window.localStorage.getItem(storeKey)); window.localStorage.removeItem(storeKey); } catch (e) { /* none */ }
-        storeKey = "hub-draft-" + sid;
+        try {
+          var kept = window.localStorage.getItem(storeKey);
+          window.localStorage.removeItem(storeKey);
+          storeKey = DRAFT + form.dataset.account + "-" + sid;
+          if (kept) window.localStorage.setItem(storeKey, kept);
+        } catch (e) { storeKey = DRAFT + form.dataset.account + "-" + sid; }
         window.history.replaceState(null, "", "/submit/" + sid);
         field("id").readOnly = true;
       }
@@ -346,10 +363,35 @@
     });
   });
 
+  // While the saved text of an edit page is not loaded, nothing may be saved: an empty form must never replace the person's text.
+  var locked = false;
+  function lock(on) {
+    locked = on;
+    Array.prototype.forEach.call(form.querySelectorAll('button[data-act="save"],button[data-act="submit"]'), function (b) { b.disabled = on; });
+  }
+  function fresh() {
+    var kept = null;
+    try { kept = JSON.parse(window.localStorage.getItem(storeKey) || "null"); } catch (e) { kept = null; }
+    return kept && typeof kept === "object" && kept.w ? kept : null;
+  }
+
   wireCounts(form);
-  var saved = null;
-  try { saved = JSON.parse(window.localStorage.getItem(storeKey) || "null"); } catch (e) { saved = null; }
-  if (saved && typeof saved === "object") { restore(saved); doc.getElementById("restored").hidden = false; }
-  else { addItem("roles"); addItem("roles"); addItem("handoff"); }
-  if (form.dataset.wid) { var idField = field("id"); idField.value = form.dataset.wid; idField.readOnly = true; }
+  if (!sid) {
+    var first = fresh();
+    if (first) { restore(first.w); doc.getElementById("restored").hidden = false; }
+    else { addItem("roles"); addItem("roles"); addItem("handoff"); }
+  } else {
+    lock(true);
+    api("GET", "/api/submissions/" + sid).then(function (r) {
+      if (!r.ok) { fail(r.error); return; }                                  // the form stays locked
+      var theirs = r.data.workflow || {};
+      var local = fresh();
+      var newer = local && Date.parse(local.at) > Date.parse(r.data.updated);
+      restore(newer && window.confirm(msgs.jsRestoreAsk) ? local.w : theirs);
+      field("id").value = r.data.workflow_id;
+      field("id").readOnly = true;
+      if (newer) doc.getElementById("restored").hidden = false;
+      lock(false);
+    });
+  }
 })();

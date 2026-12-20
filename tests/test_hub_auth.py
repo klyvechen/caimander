@@ -182,11 +182,18 @@ class Base(unittest.TestCase):
         return self.call("GET", "/auth/github/callback", cookies={auth.STATE_COOKIE: handle, **more.pop("cookies", {})},
                          query=urllib.parse.urlencode({"code": code, "state": state}), **more)
 
-    def sign_in(self, user=None, cookies=None):
+    def sign_in(self, user=None, cookies=None, read_notice=True):
         state, handle, code = self.begin(user)
         reply = self.finish(state, handle, code, cookies=cookies or {})
         self.assertEqual(302, reply.status, reply.body)
         token = reply.cookies()[auth.SESSION_COOKIE].split(";")[0].split("=", 1)[1]
+        if read_notice:                  # the person pressed Continue on the notice (the API refuses anyone who has not, 16.20)
+            conn = db.connect(self.config.db_path)
+            try:
+                uid = conn.execute("SELECT user_id FROM sessions WHERE token_hash = ?", (auth.digest(token),)).fetchone()["user_id"]
+                conn.execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (uid, "1", "t"))
+            finally:
+                conn.close()
         return token, reply
 
     def session(self, token):
@@ -219,7 +226,7 @@ class SignInTest(Base):
         self.assertRegex(state_cookie, r"^__Host-hub_oauth=[A-Za-z0-9_-]{40,}; Max-Age=600; Path=/; Secure; HttpOnly; SameSite=Lax$")
         self.assertNotIn("Domain", state_cookie)
         token, reply = self.sign_in()
-        self.assertEqual(["/"], reply.header("Location"))
+        self.assertEqual(["/notice"], reply.header("Location"))
         cookies = reply.cookies()
         self.assertRegex(cookies[auth.SESSION_COOKIE], r"^__Host-hub_session=[A-Za-z0-9_-]{40,}; Max-Age=2592000; Path=/; Secure; HttpOnly; SameSite=Lax$")
         self.assertEqual("__Host-hub_oauth=deleted; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax", cookies[auth.STATE_COOKIE])
@@ -282,12 +289,12 @@ class SignInTest(Base):
         reply = self.finish(state, handle, code, extra={"HTTP_HOST": "evil.example.org", "HTTP_X_FORWARDED_HOST": "evil.example.org",
                                                          "HTTP_REFERER": "http://evil.example.org/"})
         self.assertEqual(302, reply.status)
-        self.assertEqual(["/"], reply.header("Location"))
+        self.assertEqual(["/notice"], reply.header("Location"))
         self.assertEqual([REDIRECT], [e["redirect_uri"] for e in self.github.exchanges])
         state, handle, code = self.begin()
         query = urllib.parse.urlencode({"code": code, "state": state, "redirect_uri": "http://evil.example.org/", "next": "http://evil.example.org/"})
         reply = self.call("GET", "/auth/github/callback", cookies={auth.STATE_COOKIE: handle}, query=query)
-        self.assertEqual(["/"], reply.header("Location"))
+        self.assertEqual(["/notice"], reply.header("Location"))
         self.assertEqual([REDIRECT, REDIRECT], [e["redirect_uri"] for e in self.github.exchanges])
 
     def test_a_new_session_id_after_sign_in_and_the_old_one_is_gone(self):

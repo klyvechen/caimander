@@ -2,7 +2,7 @@
 <p id="restored" class="hint" hidden>${app.submit.restored}</p>
 <p id="sent" class="note" role="status" hidden>${app.submit.sent}</p>
 <section class="errsum" id="errsum" role="alert" aria-labelledby="es" tabindex="-1" hidden><h2 id="es"></h2><ul id="es-list"></ul><p class="hint">${app.submit.saved_note}</p></section>
-<form id="wf" class="app-form" novalidate data-sid="${sid}" data-wid="${wid}" data-notice="${notice}">
+<form id="wf" class="app-form" novalidate data-account="${account}" data-sid="${sid}" data-wid="${wid}" data-notice="${notice}">
 <fieldset class="fs"><legend>${app.submit.basics}</legend>
 <div class="row3">
 <div class="field"><label for="f-id">${app.submit.id}</label><input type="text" class="mono" id="f-id" data-path="id" maxlength="48" aria-describedby="f-id-h" autocapitalize="off" spellcheck="false"><p class="hint" id="f-id-h">${app.submit.id_hint}</p></div>
