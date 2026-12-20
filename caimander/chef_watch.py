@@ -250,8 +250,8 @@ def herdr_names(config):
         return ()
 
 
-def run(config, dry_run=False, wait=True, now=None):
-    """Scan as `board --json` does (the guard's file is not touched), then check once."""
+def scan(config, wait=True, now=None):
+    """Scan as `board --json` does (the guard's file is not touched): (view, data, now)."""
     from . import overview, usage  # not at the top: the module is read by config tests and by the hook's neighbours
     from .collect import collect
     if wait:
@@ -263,4 +263,10 @@ def run(config, dry_run=False, wait=True, now=None):
     now = time.time() if now is None else now
     if config.guard.enabled:  # the same test as the stall notice of serve; the scan above does not write the guard's file
         view["guard"]["stale_seconds"] = limits.stalled(limits.LIMITS, config.guard.max_age, now)
+    return view, data, now
+
+
+def run(config, dry_run=False, wait=True, now=None):
+    """Scan, then check once."""
+    view, data, now = scan(config, wait, now)
     return check(view, data, config, now, dry_run=dry_run, listed=herdr_names(config))

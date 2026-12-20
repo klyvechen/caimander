@@ -79,6 +79,13 @@ class ChefWatch(NamedTuple):
     quiet: Optional[Tuple[int, int]] = None  # (from, to) minute of the day: only urgent events wake the chef then
 
 
+class Notify(NamedTuple):
+    """The optional notice that an agent is blocked on a prompt (SPEC 14.5). Only tells; never answers the prompt."""
+    enabled: bool = False
+    blocked_minutes: int = 5          # an agent blocked this long, seen by this check
+    ntfy_topic_file: Optional[str] = None  # the user's own file holding the ntfy topic address (https); the address is never in the config
+
+
 class Pool(NamedTuple):
     """A real weekly allowance at one provider or account: the user's own estimate, in counted tokens (SPEC 12)."""
     name: str
@@ -110,6 +117,7 @@ class Config(NamedTuple):
     routing: Tuple[Route, ...] = ()                  # first match wins
     pools: Tuple[Pool, ...] = ()                     # independent: tokens of different providers are not comparable
     chef_watch: ChefWatch = ChefWatch()
+    notify: Notify = Notify()
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -172,7 +180,7 @@ def parse(doc) -> Config:
                   skills=_skills(doc.get("skills", "all")),
                   tailnet_logins=_logins(doc.get("tailnet_logins", [])),
                   guard=_guard(doc.get("guard", {})), routing=_routing(doc.get("routing", [])),
-                  pools=_pools(doc.get("pools", {})), chef_watch=_chef_watch(doc.get("chef_watch", {})))
+                  pools=_pools(doc.get("pools", {})), chef_watch=_chef_watch(doc.get("chef_watch", {})), notify=_notify(doc.get("notify", {})))
 
 
 def _images(value):
@@ -311,6 +319,26 @@ def _chef_watch(value):
     if out.get("quiet") and out["quiet"][0] == out["quiet"][1]:
         raise ValueError(t("config.chef_watch"))
     return ChefWatch(**out)
+
+
+def _notify(value):
+    if not isinstance(value, dict) or not set(value) <= {"enabled", "blocked_minutes", "ntfy_topic_file"}:
+        raise ValueError(t("config.notify"))
+    out = {}
+    if "enabled" in value:
+        if type(value["enabled"]) is not bool:
+            raise ValueError(t("config.notify"))
+        out["enabled"] = value["enabled"]
+    if "blocked_minutes" in value:
+        if type(value["blocked_minutes"]) is not int or not 1 <= value["blocked_minutes"] <= 1440:
+            raise ValueError(t("config.notify"))
+        out["blocked_minutes"] = value["blocked_minutes"]
+    path = value.get("ntfy_topic_file")
+    if path is not None:
+        if not (isinstance(path, str) and 1 <= len(path) <= 1024 and "\0" not in path and path[0] in "/~"):
+            raise ValueError(t("config.notify"))  # an absolute path or one under ~; the message never repeats it
+        out["ntfy_topic_file"] = path
+    return Notify(**out)
 
 
 def _logins(value):
