@@ -161,6 +161,14 @@ details.confirm>div{display:grid;gap:12px}
 table.fields td:nth-child(2),table.fields td:nth-child(3){white-space:normal;text-align:left}
 table.fields td:first-child{white-space:normal;min-width:9em}
 table.fields th{text-align:left}
+/* the row name and the field list wrap; rows read from the top; the notice gets the site's width, not the 760px form column, because it keeps a contents list beside it */
+table.fields th[scope=row],table.fields td:nth-child(4){white-space:normal}
+table.fields td,table.fields th[scope=row]{vertical-align:top}
+table.fields td:nth-child(4) code{overflow-wrap:anywhere}
+table.fields th[scope=row]{min-width:7em}
+table.fields td:nth-child(2){min-width:15em}
+table.fields td:nth-child(3){min-width:8em}
+.app:has(>.doc){max-width:var(--wrap)}
 .ver{font-size:14px;color:var(--ink3)}
 
 @media (max-width:700px){
