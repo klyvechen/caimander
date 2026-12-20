@@ -434,7 +434,7 @@ class ApprovalsAfterRestoreTest(Base):
         self.assertEqual("chain_broken", raised.exception.code)
 
 
-class ShipTest(Base):
+class ShipBase(Base):
     """The record leaves the machine in batches (SPEC 16.13, 16.21)."""
 
     def setUp(self):
@@ -455,8 +455,12 @@ class ShipTest(Base):
             self.assertTrue(self.app.add(json.dumps({"kind": "deletion", "id_hash": "%064x" % self.n}).encode()))
 
     def ship(self, **more):
+        more.setdefault("first_run", not os.path.exists(self.state))
         return ops.ship(self.record, self.state, more.pop("target", ops.DirTarget(self.far)), **more)
 
+
+
+class ShipTest(ShipBase):
     def test_new_lines_go_in_batches_that_follow_each_other_and_the_far_side_can_check_them(self):
         self.add(3)
         self.assertEqual(3, self.ship())
@@ -547,13 +551,119 @@ class ShipTest(Base):
             f.write('#!/bin/sh\ncat > "%s/$1"\n' % self.far)
         os.chmod(script, 0o700)
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(0, ops.main(["ship", self.record, "--state", self.state, "--put-cmd", script]))
+            self.assertEqual(2, ops.main(["ship", self.record, "--state", self.state, "--put-cmd", script]))      # no state yet: it does not guess
+            self.assertEqual(0, ops.main(["ship", self.record, "--state", self.state, "--put-cmd", script, "--first-run"]))
             self.add(1)
             self.assertEqual(1, ops.main(["record-verify", self.far, "--against", self.record]))     # behind by one: not newest
             self.assertEqual(0, ops.main(["ship", self.record, "--state", self.state, "--put-cmd", script]))
             self.assertEqual(0, ops.main(["record-verify", self.far, "--against", self.record]))
         self.assertIn("last_seq=4", out.getvalue())
         self.assertIn("behind=0", out.getvalue())
+
+
+class ShipFailureTest(ShipBase):
+    """fable's I14, I15, I17, I18: the situations that used to stop the record for good or in silence."""
+
+    def test_i14_a_delivery_whose_state_was_not_written_is_repeated_with_the_same_end_even_when_the_record_grew(self):
+        class LostAnswer(ops.DirTarget):
+            def put(self, name, data, sha256=None):
+                super().put(name, data, sha256)
+                if name.endswith(".meta.json") and not getattr(self, "told", False):
+                    self.told = True
+                    raise ops.OpsError("backup_not_delivered")         # delivered, but the answer was lost
+        target = LostAnswer(self.far)
+        self.add(3)
+        with self.assertRaises(ops.OpsError):
+            self.ship(target=target)
+        self.assertEqual(3, ops._read_state(self.state)["pending_last"])                     # the end was written down before anything was sent
+        self.assertEqual(0, ops._read_state(self.state)["lines"])
+        self.add(2)                                                                          # the record grows meanwhile
+        self.assertEqual(3, self.ship(target=target))                                        # the same end, the same names, the same bytes: accepted
+        self.assertEqual(2, self.ship(target=target))                                        # then the rest, as the next batch
+        names = sorted(n for n in os.listdir(self.far) if n.endswith(".meta.json"))
+        self.assertEqual(["record-0000000001-0000000003.meta.json", "record-0000000004-0000000005.meta.json"], names)   # no overlapping batch
+        self.assertEqual(5, ops.verify_batches(self.far)[0])
+
+    def test_i14_a_lost_state_file_stops_the_shipper_and_does_not_start_again_from_line_one(self):
+        self.add(3)
+        self.ship()
+        os.remove(self.state)
+        marker = self.path("told")
+        notify = ["sh", "-c", 'echo "$1" >> "%s"' % marker, "sh"]
+        with self.assertRaises(ops.OpsError) as raised:
+            self.ship(notify=notify, first_run=False)
+        self.assertEqual("state_missing", raised.exception.code)
+        self.assertEqual(2, len(os.listdir(self.far)))                                       # nothing was sent again under other names
+        self.assertIn("state_missing", open(marker).read())                                  # and the owner was told at once
+        os.remove(self.path("state.json.stopped"))
+        self.add(1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, ops.main(["record-verify", self.far, "--resume-state", self.state]))
+        self.assertEqual(1, self.ship(first_run=False))                                      # the state made from the far side: it goes on at line 4
+        self.assertEqual(4, ops.verify_batches(self.far)[0])
+
+    def test_i15_a_record_that_was_cut_or_changed_tells_the_owner_at_once_and_not_every_minute(self):
+        marker = self.path("told")
+        notify = ["sh", "-c", 'echo "$1" >> "%s"' % marker, "sh"]
+        self.add(3)
+        self.ship(now=1800000000)
+        lines = open(self.record, "rb").read().split(b"\n")
+        with open(self.record, "wb") as f:
+            f.write(b"\n".join(lines[:2]) + b"\n")
+        told = lambda: len(open(marker).read().splitlines()) if os.path.exists(marker) else 0
+        for minute, count in ((0, 1), (1, 1), (29, 1), (31, 2)):
+            with self.assertRaises(ops.OpsError) as raised:
+                self.ship(now=1800000000 + 60 + minute * 60, notify=notify)
+            self.assertEqual("record_changed", raised.exception.code)
+            self.assertEqual(count, told(), minute)
+        self.assertIn("record_changed", open(marker).read())
+
+    def test_i15_a_broken_state_file_and_an_unreadable_record_are_errors_with_a_code_and_a_message_not_a_traceback(self):
+        marker = self.path("told")
+        notify = ["sh", "-c", 'echo "$1" >> "%s"' % marker, "sh"]
+        self.add(1)
+        with open(self.state, "w") as f:
+            f.write("{ this is not json")
+        with self.assertRaises(ops.OpsError) as raised:
+            self.ship(notify=notify)
+        self.assertEqual("state_unreadable", raised.exception.code)
+        self.assertIn("state_unreadable", open(marker).read())
+        with open(self.state, "w") as f:
+            json.dump({"lines": "three"}, f)
+        with self.assertRaises(ops.OpsError) as raised:
+            self.ship()
+        self.assertEqual("state_unreadable", raised.exception.code)
+        os.remove(self.state)
+        with self.assertRaises(ops.OpsError) as raised:                                      # a record that cannot be read goes the way of a failing delivery
+            self.ship(first_run=True, now=1800000000)
+            os.remove(self.record)
+            self.ship(now=1800000060)
+        self.assertEqual("ship_failed", raised.exception.code)
+
+    def test_i17_times_in_the_state_that_lie_in_the_future_do_not_keep_the_alert_away(self):
+        marker = self.path("told")
+        notify = ["sh", "-c", 'echo "$1" >> "%s"' % marker, "sh"]
+        self.add(1)
+        with self.assertRaises(ops.OpsError):
+            self.ship(target=ops.CommandTarget(["false"]), now=1800000000, notify=notify)
+        state = ops._read_state(self.state)
+        state.update(failing_since=1800000000 + 10 ** 7, alerted_at=1800000000 + 10 ** 7)       # what a person with the host could write
+        with open(self.state, "w") as f:
+            json.dump(state, f)
+        for minute in (1, 2, 11):
+            with self.assertRaises(ops.OpsError):
+                self.ship(target=ops.CommandTarget(["false"]), now=1800000000 + minute * 60, notify=notify)
+        self.assertEqual(1, len(open(marker).read().splitlines()))                           # told at the eleventh minute, as if the numbers were not there
+
+    def test_i18_a_line_changed_in_the_middle_of_the_file_does_not_compare(self):
+        self.add(5)
+        self.ship()
+        self.assertEqual((True, 0), ops.compare_with_record(self.far, self.record))
+        lines = open(self.record, "rb").read().split(b"\n")
+        lines[1] = lines[1].replace(b"deletion", b"blocked_")
+        with open(self.record, "wb") as f:
+            f.write(b"\n".join(lines))
+        self.assertEqual((False, 0), ops.compare_with_record(self.far, self.record))
 
 
 class RecordVerifyTest(Base):
@@ -653,11 +763,29 @@ class RecordVerifyTest(Base):
 class ShipPutScriptTest(Base):
     """deploy/hub/ship-put.sh: a repeat with the same bytes is a success, other bytes under the same name are not."""
 
-    def run_put(self, name, data, store, sha=None):
+    def run_put(self, name, data, store, sha=None, sha_of=None):
         import hashlib
         env = dict(os.environ, HUB_PUT_SHA256=sha or hashlib.sha256(data).hexdigest(),
-                   HUB_PUT_TRY="sh -c 'set -C; cat > \"%s/$1\"' sh" % store, HUB_PUT_SHA_OF="sh -c 'shasum -a 256 \"%s/$1\" | cut -d\" \" -f1' sh" % store)
-        return subprocess.run(["sh", os.path.join(ROOT, "deploy", "hub", "ship-put.sh"), name], input=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+                   HUB_PUT_TRY="sh -c 'set -C; cat > \"%s/$1\"' sh" % store,
+                   HUB_PUT_SHA_OF=sha_of or "sh -c 'shasum -a 256 \"%s/$1\" | cut -d\" \" -f1' sh" % store)
+        done = subprocess.run(["sh", os.path.join(ROOT, "deploy", "hub", "ship-put.sh"), name], input=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        self.stderr = done.stderr.decode()
+        return done.returncode
+
+    def test_i19_the_checksum_of_the_existing_object_may_be_hex_sha256sum_output_or_s3s_base64_and_anything_else_is_said_plainly(self):
+        import base64
+        import hashlib
+        store = self.path("store")
+        os.makedirs(store)
+        data = b"batch\n"
+        self.assertEqual(0, self.run_put("b.jsonl", data, store))
+        hexsum = hashlib.sha256(data).hexdigest()
+        b64 = base64.b64encode(hashlib.sha256(data).digest()).decode()
+        for printed in (hexsum, hexsum + "  b.jsonl", b64):
+            self.assertEqual(0, self.run_put("b.jsonl", data, store, sha_of="echo %s #" % printed), printed)     # `#` swallows the name added last
+        self.assertNotEqual(0, self.run_put("b.jsonl", data, store, sha_of="echo nothing-like-a-checksum #"))
+        self.assertIn("neither 64 hex digits nor the base64", self.stderr)
+        self.assertNotEqual(0, self.run_put("b.jsonl", data, store, sha_of="echo %s #" % base64.b64encode(hashlib.sha256(b"other").digest()).decode()))
 
     def test_free_name_writes_same_bytes_again_succeeds_other_bytes_fail_and_nothing_is_replaced(self):
         store = self.path("store")
@@ -718,7 +846,7 @@ class DeployFilesTest(unittest.TestCase):
 
     def test_the_settings_in_the_example_are_known_to_the_service_or_the_spec(self):
         spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
-        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh")
+        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh") + read("restore", "hub-record-check.sh")
         for name in set(re.findall(r"HUB_[A-Z_]+", read("hub", "env.example") + read("restore", "restore.env.example"))):
             self.assertIn(name, text, name)
 
@@ -855,7 +983,7 @@ class DeployFilesTest(unittest.TestCase):
         self.assertIn("--put-cmd ${HUB_SHIP_PUT}", ship)
         self.assertIn("--notify-cmd ${HUB_NOTIFY}", ship)
         self.assertIn("--heartbeat-cmd ${HUB_SHIP_HEARTBEAT}", ship)
-        self.assertIn("OnUnitActiveSec=1min", timer)
+        self.assertIn("OnCalendar=minutely", timer)                                         # also after a failed run: no dependence on the last one
         appender_unit = units()["hub-appender.service"]
         self.assertIn("RestrictAddressFamilies=AF_UNIX\n", appender_unit)
         self.assertNotIn("AF_INET", appender_unit)
@@ -898,6 +1026,17 @@ class DeployFilesTest(unittest.TestCase):
         self.assertRegex(script, r'\$HUB_RESTORE_FETCH "\$work/in" \|\| fail')
         self.assertIn("ops restore", script)
         self.assertIn("ops approvals", script)
+        self.assertIn("ops record-verify", script)                                          # the record is joined and checked before it is used
+        check = read("restore", "hub-record-check.sh")
+        self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(RESTORE, "hub-record-check.sh")]).returncode)
+        self.assertRegex(check, r'\$HUB_RECORD_FETCH "\$work/batches" \|\| fail')
+        self.assertIn("--against", check)                                                   # with the appender's own file when one is given
+        self.assertIn("trap 'rm -rf", check)
+        self.assertNotIn("set -e", check)
+        timer = read("restore", "hub-record-check.timer")
+        self.assertIn("OnCalendar=*-*-* ", timer)                                          # every day, from outside the VM
+        self.assertIn("RuntimeDirectoryPreserve=no", read("restore", "hub-record-check.service"))
+        self.assertEqual([], [n for n in os.listdir(HUB) if "record-check" in n])           # never on the hub's VM
         self.assertNotIn("set -e", script)
         for name in os.listdir(DEPLOY + "/restore"):
             self.assertNotRegex(read("restore", name), r"BEGIN [A-Z ]*PRIVATE")

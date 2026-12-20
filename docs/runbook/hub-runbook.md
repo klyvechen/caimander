@@ -56,7 +56,7 @@ devices, no capabilities, a memory and task limit; the appender and admin progra
 Every pull request the hub's App opens carries a content hash in its text. **Before you merge:**
 
 1. Read the hash in the pull request's text.
-2. Look it up in the admin interface: `GET /admin/approval?hash=<hash>` through the tailnet name. It answers from the **off-machine record** only.
+2. Look it up in the admin interface: `GET /admin/approval?hash=<hash>` through the tailnet name. It answers from **the appender's own file** on this machine (the far side is not asked). When it matters, check the same hash against the far side too (`record-verify`, section 7).
 3. Merge **only if** it returns a named maintainer (their numeric id) and the workflow slug and submission number match the pull request, and **no
    `revoke` of that hash comes after the approval**.
 4. If it returns "not found" (no approval, or a chain that does not hold): **do not merge.** Close the pull request, note the number, pause intake
@@ -100,21 +100,35 @@ a line says someone with the web user's rights asked for it, not that a person d
 has no network). Each run sends the whole lines that were not sent yet as one batch of two **new** objects to the add-only target (object storage with
 object lock): `record-<first line>-<last line>.jsonl` and its `.meta.json` (the line numbers, the first and last `seq`, the sha256, **the hash of the
 previous batch's last line** and the hash of this batch's last line). Set it up once: `chgrp hub-ship` and `chmod 0640` on the record file, `/var/lib/hub-appender`
-mode 0711, **then** `chattr +a`; `/etc/hub/ship.env` as in `deploy/hub/env.example`.
+mode 0711, **then** `chattr +a`; `/etc/hub/ship.env` as in `deploy/hub/env.example`. **The first run is by hand**, once, with `--first-run` (the unit never has it):
+as `hub-ship`, with the settings of `ship.env` loaded (`set -a; . /etc/hub/ship.env; set +a`), `python3 -m hub_service.ops ship /var/lib/hub-appender/record.log --state /var/lib/hub-ship/state.json --put-cmd "$HUB_SHIP_PUT" --first-run`;
+then `systemctl enable --now hub-ship.timer`. **A state file that is missing stops the shipper** and tells you at once (`state_missing`): do not recreate it as "nothing sent".
+Make it again from the far side: `python3 -m hub_service.ops record-verify <folder> --resume-state <file>`, copy the file to `/var/lib/hub-ship/state.json`.
 
-**What this does not give, said plainly.** The far side is about a minute behind. **If the host is taken over, the lines of the last minute or so may
-never have been sent**, and whoever holds the host can stop the shipper. What the far side lacks is the end of the record, not its middle; the missing
-lines are found when the heartbeat stops or the alert fires, and by comparing the far side with the file (`--against`). The record proves a write, not the truth
+**What this does not give, said plainly.** The far side is about a minute behind. **If the host is taken over, the far side lacks everything from the moment of the
+takeover on, not only the last minute**: whoever holds the host can stop the shipper, change its state file or send the heartbeat by hand. The heartbeat and the
+alert tell of **faults** (a target that is down, a full disk, a dead timer), not of a takeover. Before the takeover the far side is whole except for the last
+minute or so. Nothing on the VM can show a takeover: the checks that can are made **from outside**, on the restore machine (below). The record proves a write, not the truth
 (section 3 is still the owner's step).
 
 **The put command and a delivery whose answer was lost.** The batch's name is fixed by its line numbers. If a batch was delivered but the state file did not
 get written (a crash, a full disk), the next run sends the same bytes under the same name again, and an object store with object lock refuses to replace
 it, which would stop the shipper for good. So the put command (`deploy/hub/ship-put.sh`) treats "the name is taken by an object with the same sha256" as
 delivered and "taken by other bytes" as a failure. How, per target: **S3-compatible storage**: `HUB_PUT_TRY` is a put with `If-None-Match: *` (a `412` means it exists)
-and `HUB_PUT_SHA_OF` reads the object's stored SHA-256 checksum (upload with `--checksum-algorithm SHA256`) with a head-object call; **an ssh target**:
-`HUB_PUT_TRY` is `ssh <target> 'set -C; cat > "$1"'`-style (refuses an existing file) and `HUB_PUT_SHA_OF` runs `sha256sum` there. A different file under a batch's
+and `HUB_PUT_SHA_OF` reads the object's stored SHA-256 checksum (upload with `--checksum-algorithm SHA256`) with a head-object call; S3 gives that checksum as the
+**base64 text of the 32 raw bytes**, and `ship-put.sh` turns it into hex itself (it also takes 64 hex digits, or `sha256sum`'s `<hash>  <file>`, and says so
+plainly if what it gets is none of these: a wrong format would otherwise make every repeat fail and stop the shipper); **an ssh target**:
+`HUB_PUT_TRY` is `ssh <target> 'set -C; cat > "$1"'`-style (refuses an existing file) and `HUB_PUT_SHA_OF` runs `sha256sum "$1" | cut -d' ' -f1` there. A different file under a batch's
 name is never accepted: the shipper then fails, and after ten minutes of failing in a row the notify message goes out (the heartbeat stops too). The test of
 the checklist (C4) repeats a delivery by hand.
+
+**The chain has no key, so the far side is checked every day from outside.** Someone who holds only the shipper's credential can add a batch of lines that join
+up with the real end (it passes `record-verify` and rebuilds a file that `appender.verify` accepts). The real shipper's next batch then has the same line numbers
+and shows as a gap or an overlap. `deploy/restore/hub-record-check.timer` runs `record-verify` every day on the restore machine and sends the notify message on any
+failure; with `HUB_RECORD_LOCAL_FETCH` it also compares the far side line by line with the appender's own file. (A key on every line, so that the credential alone
+cannot make a line that passes, is another card.) **When the far side and the file disagree, neither is trusted by itself**: stop, keep both, and find out which one holds
+what happened. After a rebuild from the far side, **check every approval and every deletion in the rebuilt record by hand against GitHub and the database** (the
+`approvals` check of section 8 only proves what the record says); do the same for the time after the last line the far side holds.
 
 **Checking the far side** (on the restore machine, with the read credential): fetch the batches into a folder and run
 `python3 -m hub_service.ops record-verify <folder> --against <a copy of the record file>`. It checks that the first batch begins at line 1, that no batch is

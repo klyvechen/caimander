@@ -1,0 +1,18 @@
+[Unit]
+Description=daily check of the record on the far side (runs on the RESTORE MACHINE, never on the hub's VM)
+
+[Service]
+# Same machine and same read credential as the monthly restore trial. See hub-record-check.sh.
+Type=oneshot
+User=hub-restore
+EnvironmentFile=/etc/hub-restore/restore.env
+RuntimeDirectory=hub-record-check
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=no
+PrivateTmp=true
+ExecStart=/usr/local/bin/hub-record-check.sh
+ProtectSystem=strict
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+MemoryMax=512M

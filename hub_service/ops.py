@@ -231,13 +231,31 @@ def _digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def _read_state(path):
+HEX64 = __import__("re").compile(r"[0-9a-f]{64}")
+
+
+def _read_state(path, first_run=False):
+    """The shipper's state: lines sent, the hash of the last one, `pending_last` (the last line of a batch that was started and not written down),
+    and when a run began to fail. **A state file that is missing is an error** (`state_missing`) unless `first_run` says this is the first
+    run: a lost state read as "nothing sent" would send the record again from line 1 under other names and the far side would never join up.
+    A file that cannot be read or does not make sense is `state_unreadable`."""
     try:
         with open(path, encoding="utf-8") as f:
             state = json.load(f)
     except FileNotFoundError:
+        if not first_run:
+            raise OpsError("state_missing")
         state = {}
-    return {"lines": 0, "hash": "0" * 64, "failing_since": None, "alerted_at": None, **state}
+    except (OSError, ValueError):
+        raise OpsError("state_unreadable")
+    merged = {"lines": 0, "hash": "0" * 64, "pending_last": None, "failing_since": None, "alerted_at": None}
+    if not isinstance(state, dict):
+        raise OpsError("state_unreadable")
+    merged.update(state)
+    if (not isinstance(merged["lines"], int) or isinstance(merged["lines"], bool) or merged["lines"] < 0 or not isinstance(merged["hash"], str)
+            or not HEX64.fullmatch(merged["hash"]) or (merged["pending_last"] is not None and not isinstance(merged["pending_last"], int))):
+        raise OpsError("state_unreadable")
+    return merged
 
 
 def _write_state(path, state):
@@ -249,25 +267,69 @@ def _write_state(path, state):
     os.replace(tmp, path)
 
 
-def ship(record_path, state_path, target, now=None, notify=None, alert_after=600, alert_every=1800, heartbeat=None, limit=2000):
+def _stop(state_path, now, notify, code, every):
+    """A condition that needs a person (a record that was cut or changed, a state file that is lost or broken): the owner is told **at once**
+    (and again after `every` seconds; a little file beside the state remembers when, since the state itself may be the broken thing), then
+    `OpsError(code)` is raised and nothing is sent."""
+    marker = state_path + ".stopped"
+    last = None
+    try:
+        with open(marker, encoding="utf-8") as f:
+            last = float(f.read())
+    except (OSError, ValueError):
+        pass
+    if last is not None and last > now:
+        last = None                                          # a time in the future is not to be believed
+    if notify and (last is None or now - last >= every):
+        try:
+            with open(marker, "w", encoding="utf-8") as f:
+                f.write(repr(now))
+        except OSError:
+            pass
+        try:
+            _notify(notify, "the record shipper stopped and nothing is being sent: %s" % code)
+        except OpsError:
+            pass                                             # the unit fails with `code` anyway
+    raise OpsError(code)
+
+
+def ship(record_path, state_path, target, now=None, notify=None, alert_after=600, alert_every=1800, heartbeat=None, limit=2000, first_run=False):
     """Sends the lines of the record that were not sent yet, as one batch, to a target that only adds. A batch is two objects:
     `record-<first line>-<last line>.jsonl` (the lines as they are) and its `.meta.json` (the line numbers, the first and last `seq`, the number
     of lines, the sha256 of the batch, **the hash of the previous batch's last line** and the hash of this batch's last line), so whoever
-    holds the far side can check that the batches follow each other. The state file (line count and last hash) moves on only after both
-    objects were delivered; a repeat of a delivery whose answer was lost finds the same bytes under the same name and counts as delivered.
-    The file is read only: if the last line already sent is not the same any more, the record was changed under us (`record_changed`).
-    Returns the number of lines sent. A failure is remembered; after `alert_after` seconds of failing in a row the notify command runs (and
-    again every `alert_every` seconds), and `OpsError("ship_failed")` is raised. The heartbeat runs after every successful run, also when there was
-    nothing new, so a dead timer is a missing ping."""
+    holds the far side can check that the batches follow each other.
+
+    **The end of a batch is written to the state file before anything is sent** (`pending_last`), and a repeat after a failure or a crash uses the
+    same end even if the record has grown since, so it sends the same names with the same bytes (a repeat of a delivery whose answer was lost
+    counts as delivered) and never a second batch that overlaps the first. The line count and last hash move on only after both objects were
+    delivered. If the state file is missing the run stops (`state_missing`) unless `first_run` is given.
+
+    The record file is read only: if it is shorter than what was sent, or the last line sent is another line now, it was changed under us
+    (`record_changed`): the owner is told at once and nothing is sent. So it is for a state file that is lost or broken. A delivery that fails is
+    remembered; after `alert_after` seconds of failing in a row the notify command runs (and again every `alert_every` seconds) and
+    `OpsError("ship_failed")` is raised. The heartbeat runs after every successful run, also when there was nothing new, so a dead timer is a
+    missing ping. Returns the number of lines sent."""
     now = now if now is not None else datetime.datetime.utcnow().timestamp()
-    state = _read_state(state_path)
-    lines = _whole_lines(record_path)
-    if state["lines"] > len(lines) or (state["lines"] and _digest(lines[state["lines"] - 1]) != state["hash"]):
-        raise OpsError("record_changed")                    # shorter than what was sent, or the last sent line is another line now
-    fresh = lines[state["lines"]:state["lines"] + limit]
+    try:
+        state = _read_state(state_path, first_run)
+    except OpsError as error:
+        _stop(state_path, now, notify, error.code, alert_every)
+    try:
+        lines = _whole_lines(record_path)
+    except OSError as error:
+        _fail(state_path, state, now, notify, alert_after, alert_every)
+        raise OpsError("ship_failed") from error
+    start, pending = state["lines"], state["pending_last"]
+    if start > len(lines) or (start and _digest(lines[start - 1]) != state["hash"]) or (pending is not None and not start < pending <= len(lines)):
+        _stop(state_path, now, notify, "record_changed", alert_every)   # shorter than what was sent, or the last sent line is another line now
+    end = pending if pending is not None else min(len(lines), start + limit)
+    fresh = lines[start:end]
     try:
         if fresh:
-            first, last = state["lines"] + 1, state["lines"] + len(fresh)
+            if pending is None:
+                state["pending_last"] = end
+                _write_state(state_path, state)
+            first, last = start + 1, end
             data = b"".join(raw + b"\n" for raw in fresh)
             seqs = [n for n in map(_seq_of, fresh) if n is not None]
             meta = {"first_line": first, "last_line": last, "lines": len(fresh), "first_seq": seqs[0] if seqs else None,
@@ -276,24 +338,36 @@ def ship(record_path, state_path, target, now=None, notify=None, alert_after=600
             meta_bytes = json.dumps(meta, sort_keys=True).encode()
             target.put(stem + ".jsonl", data, _digest(data))
             target.put(stem + ".meta.json", meta_bytes, _digest(meta_bytes))
-            state.update(lines=last, hash=meta["last_hash"])
-    except OpsError as error:
+            state.update(lines=last, hash=meta["last_hash"], pending_last=None)
+        state.update(failing_since=None, alerted_at=None)
+        _write_state(state_path, state)
+    except (OpsError, OSError) as error:
         _fail(state_path, state, now, notify, alert_after, alert_every)
         raise OpsError("ship_failed") from error
-    state.update(failing_since=None, alerted_at=None)
-    _write_state(state_path, state)
+    try:
+        os.unlink(state_path + ".stopped")
+    except OSError:
+        pass
     if heartbeat and subprocess.run(list(heartbeat), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
         raise OpsError("heartbeat_failed")                  # the batch is delivered and written down: only the ping failed
     return len(fresh)
 
 
 def _fail(state_path, state, now, notify, alert_after, alert_every):
-    """Remembers that a run failed; tells the owner once it has gone on for `alert_after` seconds, and again every `alert_every`."""
+    """Remembers that a run failed; tells the owner once it has gone on for `alert_after` seconds, and again every `alert_every`. Times in the
+    state that lie in the future are not believed (whoever can write the state could push the alert out of reach with them)."""
+    if state["failing_since"] is not None and state["failing_since"] > now:
+        state["failing_since"] = None
+    if state["alerted_at"] is not None and state["alerted_at"] > now:
+        state["alerted_at"] = None
     state["failing_since"] = state["failing_since"] if state["failing_since"] is not None else now
     due = now - state["failing_since"] >= alert_after and (state["alerted_at"] is None or now - state["alerted_at"] >= alert_every)
     if due and notify:
         state["alerted_at"] = now
-    _write_state(state_path, state)
+    try:
+        _write_state(state_path, state)
+    except OSError:
+        pass                                                 # a state that cannot be written must not stop the alert
     if due and notify:
         _notify(notify, "the record has not left the machine for %d minutes" % ((now - state["failing_since"]) // 60))
 
@@ -340,12 +414,17 @@ def verify_batches(folder, out=None):
 
 def compare_with_record(folder, record_path):
     """(whether the far side is a prefix of the appender's file, how many lines the far side is behind). The far side may be behind by what was
-    written since the last delivery (wait a minute and ask again); it must never be ahead of the file or hold another line than the file does."""
-    last_seq, last_hash, count = verify_batches(folder)
+    written since the last delivery (wait a minute and ask again); it must never be ahead of the file or hold another line than the file does.
+    **Every line of the far side is compared with the file's**, not only the last: a line of the file that was changed in the middle shows."""
+    with tempfile.TemporaryDirectory() as tmp:
+        joined_path = os.path.join(tmp, "far.log")
+        verify_batches(folder, joined_path)
+        with open(joined_path, "rb") as f:
+            far = f.read().split(b"\n")[:-1]
     lines = _whole_lines(record_path)
-    if count > len(lines) or _digest(lines[count - 1]) != last_hash:
+    if len(far) > len(lines) or far != lines[:len(far)]:
         return False, 0
-    return True, len(lines) - count
+    return True, len(lines) - len(far)
 
 
 # ---- checks on the deployed host --------------------------------------------------------------------------------------------
@@ -542,11 +621,13 @@ def main(argv=None):
     sh.add_argument("--notify-cmd", type=_cmd)
     sh.add_argument("--heartbeat-cmd", type=_cmd)
     sh.add_argument("--alert-after", type=int, default=600, help="seconds of failing in a row before the owner is told")
+    sh.add_argument("--first-run", action="store_true", help="only the very first run: there is no state file yet (a state file that is missing later stops the shipper)")
     rv = sub.add_parser("record-verify")
     rv.add_argument("folder")
     rv.add_argument("--against", help="the appender's own record file: the far side must be a prefix of it")
     rv.add_argument("--max-behind", type=int, default=0, help="how many lines the far side may be behind (a minute's worth)")
     rv.add_argument("--out", help="write the joined record here (to rebuild the appender's file)")
+    rv.add_argument("--resume-state", help="write a shipper state file that continues after the last batch (when the shipper's own state was lost)")
     a = sub.add_parser("approvals")
     a.add_argument("db")
     a.add_argument("record")
@@ -580,11 +661,14 @@ def main(argv=None):
                 print("DIFFERENT %s expected %s found %s" % (table, expected, found), file=sys.stderr)
             return 1 if differences else 0
         elif args.command == "ship":
-            sent = ship(args.record, args.state, CommandTarget(args.put_cmd), notify=args.notify_cmd, alert_after=args.alert_after, heartbeat=args.heartbeat_cmd)
+            sent = ship(args.record, args.state, CommandTarget(args.put_cmd), notify=args.notify_cmd, alert_after=args.alert_after, heartbeat=args.heartbeat_cmd,
+                        first_run=args.first_run)
             print("sent %d lines" % sent)
         elif args.command == "record-verify":
             last_seq, last_hash, count = verify_batches(args.folder, args.out)
             print("last_seq=%d last_hash=%s lines=%d" % (last_seq, last_hash, count))
+            if args.resume_state:
+                _write_state(args.resume_state, {"lines": count, "hash": last_hash, "pending_last": None, "failing_since": None, "alerted_at": None})
             if args.against:
                 prefix, behind = compare_with_record(args.folder, args.against)
                 if not prefix:
