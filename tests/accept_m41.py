@@ -69,7 +69,8 @@ class Machines:
 
 def env(m):
     return {"HOME": m.HERE, "PATH": BIN + ":" + os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONUNBUFFERED": "1", "QA_MACHINES": m.dir}
+            "PYTHONUNBUFFERED": "1", "QA_MACHINES": m.dir,
+            **({"TZ": os.environ["TZ"]} if "TZ" in os.environ else {})}   # the rows are dated by this process's clock: the program under test must read the same day
 
 
 def setup():
