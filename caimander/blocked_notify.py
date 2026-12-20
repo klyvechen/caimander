@@ -17,6 +17,7 @@ from .i18n import t
 
 STATE = "~/.cache/caimander/blocked-notify.json"
 AGENT = re.compile(r"[a-z0-9_-]{1,64}")
+SHOWN = 32   # a longer name is not written in the notice: it reads as "an agent"
 ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._~-]{1,100}){1,4}")  # no user, no query, no fragment
 MAX_FILE = 512
 GRACE = 180  # seconds an agent may be missing from a scan (a failed listing, a short gap) before it is forgotten
@@ -97,7 +98,8 @@ def check(view, config, now, path=STATE, dry_run=False, mac=notify.send, ntfy=po
             first = state["since"].setdefault(key, now)
             if now - first >= settings.blocked_minutes * 60 and key not in state["sent"] and key not in TOLD:
                 due.append((name, max(settings.blocked_minutes, int((now - first) // 60))))
-        texts = [t("blocked.notify", agent=name, minutes=minutes) for name, minutes in due]
+        texts = [t("blocked.notify", agent=name, minutes=minutes) if len(name) <= SHOWN else t("blocked.notify_anon", minutes=minutes)
+                 for name, minutes in due]
         result = {"events": texts, "sent": False, "channels": [], "reason": ""}
         if not due:
             if not dry_run:

@@ -96,6 +96,19 @@ class MessageTest(Case):
         out = self.check(view(("acme-dev", "blocked")), settings(), NOW + 400)[0]
         self.assertEqual(["acme-dev 等你確認，已 6 分鐘"], out["events"])
 
+    def test_a_long_name_is_written_as_an_agent(self):
+        long33, long32 = "a" * 33, "b" * 32
+        v = view((long33, "blocked"), (long32, "blocked"), ("c" * 64, "blocked"))
+        self.check(v, settings(), NOW)
+        out, mac, _, _ = self.check(v, settings(), NOW + 300)
+        self.assertEqual(sorted(["An agent is waiting for you to confirm, 5 min"] * 2 + [long32 + " is waiting for you to confirm, 5 min"]), sorted(out["events"]))
+        for sent in (json.dumps(out), json.dumps(mac.calls)):   # the long names are in no text (the state file keeps them as keys, as for every name)
+            self.assertNotIn(long33, sent)
+            self.assertNotIn("c" * 64, sent)
+        i18n.set_lang("zh-Hant")
+        self.check(view(("d" * 40, "blocked")), settings(), NOW)
+        self.assertEqual(["一個 agent 等你確認，已 5 分鐘"], self.check(view(("d" * 40, "blocked")), settings(), NOW + 300)[0]["events"])
+
     def test_names_outside_the_rule_are_not_told(self):
         names = ['Acme', 'a"b', "a.b", "a b", "a\\b", "x" * 65, "", "é", "a-dev\n"]
         v = view(*[(n, "blocked") for n in names])
