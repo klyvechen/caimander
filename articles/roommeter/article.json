@@ -78,8 +78,8 @@
     "zh": "隱藏測試通過率，修改後（v2）"
    },
    "note": {
-    "en": "Cumulative after each part: A 60/63, 137/137, 190/190; B 62/63, 137/137, 190/190. Pilot, 1 run each; v2 is the version after ten assertions were relaxed after seeing the results. Source: graderun_v2 results and the git history of each run; method sections 12 and 14. Repo commit: 2cb2378 (final trees, method text, task text, test hashes).",
-    "zh": "每段做完後的累計：A 60/63、137/137、190/190；B 62/63、137/137、190/190。試跑，各 1 次；v2 是看過結果後放寬十項斷言的版本。來源：graderun_v2 結果與各 run 的 git 歷史；方法第 12、14 節。 repo commit：2cb2378（最終程式、方法文件、題目文字、測試雜湊）。"
+    "en": "Cumulative after each part: A 60/63, 137/137, 190/190; B 62/63, 137/137, 190/190. Pilot, 1 run each; v2 is the version after ten assertions were relaxed after seeing the results. Source: graderun_v2 results and the git history of each run; method sections 12 and 14. Repo commit: 3cf5cdb (final trees, method text, task text, test hashes).",
+    "zh": "每段做完後的累計：A 60/63、137/137、190/190；B 62/63、137/137、190/190。試跑，各 1 次；v2 是看過結果後放寬十項斷言的版本。來源：graderun_v2 結果與各 run 的 git 歷史；方法第 12、14 節。 repo commit：3cf5cdb（最終程式、方法文件、題目文字、測試雜湊）。"
    },
    "runs": {
     "A": [
@@ -115,8 +115,8 @@
     "zh": "隱藏測試通過率，最初版本（v1）"
    },
    "note": {
-    "en": "Cumulative: A 56/63, 131/137, 183/190; B 59/63, 133/137, 180/190. Pilot, 1 run each. All v1 failures fall in the ten items of the table below, which were then relaxed. Source: graderun_v1 results and the git history of each run. Repo commit: 2cb2378 (final trees, method text, task text, test hashes).",
-    "zh": "累計：A 56/63、131/137、183/190；B 59/63、133/137、180/190。試跑，各 1 次。v1 的失敗全落在下表十項，之後已放寬。來源：graderun_v1 結果與各 run 的 git 歷史。 repo commit：2cb2378（最終程式、方法文件、題目文字、測試雜湊）。"
+    "en": "Cumulative: A 56/63, 131/137, 183/190; B 59/63, 133/137, 180/190. Pilot, 1 run each. At parts 2 and 3 every v1 failure falls in the ten items of the table below, which were then relaxed; at part 1 a few failures (A 3, B 1) are not in the ten and still fail under v2. Source: graderun_v1 results and the git history of each run. Repo commit: 3cf5cdb (final trees, method text, task text, test hashes).",
+    "zh": "累計：A 56/63、131/137、183/190；B 59/63、133/137、180/190。試跑，各 1 次。第 2、3 段 v1 的失敗全落在下表十項，之後已放寬；第 1 段另有少數失敗（A 3 個、B 1 個）不在十項裡，v2 仍然失敗。來源：graderun_v1 結果與各 run 的 git 歷史。 repo commit：3cf5cdb（最終程式、方法文件、題目文字、測試雜湊）。"
    },
    "runs": {
     "A": [
@@ -151,8 +151,8 @@
     "zh": "回歸數（v2）"
    },
    "note": {
-    "en": "0 for both at every part. Counted from the tree at each part's DONE commit. Pilot, 1 run each. Repo commit: 2cb2378 (final trees, method text, task text, test hashes).",
-    "zh": "兩組每段都是 0。從每段 DONE commit 的樹算。試跑，各 1 次。 repo commit：2cb2378（最終程式、方法文件、題目文字、測試雜湊）。"
+    "en": "0 for both at every part. Counted from the tree at each part's DONE commit. Pilot, 1 run each. Repo commit: 3cf5cdb (final trees, method text, task text, test hashes).",
+    "zh": "兩組每段都是 0。從每段 DONE commit 的樹算。試跑，各 1 次。 repo commit：3cf5cdb（最終程式、方法文件、題目文字、測試雜湊）。"
    },
    "runs": {
     "A": [
@@ -183,8 +183,8 @@
     "zh": "回歸數（v1）"
    },
    "note": {
-    "en": "A 0, 0; B 1, 1 (one test passed at part 1 and failed after part 2). Pilot, 1 run each. Repo commit: 2cb2378 (final trees, method text, task text, test hashes).",
-    "zh": "A 0、0；B 1、1（有一個測試第 1 段過、第 2 段後失敗）。試跑，各 1 次。 repo commit：2cb2378（最終程式、方法文件、題目文字、測試雜湊）。"
+    "en": "A 0, 0; B 1, 1 (one test passed at part 1 and failed after part 2). Pilot, 1 run each. Repo commit: 3cf5cdb (final trees, method text, task text, test hashes).",
+    "zh": "A 0、0；B 1、1（有一個測試第 1 段過、第 2 段後失敗）。試跑，各 1 次。 repo commit：3cf5cdb（最終程式、方法文件、題目文字、測試雜湊）。"
    },
    "runs": {
     "A": [
@@ -215,8 +215,8 @@
     "zh": "盲審問題數（加權）"
    },
    "note": {
-    "en": "Only the final tree is reviewed. A: 38 and 38 (two reviewers). B: 31, 36, 42 (three reviewers; the middle one, 36, is shown; a third was added because 31 and 42 differ by 35% of the smaller). No reviewer found a high-severity problem. Reviewers read the code and the screenshots; nobody ran the program. Fewer is better. Pilot, not main evidence. Source: method section 16. Repo commit: 2cb2378 (final trees, method text, task text, test hashes).",
-    "zh": "只審最後的程式。A：38 與 38（兩位評審）。B：31、36、42（三位；圖上是中位數 36；31 與 42 的差距是較小者的 35%，所以加評第三位）。沒有評審找到高嚴重度問題。評審只讀程式與截圖，沒有人執行程式。越少越好。試跑，不當主要證據。來源：方法第 16 節。 repo commit：2cb2378（最終程式、方法文件、題目文字、測試雜湊）。"
+    "en": "Only the final tree is reviewed. A: 38 and 38 (two reviewers). B: 31, 36, 42 (three reviewers; the middle one, 36, is shown; a third was added because 31 and 42 differ by 35% of the smaller). No reviewer found a high-severity problem. Reviewers read the code and the screenshots; nobody ran the program. Fewer is better. Pilot, not main evidence. Source: method section 16. Repo commit: 3cf5cdb (final trees, method text, task text, test hashes).",
+    "zh": "只審最後的程式。A：38 與 38（兩位評審）。B：31、36、42（三位；圖上是中位數 36；31 與 42 的差距是較小者的 35%，所以加評第三位）。沒有評審找到高嚴重度問題。評審只讀程式與截圖，沒有人執行程式。越少越好。試跑，不當主要證據。來源：方法第 16 節。 repo commit：3cf5cdb（最終程式、方法文件、題目文字、測試雜湊）。"
    },
    "runs": {
     "A": [
@@ -268,15 +268,15 @@
    },
    "concurrent": true,
    "note": {
-    "en": "Cumulative since the common start at 20:45:54. A: 10:31, 18:08, 23:18. B: 5:33, 10:10, 14:02. Source: modification time of the DONEn files in the run folder on the experiment machine. A and B ran at the same time: a reference only. Tokens: not obtained yet; the first batch's run.json files can be read only by the experiment account. Repo commit: 2cb2378 (final trees, method text, task text, test hashes).",
-    "zh": "自共同開始時間 20:45:54 起的累計。A：10:31、18:08、23:18。B：5:33、10:10、14:02。來源：實驗機器上 run 資料夾裡 DONEn 檔的修改時間。A、B 同時執行：只供參考。token：還沒取得；第一批的 run.json 只有實驗帳號讀得到。 repo commit：2cb2378（最終程式、方法文件、題目文字、測試雜湊）。"
+    "en": "Cumulative since the common start at 20:45:54. A: 10:31, 18:08, 23:18. B: 5:33, 10:10, 14:02. Source: modification time of the DONEn files in the run folder on the experiment machine. A and B ran at the same time: a reference only. Tokens: not obtained yet; the first batch's run.json files can be read only by the experiment account. Repo commit: 3cf5cdb (final trees, method text, task text, test hashes).",
+    "zh": "自共同開始時間 20:45:54 起的累計。A：10:31、18:08、23:18。B：5:33、10:10、14:02。來源：實驗機器上 run 資料夾裡 DONEn 檔的修改時間。A、B 同時執行：只供參考。token：還沒取得；第一批的 run.json 只有實驗帳號讀得到。 repo commit：3cf5cdb（最終程式、方法文件、題目文字、測試雜湊）。"
    }
   }
  ],
  "findings": {
   "en": [
    "Both setups delivered all three parts. After we relaxed ten hidden assertions (table below), both scored 190 of 190 with 0 regressions; as first written, A scored 183 of 190 and B 180 of 190 (B with one regression). One run each cannot show a difference between them, and the final pass rate cannot rank them: both are at the ceiling.",
-   "The ten changes came after we saw the first results. Every v1 failure fell in those ten items. An outside reviewer (Fable 5.2, who read only the task text) judged six of them ambiguous and four as an assertion beyond the task text. The table gives the task wording, the old assertion, the new range and the reviewer's reason, so you can judge whether it was fair. The primary measures were fixed after this, so this batch is a pilot and not main evidence.",
+   "The ten changes came after we saw the first results. In the final trees, and at parts 2 and 3, every v1 failure fell in those ten items; at part 1's first delivery A also failed three tests (lockout_release, move_out_mid, session_expiry) and B one (move_out_mid) that are not among the ten, and they still fail under v2. An outside reviewer (Fable 5.2, who read only the task text) judged six of them ambiguous and four as an assertion beyond the task text. The table gives the task wording, the old assertion, the new range and the reviewer's reason, so you can judge whether it was fair. The primary measures were fixed after this, so this batch is a pilot and not main evidence.",
    "Blind review: A 38 (two reviewers, 38 and 38), B 36 (three reviewers, 31, 36, 42). The first two reviewers of B differ by 35% of the smaller count, so the spread between reviewers needs a number of its own. Nobody found a high-severity problem. The reviewers saw the code and the screenshots, not the program running.",
    "B was faster on the clock (14:02 against 23:18), but the two ran together on a busy machine, so it is a reference only. Tokens: not obtained.",
    "Set against the predictions written before any result (2026-12-19T20:59:51+08:00): 1 (pass rate C above B about A): cannot be tested, C has no valid run and A and B tie at the ceiling. 2 (tokens): not obtained. 3 (regressions: C fewest, A most): A had 0 and B had 1 as first written, 0 and 0 after the change, so A did not have the most. 4 (blind review fewest for C): C has no run; A 38, B 36. 5 (interface score C clearly higher): not worked out. 6 (what could prove it wrong): B was faster and not worse here; one run says little.",
@@ -284,7 +284,7 @@
   ],
   "zh": [
    "兩組都交了三段。我們放寬十項隱藏斷言（見下表）之後，兩組都是 190／190、回歸 0；最初的 v1 版本 A 是 183／190、B 是 180／190（B 有 1 個回歸）。各一次，看不出兩組的差別；最終通過率也排不出名次：兩組都碰到天花板。",
-   "這十項修改是看過第一批結果之後才做的，v1 的失敗全落在這十項裡。外部審查者（Fable 5.2，只讀題目文字）判定其中六項題目含糊、四項斷言超出題目。下表列出題目原文、舊斷言、新的接受範圍與審查者的理由，請讀者自行判斷合不合理。主要指標是在這之後才定的，所以這一批是試跑，不當主要證據。",
+   "這十項修改是看過第一批結果之後才做的，最終程式與第 2、3 段，v1 的失敗全落在這十項裡；第 1 段第一次交付時，A 另有三個失敗（lockout_release、move_out_mid、session_expiry）、B 另有一個（move_out_mid）不在十項裡，v2 仍然失敗。外部審查者（Fable 5.2，只讀題目文字）判定其中六項題目含糊、四項斷言超出題目。下表列出題目原文、舊斷言、新的接受範圍與審查者的理由，請讀者自行判斷合不合理。主要指標是在這之後才定的，所以這一批是試跑，不當主要證據。",
    "盲審：A 38（兩位評審，38 與 38）、B 36（三位評審，31、36、42）。B 前兩位評審的差距是較小者的 35%，所以評審之間的離散也要有自己的數字。沒有人找到高嚴重度問題。評審看到的是程式碼與截圖，沒有看到程式在跑。",
    "B 的時鐘時間較短（14:02 對 23:18），但兩者在忙碌的機器上同時跑，只供參考。token：還沒取得。",
    "對照事先登記的預測（2026-12-19T20:59:51+08:00，早於任何結果）：1（通過率 C 高於 B 約等於 A）：無法檢驗，C 沒有有效的執行，A、B 都在天花板。2（token）：未取得。3（回歸：C 最少、A 最多）：最初 A 是 0、B 是 1，修改後兩者都是 0，所以 A 不是最多。4（盲審問題 C 最少）：C 沒有執行；A 38、B 36。5（介面分 C 明顯較高）：沒有算。6（可能被推翻的情況）：這次 B 比較快、也沒有比較差；一次執行能說的很少。",
