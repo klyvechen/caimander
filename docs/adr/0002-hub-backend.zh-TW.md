@@ -186,6 +186,14 @@
 - **worker 可以重複執行。** 開 pull request 以投稿 id 加雜湊為鍵：建立分支或 pull request 前先找有沒有現成的，所以重試、當機或還原備份，都不會開出第二個。
 - **PR 狀態由 worker 輪詢**（只對外連線，每幾分鐘一次）；沒有 webhook，也沒有給 GitHub 連入的端點。
 
+**8.1 跨帳號的 pull request：文件寫了什麼、沒寫什麼（2026-12-20 查證）。** 目前設計用同一個 App 在兩個帳號的兩個儲存庫上動作（機器人的 fork 與本儲存庫）。讀過的頁面：[Create a pull request](https://docs.github.com/en/rest/pulls/pulls)、[Create a reference](https://docs.github.com/en/rest/git/refs)、[Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps)。
+- **頁面確認的。** 建立 PR 需要接收它的儲存庫的 **Pull requests: write** 權限，頁面寫：「要在公開儲存庫開啟或更新 PR，你必須對 head（來源分支）有寫入權」（跨儲存庫時 `head` 寫成 `username:branch`）。
+- **頁面沒寫的（手動試過之前不可倚賴）。** (a) 裝在**本儲存庫**、對 fork 分支沒有寫入權的安裝權杖，能不能開從該 fork 來的 PR：上面那句話暗示開 PR 的人要有 head 的寫入權，而開 PR 的權杖（裝在本儲存庫、範圍只有本儲存庫）沒有；目前設計用**第二個**權杖（fork 的 contents write）處理分支、第一個開 PR，所以可能被拒（403 或 422）。(b) 在 fork 建 ref 時 `sha` 只存在上游，會不會成功（fork 共用物件庫，相信可以，但頁面只寫「此 ref 的 SHA1」並列出 422「驗證失敗」）。(c) 沒有 `workflows` 權限的 App 能不能建一個檔案裡含上游 `.github/workflows` 的分支：權限頁把「建立 ref」與「建立或更新檔案內容」列在 Workflows 權限（write，另有附加條件）的表裡，沒有更多說明。我們自己只寫 `workflows/<id>/` 底下，不碰 `.github/`。
+- **結論。** 目前設計**文件並未證實**，第 5 步的手動測試必須照 (a)、(b)、(c) 用真帳號試，再加「fork 關閉 Actions」。在那之前不宣稱它可行。
+- **替代方案 A（建議）：不用 fork。** App **只裝在本儲存庫**，權限 contents write 與 pull requests write；worker 把分支 `hub/<id>-<hash>` 推在**本儲存庫**，開一般的同儲存庫 PR。用儲存庫 **ruleset** 限制 App 只能寫 `hub/*` 分支（碰不到 `main` 或其他 ref；`main` 要 PR 加維護者審核，App 不在繞過名單）。金鑰模型：一個帳號、一個安裝、一組權限（兩項都在同一個儲存庫），沒有第二個權杖、沒有 fork 用的機器人帳號。代價：App 的金鑰從此能在本儲存庫寫分支（內容只能在 `hub/*`、寫不到 `main`），而同儲存庫分支上的 CI 預設拿得到儲存庫的 secrets 與寫入權杖，所以檢查工作流程必須**沒有 secrets、`permissions: contents: read`**，並跑基底分支的程式碼（第 8 節本來就這樣要求）。
+- **替代方案 B：機器人的 fine-grained PAT。** 機器人帳號擁有 fork，權杖有 fork 的 contents write 與本儲存庫的 pull requests write。fine-grained 權杖的文件說一個權杖只有**一個資源擁有者**，所以一個權杖蓋不到機器人的 fork 和組織的儲存庫；要兩個權杖或用 classic 權杖，而 classic 權杖的範圍寬得多。還要手動輪替（沒有金鑰檔，是會過期的祕密）。不建議。
+- **建議。** 採方案 A：它讓 (a) 到 (c) 的問題整個消失，省掉第二個帳號與 fork 的 Actions 設定，權限集合小且可檢查。代價是本儲存庫上一個由 ruleset 限制的寫入權限，風險小於一個沒人跑過的跨帳號設計。如果手動測試顯示 fork 設計可行，可以維持現狀；使用者選定之前，程式碼保留 `HUB_FORK` 與兩個權杖的模型。
+
 **密鑰。**
 - OAuth client secret、App 私鑰、備份金鑰和加鑰雜湊的金鑰，放在主機的密鑰儲存處，或只有需要它的服務使用者可讀的檔案，**絕不進儲存庫**（push 前檢查本來就會拒絕長得像密鑰的字串）。定期輪替，一有懷疑就立刻輪替，**但加鑰雜湊的金鑰例外**：輪替會讓舊的封鎖與刪除雜湊比對不到，所以不輪替；它若外洩，那些雜湊可以拿已知的數字 id 去比對（id 是很小的數字），聲明把這視為假名化的限制（第 9 節）。若非換不可，只有在還握有舊金鑰時，才能用機器外的副本重算舊名單。
 

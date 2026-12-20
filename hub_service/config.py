@@ -119,12 +119,15 @@ class WorkerConfig:
 class AppConfig:
     """The GitHub App's settings for the pull-request job: the API address, the App's number, the path of the key file (only the
     worker's settings hold it), the repository, the bot account's fork, the branch the pull request is for."""
-    def __init__(self, api_url, app_id, key_file, repo, fork, base_branch, appender_socket=None):
+    def __init__(self, api_url, app_id, key_file, repo, fork, base_branch, appender_socket=None, bot_user_id=0, id_hash_key=None, openssl="/usr/bin/openssl"):
         self.api_url, self.app_id, self.key_file, self.repo, self.fork, self.base_branch = api_url, app_id, key_file, repo, fork, base_branch
         self.appender_socket = appender_socket          # where a `revoke` is sent when the worker stops an approval (SPEC 16.13)
+        self.bot_user_id = bot_user_id                  # the numeric id of the bot account: a pull request is ours only when it is by this id
+        self.id_hash_key = id_hash_key                  # to tell whether a submitter is blocked
+        self.openssl = openssl                          # the signing tool, by its absolute path
 
 
-APP_NAMES = ("HUB_APP_ID", "HUB_APP_KEY_FILE", "HUB_REPO", "HUB_FORK")
+APP_NAMES = ("HUB_APP_ID", "HUB_APP_KEY_FILE", "HUB_REPO", "HUB_FORK", "HUB_BOT_USER_ID")
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}")
 
@@ -151,15 +154,24 @@ def _load_app(env):
     if not os.path.isabs(key_file):
         raise ConfigError("svc.config_path", "HUB_APP_KEY_FILE")
     for name in ("HUB_REPO", "HUB_FORK"):
-        if not REPO.fullmatch(env[name]):
+        if not REPO.fullmatch(env[name]) or any(part in (".", "..") for part in env[name].split("/")):
             raise ConfigError("svc.config_repo", name)
+    bot = env["HUB_BOT_USER_ID"]
+    if not bot.isascii() or not bot.isdigit() or not 0 < int(bot) < 10 ** 12:
+        raise ConfigError("svc.config_number", "HUB_BOT_USER_ID")
+    id_key = env.get("HUB_ID_HASH_KEY", "")
+    if len(id_key) < 32:
+        raise ConfigError("svc.config_key", "HUB_ID_HASH_KEY")          # without it nobody can be told to be blocked: the job does not start
+    openssl = env.get("HUB_OPENSSL") or "/usr/bin/openssl"
+    if not os.path.isabs(openssl):
+        raise ConfigError("svc.config_path", "HUB_OPENSSL")
     if env["HUB_REPO"].split("/")[0].lower() == env["HUB_FORK"].split("/")[0].lower():
         raise ConfigError("svc.config_repo", "HUB_FORK")           # the fork belongs to the bot account, never to the repository's owner
     branch = env.get("HUB_BASE_BRANCH") or "main"
     if not BRANCH.fullmatch(branch):
         raise ConfigError("svc.config_repo", "HUB_BASE_BRANCH")
     return AppConfig(_address("HUB_GITHUB_API_URL", env.get("HUB_GITHUB_API_URL") or "https://api.github.com"), int(app_id), key_file,
-                     env["HUB_REPO"], env["HUB_FORK"], branch, _socket(env))
+                     env["HUB_REPO"], env["HUB_FORK"], branch, _socket(env), int(bot), id_key, openssl)
 
 
 def load_worker(env):

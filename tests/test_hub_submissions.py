@@ -148,7 +148,7 @@ class DraftTest(SubBase):
     def test_a_draft_is_made_with_the_fixed_fields_and_the_hash_of_the_bytes_that_were_stored(self):
         reply = self.call("POST", "/api/submissions", 1001, {"workflow": workflow()})
         self.assertEqual(201, reply.status)
-        self.assertEqual({"id", "workflow_id", "state", "content_hash", "created", "updated", "licence_at", "notice_version", "problems"}, set(reply.data))
+        self.assertEqual({"id", "workflow_id", "state", "content_hash", "created", "updated", "licence_at", "notice_version", "problems", "close_reason"}, set(reply.data))
         self.assertEqual(("draft", "demo-flow-1", []), (reply.data["state"], reply.data["workflow_id"], reply.data["problems"]))
         row = self.row(reply.data["id"])
         self.assertEqual(hashlib.sha256(row["workflow"]).hexdigest(), reply.data["content_hash"])
@@ -304,7 +304,7 @@ class OwnershipTest(SubBase):
         sid = self.create()
         mine = self.call("GET", "/api/submissions/%d" % sid, 1001)
         self.assertEqual(200, mine.status)
-        self.assertEqual({"id", "workflow_id", "state", "content_hash", "created", "updated", "licence_at", "notice_version", "problems", "return_reason"}, set(mine.data))
+        self.assertEqual({"id", "workflow_id", "state", "content_hash", "created", "updated", "licence_at", "notice_version", "problems", "close_reason", "return_reason"}, set(mine.data))
         listed = self.call("GET", "/api/submissions", 1001).data["submissions"]
         self.assertEqual([sid], [s["id"] for s in listed])
         self.assertNotIn("problems", listed[0])
