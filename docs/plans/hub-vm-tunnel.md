@@ -1,51 +1,94 @@
-# Hub host plan: the VM and the Tunnel (for the owner's go-ahead)
+# Hub host plan: the VM and the Tunnel
 
-Status: **a plan, nothing is built.** ADR 0002 section 13 item 1 decided the host (the owner's home machine, in its own VM, with a small VPS as
-the fallback) on seven conditions; the CEO's go-ahead is needed before the VM or the Tunnel is made. This page says what would be built, what
-each step touches, what it costs, what can go wrong and how to back out. It answers none of the open questions of section 13.
+Status: **reviewed and agreed by the CEO (2026-12-20); nothing is built.** ADR 0002 section 13 item 1 decided the host (the owner's existing
+home machine, in its own VM, with a small VPS as the fallback) on seven conditions. This page says what would be built, what each step touches,
+what it costs, what can go wrong and how to back out, and **the decisions that came with the review** (section 6). It answers none of the open
+questions of section 13 of the ADR. A Traditional Chinese twin is `hub-vm-tunnel.zh-TW.md`.
 
-## 1. What gets built, in order
+## 1. What gets built, in order, and what each step waits for
 
-| # | Step | Touches | Needs |
+| # | Step | Touches | Waits for |
 |---|---|---|---|
-| 0 | Agree the **reboot and maintenance windows** with whoever runs the host (condition 7); write them in the runbook | nothing yet | the host's operator |
-| 1 | Make the VM: 2 cores, 2 GB memory, a disk of a fixed size (for example 20 GB), no shared folders, no clipboard or device pass-through, no access to the Docker socket | the host: one VM | the CEO's go-ahead |
-| 2 | Put the VM on its **own NAT network**; on the host, a firewall rule set that drops traffic from the VM to every private range and to the host's own addresses; inside the VM, `deploy/hub/nftables-vm.conf` (out only to Cloudflare, GitHub, the record machine, the tailnet and one resolver) | the host's firewall, the VM | step 1 |
-| 3 | Install the VM's system: the OS's long-term release, automatic security updates, the three system users plus the admin and backup users, `sshd` on the tailnet address only (`deploy/hub/sshd-hub.conf`), the tailnet client | the VM | step 2 |
-| 4 | Domain and **its own Cloudflare Tunnel** (`deploy/hub/cloudflared.yml`): the Tunnel is an outgoing connection from the VM, no port is opened on the home router | the domain's DNS, one Tunnel | the CEO's go-ahead, the domain decision |
+| 0 | Agree the **reboot and maintenance windows** (condition 7; section 6, decision 2); write them in the runbook | nothing yet | the owner's "go" to work on the existing host |
+| 1 | Make the VM: 2 cores, 2 GB memory, a disk of a fixed size (for example 20 GB), no shared folders, no clipboard or device pass-through, no access to the Docker socket (section 6, decision 4) | the host: one VM | the owner's "go" to work on the existing host |
+| 2 | Put the VM on its **own NAT network**; on the host, firewall rules that drop traffic from the VM to every private range, to the host's own addresses and to the tailnet except what section 3 says; inside the VM, `deploy/hub/nftables-vm.conf` (out only to Cloudflare, GitHub, the record target and one resolver) | the host's firewall, the VM | the owner's "go" to work on the existing host |
+| 3 | Install the VM's system: the OS's long-term release, automatic security updates, the three system users plus the admin and backup users, `sshd` on the tailnet address only (`deploy/hub/sshd-hub.conf`), the tailnet client with its tag | the VM | the owner's "go" to work on the existing host |
+| 4 | Domain and **its own Cloudflare Tunnel** (`deploy/hub/cloudflared.yml`): the Tunnel is an outgoing connection from the VM, no port is opened on the home router | the domain's DNS, one Tunnel | **the domain `caimander.com` is bought** |
 | 5 | The program files and settings: `deploy/hub/*.service`, `env.example` filled with values made **on the VM** (no secret travels through the repository or a chat), the nginx proxy, the append-only record file (`chattr +a`) | the VM | steps 3 and 4 |
-| 6 | The off-machine record and the backup target on **another machine**, with a credential that can only add files; the restore credential lives on a third place | the record machine | its owner |
-| 7 | Run the checks of `docs/runbook/launch-checklist.md` and the drills of `docs/runbook/drills.md`; keep the results in the checklist | the VM | everything above |
+| 6 | The off-machine record and the backup target (section 6, decision 3), with a credential that can only add; the read credential lives with the owner | the cloud storage | the owner's agreement to the cost |
+| 7 | Run the checks of `docs/runbook/launch-checklist.md` and the drills F1 to F5 of `docs/runbook/drills.md`; keep the results in the checklist | the VM | everything above |
 
-The service listens on no public address until step 7 is complete (plan rule 7); before that the Tunnel can stay unconfigured or point at a
-page that says "not open".
+**Opening to the public** waits for step 7 **and** drills F1 to F5 to pass (and, as the checklist says, the test with a real account). Until then
+the service listens on no public address (plan rule 7); the Tunnel stays unconfigured or points at a page that says "not open".
 
 ## 2. What the existing services on the host can feel
 
 - **Resources**: the VM is capped (2 cores, 2 GB, a fixed disk). A flood against the hub can fill those and no more. The host's own memory pressure
   is watched while the VM runs for the first week.
-- **Network**: the VM cannot open a connection to the home network or to the host (step 2); the check script tries a neighbour service, the host and
-  a private address from inside the VM and the checklist records that each fails.
-- **Reboots**: the VM stops when the host stops. Its start order (appender, web and admin, worker last) is in the unit files; after an unplanned
-  host reboot the hub comes back on its own, the worker finds its pull requests again by branch name (SPEC 16.17).
+- **Network**: the VM cannot open a connection to the home network, to the host or to a tailnet node (sections 3 and 4); the check script tries a
+  neighbour service, the host, a private address and a tailnet host from inside the VM and the checklist records that each fails.
+- **Reboots**: the VM stops when the host stops. Its start order (appender, web and admin, worker last) is in the unit files and `virsh autostart`
+  starts it with the host; after an unplanned host reboot the hub comes back on its own and the worker finds its pull requests again by branch
+  name (SPEC 16.17). **An unplanned reboot is reported to the host's operator's product manager at once** (decision 2).
 - **What it does not remove**: sharing hardware stays a **residual risk** (ADR section 13): a flaw in the hypervisor would reach the host. That is
   why the fallback is a small separate VPS, and why nothing of the host's other services is reachable by name or path from the VM.
 
-## 3. Cost and effort
+## 3. Containers and the VM firewall share one host (added at review)
 
-Cloudflare Tunnel and the tailnet: no charge at this size. The domain: a yearly fee. The record machine and the backup target: whatever the owner
-already has, or a small object store (a few cents a month for a database of this size). Effort: about one day for steps 1 to 6 once the host's
-operator and the domain are settled, then the checks and drills (step 7) of about two days; the real-account manual test of
-`docs/plans/hub-github-manual-test.md` is a separate gate that has **not** been run yet.
+Docker and libvirt both write firewall rules, and each can undo the other's. So:
 
-## 4. Backing out
+- The VM's rules go in the **`DOCKER-USER` chain** (which Docker leaves alone) or in an nftables chain with the right priority and hook, never in a
+  table Docker rewrites. The rule set is written once, in a file in this repository (`deploy/hub/`), not typed by hand.
+- **Before any firewall change**, save the whole state: `iptables-save > <dated file>` and `nft list ruleset > <dated file>`. The change has a
+  **one-command undo** that loads those two files back, written before the change is made and tested once on a quiet moment.
+- **After every step of 1 to 3, the existing services' health is checked** (their own health checks, and a look at what is listening); a step that
+  makes any of them unhealthy is undone with the one command before the next step starts.
+
+## 4. The tailnet must not be a way round the isolation (added at review)
+
+A VM that joins the tailnet could reach every node on it and so skip the separation from the home network. Rules:
+
+- The tailnet's access rules give the VM **a tag**. They allow **only the owner's devices to connect to the VM**, and only to **port 22 and the admin
+  interface**. **Every connection the VM starts to any tailnet node is refused.** If the off-machine record target is itself a tailnet node, the rules
+  open **that one port** from the VM to that one node and nothing else.
+- The VM's own firewall repeats it (`deploy/hub/nftables-vm.conf` has no outgoing rule for the tailnet interface except that one case).
+- **The check script gains the test**: from inside the VM, a connection to a host on the tailnet **must fail**
+  (`hub_service.ops.unreachable` with a tailnet address); the launch checklist (A5) records the result.
+
+## 5. DNS (added at review)
+
+The VM asks **one resolver only** (named in `nftables-vm.conf`; any other port 53 or DNS-over-TLS traffic is dropped). The **host's own
+home-network DNS is blocked** for the VM, so the VM cannot learn the names of the neighbours. The check from inside the VM: a lookup that goes to the
+home resolver, and a lookup of a neighbour's name, fail.
+
+## 6. Decisions of the review (CEO, 2026-12-20)
+
+1. **Gates.** Steps 0 to 3 start only when the owner says the existing host may be worked on. Step 4 waits for the purchase of `caimander.com`.
+   Opening to the public waits for step 7 and drills F1 to F5 to pass.
+2. **Who operates, and when.** The host is operated by the CI/CD role. The windows are agreed between the product manager of the service whose release
+   batches run on the host and the owner. **Suggested: weekdays 03:00 to 05:00**, which avoids the batches at 00:00, 08:00 and 16:00. A reboot outside
+   the window is reported to that product manager. A graphics-driver upgrade that needs a reboot is **scheduled in the same window**, never on its own.
+3. **The off-machine record and the backup.** Cloud object storage (Cloudflare R2 or Backblaze B2), with a key that can **only add**, and **object lock
+   turned on** so an object cannot be deleted or overwritten until its retention ends. The **read and restore key is held only by the owner**, in the
+   owner's password manager, never on the hub's VM. **The cost needs the owner's agreement.** If the owner does not agree, the fallback is
+   the owner's second machine as the record target plus an **offline backup**.
+4. **VM technology.** KVM with libvirt (qemu). The VM is set to start with the host (`virsh autostart`). Before step 1, `kvm-ok` (or the equivalent)
+   must say the host can run KVM, and the result is written in the checklist.
+
+## 7. Cost and effort
+
+Cloudflare Tunnel and the tailnet: no charge at this size. The domain: a yearly fee. The object storage: a few cents a month for a database of this
+size, plus the object-lock retention (a retention of 35 days is suggested; the owner decides). Effort: about one day for steps 1 to 6 once the gates
+of section 1 open, then the checks and drills (step 7) of about two days; the real-account test of `docs/plans/hub-github-manual-test.md` is a separate
+gate that has **not** been run yet.
+
+## 8. Backing out
 
 Every step is undone by itself: stop and delete the VM (its disk holds the only copy of the database, so the latest backup is checked first), delete
-the Tunnel and its DNS record, remove the host firewall rules. Nothing on the host's other services was changed, so nothing there needs undoing.
+the Tunnel and its DNS record, remove the host firewall rules by the one-command undo of section 3. Nothing on the host's other services was changed,
+so nothing there needs undoing.
 
-## 5. Decisions for the CEO before step 1
+## 9. Still the owner's to decide
 
-1. Go-ahead to make the VM and the Tunnel (steps 1, 2 and 4).
-2. Who runs the host and agrees the windows (step 0).
-3. Which machine holds the off-machine record and the backup (step 6), and who holds its read credential.
-4. The VM technology of the host (it depends on the host's system); the requirements above do not change with it.
+The go for steps 0 to 3; the purchase of the domain; the cost of the object storage and the retention; the windows (with the product manager). None of
+these is decided by the developer.
