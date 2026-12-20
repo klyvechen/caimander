@@ -13,7 +13,7 @@ from . import auth, db, log
 
 MAX_BODY = 128 * 1024
 # The error codes and their statuses. A message never carries text from the request.
-ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_origin": 403, "bad_csrf": 403, "not_found": 404,
+ERRORS = {"bad_json": 400, "confirm_required": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_origin": 403, "bad_csrf": 403, "not_found": 404,
           "method_not_allowed": 405, "length_required": 411, "too_large": 413, "unsupported_media_type": 415, "internal": 500,
           "not_configured": 503, "roles_stale": 503, "forbidden": 403, "reauth_required": 401,
           "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
@@ -44,8 +44,9 @@ class Raw:
 class Route:
     """A route is **protected unless it is registered with `protected=False`**: it needs a live session, and every method but
     GET and HEAD also needs the CSRF token and the right Origin. Forgetting to say anything is the safe case."""
-    def __init__(self, handler, protected=True, refusal=None):
+    def __init__(self, handler, protected=True, refusal=None, allow_blocked=False):
         self.handler, self.protected, self.refusal = handler, protected, refusal
+        self.allow_blocked = allow_blocked      # a blocked person may still use it (their own export and deletion, SPEC 16.19)
 
 
 class Context:
@@ -54,6 +55,7 @@ class Context:
         self.user_id, self.session_token, self.session_hash, self.headers, self._db = None, None, None, [], None
         self.charged = None             # the rate rule the intake guard counted in the open transaction (see submissions.counted)
         self.route_args = ()            # what the `{name}` parts of the route matched, in order
+        self.allow_blocked = False      # set from the route before the guard runs
         self.operator = None            # the admin program's caller (a number), never a user
 
     @property
@@ -172,7 +174,7 @@ def _guard(ctx, method):
         raise Reject("unauthorized")
     from . import blocks
     github_id = ctx.db.execute("SELECT github_id FROM users WHERE id = ?", (row["user_id"],)).fetchone()["github_id"]
-    if blocks.is_blocked(ctx.db, ctx.config.id_hash_key, github_id):          # a block ends the sessions made before it, too
+    if blocks.is_blocked(ctx.db, ctx.config.id_hash_key, github_id) and not ctx.allow_blocked:     # a block ends the sessions made before it, too
         auth.end_all(ctx.db, row["user_id"])
         raise Reject("unauthorized")
     ctx.user_id, ctx.session_token, ctx.session_hash = row["user_id"], token, row["token_hash"]
@@ -225,6 +227,7 @@ def make_app(config, routes=None, clock=time.time, guard=None):
                 protected = chosen.protected is not False       # a route is open only when it says so
                 ctx = Context(config, request_id, None, environ, int(clock()))
                 ctx.route_args = args
+                ctx.allow_blocked = chosen.allow_blocked
                 try:
                     if protected:
                         try:

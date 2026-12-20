@@ -112,9 +112,16 @@ MAX_INTERVAL = 600              # a copy is believed 15 minutes (roles.MAX_AGE):
 
 
 class WorkerConfig:
-    def __init__(self, db_path, maintainers_url, interval, app=None, workflows_dir=None):
+    def __init__(self, db_path, maintainers_url, interval, app=None, workflows_dir=None, purge=None):
         self.db_path, self.maintainers_url, self.interval, self.app = db_path, maintainers_url, interval, app
+        self.purge = purge                          # PurgeConfig: what the deletion of inactive accounts needs (SPEC 16.19), or None
         self.workflows_dir = workflows_dir          # the `workflows/` folder the pages are built from; the search index is built from it
+
+
+class PurgeConfig:
+    """The two settings the worker's deletion of inactive accounts needs: the key of the id hashes and the appender's socket."""
+    def __init__(self, id_hash_key, appender_socket):
+        self.id_hash_key, self.appender_socket = id_hash_key, appender_socket
 
 
 class AppConfig:
@@ -190,7 +197,12 @@ def load_worker(env):
     folder = env.get("HUB_WORKFLOWS_DIR", "")
     if folder and not os.path.isabs(folder):
         raise ConfigError("svc.config_path", "HUB_WORKFLOWS_DIR")
-    return WorkerConfig(path, url, int(every), _load_app(env), folder or None)
+    purge = None
+    if env.get("HUB_ID_HASH_KEY"):                       # with it (and the appender's socket) the worker deletes accounts inactive for 24 months
+        if len(env["HUB_ID_HASH_KEY"]) < 32:
+            raise ConfigError("svc.config_key", "HUB_ID_HASH_KEY")
+        purge = PurgeConfig(env["HUB_ID_HASH_KEY"], _socket(env))
+    return WorkerConfig(path, url, int(every), _load_app(env), folder or None, purge)
 
 
 KINDS = ("approval", "deletion", "block", "unblock", "revoke")

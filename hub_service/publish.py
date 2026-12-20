@@ -299,7 +299,7 @@ def publish_one(conn, cfg, api, tok, sid, now):
     number, branch = open_pull_request(cfg, api, tok[0], tok[1], sid, workflow_id, raw, digest)
     with db.immediate(conn):
         row = conn.execute("SELECT * FROM submissions WHERE id = ?", (sid,)).fetchone()
-        if row["state"] == "approved" and submissions.approved_hash(conn, sid) == digest:
+        if row is not None and row["state"] == "approved" and submissions.approved_hash(conn, sid) == digest:
             submissions.move(conn, row, "pr_open", now)
             conn.execute("UPDATE submissions SET pr_number = ?, pr_branch = ?, pr_fail = 0, pr_retry = 0, pr_next = NULL WHERE id = ?", (number, branch, sid))
             audit.write(conn, now, "system", "pr_open", "submission:%d" % sid)
@@ -398,6 +398,20 @@ def follow_one(conn, cfg, api, tok, row, pull, now):
 def reconcile(conn, cfg, api, tok, now):
     """One look at the bot's open pull requests (one list) against the submissions that are `pr_open`: each submission is followed;
     an open pull request of the bot that no submission has is closed and its branch deleted. Returns how many submissions ended."""
+    was_due = conn.execute("SELECT due FROM stray_check").fetchone()[0] == 1
+    conn.execute("UPDATE stray_check SET due = 0")        # cleared first: a deletion during this look sets it again, and it is not lost
+    try:
+        done, complete = _reconcile(conn, cfg, api, tok, now)
+    except BaseException:
+        if was_due:
+            conn.execute("UPDATE stray_check SET due = 1")         # not finished: the next round looks again
+        raise
+    if was_due and not complete:
+        conn.execute("UPDATE stray_check SET due = 1")             # a partial list proves nothing about strays: look again
+    return done
+
+
+def _reconcile(conn, cfg, api, tok, now):
     fork_token, repo_token = tok
     listed, complete = _pages(api, "/repos/%s/pulls?state=open" % cfg.repo, repo_token)
     ours = {p["number"]: p for p in listed if isinstance(p, dict) and (p.get("user") or {}).get("id") == cfg.bot_user_id}
@@ -414,7 +428,7 @@ def reconcile(conn, cfg, api, tok, now):
             if number not in known and HUB_BRANCH.fullmatch(str((pull.get("head") or {}).get("ref", ""))):
                 close_pull(cfg, api, repo_token, number)
                 delete_branch(cfg, api, fork_token, pull["head"]["ref"])
-    return done
+    return done, complete
 
 
 def run_once(conn, cfg, now, api=None, poll=True):
@@ -423,7 +437,8 @@ def run_once(conn, cfg, now, api=None, poll=True):
     api = api or Api(cfg.api_url)
     waiting = [r["id"] for r in conn.execute("SELECT id FROM submissions WHERE state = 'approved' AND (pr_next IS NULL OR pr_next <= ?) ORDER BY id LIMIT 20", (clock.iso(now),))]
     has_open = conn.execute("SELECT 1 FROM submissions WHERE state = 'pr_open' LIMIT 1").fetchone() is not None
-    if not waiting and not (poll and has_open):
+    stray = conn.execute("SELECT due FROM stray_check").fetchone()[0] == 1
+    if not waiting and not (poll and (has_open or stray)):
         return 0
     tok = tokens(cfg, api, now)
     done = 0

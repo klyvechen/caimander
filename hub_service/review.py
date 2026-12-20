@@ -143,7 +143,7 @@ def approve(ctx, sid):
             submissions.move(ctx.db, row, "closed", ctx.now)            # the account was blocked after it submitted: nothing is approved
             audit.write(ctx.db, ctx.now, "system", "closed", "submission:%d" % row["id"])
             return 200, {"id": row["id"], "state": "closed"}
-        if github_id in json.loads(row["confirmed_by"]):
+        if blocks.id_hash(ctx.config.id_hash_key, github_id) in json.loads(row["confirmed_by"]):      # a keyed hash, so deleting an account does not undo it
             raise Reject("same_person")                     # confirming and approving are two people
         if body["content_hash"] != row["content_hash"]:
             raise Reject("stale_hash")                      # the person approves what they saw, not what is there now
@@ -212,8 +212,9 @@ def confirm(ctx, sid):
         if claimed[index].lower() == me.lower():
             raise Reject("same_person")                     # nobody confirms themselves
         by = json.loads(row["confirmed_by"])
-        if github_id not in by:
-            by.append(github_id)
+        who = blocks.id_hash(ctx.config.id_hash_key, github_id)       # the keyed hash of the number (the one of the block list), never the number
+        if who not in by:
+            by.append(who)
         if claimed[index] not in confirmed:
             confirmed.append(claimed[index])
         data = _data(row)
