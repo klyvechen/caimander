@@ -301,7 +301,7 @@ Written at **2026-12-19T22:06:54+08:00**.
 
 - **The first batch (A-1, B-1; C-1 is void) is a pilot.** The primary measures of section 13 were chosen after the first batch was seen, so **the main conclusions use only the runs from the second batch on**. The numbers of the pilot are listed, but they are **not the main evidence**.
 - **Every one of the ten changes of section 12, point by point.** For each: the task text it rests on (original wording), the v1 assertion, what v2 accepts, and the judgment of Fable 5.2, who read only STAGE1 to STAGE3. The judgment is the category given here ("ambiguous" or "the assertion goes beyond the text"); the quoted text is the evidence on which it rests, and the reader can check it.
-- **All the v1 failures of the first batch fall inside these ten points. After the change both pilot runs score 190/190. The reader can judge whether the change is reasonable.**
+- **At parts 2 and 3 (and so in the final trees) all the v1 failures of the first batch fall inside these ten points. At part 1's first delivery they do not all: A also failed `lockout_release`, `move_out_mid` and `session_expiry`, and B `move_out_mid`; these four are not among the ten and still fail under v2 (they pass at later parts). After the change both pilot runs score 190/190 at part 3. The reader can judge whether the change is reasonable.** (Corrected on 2026-12-20: the first version of this sentence said all v1 failures, without the part 1 exception.)
 
 ### C1
 
@@ -435,7 +435,7 @@ One pack per run, made by `blind_pack.py` and read by the scorer with the fixed 
 
 ## 16. Blind review of the pilot (first batch)
 
-**This is the pilot. It is not the main evidence** (section 14). Each of the two first-batch packs was reviewed by **two independent, fresh Fable 5.2 reviewers** with the same `GRADER.md`; the reviewers did not know each other, got only their own folder (the pack, `GRADER.md`, the three `STAGE` files), no mapping and no word about groups or the experiment, and were run in random order. The code of a pack is not linked to a run here; **the table code to run is not opened** until the experimenter's team says so.
+**This is the pilot. It is not the main evidence** (section 14). Each of the two first-batch packs was reviewed by **two independent, fresh Fable 5.2 reviewers** with the same `GRADER.md`; the reviewers did not know each other, got only their own folder (the pack, `GRADER.md`, the three `STAGE` files), no mapping and no word about groups or the experiment, and were run in random order. The code of a pack is not linked to a run here; the table code to run was kept closed while the reviews were made and was **opened on 2026-12-20, after all reviews were in, at the project manager's instruction**: R35 is run A-1, R50 is run B-1.
 
 | pack | reviewer | problems (high / medium / low) | weighted (3/2/1) | checklist items answered `no` (of 17) |
 |---|---|---|---|---|
