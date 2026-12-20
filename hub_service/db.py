@@ -55,6 +55,21 @@ CREATE TABLE rate_events (rule TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT 
 CREATE INDEX rate_events_key ON rate_events(rule, key, at);
 CREATE TABLE intake_state (id INTEGER PRIMARY KEY CHECK (id = 1), paused INTEGER NOT NULL DEFAULT 0, changed_at TEXT);
 INSERT INTO intake_state (id) VALUES (1);
+"""),
+    # Submissions (SPEC 16.15): the id of the workflow, the licence and notice statements with their time, the hash a return
+    # was made on (an unchanged resubmission is refused), and the contributors a maintainer has yet to confirm.
+    (5, """
+ALTER TABLE submissions ADD COLUMN workflow_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE submissions ADD COLUMN licence_at TEXT;
+ALTER TABLE submissions ADD COLUMN notice_version TEXT;
+ALTER TABLE submissions ADD COLUMN returned_hash TEXT;
+ALTER TABLE submissions ADD COLUMN claimed TEXT NOT NULL DEFAULT '[]';
+CREATE INDEX submissions_workflow ON submissions(workflow_id);
+"""),
+    # One live submission per workflow id, whatever the code does (SPEC 16.15).
+    (6, """
+CREATE UNIQUE INDEX submissions_live ON submissions(workflow_id)
+  WHERE workflow_id != '' AND state IN ('draft', 'pending', 'returned', 'approved', 'pr_open', 'scan_failed', 'closed');
 """)]
 
 

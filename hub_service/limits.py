@@ -6,7 +6,6 @@ from . import blocks, clock
 RULES = {"draft": (30, 3600, "account"), "signin": (20, 600, "address"), "search": (20, 60, "account"), "like": (60, 60, "account"),
          "submit": (10, 3600, "account"), "submit_new": (3, 3600, "account")}
 NEW_ACCOUNT = 30 * 86400         # a GitHub account younger than this gets the stricter rule
-MIN_AGE = 7 * 86400              # ... and one younger than this may not submit at all (ADR section 13, item 6: to be decided)
 MAX_DRAFTS, MAX_PENDING, MAX_QUEUE = 5, 3, 50
 KEEP = max(window for _, window, _ in RULES.values())     # a counter is kept as long as the longest window needs it, no longer
 
@@ -64,8 +63,11 @@ def intake(ctx, kind):
     user = conn.execute("SELECT github_id, github_created FROM users WHERE id = ?", (ctx.user_id,)).fetchone()
     if blocks.is_blocked(conn, ctx.config.id_hash_key, user["github_id"]):
         raise Reject("account_refused")
-    age = ctx.now - clock.seconds(user["github_created"])
-    if age < MIN_AGE:
+    try:
+        age = ctx.now - clock.seconds(user["github_created"])
+    except (ValueError, TypeError, OverflowError):
+        raise Reject("account_too_new")                         # no readable creation date: fail closed, the same fixed code
+    if age < ctx.config.min_account_days * 86400:
         raise Reject("account_too_new")
     count = lambda sql, *a: conn.execute(sql, a).fetchone()[0]
     if kind in ("draft", "edit"):
@@ -73,9 +75,12 @@ def intake(ctx, kind):
         if kind == "draft" and count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state IN ('draft', 'returned')", ctx.user_id) >= MAX_DRAFTS:
             raise Reject("too_many_drafts")
         ctx.limit("draft")
+        ctx.charged = "draft"
         return
     if count("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND state = 'pending'", ctx.user_id) >= MAX_PENDING:
         raise Reject("too_many_pending")
     if count("SELECT COUNT(*) FROM submissions WHERE state = 'pending'") >= MAX_QUEUE:
         raise Reject("queue_full")
-    ctx.limit("submit_new" if age < NEW_ACCOUNT else "submit")
+    rule = "submit_new" if age < NEW_ACCOUNT else "submit"
+    ctx.limit(rule)
+    ctx.charged = rule

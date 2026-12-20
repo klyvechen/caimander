@@ -17,7 +17,9 @@ ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_orig
           "method_not_allowed": 405, "length_required": 411, "too_large": 413, "unsupported_media_type": 415, "internal": 500,
           "not_configured": 503, "roles_stale": 503, "forbidden": 403, "reauth_required": 401,
           "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
-          "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503, "bad_host": 400}
+          "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503, "bad_host": 400,
+          "bad_workflow": 422, "check_failed": 422, "licence_required": 422, "notice_required": 422, "id_taken": 409,
+          "invalid_state": 409, "unchanged": 409, "too_many_reserved": 429}
 SAFE_METHODS = ("GET", "HEAD")
 # No inline script, no third-party origin; the pages of later parts load everything from their own address.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -28,9 +30,9 @@ SECURITY_HEADERS = [("Content-Security-Policy", CSP), ("X-Content-Type-Options",
 
 class Reject(Exception):
     """A handler raises it to answer with one of the fixed codes (and, if needed, headers such as a cookie to clear)."""
-    def __init__(self, code, headers=()):
+    def __init__(self, code, headers=(), problems=None):
         super().__init__(code)
-        self.code, self.headers = code, list(headers)
+        self.code, self.headers, self.problems = code, list(headers), problems
 
 
 class Raw:
@@ -50,6 +52,8 @@ class Context:
     def __init__(self, config, request_id, body, environ, now):
         self.config, self.request_id, self.json, self.environ, self.now = config, request_id, body, environ, now
         self.user_id, self.session_token, self.session_hash, self.headers, self._db = None, None, None, [], None
+        self.charged = None             # the rate rule the intake guard counted in the open transaction (see submissions.counted)
+        self.route_args = ()            # what the `{name}` parts of the route matched, in order
         self.operator = None            # the admin program's caller (a number), never a user
 
     @property
@@ -205,11 +209,13 @@ def make_app(config, routes=None, clock=time.time, guard=None):
         request_id = secrets.token_hex(8)      # made here; a request id sent by the caller is never used or echoed
         method, path, route, ctx = environ.get("REQUEST_METHOD", ""), environ.get("PATH_INFO", ""), "unmatched", None
         extra, allowed, chosen = [], [], None
+        args = ()
         for m, template, pattern, r in table:
-            if pattern.fullmatch(path):
+            found = pattern.fullmatch(path)
+            if found:
                 allowed.append(m)
                 if m == method:
-                    route, chosen = template, r
+                    route, chosen, args = template, r, found.groups()
         try:
             if chosen is None:
                 code = "method_not_allowed" if allowed else "not_found"
@@ -218,6 +224,7 @@ def make_app(config, routes=None, clock=time.time, guard=None):
             else:
                 protected = chosen.protected is not False       # a route is open only when it says so
                 ctx = Context(config, request_id, None, environ, int(clock()))
+                ctx.route_args = args
                 try:
                     if protected:
                         check(ctx, method)
@@ -232,6 +239,8 @@ def make_app(config, routes=None, clock=time.time, guard=None):
                         payload = {"ok": True, "data": data, "request_id": request_id}
                 except Reject as rejected:
                     status, payload = failure(rejected.code, request_id)
+                    if rejected.problems is not None:
+                        payload["error"]["problems"] = rejected.problems
                     extra = rejected.headers
                 finally:
                     extra = list(extra) + ctx.headers
