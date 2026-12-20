@@ -127,8 +127,19 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
     handler = log.setup(sys.stderr)
     conn = db.connect(cfg.db_path)
     try:
-        db.migrate(conn)
-        count, retry, pr_retry = 0, Retry(), Retry()
+        try:
+            db.migrate(conn)
+        except db.Unsupported:
+            print(t("svc.db_no_fts5"), file=sys.stderr)
+            return 2
+        if cfg.app is not None:
+            try:
+                publish.check_key_file(cfg.app)
+            except publish.KeyFileError:
+                print(t("svc.config_key_file", name="HUB_APP_KEY_FILE"), file=sys.stderr)
+                return 2
+        count, retry, pr_retry, last_look = 0, Retry(), Retry(), 0
+        api = publish.Api(cfg.app.api_url) if cfg.app is not None else None
         while rounds is None or count < rounds:
             now = int(clock())
             try:
@@ -137,7 +148,9 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
                 log.logger.error("failure", exc_info=(type(error), None, None))
             if cfg.app is not None and count % 6 == 0 and pr_retry.ready(now):      # about every 30 seconds
                 try:
-                    publish.run_once(conn, cfg.app, now)
+                    look = now - last_look >= publish.POLL_EVERY            # the open pull requests are looked at every 5 minutes
+                    publish.run_once(conn, cfg.app, now, api=api, poll=look)
+                    last_look = now if look else last_look
                     pr_retry.worked()
                 except Exception as error:           # no key, no network, GitHub down: wait, then try again
                     pr_retry.failed(now)

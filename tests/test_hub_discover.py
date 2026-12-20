@@ -56,6 +56,16 @@ class SearchTest(DiscoverBase):
         self.assertEqual(["beta-desk"], self.ids("碼頭"))                         # Chinese has no spaces: every character is a word
         self.assertEqual([], self.ids("nonexistentword"))
 
+    def test_a_run_of_chinese_characters_is_one_phrase_in_order_and_full_width_forms_are_the_usual_ones(self):
+        self.assertEqual(["beta-desk"], self.ids("碼頭"))
+        self.assertEqual([], self.ids("頭碼"))                                                      # the same characters in another order
+        self.assertEqual(["beta-desk"], self.ids("碼頭桌面"))
+        self.assertEqual(["beta-desk"], self.ids("碼 頭"))                                          # words apart: any order, but all found
+        self.assertEqual(["alpha-squad"], self.ids("ＺＥＢＲＡ"))                                    # full-width letters (NFKC)
+        self.assertEqual(["alpha-squad"], self.ids("zebra\u3000quartz"))                           # an ideographic space cuts words
+        self.assertEqual('"碼 頭"', discover.match_expression("碼頭"))
+        self.assertEqual('"zebra" "碼 頭"', discover.match_expression("ZEBRA 碼頭"))
+
     def test_the_operators_of_the_index_match_only_as_plain_words(self):
         for text, expected in (("zebra OR nonexistent", []), ("zebra AND nonexistent", []), ("zebra NOT quartz", []), ("zeb*", []), ("zebra*", ["alpha-squad"]),
                                ("title:zebra", []), ("NEAR(zebra quartz)", []), ("NEAR(zebra quartz, 5)", []), ("^zebra", ["alpha-squad"]),
@@ -171,20 +181,101 @@ class LikeTest(DiscoverBase):
         self.assertEqual(401, self.call("GET", "/api/search", 1002, query="q=zebra").status)
 
 
+class SupportTest(unittest.TestCase):
+    def test_an_sqlite_without_fts5_or_too_old_is_a_clear_error_and_not_a_half_made_database(self):
+        import sqlite3
+        from hub_service import db
+        db.check_support()                                                                          # this machine has it
+        real = sqlite3.sqlite_version_info
+        try:
+            sqlite3.sqlite_version_info = (3, 26, 0)
+            with self.assertRaises(db.Unsupported):
+                db.check_support()
+        finally:
+            sqlite3.sqlite_version_info = real
+        conn = db.connect(os.path.join(tempfile.mkdtemp(), "x.db"))
+        try:
+            sqlite3.sqlite_version_info = (3, 8, 0)
+            with self.assertRaises(db.Unsupported):
+                db.migrate(conn)
+            self.assertEqual([], conn.execute("SELECT name FROM sqlite_master WHERE name = 'schema_migrations'").fetchall())      # nothing was made
+        finally:
+            sqlite3.sqlite_version_info = real
+            conn.close()
+
+
 class IndexTest(DiscoverBase):
-    def test_the_index_follows_the_files_and_what_is_no_longer_published_loses_its_likes(self):
+    def liked(self):
+        return self.call("GET", "/api/likes", 1001).data["workflows"], self.call("GET", "/api/favourites", 1001).data["workflows"]
+
+    def test_the_index_follows_the_files_and_a_workflow_that_goes_and_comes_back_has_its_likes_and_favourites_again(self):
         c = self.conn()
         self.assertEqual({"alpha-squad", "beta-desk", "gamma-lab"}, {r[0] for r in c.execute("SELECT workflow_id FROM published")})
         self.call("PUT", "/api/likes/beta-desk", 1001, {})
         self.call("PUT", "/api/favourites/beta-desk", 1001, {})
         self.assertFalse(discover.run_if_changed(c, self.dir.name, BASE))                       # nothing changed: nothing rebuilt
         import shutil
+        keep = os.path.join(self.dir.name, "beta-desk", "workflow.json")
+        with open(keep, "rb") as f:
+            saved = f.read()
         shutil.rmtree(os.path.join(self.dir.name, "beta-desk"))
         self.assertTrue(discover.run_if_changed(c, self.dir.name, BASE + 60))
-        self.assertEqual(([], [], 2), (self.call("GET", "/api/likes", 1001).data["workflows"], self.call("GET", "/api/favourites", 1001).data["workflows"],
-                                       c.execute("SELECT COUNT(*) FROM published").fetchone()[0]))
+        self.assertEqual((["alpha-squad", "gamma-lab"], ([], [])), (sorted(r[0] for r in c.execute("SELECT workflow_id FROM published")), self.liked()))    # not shown
+        self.assertEqual(1, c.execute("SELECT COUNT(*) FROM likes").fetchone()[0])              # but not deleted
         self.assertEqual([], [r["id"] for r in self.call("GET", "/api/search", 1001, query="q=" + quote("碼頭")).data["results"]])
-        self.assertEqual(1, c.execute("SELECT COUNT(*) FROM search_index WHERE search_index MATCH '\"zebra\"'").fetchone()[0])
+        os.makedirs(os.path.dirname(keep))
+        with open(keep, "wb") as f:
+            f.write(saved)
+        self.assertTrue(discover.run_if_changed(c, self.dir.name, BASE + 120))
+        self.assertEqual((["beta-desk"], ["beta-desk"]), self.liked())
+
+    def test_a_folder_that_cannot_be_listed_or_has_nothing_valid_changes_nothing(self):
+        import shutil
+        c = self.conn()
+        before = c.execute("SELECT fingerprint FROM index_state").fetchone()[0]
+        self.call("PUT", "/api/likes/alpha-squad", 1001, {})
+        for name in ("alpha-squad", "beta-desk", "gamma-lab"):
+            with open(os.path.join(self.dir.name, name, "workflow.json"), "w") as f:
+                f.write('{"id": "half-written')                                                    # half a file in every folder
+        self.assertFalse(discover.run_if_changed(c, self.dir.name, BASE + 60))
+        self.assertIsNone(discover.rebuild(c, self.dir.name, BASE + 60))
+        self.assertEqual(3, c.execute("SELECT COUNT(*) FROM published").fetchone()[0])
+        self.assertEqual(before, c.execute("SELECT fingerprint FROM index_state").fetchone()[0])
+        shutil.rmtree(self.dir.name)                                                              # the whole folder is gone
+        self.assertFalse(discover.run_if_changed(c, self.dir.name, BASE + 120))
+        self.assertIsNone(discover.rebuild(c, self.dir.name, BASE + 120))
+        self.assertEqual((3, ["alpha-squad"]), (c.execute("SELECT COUNT(*) FROM published").fetchone()[0], self.liked()[0]))
+        self.assertEqual(["alpha-squad"], [r["id"] for r in self.call("GET", "/api/search", 1001, query="q=zebra").data["results"]])
+
+    def test_one_half_written_file_leaves_only_that_workflow_out_and_it_comes_back_whole(self):
+        c = self.conn()
+        self.call("PUT", "/api/likes/beta-desk", 1001, {})
+        path = os.path.join(self.dir.name, "beta-desk", "workflow.json")
+        with open(path, "rb") as f:
+            whole = f.read()
+        with open(path, "wb") as f:
+            f.write(whole[:len(whole) // 2])
+        self.assertTrue(discover.run_if_changed(c, self.dir.name, BASE + 60))
+        self.assertEqual((["alpha-squad", "gamma-lab"], []), (sorted(r[0] for r in c.execute("SELECT workflow_id FROM published")), self.liked()[0]))
+        with open(path, "wb") as f:
+            f.write(whole)
+        self.assertTrue(discover.run_if_changed(c, self.dir.name, BASE + 120))
+        self.assertEqual(["beta-desk"], self.liked()[0])
+
+    def test_the_fingerprint_is_made_from_the_bytes_that_were_indexed(self):
+        items = discover.read_all(self.dir.name)
+        self.assertEqual(discover.fingerprint_of(items), discover.fingerprint(self.dir.name))
+        discover.build(self.conn(), items, BASE)
+        path = os.path.join(self.dir.name, "alpha-squad", "workflow.json")
+        with open(path, "ab") as f:
+            f.write(b" ")                                                                         # changed after they were read
+        self.assertEqual(discover.fingerprint_of(items), self.conn().execute("SELECT fingerprint FROM index_state").fetchone()[0])
+        self.assertTrue(discover.run_if_changed(self.conn(), self.dir.name, BASE + 60))         # the next round sees the new bytes
+
+    def test_junk_folders_are_filtered_before_the_cut_so_they_cannot_push_real_ones_out(self):
+        for n in range(discover.MAX_FILES + 5):
+            os.makedirs(os.path.join(self.dir.name, "A%05d" % n), exist_ok=True)       # not ids: capital letters
+        self.assertEqual(["alpha-squad", "beta-desk", "gamma-lab"], [n for n, _ in discover.read_all(self.dir.name)])
 
     def test_a_file_that_is_not_a_valid_workflow_of_its_own_folder_or_is_a_link_is_left_out(self):
         bad = titled("wrong-folder", "Wrong folder squad")

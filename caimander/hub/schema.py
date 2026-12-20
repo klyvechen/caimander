@@ -64,6 +64,11 @@ def load(path):
         raw = read_regular(path, MAX_BYTES)
     except OSError:
         return None, [Problem("", "hub.unreadable")]
+    return parse(raw)
+
+
+def parse(raw):
+    """(data, problems) of bytes already read (the same checks as `load`)."""
     if len(raw) > MAX_BYTES:
         return None, [Problem("", "hub.too_big", limit=MAX_BYTES // 1024)]
     try:

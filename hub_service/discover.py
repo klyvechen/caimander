@@ -4,6 +4,7 @@ and nothing orders anything by likes."""
 import hashlib
 import os
 import re
+import unicodedata
 
 from caimander.hub import schema
 
@@ -20,49 +21,63 @@ _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f  ]")
 
 
 def _spread(text):
-    """A character of Chinese, Japanese or Korean stands alone as a word (they have no spaces), in the index and in a query."""
-    return _CJK.sub(r" \1 ", text)
+    """NFKC first (full-width and compatibility forms become the usual ones), then a character of Chinese, Japanese or Korean stands
+    alone as a token (they have no spaces), in the index and in a query alike."""
+    return _CJK.sub(r" \1 ", unicodedata.normalize("NFKC", text))
 
 
-def _files(folder):
-    """[(id, path)] of the plain files `<folder>/<id>/workflow.json`, at most MAX_FILES, in order. Links are never followed."""
-    out = []
+def read_all(folder):
+    """[(id, bytes)] of the plain files `<folder>/<id>/workflow.json` whose folder name is an id: the names are **filtered first** and
+    only then cut at MAX_FILES, so junk cannot push real ones out. The bytes are read once; the fingerprint and the index are made
+    from these same bytes. Links are never followed. None when the folder cannot be listed."""
     try:
         names = sorted(os.listdir(folder))
     except OSError:
-        return out
-    for name in names[:MAX_FILES]:
+        return None
+    out = []
+    for name in names:
+        if len(out) >= MAX_FILES:
+            break
         path = os.path.join(folder, name, "workflow.json")
-        if schema.ID.fullmatch(name) and os.path.isdir(os.path.join(folder, name)) and not os.path.islink(os.path.join(folder, name)) \
-                and os.path.isfile(path) and not os.path.islink(path):
-            out.append((name, path))
+        if not schema.ID.fullmatch(name) or os.path.islink(os.path.join(folder, name)) or not os.path.isdir(os.path.join(folder, name)):
+            continue
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        try:
+            out.append((name, schema.read_regular(path, schema.MAX_BYTES)))
+        except OSError:
+            continue
     return out
 
 
-def fingerprint(folder):
-    """A short hash of the names, sizes and bytes of the files: the index is rebuilt only when it changes."""
+def fingerprint_of(items):
     h = hashlib.sha256()
-    for name, path in _files(folder):
-        try:
-            with open(path, "rb") as f:
-                raw = f.read(schema.MAX_BYTES + 1)
-        except OSError:
-            continue
+    for name, raw in items:
         h.update(name.encode() + b"\0" + hashlib.sha256(raw).digest())
     return h.hexdigest()
 
 
-def rebuild(conn, folder, now):
-    """Replace the list of published ids and the search index with what the files say, in one transaction. A file that is not a valid
-    workflow of its own folder is left out. Returns how many were indexed."""
+def fingerprint(folder):
+    """A short hash of the names and bytes of the files: the index is rebuilt only when it changes. None when the folder cannot be read."""
+    items = read_all(folder)
+    return None if items is None else fingerprint_of(items)
+
+
+def build(conn, items, now):
+    """Replace the list of published ids and the search index with what these files say, in one transaction. A file that is not a valid
+    workflow of its own folder (a half-written one too) is left out. **Nothing is touched, and None is returned, when no file is valid**
+    (a folder that vanished or is empty is a failure, not a decision to unpublish everything). Likes and favourites are never deleted
+    here: they are only read through `published`, so a workflow that comes back has them again. Returns how many were indexed."""
     rows = []
-    for name, path in _files(folder):
-        data, problems = schema.load(path)
+    for name, raw in items:
+        data, problems = schema.parse(raw)
         if data is None or problems or schema.validate(data, name):
             continue
         roles = " ".join("%s %s %s" % (r["name"], r["does"]["en"], r["does"]["zh"]) for r in data["roles"])
         rows.append((name, _spread("%s %s" % (data["title"]["en"], data["title"]["zh"])), _spread("%s %s" % (data["summary"]["en"], data["summary"]["zh"])),
                      _spread(roles + " " + data["industry"]), data))
+    if not rows:
+        return None
     with db.immediate(conn):
         conn.execute("DELETE FROM search_index")
         conn.execute("DELETE FROM published")
@@ -70,30 +85,36 @@ def rebuild(conn, folder, now):
             conn.execute("INSERT INTO published (workflow_id, title_en, title_zh, summary_en, summary_zh, industry, agents) VALUES (?, ?, ?, ?, ?, ?, ?)",
                          (name, data["title"]["en"], data["title"]["zh"], data["summary"]["en"], data["summary"]["zh"], data["industry"], data["agents"]))
             conn.execute("INSERT INTO search_index (workflow_id, title, summary, roles) VALUES (?, ?, ?, ?)", (name, title, summary, roles))
-        # a like or favourite of something that is no longer published is dropped with it
-        conn.execute("DELETE FROM likes WHERE workflow_id NOT IN (SELECT workflow_id FROM published)")
-        conn.execute("DELETE FROM favourites WHERE workflow_id NOT IN (SELECT workflow_id FROM published)")
-        conn.execute("UPDATE index_state SET fingerprint = ?, built = ? WHERE id = 1", (fingerprint(folder), clock.iso(now)))
+        conn.execute("UPDATE index_state SET fingerprint = ?, built = ? WHERE id = 1", (fingerprint_of(items), clock.iso(now)))
     return len(rows)
 
 
+def rebuild(conn, folder, now):
+    items = read_all(folder)
+    return None if items is None else build(conn, items, now)
+
+
 def run_if_changed(conn, folder, now):
-    """The worker's round: True when the index was rebuilt."""
-    row = conn.execute("SELECT fingerprint FROM index_state WHERE id = 1").fetchone()
-    if row is not None and row["fingerprint"] == fingerprint(folder):
+    """The worker's round: True when the index was rebuilt. An unreadable or empty folder changes nothing."""
+    items = read_all(folder)
+    if items is None:
         return False
-    rebuild(conn, folder, now)
-    return True
+    row = conn.execute("SELECT fingerprint FROM index_state WHERE id = 1").fetchone()
+    if row is not None and row["fingerprint"] == fingerprint_of(items):
+        return False
+    return build(conn, items, now) is not None
 
 
 def match_expression(q):
-    """The FTS5 expression for a typed query: every word a quoted literal phrase (a quote inside it doubled), joined by a space (all
-    of them must be found). Words are cut at whitespace, so `AND`, `NEAR`, `*`, `col:`, parentheses and quotes are only text. None
-    when no word with a letter or digit is left. Raises Reject(bad_query) for a query that is too long or has a control character."""
+    """The FTS5 expression for a typed query: each word (cut at whitespace, after NFKC and lower-casing) is **one quoted phrase** of its
+    tokens (a quote inside it doubled), and the phrases are joined with a space so all of them must be found. A run of Chinese,
+    Japanese or Korean characters is therefore one phrase: its characters must follow each other in order. `AND`, `NEAR`, `*`,
+    `col:`, parentheses and quotes are only text. None when no word with a letter or digit is left. Raises Reject(bad_query) for a
+    query that is too long or has a control character."""
     if not isinstance(q, str) or not q.strip() or len(q) > MAX_QUERY or _CONTROL.search(q):
         raise Reject("bad_query")
-    words = [w[:MAX_WORD] for w in _spread(q.lower()).split()[:MAX_WORDS]]
-    words = [w for w in words if any(ch.isalnum() for ch in w)]          # a "word" of signs only has nothing to find (and would match everything)
+    words = [w[:MAX_WORD] for w in unicodedata.normalize("NFKC", q).lower().split()[:MAX_WORDS]]
+    words = [" ".join(_spread(w).split()) for w in words if any(ch.isalnum() for ch in w)]       # a "word" of signs only would match everything
     return " ".join('"%s"' % w.replace('"', '""') for w in words) or None
 
 
@@ -128,7 +149,7 @@ def _mark(table, on):
 
 def _mine(table):
     def handler(ctx):
-        rows = ctx.db.execute("SELECT workflow_id FROM %s WHERE user_id = ? ORDER BY workflow_id" % table, (ctx.user_id,)).fetchall()
+        rows = ctx.db.execute("SELECT t.workflow_id FROM %s t JOIN published p ON p.workflow_id = t.workflow_id WHERE t.user_id = ? ORDER BY t.workflow_id" % table, (ctx.user_id,)).fetchall()
         return 200, {"workflows": [r["workflow_id"] for r in rows]}
     return handler
 

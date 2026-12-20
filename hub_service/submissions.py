@@ -169,7 +169,8 @@ def _mine(ctx, sid):
 
 def _shape(row, problems=None):
     shown = {"id": row["id"], "workflow_id": row["workflow_id"], "state": row["state"], "content_hash": row["content_hash"],
-             "created": row["created"], "updated": row["updated"], "licence_at": row["licence_at"], "notice_version": row["notice_version"]}
+             "created": row["created"], "updated": row["updated"], "licence_at": row["licence_at"], "notice_version": row["notice_version"],
+             "close_reason": row["close_reason"] if row["state"] == "closed" else None}
     stored = problems if problems is not None else json.loads(row["scan_result"] or "[]")
     shown["problems"] = stored
     return shown

@@ -76,14 +76,16 @@ CREATE UNIQUE INDEX submissions_live ON submissions(workflow_id)
     # Who confirmed a contributor (GitHub numeric ids): the same person may not then approve it (SPEC 16.16).
     (8, "ALTER TABLE submissions ADD COLUMN confirmed_by TEXT NOT NULL DEFAULT '[]';"),
 
-    # The pull request (SPEC 16.17) and the comments of maintainers taken from it.
+    # The pull request (SPEC 16.17), the comments and review texts of maintainers taken from it, and the back-off of a failing job.
     (9, """
 ALTER TABLE submissions ADD COLUMN pr_number INTEGER;
 ALTER TABLE submissions ADD COLUMN pr_branch TEXT;
 ALTER TABLE submissions ADD COLUMN close_reason TEXT;
-CREATE TABLE pr_comments (
-  submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, comment_id INTEGER NOT NULL, github_id INTEGER NOT NULL,
-  body TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (submission_id, comment_id));
+ALTER TABLE submissions ADD COLUMN pr_fail INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE submissions ADD COLUMN pr_next TEXT;
+CREATE TABLE pr_notes (
+  submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, kind TEXT NOT NULL, note_id INTEGER NOT NULL, github_id INTEGER NOT NULL,
+  body TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (submission_id, kind, note_id));
 """),
     # The published workflows as the worker last read them from the files, and the search index over them (SPEC 16.18).
     (10, """
@@ -93,6 +95,22 @@ CREATE VIRTUAL TABLE search_index USING fts5(workflow_id UNINDEXED, title, summa
 CREATE TABLE index_state (id INTEGER PRIMARY KEY CHECK (id = 1), fingerprint TEXT, built TEXT);
 INSERT INTO index_state (id) VALUES (1);
 """)]
+
+
+class Unsupported(Exception):
+    """This SQLite has no FTS5 with the tokenizer the search index needs (SQLite 3.27 or newer): the service does not start."""
+
+
+def check_support():
+    if sqlite3.sqlite_version_info < (3, 27, 0):
+        raise Unsupported()
+    probe = sqlite3.connect(":memory:")
+    try:
+        probe.execute("CREATE VIRTUAL TABLE t USING fts5(x, tokenize = 'unicode61 remove_diacritics 2')")
+    except sqlite3.Error:
+        raise Unsupported()
+    finally:
+        probe.close()
 
 
 class TooNew(Exception):
@@ -132,6 +150,7 @@ def immediate(conn):
 
 def migrate(conn):
     """Apply what is missing, in order, each in one transaction; safe to run again. Returns the versions applied now."""
+    check_support()
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
     done = {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}
     if done - {v for v, _ in MIGRATIONS}:
