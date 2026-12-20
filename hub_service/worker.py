@@ -13,7 +13,7 @@ from caimander import i18n
 from caimander.hub import maintainers
 from caimander.i18n import t
 
-from . import config, db, limits, log, publish, roles, submissions
+from . import config, db, discover, limits, log, publish, roles, submissions
 
 
 class SyncError(Exception):
@@ -142,6 +142,11 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
                 except Exception as error:           # no key, no network, GitHub down: wait, then try again
                     pr_retry.failed(now)
                     log.logger.error("publish round failure", exc_info=(type(error), None, None))
+            if cfg.workflows_dir and count % 12 == 0:           # about once a minute: the index follows the files
+                try:
+                    discover.run_if_changed(conn, cfg.workflows_dir, now)
+                except Exception as error:
+                    log.logger.error("index failure", exc_info=(type(error), None, None))
             if count % 12 == 0:
                 limits.prune(conn, now)              # about once a minute
                 submissions.release_expired(conn, now)

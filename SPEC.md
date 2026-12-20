@@ -372,6 +372,7 @@ Read from environment variables only; no secret and no host name is in the repos
 | `HUB_DB_PATH` | the SQLite file | required |
 | `HUB_ADDRESS_KEY` | the secret of the daily address hash (16.10) | required, at least 32 characters |
 | `HUB_ID_HASH_KEY` | the secret of the hash of a GitHub numeric id, used for blocks and the deletion list (16.12). **It is never rotated** (a new one would unblock everybody), so it is not the address key and may not equal it | required with the sign-in settings, at least 32 characters |
+| `HUB_WORKFLOWS_DIR` | the **worker's** only: the absolute path of the `workflows/` folder the pages are built from (a checkout the deploy keeps current); the search index and the list of published ids are built from it (16.18) | optional; without it nothing is published as far as likes and search are concerned |
 | `HUB_APP_ID`, `HUB_APP_KEY_FILE`, `HUB_REPO`, `HUB_FORK`, `HUB_BASE_BRANCH`, `HUB_GITHUB_API_URL` | the **worker's** pull-request job (16.17), which also needs `HUB_APPENDER_SOCKET`; none of the first four set means the worker only syncs the maintainers, any but not all is an error | the App's number, the absolute path of its private key file (readable by the worker's user only), `owner/name` of the repository and of the bot account's fork (another owner), the branch (default `main`), the API address (default GitHub's) |
 | `HUB_MIN_ACCOUNT_DAYS` | the least age of the GitHub account that may make a draft or submit (16.15) | optional, 0 to 3650, default 7 |
 | `HUB_APPENDER_SOCKET` | the local socket of the appender (16.13), an absolute path | optional; without it a block or an approval cannot be made (fail closed) |
@@ -415,6 +416,7 @@ Every answer is JSON with `Content-Type: application/json`, `Cache-Control: no-s
 | `reason_quotes_submission` | 422 | a return reason that repeats 12 characters in a row of the submission's own text (16.16) |
 | `same_person` | 403 | a maintainer confirming themselves, or approving what they confirmed (16.16) |
 | `too_many_reserved` | 429 | the account already holds 10 reserved ids (16.15) |
+| `bad_query` | 400 | a search with no `q`, an empty one, one over 100 characters or with a control character (16.18) |
 | `bad_csrf` | 403 | a state-changing call without the right `X-CSRF-Token` (16.8) |
 | `not_found` | 404 | no such route |
 | `method_not_allowed` | 405 | the route exists for other methods (`Allow` lists them) |
@@ -669,3 +671,18 @@ Then, with no database lock held, **every step looks first at what GitHub alread
 **Comments.** From the pull request's comments the worker keeps only those whose writer's **numeric GitHub id** is a maintainer or admin in the fresh copy of the maintainers file (16.11), who is not the submitter and is a person (`user.type` is not `Bot`): the login is never looked at, so a user who takes a maintainer's login has another id and is not heard. A comment is cut to 2000 characters (never refused whole) and kept as data in `pr_comments`; it is shown in the queue (16.16) **inside the frame** of 15.7, line by line with `| `, so markup and instructions in it are text. Tests: a stranger, a user with a maintainer's login and another id, a bot, the submitter, a removed maintainer: not stored; a 5000-character comment: cut; the same comment read twice: stored once.
 
 **Before the first real use** (ADR 0002 step 5), by hand and with the real accounts: the bot account's fork, the App installed on both, a cross-repository pull request with "allow edits" off, and what CI does with it. The code is tested only against a fake GitHub on this machine; nothing in this section has met the real one.
+
+### 16.18 Likes, favourites and search
+
+**What can be liked or found.** Only a **published** workflow: the worker (`HUB_WORKFLOWS_DIR`) reads `workflows/<id>/workflow.json` of every folder (plain files only, no links, the format of 15.1 and the folder name equal to the id, at most 2000), and about once a minute, when the hash of those files has changed, **rebuilds in one transaction** the table `published` (id, titles, industry, agent count) and the full-text index (`search_index`, FTS5) from the same files the pages are built from. A draft, a `pending`, an `approved` or an open pull request is in neither, so it is not found and cannot be liked (`not_found`). A like or favourite of something that is no longer in the files is deleted at the next rebuild.
+
+| Route | Does |
+|---|---|
+| `PUT /api/likes/{id}`, `PUT /api/favourites/{id}` | mark (again is the same, 200); an id that is not a published workflow, in any form, is `404 not_found` |
+| `DELETE /api/likes/{id}`, `DELETE /api/favourites/{id}` | take back (also when there was none: 200) |
+| `GET /api/likes`, `GET /api/favourites` | the caller's own ids, in id order |
+| `GET /api/search?q=` | at most 20 results `{id, title{en,zh}, industry, agents}`, by relevance of the index and then id: **likes and favourites do not enter any ordering or any query** (a test likes a result and sees the order unchanged, and reads the source of the search) |
+
+Marks need a session, the `Origin` and the token (16.8). The tables hold a user and a workflow id and **no time** (a test reads the columns). Likes and favourites share the rate rule `like` (60 a minute per account), search has `search` (20 a minute); neither is an intake route, so **reading, search, likes and favourites keep working while intake is paused**; a blocked account is refused by the guard like on every route.
+
+**A query is only words.** `q` is at most 100 characters without a control character (else `bad_query`); it is lower-cased and cut at spaces into at most 8 words of at most 40 characters; a word with no letter or digit is dropped (a word of signs would match everything); each remaining word is written **as a quoted literal phrase** (a quote inside it doubled) and the phrases are joined with a space, so all of them must be found. `AND`, `OR`, `NOT`, `NEAR(...)`, `*`, `col:`, `^`, parentheses and quotes are therefore plain text: `zeb*` does not find `zebra`, `title:zebra` finds nothing that does not hold the words `title` and `zebra`, `or` finds what holds the word `or`. A query that leaves no word answers an empty list, not an error. No regular expression and no SQL is built from the text. A character of Chinese, Japanese or Korean is a word of its own both in the index and in the query (so a phrase of them matches in order). **Results are JSON strings**: the title of a workflow is data, answered with `application/json`, `nosniff` and the CSP of 16.9; a page that shows it must set it as text.

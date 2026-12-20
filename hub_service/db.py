@@ -84,6 +84,14 @@ ALTER TABLE submissions ADD COLUMN close_reason TEXT;
 CREATE TABLE pr_comments (
   submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, comment_id INTEGER NOT NULL, github_id INTEGER NOT NULL,
   body TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (submission_id, comment_id));
+"""),
+    # The published workflows as the worker last read them from the files, and the search index over them (SPEC 16.18).
+    (10, """
+CREATE TABLE published (workflow_id TEXT PRIMARY KEY, title_en TEXT NOT NULL, title_zh TEXT NOT NULL, summary_en TEXT NOT NULL,
+  summary_zh TEXT NOT NULL, industry TEXT NOT NULL, agents INTEGER NOT NULL);
+CREATE VIRTUAL TABLE search_index USING fts5(workflow_id UNINDEXED, title, summary, roles, tokenize = 'unicode61 remove_diacritics 2');
+CREATE TABLE index_state (id INTEGER PRIMARY KEY CHECK (id = 1), fingerprint TEXT, built TEXT);
+INSERT INTO index_state (id) VALUES (1);
 """)]
 
 

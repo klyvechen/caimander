@@ -133,6 +133,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **Code**: likes and favourites (no time stored; id must exist among published workflows); the FTS5 index rebuilt after each publish from the same files as the pages; every query split into words, each passed as a quoted literal phrase; length and rate limits; likes never feed any ordering.
 - **Tests**: a query corpus of FTS5 operators (`AND`, `NEAR`, `*`, column filters, quotes, parentheses) matches only as plain words; a like on an unknown id is refused; no table has a like time; results are escaped; search of an unpublished or `pending` workflow finds nothing.
 - **Limits re-tested on the real routes**: the like, favourite and search rate limits and the query length cap through `PUT /api/likes/...` and `GET /api/search`, and the pause switch (reading and search keep working while intake is paused).
+- **Decisions taken in S11**: "published" is what the worker reads from the `workflows/` folder (`HUB_WORKFLOWS_DIR`), not what the database says, so a merge that is not deployed is not searchable and a removal by a maintainer takes the likes with it; the index is rebuilt when the hash of the files changes, about once a minute; likes and favourites share one rate rule and are not intake routes; a word of signs only is dropped; the list routes `GET /api/likes` and `GET /api/favourites` are added for the form; SPEC 16.18.
 - **Depends on**: S4, S6.
 
 ### S12: Deleting, exporting and expiring accounts (ADR section 9). Size M

@@ -81,14 +81,14 @@ class MigrationTest(Base):
 
     def test_from_empty_creates_every_table_of_the_adr_and_again_changes_nothing(self):
         conn = db.connect(self.env["HUB_DB_PATH"])
-        self.assertEqual([1, 2, 3, 4, 5, 6, 7, 8, 9], db.migrate(conn))
+        self.assertEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], db.migrate(conn))
         first = self.tables(conn)
         for name in ("users", "sessions", "oauth_attempts", "consents", "submissions", "reviews", "workflow_owners", "reservations",
                      "likes", "favourites", "blocks", "deletions", "audit", "schema_migrations"):
             self.assertIn(name, first)
         self.assertEqual([], db.migrate(conn))
         self.assertEqual(first, self.tables(conn))
-        self.assertEqual(9, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
+        self.assertEqual(10, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
         self.assertEqual("wal", conn.execute("PRAGMA journal_mode").fetchone()[0])
         self.assertEqual(1, conn.execute("PRAGMA foreign_keys").fetchone()[0])
 
@@ -397,9 +397,9 @@ class MigrationRaceTest(Base):
         for t in threads:
             t.join()
         self.assertEqual([], errors)
-        self.assertEqual([1, 2, 3, 4, 5, 6, 7, 8, 9], sorted(v for applied in results for v in applied))      # each exactly once, by whoever got there
+        self.assertEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], sorted(v for applied in results for v in applied))      # each exactly once, by whoever got there
         conn = db.connect(self.env["HUB_DB_PATH"])
-        self.assertEqual(9, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
+        self.assertEqual(10, conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
 
 
 class BodyRulesTest(Base):
