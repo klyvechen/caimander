@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import time
@@ -28,6 +29,7 @@ MAX_FAILS = 8                   # a submission that cannot be opened this many t
 POLL_EVERY = 300                # seconds between two looks at the pull requests that are open
 PAGE = 100
 MAX_PAGES = 5
+HUB_BRANCH = re.compile(r"hub/[0-9]{1,12}-[0-9a-f]{64}(-[0-9]{1,2})?")     # a branch name this job makes
 BRANCH_TRIES = 10               # branch names tried when earlier pull requests of the same hash were closed unmerged
 
 
@@ -200,6 +202,14 @@ def _ours(cfg, pull, branch):
         return False
 
 
+def _bot_branch(cfg, pull, branch):
+    """Is this pull request the bot's own, from this very branch (the only kind this job ever closes)."""
+    try:
+        return pull["user"]["id"] == cfg.bot_user_id and pull["head"]["ref"] == branch
+    except (KeyError, TypeError):
+        return False
+
+
 def _file_hash(cfg, api, fork_token, workflow_id, branch):
     status, got = api.call("GET", "/repos/%s/contents/workflows/%s/workflow.json?ref=%s" % (cfg.fork, workflow_id, urllib.parse.quote(branch, safe="")),
                            fork_token, ok404=True)
@@ -234,8 +244,8 @@ def open_pull_request(cfg, api, fork_token, repo_token, sid, workflow_id, raw, d
         for pull in found or []:
             if _ours(cfg, pull, branch) and (pull.get("merged") or pull.get("state") == "open") and _file_hash(cfg, api, fork_token, workflow_id, branch) == digest:
                 return pull["number"], branch
-            if pull.get("state") == "open":
-                close_pull(cfg, api, repo_token, pull["number"])
+            if pull.get("state") == "open" and _bot_branch(cfg, pull, branch):
+                close_pull(cfg, api, repo_token, pull["number"])                  # only ours; one of anybody else's is left alone
             moved_on = True
         if moved_on:
             continue
@@ -251,27 +261,34 @@ def open_pull_request(cfg, api, fork_token, repo_token, sid, workflow_id, raw, d
                 body["sha"] = current["sha"]
             api.call("PUT", target, fork_token, body)
         if _file_hash(cfg, api, fork_token, workflow_id, branch) != digest:
-            raise ApiError()                                # what is on the branch is not what was approved: no pull request
+            raise ApiError(422)                             # what is on the branch is not what was approved: no pull request (this submission's own fault)
         _, made = api.call("POST", "/repos/%s/pulls" % cfg.repo, repo_token, {
             "title": "Add workflow %s" % workflow_id, "head": "%s:%s" % (owner, branch), "base": cfg.base_branch,
             "body": pr_text(sid, workflow_id, digest), "maintainer_can_modify": False})
         return made["number"], branch
-    raise ApiError()
+    raise ApiError(422)                                     # no branch name was left
 
 
-def _failed(conn, cfg, sid, now):
-    """One more failure for this submission: it waits longer each time (30 s doubling to an hour); at MAX_FAILS it is closed with the
-    reason `publish_failed`, which the owner sees."""
+def _failed(conn, cfg, sid, now, own):
+    """The job failed for this submission. It waits longer each time (30 s doubling to an hour). **Only a fault of this submission
+    counts** (`own`: GitHub refused its content with a 422, the file read back was not the approved one, no branch name was left); at
+    MAX_FAILS of those it is closed with the reason `publish_failed`, which the owner sees. A fault of GitHub or the network (5xx, no
+    connection, 403, 429, an answer of a shape we do not know) only makes it wait: an outage of an hour closes nothing."""
     with db.immediate(conn):
         row = conn.execute("SELECT * FROM submissions WHERE id = ?", (sid,)).fetchone()
         if row is None or row["state"] != "approved":
             return
-        fails = row["pr_fail"] + 1
+        fails = row["pr_fail"] + (1 if own else 0)
         if fails >= MAX_FAILS:
             _stop(conn, cfg, row, now, "closed", "closed")
             conn.execute("UPDATE submissions SET close_reason = 'publish_failed', pr_fail = ? WHERE id = ?", (fails, sid))
         else:
-            conn.execute("UPDATE submissions SET pr_fail = ?, pr_next = ? WHERE id = ?", (fails, clock.iso(now + min(30 * 2 ** (fails - 1), 3600)), sid))
+            conn.execute("UPDATE submissions SET pr_fail = ?, pr_retry = ?, pr_next = ? WHERE id = ?",
+                         (fails, row["pr_retry"] + 1, clock.iso(now + min(30 * 2 ** row["pr_retry"], 3600)), sid))
+
+
+def _own_fault(error):
+    return isinstance(error, ApiError) and error.status == 422
 
 
 def publish_one(conn, cfg, api, tok, sid, now):
@@ -284,10 +301,10 @@ def publish_one(conn, cfg, api, tok, sid, now):
         row = conn.execute("SELECT * FROM submissions WHERE id = ?", (sid,)).fetchone()
         if row["state"] == "approved" and submissions.approved_hash(conn, sid) == digest:
             submissions.move(conn, row, "pr_open", now)
-            conn.execute("UPDATE submissions SET pr_number = ?, pr_branch = ?, pr_fail = 0, pr_next = NULL WHERE id = ?", (number, branch, sid))
+            conn.execute("UPDATE submissions SET pr_number = ?, pr_branch = ?, pr_fail = 0, pr_retry = 0, pr_next = NULL WHERE id = ?", (number, branch, sid))
             audit.write(conn, now, "system", "pr_open", "submission:%d" % sid)
             return True
-    close_pull(cfg, api, tok[1], number)                    # changed while the call was in flight: that pull request is not wanted
+    close_pull(cfg, api, tok[1], number)                    # changed while the call was in flight (the lock is already released): not wanted
     delete_branch(cfg, api, tok[0], branch)
     return False
 
@@ -309,6 +326,8 @@ def take_notes(conn, api, cfg, repo_token, row, now):
     id** is a maintainer's or admin's in the fresh copy of the file, is not the submitter, and is a person (not a bot); the login
     is never looked at. Cut to MAX_COMMENT characters, kept as data. A note that was edited is updated (by `updated_at`), and one
     that was deleted or whose writer lost the role is deleted here too."""
+    if not roles.fresh(conn, now):
+        return                                              # a stale copy of the roles says nobody is a maintainer: that would delete every note
     submitter = conn.execute("SELECT github_id FROM users WHERE id = ?", (row["user_id"],)).fetchone()["github_id"]
     for kind, path in (("comment", "/repos/%s/issues/%d/comments" % (cfg.repo, row["pr_number"])), ("review", "/repos/%s/pulls/%d/reviews" % (cfg.repo, row["pr_number"]))):
         found, complete = _pages(api, path, repo_token)
@@ -337,12 +356,15 @@ def follow_one(conn, cfg, api, tok, row, pull, now):
     if blocks.is_blocked(conn, cfg.id_hash_key, blocked["github_id"]):
         with db.immediate(conn):
             row = conn.execute("SELECT * FROM submissions WHERE id = ?", (row["id"],)).fetchone()
-            if row["state"] == "pr_open":
-                submissions.revoke(cfg, row, "blocked")
-                close_pull(cfg, api, repo_token, row["pr_number"])
-                submissions.move(conn, row, "closed", now)
-                conn.execute("UPDATE submissions SET close_reason = 'blocked' WHERE id = ?", (row["id"],))
-                audit.write(conn, now, "system", "closed", "submission:%d" % row["id"])
+            if row["state"] != "pr_open":
+                return False
+            submissions.revoke(cfg, row, "blocked")                              # the record first (a local socket), then the row
+            submissions.move(conn, row, "closed", now)
+            conn.execute("UPDATE submissions SET close_reason = 'blocked' WHERE id = ?", (row["id"],))
+            audit.write(conn, now, "system", "closed", "submission:%d" % row["id"])
+        # After the commit, outside any lock: if this fails the pull request is a stray (no row is `pr_open` for it) and the next round closes it
+        if pull is None or _bot_branch(cfg, pull, row["pr_branch"]):
+            close_pull(cfg, api, repo_token, row["pr_number"])
         delete_branch(cfg, api, fork_token, row["pr_branch"])
         return True
     if pull is None:
@@ -389,7 +411,7 @@ def reconcile(conn, cfg, api, tok, now):
             log.logger.error("poll failure", exc_info=(type(error), None, None))
     if complete:
         for number, pull in ours.items():
-            if number not in known and str((pull.get("head") or {}).get("ref", "")).startswith("hub/"):
+            if number not in known and HUB_BRANCH.fullmatch(str((pull.get("head") or {}).get("ref", ""))):
                 close_pull(cfg, api, repo_token, number)
                 delete_branch(cfg, api, fork_token, pull["head"]["ref"])
     return done
@@ -412,7 +434,10 @@ def run_once(conn, cfg, now, api=None, poll=True):
             log.logger.error("publish refused", exc_info=(type(error), None, None))        # the record could not be told: not counted, tried again
         except Exception as error:
             log.logger.error("publish failure", exc_info=(type(error), None, None))
-            _failed(conn, cfg, sid, now)
+            _failed(conn, cfg, sid, now, _own_fault(error))
     if poll:
-        done += reconcile(conn, cfg, api, tok, now)
+        try:
+            done += reconcile(conn, cfg, api, tok, now)
+        except ApiError as error:                           # the list could not be read: nothing is concluded, the next look tries again
+            log.logger.error("poll failure", exc_info=(type(error), None, None))
     return done
