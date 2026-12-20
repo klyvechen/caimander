@@ -14,6 +14,7 @@ by itself and nothing is public until the launch checklist is complete (plan rul
 | `nginx-hub.conf` | the reverse proxy: only the Tunnel reaches it, HSTS, no access log, only `crit` errors, the client address from the Tunnel header only; **no admin server**: the admin program's own socket is reached by `tailscale serve` |
 | `00-hub.conf`, `ssh-after-tailnet.conf` | SSH on the tailnet address only, keys only, no agent forwarding; the first starts with `00` because sshd uses the first value it reads; the second makes sshd wait for the tailnet address at boot |
 | `nftables-vm.conf` | **only for the VM**: nothing in, out only to the listed services (resolver, time, mirror, Tailscale, Cloudflare, GitHub, record and backup, heartbeat), no private range, host or tailnet node; replaces only its own table |
+| `hub-host-guard.service`, `resolv.conf.example` | the host unit that loads the guard table at boot, before libvirt starts the VM (not through the host's `nftables.service`); the VM's resolver file |
 | `nftables-host.nft`, `host-guard.sh`, `libvirt-network.xml` | **only for the host**: its own table that names the VM's bridge in every rule and flushes nothing; `host-guard.sh undo` deletes that table; the libvirt network without a resolver of its own |
 | `cloudflared.yml` | the Tunnel of this hub alone |
 

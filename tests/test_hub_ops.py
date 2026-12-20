@@ -271,6 +271,24 @@ class MisjudgementTest(Base):
         self.assertFalse(ops.check_admin_unreachable("https://hub.example.org", "admin.example.org", "X-Hub-Identity",
                                                      lambda url, headers=None: (404, {}, b"<html>blocked at the edge</html>"))[0])   # not our 404
 
+    def test_the_admin_check_sends_the_other_host_only_to_the_proxy_on_the_vm_and_fails_when_that_does_not_answer(self):
+        calls = []
+
+        def get(url, headers=None):
+            calls.append((url, dict(headers or {})))
+            return 404, {}, b'{"ok":false,"error":{"code":"not_found"}}'
+        self.assertTrue(ops.check_admin_unreachable("https://hub.example.org", "admin.example.org", "Tailscale-User-Login", get)[0])
+        public, local = calls
+        self.assertEqual(("https://hub.example.org/admin/state", {"Tailscale-User-Login": "demo-op"}), public)      # no Host at the public address
+        self.assertEqual("http://127.0.0.1:8080/admin/state", local[0])
+        self.assertEqual("admin.example.org", local[1]["Host"])
+
+        def down(url, headers=None):
+            if "127.0.0.1" in url:
+                raise ConnectionRefusedError()
+            return 404, {}, b"not_found"
+        self.assertFalse(ops.check_admin_unreachable("https://hub.example.org", "admin.example.org", "Tailscale-User-Login", down)[0])
+
     def test_the_port_scan_can_read_an_ipv6_address(self):
         if not socket.has_ipv6:
             self.skipTest("no IPv6 here")
@@ -372,21 +390,38 @@ class ApprovalsAfterRestoreTest(Base):
         path = self.make_db()
         conn = sqlite3.connect(path)
         for n, state, h in rows:
-            conn.execute("INSERT INTO submissions (id, user_id, state, workflow, content_hash, created, updated) VALUES (?, 1, ?, x'7b7d', ?, 't', 't')", (n, state, h))
+            conn.execute("INSERT INTO submissions (id, user_id, state, workflow, content_hash, created, updated) VALUES (?, 1, ?, ?, ?, 't', 't')",
+                         (n, state, getattr(self, "texts", {}).get(h, b"{}"), h))
         conn.commit()
         conn.close()
         return path
 
     def test_every_approved_or_open_submission_needs_a_standing_approval_in_the_record(self):
-        h1, h2, h3 = "a" * 64, "b" * 64, "c" * 64
+        import hashlib
+        t1, t2, t3 = b"one", b"two", b"three"
+        h1, h2, h3 = (hashlib.sha256(t).hexdigest() for t in (t1, t2, t3))
         path = self.record(self.approval(1, h1), self.approval(2, h2),
                            {"kind": "revoke", "submission": 2, "workflow": "demo-flow", "content_hash": h2, "reason": "edited"})
+        self.texts = {h1: t1, h2: t2, h3: t3}
         database = self.database([(1, "approved", h1), (2, "pr_open", h2), (3, "approved", h3), (4, "pending", h3), (5, "published", h3)])
         self.assertEqual([2, 3], ops.check_approvals(database, path))                      # revoked, and never approved; pending and published are not asked
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, ops.main(["approvals", database, path]))
         os.remove(self.path("hub.db"))
         self.assertEqual([], ops.check_approvals(self.database([(1, "approved", h1)]), path))
+
+    def test_a_row_whose_text_does_not_hash_to_its_approved_hash_fails_even_with_a_copied_hash_column(self):
+        import hashlib
+        text = b'{"id":"demo-flow"}'
+        real = hashlib.sha256(text).hexdigest()
+        path = self.record(self.approval(1, real), self.approval(2, real))
+        database = self.make_db()
+        conn = sqlite3.connect(database)
+        for n, body in ((1, text), (2, b'{"id":"other"}')):                              # row 2 has other text under the hash of a real approval
+            conn.execute("INSERT INTO submissions (id, user_id, state, workflow, content_hash, created, updated) VALUES (?, 1, 'approved', ?, ?, 't', 't')", (n, body, real))
+        conn.commit()
+        conn.close()
+        self.assertEqual([2], ops.check_approvals(database, path))
 
     def test_a_record_whose_chain_is_broken_is_not_used(self):
         path = self.record(self.approval(1, "a" * 64), self.approval(2, "b" * 64))
@@ -474,7 +509,7 @@ class DeployFilesTest(unittest.TestCase):
         common = ("ProtectSystem=strict", "PrivateTmp=true", "NoNewPrivileges=true", "ProtectHome=true", "PrivateDevices=true", "ProtectKernelTunables=true",
                   "ProtectKernelModules=true", "CapabilityBoundingSet=", "MemoryMax=", "TasksMax=", "RestrictAddressFamilies=")
         for name, text in units().items():
-            if name.endswith(".service"):
+            if name.endswith(".service") and name != "hub-host-guard.service":                # the host's one-shot loader needs the host's own rights
                 for line in common:
                     self.assertIn(line + "" if line.endswith("=") else line, text, (name, line))
         for name in ("hub-appender.service", "hub-admin.service"):
@@ -545,6 +580,37 @@ class DeployFilesTest(unittest.TestCase):
             self.assertNotIn(word, script.split("undo)")[1].split(";;")[0] + script.split("apply)")[1].split(";;")[0], word)
         self.assertIn("nft -c -f", script)                                                  # the file is checked before it is loaded
         self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(HUB, "host-guard.sh")]).returncode)
+
+    def test_the_guard_comes_back_after_a_host_reboot_before_the_vm_and_not_through_the_hosts_own_nftables_service(self):
+        unit = read("hub", "hub-host-guard.service")
+        self.assertRegex(unit, r"(?m)^Before=.*libvirtd\.service")
+        self.assertRegex(unit, r"(?m)^Before=.*libvirt-guests\.service")
+        self.assertIn("ExecStart=/usr/sbin/nft -f /etc/hub-host/nftables-host.nft", unit)
+        self.assertIn("RemainAfterExit=yes", unit)
+        code = re.sub(r"(?m)^#.*", "", unit)
+        self.assertNotIn("nftables.service", code)                                         # that one starts with `flush ruleset` on most systems
+        self.assertNotIn("flush", code)
+        self.assertNotIn("nftables.conf", code)
+
+    def test_the_vm_names_its_resolver_itself_so_the_units_that_deny_local_addresses_can_look_names_up(self):
+        resolv = read("hub", "resolv.conf.example")
+        servers = re.findall(r"(?m)^nameserver (\S+)", resolv)
+        self.assertEqual(1, len(servers))
+        self.assertFalse(servers[0].startswith("127."))
+        self.assertRegex(read("hub", "nftables-vm.conf"), r"define resolver\s*= " + re.escape(servers[0]))        # the same one the firewall lets through
+
+    def test_tailscale_stun_is_limited_to_its_servers_and_the_resolver_has_tcp_too(self):
+        rules = re.sub(r"(?m)#.*", "", read("hub", "nftables-vm.conf"))
+        self.assertIn("ip daddr $tailscale udp dport 3478 accept", rules)
+        self.assertNotIn("41641", rules)                                                   # no UDP to any address
+        self.assertNotRegex(rules, r"(?m)^\s*udp dport \{")
+        self.assertIn("tcp dport 53 ip daddr $resolver accept", rules)
+        self.assertLess(rules.index("tcp dport 53 ip daddr $resolver accept"), rules.index("tcp dport { 53, 853 } drop"))
+
+    def test_the_plan_says_root_in_the_vm_can_reach_any_public_address(self):
+        for name in ("hub-vm-tunnel.md", "hub-vm-tunnel.zh-TW.md"):
+            text = open(os.path.join(ROOT, "docs", "plans", name), encoding="utf-8").read()
+            self.assertTrue("root" in text and ("any public address" in text or "任何公網位址" in text), name)
 
     def test_the_vm_network_gives_the_vm_no_resolver_of_the_hosts(self):
         import xml.dom.minidom

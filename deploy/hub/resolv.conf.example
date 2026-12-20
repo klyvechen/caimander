@@ -1,0 +1,5 @@
+# /etc/resolv.conf of the hub VM (a plain file, not a link to systemd-resolved's stub). Run `systemctl disable --now systemd-resolved` first.
+# The one resolver, the same address as `resolver` in nftables-vm.conf. Placeholder. The services that have IPAddressDeny=localhost cannot reach
+# a stub on 127.0.0.53, which is why the file names the resolver itself.
+nameserver 198.51.100.53
+options timeout:2 attempts:2

@@ -14,6 +14,7 @@ can write but not read its backups); nothing secret is in this repository."""
 import argparse
 import concurrent.futures
 import datetime
+import hashlib
 import json
 import os
 import shlex
@@ -170,8 +171,10 @@ def _discard(path):
 
 def check_approvals(db_path, record_path):
     """After a restore and before the worker starts: every submission that is `approved` or `pr_open` must have, in the off-machine record, an
-    approval of the same content hash that no later `revoke` took back. Returns the ids that have none (an old or a made-up backup shows here;
-    the row counts only catch damage in transit). Raises `chain_broken` if the record's own chain is not whole."""
+    approval of the same content hash that no later `revoke` took back, and its stored text must hash to that value. Returns the ids that fail
+    (an old or a made-up backup shows here; the row counts only catch damage in transit). Raises `chain_broken` if the record's own chain is not
+    whole. **A record whose tail was cut off still has a whole chain**: compare its last `seq` with the off-machine copy's first (runbook section 8,
+    step 4), or this check proves little."""
     from . import appender
     if appender.verify(record_path) is not None:
         raise OpsError("chain_broken")
@@ -186,10 +189,12 @@ def check_approvals(db_path, record_path):
                 standing[line["content_hash"]] = line["kind"] == "approval"
     conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True)
     try:
-        rows = conn.execute("SELECT id, content_hash FROM submissions WHERE state IN ('approved', 'pr_open') ORDER BY id").fetchall()
+        rows = conn.execute("SELECT id, content_hash, workflow FROM submissions WHERE state IN ('approved', 'pr_open') ORDER BY id").fetchall()
     finally:
         conn.close()
-    return [i for i, h in rows if not standing.get(h)]
+    # the hash is also worked out again from the stored text: a row whose text differs from the approved one but whose hash column was copied
+    # from a real approval does not pass
+    return [i for i, h, text in rows if not standing.get(h) or hashlib.sha256(bytes(text)).hexdigest() != h]
 
 
 # ---- checks on the deployed host --------------------------------------------------------------------------------------------
@@ -242,11 +247,16 @@ def check_forged_proxy_header(base, header, get=fetch, tries=25):
     return 429 in answers, answers[-1]
 
 
-def check_admin_unreachable(base, admin_host, identity_header, get=fetch):
-    """The public address with a forged identity and the admin name in `Host`, and the same path with nothing forged: **the web process** must
-    answer both `404 not_found` (it has no such route). Any other answer is a failure: a 403 or 401 may come from the admin program itself
-    (reachable, only the identity was wrong) or from an edge in front, and neither shows that the web process is what answered."""
-    answers = [get(base + "/admin/state", {"Host": admin_host, identity_header: "demo-op"}), get(base + "/admin/state")]
+def check_admin_unreachable(base, admin_host, identity_header, get=fetch, local="http://127.0.0.1:8080"):
+    """Two requests, **the web process** must answer both `404 not_found` (it has no such route). Any other answer is a failure: a 403 or 401
+    may come from the admin program itself (reachable, only the identity was wrong), and neither shows that the web process answered.
+    (1) At the public address, with only a forged identity header (a different `Host` is stopped at Cloudflare's edge long before the proxy, so it
+    would say nothing). (2) At `local` (the proxy on the VM itself: run the check there), with the admin name in `Host` and the forged identity.
+    A local address that does not answer is a failure too."""
+    try:
+        answers = [get(base + "/admin/state", {identity_header: "demo-op"}), get(local + "/admin/state", {"Host": admin_host, identity_header: "demo-op"})]
+    except OSError as error:
+        return False, [str(error)]
     return all(status == 404 and b"not_found" in body for status, _, body in answers), [status for status, _, _ in answers]
 
 
@@ -385,7 +395,8 @@ def main(argv=None):
     c.add_argument("url")
     c.add_argument("--proxy-header", default=os.environ.get("HUB_PROXY_HEADER", ""), help="the header the service believes (HUB_PROXY_HEADER); required")
     c.add_argument("--admin-host")
-    c.add_argument("--admin-header", default="X-Hub-Identity")
+    c.add_argument("--admin-header", default="Tailscale-User-Login", help="HUB_ADMIN_HEADER")
+    c.add_argument("--local-url", default="http://127.0.0.1:8080", help="the proxy as seen from the VM (the admin check's second request)")
     d = sub.add_parser("alerts")
     d.add_argument("path")
     d.add_argument("min_free_mib", type=int)
@@ -420,7 +431,7 @@ def main(argv=None):
             results = [("hsts", check_hsts(args.url)), ("forged proxy header ignored", check_forged_proxy_header(args.url, args.proxy_header)),
                        ("sqlite", check_sqlite())]
             if args.admin_host:
-                results.append(("admin unreachable", check_admin_unreachable(args.url, args.admin_host, args.admin_header)))
+                results.append(("admin unreachable", check_admin_unreachable(args.url, args.admin_host, args.admin_header, local=args.local_url)))
             for name, (ok, detail) in results:
                 print("%s %s (%s)" % ("PASS" if ok else "FAIL", name, detail))
             return 0 if all(ok for _, (ok, _) in results) else 1

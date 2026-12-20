@@ -4,6 +4,7 @@
 #   host-guard.sh apply   save a dated copy of the rules for reading, check the file, load it (only its own table changes)
 #   host-guard.sh undo    delete the guard's own table and nothing else
 #   host-guard.sh status  show the table
+# For a reboot the file is also loaded by hub-host-guard.service from /etc/hub-host/nftables-host.nft (copy it there after a change).
 # After each of them check that the host's own services and containers are healthy.
 set -eu
 here=$(dirname "$0")

@@ -30,6 +30,7 @@ the service listens on no public address (plan rule 7); the Tunnel stays unconfi
 - **Reboots**: the VM stops when the host stops. Its start order (appender, web and admin, worker last) is in the unit files and `virsh autostart`
   starts it with the host; after an unplanned host reboot the hub comes back on its own and the worker finds its pull requests again by branch
   name (SPEC 16.17). **An unplanned reboot is reported to the host's operator's product manager at once** (decision 2).
+- **Root inside the VM can reach any public address.** The host's guard blocks the private ranges, the host itself and every resolver but one; it does not repeat the VM's list of allowed destinations (Cloudflare, GitHub, the record target, and so on). A person who gets root in the VM can therefore send data to any public address through the host, whatever the VM's own firewall said. The allow-list in the VM limits a broken-into program, not root.
 - **What it does not remove**: sharing hardware stays a **residual risk** (ADR section 13): a flaw in the hypervisor would reach the host. That is
   why the fallback is a small separate VPS, and why nothing of the host's other services is reachable by name or path from the VM.
 

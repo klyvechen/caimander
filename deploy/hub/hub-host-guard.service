@@ -1,0 +1,17 @@
+[Unit]
+Description=load the guard table for the hub VM on the HOST (its own table only)
+# ONLY FOR THE HOST. Do NOT hang this on the host's nftables.service or /etc/nftables.conf: the usual default file starts with `flush ruleset`
+# and would clear Docker's rules. This unit loads one file that touches one table (hub_vm_guard), and it runs before libvirt starts the VM, so
+# a rebooted host never has the VM running without the guard. `systemctl enable hub-host-guard.service`; check it on the host (launch checklist).
+Before=libvirtd.service libvirt-guests.service
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/hub-host/nftables-host.nft
+ExecStop=-/usr/sbin/nft delete table inet hub_vm_guard
+
+[Install]
+WantedBy=multi-user.target

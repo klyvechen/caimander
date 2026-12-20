@@ -125,9 +125,11 @@ happened, and a worker that starts too early would open a second pull request.
    `( set -a; . /etc/hub/admin.env; set +a; python3 -m hub_service.reapply <db> <off-machine copy of the record> )`. Exit 3 is a warning that
    deletion lines matched nothing: read it. Then compare the copy's last `seq` and line hash with the appender's own.
 5. Start the appender, then the web process and the admin program. **Do not start the worker.**
-6. **Check every approval**: `python3 -m hub_service.ops approvals <db> <off-machine copy of the record>`. Every submission that is `approved` or
+6. **Check every approval** (only after the `seq` comparison of step 4 is done: a record whose tail was cut off still has a whole chain, and then this
+   check proves little): `python3 -m hub_service.ops approvals <db> <off-machine copy of the record>`. Every submission that is `approved` or
    `pr_open` must have an approval of the same content hash in the record, and no later `revoke`. It prints the ids that have none and ends
-   with 1: those rows came from a backup that is not the service's own history (or from a time the record does not cover): do not start the worker.
+   with 1: those rows came from a backup that is not the service's own history, or their text no longer hashes to what was approved (the check works the
+   hash out again from the stored text), or the record does not cover their time: do not start the worker.
 7. Read the off-machine record and list the bot's open pull requests on GitHub. Then start the worker: it finds each pull request
    again by its branch name and never opens a second, and it closes any open pull request of the bot that no `pr_open` row has (and deletes its branch).
 8. Afterwards compare the bot's open pull requests with the `pr_open` rows by hand, once.
