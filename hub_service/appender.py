@@ -45,12 +45,17 @@ KINDS = {
 REVOKE_REASONS = ("edited", "not_saved", "blocked", "scan_failed", "hash_changed", "closed")
 
 
+OPTIONAL = {"unblock": {"reason": lambda v: v == "expired"}}      # an unblock by the clock says so; one by an operator has no reason
+
+
 def well_formed(record):
-    """True only for exactly one of the four kinds with exactly its fields, each of its fixed shape."""
+    """True only for exactly one of the kinds with exactly its fields (and, for an unblock, perhaps its reason), each of its fixed shape."""
     if not isinstance(record, dict) or record.get("kind") not in KINDS:
         return False
     checks = KINDS[record["kind"]]
-    return set(record) == set(checks) | {"kind"} and all(check(record[name]) for name, check in checks.items())
+    extra = OPTIONAL.get(record["kind"], {})
+    keys = set(record) - {"kind"}
+    return set(checks) <= keys <= set(checks) | set(extra) and all(check(record[name]) for name, check in {**checks, **extra}.items() if name in record)
 
 
 def _digest(line):

@@ -7,13 +7,15 @@ closes any pull request of the bot that no row has and deletes its branch in the
 This module never prints or logs a name, and the export holds only the caller's own data."""
 import json
 
-from . import audit, auth, blocks, clock, db, log, record, submissions
+from . import audit, auth, blocks, clock, db, log, record, roles, submissions
 from .app import Reject, Route
 
 INACTIVE = 730 * 86400          # an account with no sign-in for 24 months (730 days) is deleted
 DRAFT_KEEP = 90 * 86400         # a draft or a returned submission not touched for 90 days is deleted
 LOG_KEEP = 730 * 86400          # audit entries, reviews and the deletion ledger are kept 2 years
 BATCH = 50                      # accounts deleted in one round of the worker
+BLOCK_KEEP = 730 * 86400        # a block ends by itself after 2 years (an operator can block again)
+SANE = 30 * 86400               # the newest sign-in in the database is older than this: the clock or the database is wrong, nothing is purged
 MAX_EXPORT = 200                # submissions in one export (newest first); `truncated` says when there were more
 CONFIRM = "delete"              # the body of DELETE /api/me
 
@@ -22,12 +24,12 @@ def _ledger(config, github_id):
     return blocks.id_hash(config.id_hash_key, github_id)
 
 
-def _tell_record(conn, config, user):
+def _tell_record(config, approved, user):
     """Everything that must be on the off-machine record before the rows go. Reject(record_unavailable) when it cannot be."""
     try:
-        for row in conn.execute("SELECT * FROM submissions WHERE user_id = ? AND state = 'approved'", (user["id"],)).fetchall():
-            submissions.revoke(config, row, "closed")              # its approval no longer stands (the same rule as a block)
         record.send(config.appender_socket, {"kind": "deletion", "id_hash": _ledger(config, user["github_id"])})
+        for row in approved:                                       # after the deletion line: a revoke on the record with the approval still standing here would be worse
+            submissions.revoke(config, row, "closed")              # its approval no longer stands (the same rule as a block)
     except record.Unavailable:
         raise Reject("record_unavailable")
 
@@ -43,16 +45,10 @@ def erase_rows(conn, key, user, now, actor):
     conn.execute("UPDATE workflow_owners SET owner_github_id = NULL WHERE owner_github_id = ?", (gid,))       # "no owner": maintainers only
     conn.execute("UPDATE reviews SET maintainer_id = 0 WHERE maintainer_id = ?", (gid,))
     conn.execute("UPDATE pr_notes SET github_id = 0 WHERE github_id = ?", (gid,))
-    for row in conn.execute("SELECT id, confirmed_by FROM submissions WHERE confirmed_by LIKE ?", ("%" + str(gid) + "%",)).fetchall():
-        try:
-            ids = json.loads(row["confirmed_by"])
-        except ValueError:
-            continue
-        if gid in ids:
-            conn.execute("UPDATE submissions SET confirmed_by = ? WHERE id = ?", (json.dumps([0 if i == gid else i for i in ids]), row["id"]))
     conn.execute("UPDATE audit SET actor = 'deleted' WHERE actor IN (?, ?, ?, ?, ?)",
                  ("user:%d" % uid, "maintainer:%d" % uid, "admin:%d" % uid, "maintainer:gh:%d" % gid, "admin:gh:%d" % gid))
     conn.execute("UPDATE audit SET target = NULL WHERE target = ?", ("user:%d" % uid,))
+    conn.execute("UPDATE audit SET target = NULL WHERE target IN (SELECT 'submission:' || id FROM submissions WHERE user_id = ?)", (uid,))
     conn.execute("DELETE FROM rate_events WHERE key = ?", ("u:%d" % uid,))
     conn.execute("INSERT OR REPLACE INTO deletions (id_hash, at) VALUES (?, ?)", (h, clock.iso(now)))
     audit.write(conn, now, actor, "delete_account", "idhash:" + h[:12])
@@ -60,15 +56,33 @@ def erase_rows(conn, key, user, now, actor):
 
 
 def delete_account(conn, config, user, now, actor):
-    """Record first, then the rows (one transaction)."""
-    _tell_record(conn, config, user)
+    """One transaction from the first read to the commit: what is approved is read, the rows are written (not yet committed), then the
+    record is told, and only then does it commit. A record that does not answer rolls everything back; a database that fails before the
+    record is told leaves the record unwritten. The one case left is a commit that fails after the record was told: the record then
+    holds a deletion line for an account that is still there, which the next try (or a restore, 16.19) makes true."""
     with db.immediate(conn):
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if user is None:
+            return                                                  # another request got there first
+        approved = conn.execute("SELECT * FROM submissions WHERE user_id = ? AND state = 'approved'", (user["id"],)).fetchall()
         erase_rows(conn, config.id_hash_key, user, now, actor)
+        _tell_record(config, approved, user)
+
+
+def newest_signin(conn):
+    return conn.execute("SELECT MAX(COALESCE(last_signin, created)) FROM users").fetchone()[0]
 
 
 def purge(conn, config, now):
-    """The worker's round: accounts with no sign-in for 24 months, at most BATCH. A record that does not answer stops the round (the
-    next one tries again). Returns how many were deleted."""
+    """The worker's round: accounts with no sign-in for 24 months, at most BATCH. **Not when nobody at all has signed in for 30 days**:
+    then the clock or the database is wrong (a clock three years fast would delete everybody), and the round says so and does nothing. A
+    record that does not answer stops the round; any other failure of one account is logged and the next one is tried. Returns how many were deleted."""
+    newest = newest_signin(conn)
+    if newest is None:
+        return 0
+    if now - clock.seconds(newest) > SANE:
+        log.logger.error("purge refused: the newest sign-in is more than 30 days old")
+        return 0
     cutoff = clock.iso(now - INACTIVE)
     done = 0
     for user in conn.execute("SELECT id, github_id FROM users WHERE COALESCE(last_signin, created) < ? ORDER BY id LIMIT ?", (cutoff, BATCH)).fetchall():
@@ -76,6 +90,26 @@ def purge(conn, config, now):
             delete_account(conn, config, user, now, "system")
         except Reject:
             log.logger.error("purge stopped", exc_info=(Reject, None, None))
+            break
+        except Exception as error:
+            log.logger.error("purge skipped one account", exc_info=(type(error), None, None))
+            continue
+        done += 1
+    return done
+
+
+def expire_blocks(conn, config, now):
+    """A block ends after 2 years (ADR 0002 section 9): the record gets an `unblock` with the reason `expired`, the audit log an entry of
+    `system`; a maintainer can block again. Not when the record does not answer. Returns how many ended."""
+    done = 0
+    for row in conn.execute("SELECT id_hash FROM blocks WHERE at < ? ORDER BY at LIMIT ?", (clock.iso(now - BLOCK_KEEP), BATCH)).fetchall():
+        try:
+            with db.immediate(conn):
+                conn.execute("DELETE FROM blocks WHERE id_hash = ?", (row["id_hash"],))
+                audit.write(conn, now, "system", "unblock", "idhash:" + row["id_hash"][:12])
+                record.send(config.appender_socket, {"kind": "unblock", "id_hash": row["id_hash"], "reason": "expired"})
+        except record.Unavailable:
+            log.logger.error("block expiry stopped", exc_info=(record.Unavailable, None, None))
             break
         done += 1
     return done
@@ -87,17 +121,25 @@ def prune(conn, now):
     with db.immediate(conn):
         conn.execute("DELETE FROM submissions WHERE state IN ('draft', 'returned') AND updated < ?", (clock.iso(now - DRAFT_KEEP),))
         conn.execute("DELETE FROM audit WHERE at < ?", (clock.iso(now - LOG_KEEP),))
-        conn.execute("DELETE FROM reviews WHERE at < ?", (clock.iso(now - LOG_KEEP),))
+        conn.execute("DELETE FROM reviews WHERE at < ? AND submission_id NOT IN (SELECT id FROM submissions WHERE state IN ('approved', 'pr_open'))",
+                     (clock.iso(now - LOG_KEEP),))                  # the reasoning behind an approval that still stands is kept
         conn.execute("DELETE FROM deletions WHERE at < ?", (clock.iso(now - LOG_KEEP),))
 
 
 def reapply(conn, key, records, now):
-    """After a restore from a backup older than some deletions or blocks (SPEC 16.19): apply the off-machine record's `deletion`,
-    `block` and `unblock` lines in file order. A deletion removes an account only if it was made **before** the line (a person who
-    deleted and then signed up again keeps the new account). Returns (accounts deleted, blocks applied, unblocks applied)."""
-    deleted = marked = lifted = 0
+    """After a restore from a backup older than some of the record (SPEC 16.19): apply the off-machine record's `deletion`, `block`,
+    `unblock` and `revoke` lines in file order; lines that are not objects or have another shape are skipped. A deletion removes an account only
+    if it was made **before** the line (a person who deleted and then signed up again keeps the new account). A revoke takes the matching
+    submission back from `approved` or `pr_open` (to `closed` for a block or a deletion, to `scan_failed` for a failed scan, else to `pending`,
+    so it needs a new approval; a pull request it leaves behind is closed by the worker). Returns (deleted, blocked, unblocked, revoked)."""
+    deleted = marked = lifted = revoked = 0
     for line in records:
+        if not isinstance(line, dict):
+            continue
         kind, h = line.get("kind"), line.get("id_hash")
+        if kind == "revoke":
+            revoked += _revoke(conn, line, now)
+            continue
         if kind not in ("deletion", "block", "unblock") or not isinstance(h, str):
             continue
         if kind == "block":
@@ -113,7 +155,23 @@ def reapply(conn, key, records, now):
                     with db.immediate(conn):
                         erase_rows(conn, key, user, now, "system")
                     deleted += 1
-    return deleted, marked, lifted
+    return deleted, marked, lifted, revoked
+
+
+def _revoke(conn, line, now):
+    if not all(isinstance(line.get(k), (int, str)) and not isinstance(line.get(k), bool) for k in ("submission", "workflow", "content_hash")):
+        return 0
+    reason = line.get("reason")
+    state, why = ("closed", "blocked") if reason in ("blocked", "closed") else ("scan_failed", None) if reason == "scan_failed" else ("pending", None)
+    with db.immediate(conn):
+        row = conn.execute("SELECT state FROM submissions WHERE id = ? AND workflow_id = ? AND content_hash = ? AND state IN ('approved', 'pr_open')",
+                           (line["submission"], line["workflow"], line["content_hash"])).fetchone()
+        if row is None:
+            return 0
+        if row["state"] == "pr_open":
+            conn.execute("UPDATE stray_check SET due = 1")
+        conn.execute("UPDATE submissions SET state = ?, close_reason = ?, updated = ? WHERE id = ?", (state, why, clock.iso(now), line["submission"]))
+    return 1
 
 
 # ---- routes -------------------------------------------------------------------------------------------------------------------
@@ -142,6 +200,9 @@ def delete_me(ctx):
     """DELETE /api/me with the body {"confirm": "delete"}: the record first, then the rows; the session cookie is cleared."""
     if not isinstance(ctx.json, dict) or set(ctx.json) != {"confirm"} or ctx.json["confirm"] != CONFIRM:
         raise Reject("confirm_required")
+    created = ctx.db.execute("SELECT created FROM sessions WHERE token_hash = ?", (ctx.session_hash,)).fetchone()["created"]
+    if ctx.now - clock.seconds(created) >= roles.YOUNG:
+        raise Reject("reauth_required")                             # as for a maintainer's action: the person signed in within the last 12 hours
     ctx.limit("delete_account")
     user = _own(ctx)
     delete_account(ctx.db, ctx.config, user, ctx.now, "deleted")
@@ -187,7 +248,7 @@ def export(ctx):
 
 
 ROUTES = {
-    ("GET", "/api/me/deletion"): Route(preview),
-    ("DELETE", "/api/me"): Route(delete_me),
-    ("GET", "/api/me/export"): Route(export),
+    ("GET", "/api/me/deletion"): Route(preview, allow_blocked=True),         # a blocked person may still see, take and delete their own data
+    ("DELETE", "/api/me"): Route(delete_me, allow_blocked=True),
+    ("GET", "/api/me/export"): Route(export, allow_blocked=True),
 }

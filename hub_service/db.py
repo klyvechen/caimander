@@ -98,7 +98,24 @@ INSERT INTO index_state (id) VALUES (1);
 """), (11, """
 CREATE TABLE stray_check (id INTEGER PRIMARY KEY CHECK (id = 1), due INTEGER NOT NULL);
 INSERT INTO stray_check (id, due) VALUES (1, 0);
-""")]
+"""), (12, "autoincrement")]
+
+
+def _autoincrement(conn):
+    """Migration 12: `users` and `submissions` never give an id again after a row is deleted (an audit entry or a record line that names
+    `submission:7` must not come to mean somebody else's). SQLite cannot change a key in place, so each table is made again from its own
+    definition, with the rows copied, the way SQLite's documentation describes (the caller has foreign keys off and a transaction open)."""
+    for table in ("users", "submissions"):
+        sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()[0]
+        indexes = [r[0] for r in conn.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL", (table,))]
+        if "id INTEGER PRIMARY KEY," not in sql:
+            raise sqlite3.DatabaseError("unexpected definition of " + table)
+        conn.execute(sql.replace("CREATE TABLE %s" % table, "CREATE TABLE %s_new" % table, 1).replace("id INTEGER PRIMARY KEY,", "id INTEGER PRIMARY KEY AUTOINCREMENT,", 1))
+        conn.execute("INSERT INTO %s_new SELECT * FROM %s" % (table, table))
+        conn.execute("DROP TABLE %s" % table)
+        conn.execute("ALTER TABLE %s_new RENAME TO %s" % (table, table))
+        for statement in indexes:
+            conn.execute(statement)
 
 
 class Unsupported(Exception):
@@ -127,6 +144,7 @@ def connect(path):
     os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
     conn = sqlite3.connect(path, isolation_level=None, timeout=10)      # explicit transactions: a migration is all or nothing
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA secure_delete = ON")       # a deleted row is overwritten with zeros, not left in the free pages (SPEC 16.19)
     for attempt in range(100):          # the first switch to WAL needs the file to itself; another process may be doing the same
         try:
             conn.execute("PRAGMA journal_mode = WAL")
@@ -152,6 +170,30 @@ def immediate(conn):
     conn.execute("COMMIT")
 
 
+def _run_autoincrement(conn, version):
+    """Migration 12 with foreign keys off (dropping the parent table would otherwise take its children with it), one transaction, and a
+    check of every foreign key before it is committed. True when this process did it."""
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if conn.execute("SELECT 1 FROM schema_migrations WHERE version = ?", (version,)).fetchone():
+                conn.execute("ROLLBACK")                  # the other process did it while this one waited for the lock
+                return False
+            _autoincrement(conn)
+            if conn.execute("PRAGMA foreign_key_check").fetchall():
+                raise sqlite3.DatabaseError("foreign keys broken by migration %d" % version)
+            conn.execute("INSERT INTO schema_migrations VALUES (?)", (version,))
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+    return True
+
+
 def migrate(conn):
     """Apply what is missing, in order, each in one transaction; safe to run again. Returns the versions applied now."""
     check_support()
@@ -162,6 +204,10 @@ def migrate(conn):
     applied = []
     for version, script in MIGRATIONS:
         if version in done:
+            continue
+        if script == "autoincrement":
+            if _run_autoincrement(conn, version):
+                applied.append(version)
             continue
         try:
             # IMMEDIATE takes the write lock first, so two processes starting together do not both run the script.
