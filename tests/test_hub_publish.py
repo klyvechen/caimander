@@ -128,7 +128,7 @@ class FakeGitHub:
             assert scope == REPO
             number = len(self.pulls) + 1
             self.pulls[number] = {"number": number, "state": "open", "merged": False, "head": {"label": body["head"], "ref": body["head"].split(":", 1)[1], "repo": {"full_name": FORK}},
-                                  "base": {"ref": body["base"]}, "user": {"id": BOT}, "body": body["body"]}
+                                  "base": {"ref": body["base"]}, "user": {"id": BOT}, "body": body["body"], "mergeable_state": "blocked"}
             return 201, self.pulls[number]
         m = re.fullmatch(r"pulls/(\d+)", rest)
         if m:
@@ -142,6 +142,9 @@ class FakeGitHub:
         if m:
             return 200, self.page(self.comments.get(int(m.group(1)), []), query)
         m = re.fullmatch(r"pulls/(\d+)/reviews", rest)
+        if m and method == "POST":
+            self.reviews.setdefault(int(m.group(1)), []).append({"id": 1, "body": "", "user": {"id": BOT}, "state": "APPROVED"})
+            return 200, {"id": 1}
         if m:
             return 200, self.page(self.reviews.get(int(m.group(1)), []), query)
         return 404, {}

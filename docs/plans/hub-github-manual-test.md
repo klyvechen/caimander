@@ -13,9 +13,24 @@ anything that matters.
 **One App for one environment.** The App registered for this test is the **test** App. The production App is another registration with
 its own key; a key is never shared between them (plan S14 runbook).
 
+## Preparation (two steps, once)
+
+**Step A: the accounts.** (1) Create the **bot** account (a new GitHub account, two-step sign-in on) and fork the repository under it. (2) Register the GitHub App with the permissions above, generate its private key (save the file somewhere only you can read, mode 0600, **no passphrase**), and install the App on **both** the repository and the bot's fork (sign in as the bot to accept the fork's installation). Note the App's number and the bot's numeric user id (GitHub shows it at `https://api.github.com/users/<bot>`).
+
+**Step B: the state F2 and F3 need.** Let the fork be **behind** the upstream by a few commits (commit something to `main` of the upstream after the fork was made, and do not sync the fork), and make **one of those commits change a file under `.github/workflows/`**.
+
+## Then run one command
+
+```
+python3 -m hub_service.manual_test --app-id <App number> --key <absolute path of the key file> \
+    --repo <owner>/<repository> --fork <bot>/<repository> --bot-user-id <bot's id>
+```
+
+It runs **F1, F2, F3 and F5**, prints one line for each (`F1 pass` or `F1 FAIL HTTP 422`), closes its test pull request and deletes its test branch, and prints **no** token, key path or answer of GitHub. Exit code 0 means every step passed. **F4 is a look at the screen** (below). If the command prints `cleanup FAIL`, close the test pull request and delete the branch `hub/manualtest-...` in the fork by hand.
+
 ## Part 1. Try the fork design first. If all of F1 to F5 pass, the fork stays
 
-Each step says what to do, what you should see, and what a failure means.
+F1, F2, F3 and F5 are done by the command; the text says what each one checks and what a failure means. Do F4 by hand.
 
 **F1. Can the token that is installed only on this repository open a cross-repository pull request from the bot's fork?**
 - Do: get an installation token for the repository only, with only `pull_requests: write` and `metadata: read` (the job's cut-down token). With it, open a pull request to `main` from a branch of the bot's fork (`head` is `<bot>:<branch>`), `maintainer_can_modify` false. The branch may be any branch the bot pushed by hand for this test.
