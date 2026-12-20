@@ -2,41 +2,43 @@
 
 PR 工作（SPEC 16.17）的程式只在開發機上對過假的 GitHub。GitHub 文件沒有回答 fork 設計的三個問題（ADR 0002 第 8.1 節），所以要在**上線檢查表（計畫 S14）之前**用真帳號測一次。由帳號的擁有者操作。**不要把權杖、私鑰或帳號名貼進儲存庫、PR 或聊天**：只記「通過」或「失敗」、GitHub 顯示的 HTTP 數字、以及步驟。
 
-需要：儲存庫（公開）或它的測試副本、第二個 GitHub 帳號當**機器人**（開兩步驟驗證）、機器人的 fork、以及儲存庫擁有者註冊的 GitHub App，權限**只有** Contents（讀寫）、Pull requests（讀寫）、Metadata（讀）：不要 `workflows`、`administration`、`actions`、`secrets`。不要拿重要的東西測。
+**跑兩次，第一次在拋棄式副本上。** 先對儲存庫的**拋棄式公開副本**（以及那個副本的 fork）跑完整套；**副本通過之後**才對正式儲存庫跑一次。在正式儲存庫上跑會永久留下：一個**已關閉的 PR**（以及它造成的通知信）、那個 PR 上**失敗的檢查**、**App 的核准**（結束時會撤銷，但仍留在 PR 的歷史裡），以及你為了準備步驟 B 而**改過的 CI 檔**。**跑的時候先停掉 worker**（它也會看機器人的 PR）。測試分支叫 `manualtest/...`，不用 `hub/...`，所以 worker 的對帳不會碰它。
+
+需要：儲存庫（公開）或它的測試副本、第二個 GitHub 帳號當**機器人**（開兩步驟驗證）、機器人的 fork、以及儲存庫擁有者註冊的 GitHub App，權限**只有** Contents（讀寫）、Pull requests（讀寫）、Metadata（讀）：不要 `workflows`、`administration`、`actions`、`secrets`。App 必須設成**任何帳號都可安裝**（App 設定：「Any account」），因為機器人帳號和儲存庫的擁有者不是同一個人。
 
 **一個 App 只給一個環境。** 這次測試註冊的是**測試用** App。正式用的 App 是另一個註冊、另一把金鑰；兩邊不共用金鑰（計畫 S14 維運手冊）。
 
 ## 準備（兩步，做一次）
 
-**步驟 A：帳號。** (1) 建立**機器人**帳號（新的 GitHub 帳號，開兩步驟驗證），在它底下 fork 儲存庫。(2) 用上面的權限註冊 GitHub App，產生私鑰（存到只有你讀得到的地方，權限 0600，**不要加密碼**），把 App 裝在儲存庫**和**機器人的 fork 兩邊（fork 那邊用機器人登入同意安裝）。記下 App 編號與機器人的數字使用者編號（GitHub 在 `https://api.github.com/users/<bot>` 顯示）。
+**步驟 A：帳號。** (1) 建立**機器人**帳號（新的 GitHub 帳號，開兩步驟驗證），在它底下 fork 儲存庫。(2) 用上面的權限註冊 GitHub App，產生私鑰（存到只有你讀得到的地方，權限 0600，**不要加密碼**），把 App 裝在儲存庫**和**機器人的 fork 兩邊（fork 那邊用機器人登入同意安裝）。(3) **把 fork 的 Actions 關掉**（fork 設定 → Actions → Disable）。記下 App 編號，以及 **PR 作者會顯示的數字編號**。**待真帳號結果確認：** 用 App 安裝權杖開的 PR，作者通常是 App 自己的機器人使用者（`<app>[bot]`，在 `https://api.github.com/users/<app>%5Bbot%5D`），不是擁有 fork 的機器人帳號。`--bot-user-id` 先用 App 的機器人使用者編號；如果 F1 印出「PR 不是由給的編號開的」，改試另一個（機器人帳號的編號，在 `https://api.github.com/users/<bot>`），並記下真的 PR 帶的是哪一個。worker 的設定 `HUB_BOT_USER_ID`（SPEC 16.17）之後要用同一個數字。
 
-**步驟 B：F2、F3 需要的狀態。** 讓 fork 比上游**落後**幾個提交（fork 建好之後，在上游 `main` 再提交東西，不要同步 fork），而且**其中一個提交要改 `.github/workflows/` 底下的一個檔**。
+**步驟 B：F2、F3 需要的狀態，與 F5 需要的 PR。** 讓 fork 比上游**落後**幾個提交（fork 建好之後，在上游 `main` 再提交東西，不要同步 fork），而且**其中一個提交要改 `.github/workflows/` 底下的一個檔**。指令會檢查這兩件事，缺任何一個就印「前置條件不成立」。F5 要先由**另一個帳號**（不是 App、不是機器人）在儲存庫開一個普通 PR，記下它的編號。
 
 ## 然後跑一個指令
 
 ```
 python3 -m hub_service.manual_test --app-id <App 編號> --key <金鑰檔的絕對路徑> \
-    --repo <擁有者>/<儲存庫> --fork <bot>/<儲存庫> --bot-user-id <機器人的編號>
+    --repo <擁有者>/<儲存庫> --fork <bot>/<儲存庫> --bot-user-id <步驟 A 的編號> --other-pull <步驟 B 的 PR 編號>
 ```
 
-它會跑 **F1、F2、F3、F5**，每項印一行（`F1 通過` 或 `F1 失敗 HTTP 422`），結束時關掉自己的測試 PR、刪掉測試分支，**不會**印權杖、金鑰路徑或 GitHub 的回應內容。結束碼 0 表示每項都通過。**F4 要看畫面**（見下）。如果印出「清理失敗」，請手動關掉測試 PR，並刪除 fork 裡的 `hub/manualtest-...` 分支。
+它會跑 **F1、F2、F3、F5**，每項印一行（`F1 通過`、`F1 失敗 HTTP 422`，或 `F1 失敗：` 加我們自己的固定原因），結束時刪掉測試分支（`manualtest/...`）、關掉測試 PR（兩步各自獨立）、撤銷它按過的核准，**不會**印權杖、金鑰路徑、編號或 GitHub 的回應內容。結束碼 0 表示每項都通過。沒給 `--other-pull` 時 F5 印「需手動」並算**未通過**。**F4 要看畫面**（見下）。如果印出「清理失敗」或「可能有一個沒讀到編號的測試 PR」，請手動關掉測試 PR，並刪除 fork 裡的 `manualtest/...` 分支。
 
 ## 第一部分：先驗 fork 設計。F1 到 F5 都通過，就維持 fork
 
 F1、F2、F3、F5 由指令執行；下面的文字說明每項檢查什麼、失敗代表什麼。F4 手動做。
 
 **F1. 只裝在本儲存庫的權杖，能不能從機器人的 fork 分支開跨儲存庫 PR？**
-- 做：取一個只對本儲存庫、只有 `pull_requests: write` 與 `metadata: read` 的安裝權杖（工作用的縮權權杖）。用它對 `main` 從機器人 fork 的一條分支開 PR（`head` 寫 `<bot>:<分支>`），`maintainer_can_modify` 設 false。分支可以是機器人為這次測試手動推的任何分支。
-- 預期：`201`；PR 頁面顯示 fork 的分支為 head，「允許維護者編輯」是關的。
+- 做：取一個只對本儲存庫、只有 `pull_requests: write` 與 `metadata: read` 的安裝權杖（工作用的縮權權杖）。用它對 `main` 從機器人 fork 的一條分支開 PR（`head` 寫 `<bot>:<分支>`），`maintainer_can_modify` 設 false。指令用 F2、F3 建好的分支。
+- 預期：`201`；PR 頁面顯示 fork 的分支為 head，「允許維護者編輯」是關的；**回應裡作者的數字編號等於 `--bot-user-id`**（否則指令印「PR 不是由給的編號開的」，而且不印任何編號）。
 - 失敗（`403` 或 `422`）代表：開 PR 的權杖對 head 也要有寫入權，所以一個 App 無法照設計跨兩個帳號做這件事。fork 設計失敗；看第二部分。
 
 **F2. fork 故意落後上游幾個提交時，能不能在 fork 建一條指向上游 `main` 最新 sha 的分支？**
-- 做：先讓上游多幾個 fork 沒有的提交（fork 故意落後）。用 fork 權杖（只有 fork 的 contents write），`POST /repos/<fork>/git/refs`，ref 為 `refs/heads/hub/test-1`，sha 為上游 `main` 最新的 sha。
+- 做：先讓上游多幾個 fork 沒有的提交（fork 故意落後；指令會先讀 fork 的 `main`，與上游相同就印「前置條件不成立」）。用 fork 權杖（只有 fork 的 contents write），`POST /repos/<fork>/git/refs`，ref 為 `refs/heads/manualtest/<隨機>`，sha 為上游 `main` 最新的 sha。
 - 預期：`201`，fork 出現這條分支，指向那個 sha。
 - 失敗（`422` 或 `404`）代表：fork 不能建指向只有上游才有的物件的 ref，所以工作不能這樣建分支（要先同步 fork，那需要更多權限）。fork 設計照現狀失敗。
 
 **F3. 上游在 fork 之後改過 `.github/workflows`，F2 還行嗎？之後寫檔行嗎？**
-- 做：在 fork 最後一次同步之後，改上游 `.github/workflows` 底下的一個檔。重做 F2。接著用 fork 權杖，把 `workflows/test-flow/workflow.json` 寫到那條分支（`PUT /repos/<fork>/contents/...`），讀回來，比對 SHA-256 與送出的是否相同。
+- 做：在 fork 最後一次同步之後，改上游 `.github/workflows` 底下的一個檔。重做 F2（指令會比較兩個儲存庫，沒有任何 `.github/workflows/` 底下的檔不同就印「前置條件不成立」）。接著用 fork 權杖，把 `workflows/test-flow/workflow.json` 寫到那條分支（`PUT /repos/<fork>/contents/...`），讀回來，比對 SHA-256 與送出的是否相同。
 - 預期：兩件事都成功，讀回一致，沒有關於 `workflows` 權限的訊息。
 - 失敗（`403` 或 `404` 並提到 workflows 權限）代表：GitHub 不讓沒有該權限的 App 處理帶有 fork 沒有的工作流程檔的分支。**不要加這個權限**（它讓 App 能改 CI）；fork 設計失敗。
 
@@ -46,9 +48,9 @@ F1、F2、F3、F5 由指令執行；下面的文字說明每項檢查什麼、�
 - 失敗代表：檢查沒跑（PR 依規則不能合併：先查原因）、作者編號不是機器人的（檢查會放行錯的作者）、或看得到寫入權杖或 secret（先修工作流程，其他免談）。
 
 **F5. 用 App 權杖按的核准，算不算進 `main` 要求的核准數？**
-- 做：用 App 的安裝權杖對測試 PR 送一個**核准的 review**（`POST /repos/<repo>/pulls/<n>/reviews`，`event` 為 `APPROVE`）。然後看 PR 的合併區。
-- 預期：這個核准**不算進**要求的核准數（或被拒絕）；在 Code Owner 核准之前 PR 仍不能合併。
-- 失敗代表：App 能核准自己的 PR 並滿足規則；停下來告訴擁有者（規則要求 Code Owner 並在有新提交時撤銷核准；在這點成立之前 fork 設計不安全）。
+- 做：用 App 的安裝權杖，對**另一個帳號**開的 PR（`--other-pull`）送一個**核准的 review**。然後用 GraphQL 讀該 PR 的 `reviewDecision`。指令結束時會撤銷這個 review。
+- 預期：核准被拒（`403`，通過），或核准成功但 `reviewDecision` 是 **`REVIEW_REQUIRED`**（通過：沒算進去）。`APPROVED` 是**失敗**（App 的核准算數）。空值也是**失敗**：代表分支**根本沒有要求審核**，問題沒有答案；先把規則設好。`422` **不算**通過（GitHub 在很多和規則無關的情況也回 `422`）。
+- 失敗代表：App 能單獨滿足規則；停下來告訴擁有者（要求 Code Owner 並在有新提交時撤銷核准；在這點成立之前 fork 設計不安全）。
 
 **第一部分的結果。** F1、F2、F3、F4、F5 都通過，fork 設計成立，不需要第二部分。F1 到 F3 任何一項失敗，fork 設計失敗：不要繞過；在 ADR 0002 第 8.1 節的 A 與 B 之間選（由使用者決定）。
 

@@ -42,52 +42,119 @@ class ManualTestBase(unittest.TestCase):
 
 
 class RunTest(ManualTestBase):
+    def mine(self):
+        return [p for p in self.gh.pulls.values() if "manualtest/" in p["head"]["label"]][0]
+
+    def other_pull(self, state="open"):
+        """A pull request another account opened beforehand."""
+        self.gh.pulls[50] = {"number": 50, "state": state, "merged": False, "head": {"label": "x:y", "ref": "y", "repo": {"full_name": "x/y"}},
+                             "base": {"ref": "main"}, "user": {"id": 9}, "body": "", "mergeable_state": "blocked"}
+        return {"--other-pull": "50"}
+
     def test_every_step_passes_one_line_each_and_the_test_pull_request_and_branch_are_removed(self):
-        code, out, _ = self.run_tool()
+        code, out, _ = self.run_tool(**self.other_pull())
         lines = out.strip().split("\n")
         self.assertEqual(0, code, out)
         self.assertEqual(["F2 pass", "F3 pass", "F1 pass", "F5 pass"], lines[:4])
         self.assertTrue(lines[4].startswith("F4 is a look at the screen"))
         self.assertTrue(lines[5].startswith("cleanup done"))
-        self.assertEqual(({}, ["closed"]), (self.gh.refs, [p["state"] for p in self.gh.pulls.values()]))        # nothing is left behind
-        self.assertTrue(self.gh.pulls[1]["head"]["label"].startswith(FORK.split("/")[0] + ":hub/manualtest-"))
+        self.assertEqual(({}, "closed", "open"), (self.gh.refs, self.mine()["state"], self.gh.pulls[50]["state"]))      # the other account's pull request is left alone
+        self.assertTrue(self.mine()["head"]["label"].startswith(FORK.split("/")[0] + ":manualtest/"))                    # not `hub/`
         post = [c for c in self.gh.calls if c[0] == "POST" and c[1] == "/repos/%s/pulls" % REPO][0][3]
         self.assertIs(False, post["maintainer_can_modify"])
+        self.assertEqual(1, self.gh.count("PUT", "/reviews/77/dismissals"))                                                    # the approval it made is dismissed
 
-    def test_a_refused_step_shows_only_its_number_and_the_steps_that_need_it_are_skipped(self):
+    def test_without_an_other_pull_f5_needs_a_manual_run_and_counts_as_not_passed(self):
+        code, out, _ = self.run_tool()
+        self.assertEqual(1, code)
+        self.assertEqual(["F2 pass", "F3 pass", "F1 pass"], out.strip().split("\n")[:3])
+        self.assertTrue(out.strip().split("\n")[3].startswith("F5 needs a manual run"))
+        self.assertEqual(0, self.gh.count("POST", "/reviews"))                                                                 # it makes no pull request of its own to approve
+
+    def test_f5_reads_the_review_decision_approved_fails_review_required_passes_nothing_fails_and_a_422_is_not_a_pass(self):
+        for decision, status, expected in (("APPROVED", 200, "F5 FAIL the App's approval counted towards the required reviews"), ("REVIEW_REQUIRED", 200, "F5 pass"),
+                                           (None, 200, "F5 FAIL the branch has no required review, so the question has no answer (set the rule first)"),
+                                           ("REVIEW_REQUIRED", 403, "F5 pass"), ("REVIEW_REQUIRED", 422, "F5 FAIL HTTP 422")):
+            self.setUp()
+            self.gh.decision, self.gh.review_status = decision, status
+            code, out, _ = self.run_tool(**self.other_pull())
+            self.assertEqual(expected, out.strip().split("\n")[3], (decision, status))
+            self.assertEqual(0 if expected == "F5 pass" else 1, code)
+        self.assertEqual(0, self.gh.count("PUT", "/dismissals"))                                                               # nothing was approved in the last case
+
+    def test_an_approval_that_was_made_is_dismissed_even_when_it_counted(self):
+        self.gh.decision = "APPROVED"
+        self.run_tool(**self.other_pull())
+        self.assertEqual(1, self.gh.count("PUT", "/reviews/77/dismissals"))
+
+    def test_f1_fails_when_the_author_is_not_the_given_id_without_printing_any_number(self):
+        self.gh.pr_user = 31337
+        code, out, err = self.run_tool(**self.other_pull())
+        self.assertEqual(1, code)
+        self.assertIn("F1 FAIL the pull request was not made by the id given in --bot-user-id", out)
+        self.assertNotIn("31337", out + err)
+        self.assertNotIn(str(BOT), out + err)
+        self.assertEqual("closed", self.mine()["state"])
+
+    def test_f2_and_f3_say_when_their_precondition_does_not_hold(self):
+        self.gh.fork_main = self.gh.main
+        self.gh.compare_files = [{"filename": "README.md"}]
+        code, out, _ = self.run_tool(**self.other_pull())
+        lines = out.strip().split("\n")
+        self.assertEqual(1, code)
+        self.assertTrue(lines[0].startswith("F2 FAIL precondition not met: the fork's branch is the same as upstream"))
+        self.assertTrue(lines[1].startswith("F3 FAIL precondition not met: upstream has changed no file under .github/workflows/"))
+        self.assertEqual({}, self.gh.refs)
+
+    def test_a_refused_step_shows_only_its_number_and_the_cleanup_still_runs(self):
         self.gh.fail_status = 422
         self.gh.fail.append("POST /repos/%s/pulls" % REPO)
-        code, out, _ = self.run_tool()
+        code, out, _ = self.run_tool(**self.other_pull())
         self.assertEqual(1, code)
-        self.assertEqual(["F2 pass", "F3 pass", "F1 FAIL HTTP 422", "F5 skipped (it needs F1)"], out.strip().split("\n")[:4])
-        self.assertEqual({}, self.gh.refs)                                                         # the branch is still deleted
+        self.assertEqual(["F2 pass", "F3 pass", "F1 FAIL HTTP 422"], out.strip().split("\n")[:3])
+        self.assertIn("cleanup done", out)                                                                                    # a 422 means nothing was made
+        self.assertEqual({}, self.gh.refs)
 
-    def test_a_branch_that_cannot_be_made_fails_f2_and_f3_and_the_cleanup_still_runs(self):
-        self.gh.fail_status = 422
-        self.gh.fail.append("POST /repos/%s/git/refs" % FORK)
-        code, out, _ = self.run_tool()
-        self.assertEqual(1, code)
-        self.assertEqual(["F2 FAIL HTTP 422", "F3 FAIL HTTP 404"], out.strip().split("\n")[:2])
-        self.assertIn("cleanup done", out)
-
-    def test_an_approval_that_made_the_pull_request_mergeable_fails_f5_and_a_refused_one_passes(self):
+    def test_an_answer_of_an_unknown_shape_is_a_failure_without_a_number_and_a_made_pull_request_without_a_number_asks_for_a_look(self):
         real = self.gh.handle
 
         def handle(method, path, query, body, auth):
             status, answer = real(method, path, query, body, auth)
-            if method == "GET" and path.endswith("/pulls/1") and isinstance(answer, dict):
-                answer = dict(answer, mergeable_state="clean")
+            if method == "POST" and path == "/repos/%s/pulls" % REPO:
+                answer = {"no": "number"}
             return status, answer
         self.gh.handle = handle
-        code, out, _ = self.run_tool()
-        self.assertEqual((1, "F5 FAIL HTTP 200"), (code, out.strip().split("\n")[3]))
-        self.gh.handle = real
-        self.gh.fail_status = 403
-        self.gh.fail.append("POST /repos/%s/pulls/1/reviews" % REPO)
-        self.gh.pulls.clear()
-        self.gh.refs.clear()
-        code, out, _ = self.run_tool()
-        self.assertEqual((0, "F5 pass"), (code, out.strip().split("\n")[3]))
+        code, out, _ = self.run_tool(**self.other_pull())
+        lines = out.strip().split("\n")
+        self.assertEqual((1, "F1 FAIL HTTP -"), (code, lines[2]))
+        self.assertTrue(any(x.startswith("cleanup: a test pull request may exist") for x in lines))
+        self.assertNotIn("cleanup done", out)
+
+    def test_a_branch_that_cannot_be_made_fails_f2_and_f3_and_is_still_deleted_at_the_end(self):
+        self.gh.fail_status = 503
+        self.gh.fail.append("POST /repos/%s/git/refs" % FORK)
+        code, out, _ = self.run_tool(**self.other_pull())
+        self.assertEqual(1, code)
+        self.assertEqual(["F2 FAIL HTTP 503", "F3 FAIL HTTP 404"], out.strip().split("\n")[:2])
+        self.assertEqual(1, self.gh.count("DELETE", "/git/refs/heads/manualtest/"))                                           # tried although it may not exist
+
+    def test_the_cleanup_deletes_the_branch_first_and_each_step_stands_alone(self):
+        real = self.gh.handle
+        calls = []
+
+        def handle(method, path, query, body, auth):
+            if method == "DELETE" and "/git/refs/heads/manualtest/" in path:
+                calls.append("delete")
+                return 500, {"message": "boom"}
+            if method == "PATCH":
+                calls.append("close")
+            return real(method, path, query, body, auth)
+        self.gh.handle = handle
+        code, out, _ = self.run_tool(**self.other_pull())
+        self.assertEqual(["delete", "close"], calls)                                                                           # the failed delete did not stop the close
+        self.assertEqual("closed", self.mine()["state"])
+        self.assertIn("cleanup FAIL HTTP 500", out)
+        self.assertEqual(1, code)
 
     def test_a_setup_that_fails_says_so_with_its_number_and_makes_nothing(self):
         code, out, _ = self.run_tool(**{"--app-id": "1"})                                          # the fake knows App 4242 only
@@ -97,7 +164,7 @@ class RunTest(ManualTestBase):
     def test_nothing_secret_or_from_the_answers_is_ever_printed(self):
         self.gh.fail_status = 422
         self.gh.fail.append("POST /repos/%s/pulls" % REPO)
-        for change in ({}, {"--app-id": "1"}, {"--key": os.path.join(self.tmp.name, "nope.pem")}):
+        for change in ({}, {"--app-id": "1"}, {"--key": os.path.join(self.tmp.name, "nope.pem")}, self.other_pull()):
             code, out, err = self.run_tool(**change)
             both = out + err
             for text in ("tok-", self.key, self.tmp.name, "boom", "Bearer", "BEGIN"):
