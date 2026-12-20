@@ -245,7 +245,7 @@ def make_app(config, routes=None, clock=time.time, guard=None):
                         try:
                             check(ctx, method)
                         except Reject as refused:
-                            if chosen.refusal and refused.code != "account_refused":     # no session, a bad token: the same one answer
+                            if chosen.refusal and refused.code not in ("account_refused", "consent_required"):     # no session, a bad token: the same one answer
                                 raise Reject(chosen.refusal)
                             raise
                     ctx.json, code = _body(environ, protected and method not in SAFE_METHODS)

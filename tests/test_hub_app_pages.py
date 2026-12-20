@@ -160,6 +160,22 @@ class LangTravelsTest(PageBase):
         self.assertIn("function nav(where)", js)
 
 
+class OtherLinkTest(PageBase):
+    def test_the_language_switch_never_points_at_another_site(self):
+        for path in ("//evil.example/x", "/\\evil.example", "evil", ""):
+            class Ctx:
+                environ = {"PATH_INFO": path, "QUERY_STRING": "a=1"}
+            self.assertEqual("/?a=1&lang=zh", pages._other_link(Ctx, "en")[1], path)
+        class Plain:
+            environ = {"PATH_INFO": "/mine", "QUERY_STRING": "lang=en"}
+        self.assertEqual("/mine?lang=zh", pages._other_link(Plain, "en")[1])
+
+    def test_a_queue_route_gives_consent_required_to_a_person_who_has_not_read_the_notice_and_forbidden_to_the_rest(self):
+        self.user(7002, "demo-unread", consent=False)
+        self.assertEqual("consent_required", self.call("GET", "/api/queue", 7002).code)
+        self.assertEqual("forbidden", self.call("GET", "/api/queue", 1001).code)
+
+
 class FrameAndFormTest(PageBase):
     def test_the_labels_inside_the_chinese_frame_are_chinese_and_the_english_ones_english(self):
         sid = self.pending("demo-claims", contributors=["demo-owner", "demo-friend"])

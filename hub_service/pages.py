@@ -190,6 +190,8 @@ def _other_link(ctx, lang):
     other = "zh" if lang == "en" else "en"
     rest = [p for p in ctx.environ.get("QUERY_STRING", "").split("&") if p and not p.startswith("lang=")]
     path = ctx.environ.get("PATH_INFO", "/") or "/"
+    if not path.startswith("/") or path.startswith(("//", "/\\")):       # never an address that a browser reads as another site
+        path = "/"
     return other, path + "?" + "&".join(rest + ["lang=" + other])
 
 

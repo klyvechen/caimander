@@ -381,6 +381,7 @@
   });
   form.addEventListener("submit", function (event) {
     event.preventDefault();
+    if (locked) return;
     var which = event.submitter && event.submitter.dataset.act;
     var button = event.submitter;
     busy(button, true);
@@ -431,10 +432,11 @@
       var theirs = r.data.workflow || {};
       var local = fresh();
       var newer = local && Date.parse(local.at) > Date.parse(r.data.updated);
-      restore(newer && window.confirm(msgs.jsRestoreAsk) ? local.w : theirs);
+      var useLocal = newer && window.confirm(msgs.jsRestoreAsk);
+      restore(useLocal ? local.w : theirs);
       field("id").value = r.data.workflow_id;
       field("id").readOnly = true;
-      if (newer) doc.getElementById("restored").hidden = false;
+      if (useLocal) doc.getElementById("restored").hidden = false;
       lock(false);
     });
   }
