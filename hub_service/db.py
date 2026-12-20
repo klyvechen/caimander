@@ -65,7 +65,9 @@ ALTER TABLE submissions ADD COLUMN notice_version TEXT;
 ALTER TABLE submissions ADD COLUMN returned_hash TEXT;
 ALTER TABLE submissions ADD COLUMN claimed TEXT NOT NULL DEFAULT '[]';
 CREATE INDEX submissions_workflow ON submissions(workflow_id);
-""")]
+"""),
+    # The contributors a maintainer has confirmed (SPEC 16.16).
+    (6, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';")]
 
 
 class TooNew(Exception):

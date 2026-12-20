@@ -115,6 +115,7 @@ Slices S0 to S2 and S4 to S8 need none of these (they run against stubs).
 - **Maintainer actions need a young session**: a session older than 12 hours is refused on approve and return (and asked to sign in again); at 11 hours 59 minutes it passes (fake clock).
 - **Contributor confirmation test**: a `contributors` entry other than the submitter appears in the file only after a maintainer confirmed it in the queue; unconfirmed, the entry is dropped from the written file and the queue shows it as pending confirmation; a maintainer's confirmation of one person does not confirm another.
 - **Approval re-checks the role inside the write**: the approve call looks the role up again (fresh copy, maintainer or admin, not the submitter) **in the same transaction** that stores the approval, so a role removed between the page and the click cannot approve. Test: remove the role between the check and the write (a hook in the test) and the approval is refused.
+- **Decisions taken in S9**: every refusal of the guard on a queue route is `forbidden`, one code; approval is of a hash the page showed (`stale_hash` otherwise), and a confirmation changes the hash; the record line is sent first and its failure means nothing is approved; a change after approval returns it to `pending` through the same caps as a submit; a reason is refused for any run of 12 characters of the submission; the maintainers' `YOUNG` rule is the one of S5 (12 hours); the queue list shows no text; SPEC 16.16.
 - **Depends on**: S5, S8.
 
 ### S10: The worker and the pull request (ADR step 5). Size L

@@ -408,6 +408,9 @@ Every answer is JSON with `Content-Type: application/json`, `Cache-Control: no-s
 | `id_taken` | 409 | the workflow id is in git, held by someone, in a submission, or already the caller's own: the same answer for every reason (16.15) |
 | `invalid_state` | 409 | the call is not allowed in the submission's state (16.15) |
 | `unchanged` | 409 | a returned submission sent again with the same content (16.15) |
+| `own_submission` | 403 | a maintainer acting on a submission of their own (16.16) |
+| `stale_hash` | 409 | an approval whose hash is not the one in the row now (16.16) |
+| `bad_reason` | 422 | a return reason that is not a short plain line that names a place and a rule (16.16) |
 | `bad_csrf` | 403 | a state-changing call without the right `X-CSRF-Token` (16.8) |
 | `not_found` | 404 | no such route |
 | `method_not_allowed` | 405 | the route exists for other methods (`Allow` lists them) |
@@ -603,3 +606,35 @@ Any other move is `409 invalid_state` (a test tries all 81 pairs). This part mak
 **Others cannot see it.** Every route that names a submission looks it up **by id and owner together**: someone else's, one that does not exist and a value that is not a number all give the same `404 not_found`, byte for byte except the request id (a test compares them for every route and every state).
 
 **Limits on the real routes.** The guard of 16.12 and the row it allows are in one `BEGIN IMMEDIATE` on every route above, so twelve requests at once from one account get in at most 5 drafts or 3 pending, and twelve accounts at once into a queue with room for three get exactly three (three tests, each of which fails when the transaction is taken away). Pause, the block, the caps and the rate rules answer with their fixed codes on these routes.
+
+### 16.16 The review queue
+
+**Routes** (maintainers and admins only; every one needs a session, the `Origin` and CSRF token of 16.8 for the three that change something):
+
+| Route | Body | Does |
+|---|---|---|
+| `GET /api/queue` | | the pending submissions, oldest first, at most 100: `id`, `content_hash`, `updated`, `own`, and the number of claimed and confirmed contributors. **No text, no workflow id** |
+| `GET /api/queue/{id}` | | one pending submission: its hash, the **framed view** in English and Chinese, and `claimed` (index and whether confirmed) |
+| `POST /api/queue/{id}/approve` | `{"content_hash": "<hex>"}` | approve exactly the bytes whose hash the page showed |
+| `POST /api/queue/{id}/return` | `{"reason": "..."}` | give it back with a reason |
+| `POST /api/queue/{id}/confirm` | `{"index": n}` | confirm that one claimed contributor agreed |
+
+**One refusal for everyone else.** A signed-out caller, a bad token, a blocked maintainer, an ordinary user and a stale copy of the roles all get `403 forbidden` on every queue route, so the queue's existence says nothing about who is asking. A session older than 12 hours (`YOUNG`) is refused on all five routes with `reauth_required` (401): at 11 hours 59 minutes it passes (fake clock).
+
+**The framed view.** The text of a submission leaves the service only here and only inside the frame of 15.7 (`aiseo.frame`, the same code that builds the site files): a sentence before it, the two edge lines with the submission's number and the first 8 characters of the hash of what is inside, `| ` on every line. The workflow's id is written inside the frame (`id: ...`) and nowhere outside it, and the claimed contributors are listed inside it, marked confirmed or not. The hash shown for approval is the hash of the stored bytes (16.15).
+
+**Nobody judges their own.** Approve, return and confirm are refused with `own_submission` when the submitter's GitHub **numeric id** is the caller's, whatever the login is now.
+
+**Approve** does these in one `BEGIN IMMEDIATE` transaction, in this order, and stops at the first that fails:
+1. the role again (`require_role`, a fresh read of the copy: a maintainer removed between the page and the click is refused, a test removes the role between the first check and the write), the submission is `pending`, not the caller's own;
+2. the hash in the body equals the hash in the row now (`stale_hash` otherwise: a change after the page was drawn, a confirmation, an edit);
+3. the scan of 15.3 and the format check run again on the stored bytes with today's rules: a hit moves it to `scan_failed` (no record is written) and the answer lists the problems (place, key, message);
+4. **the line `approval` (submission, workflow id, content hash, maintainer) is sent to the off-machine appender first** (16.13). If it is not taken the answer is `record_unavailable` (503) and nothing is approved. Only then the row of `reviews` (with `hash_approved`), the move to `approved` and the audit row are written. If the database write fails after the line was taken, the record holds an approval nobody can use: it is bound to a hash and the worker (S10) needs the row.
+
+An approval is valid while the state is `approved` **and** the row's hash is the approved one (`submissions.approved_hash`). A change by the owner after approval (the `PUT` of 16.15 on an `approved` one, which counts against the same caps as a submit) moves it back to `pending`, clears every confirmation and changes the hash, so the old approval and the old page cannot approve the new text. Both approvals stay in the record, each bound to its hash.
+
+**Return** takes a reason of one line, at most 300 characters. It is refused (`bad_reason`) when it contains a control character, when the scan of 15.3 refuses it, or when **any run of 12 characters of any text of the submission** appears in it (case and spaces ignored): a reason names a place (`cards[0].text.en`) and a rule (`url`), it does not quote. A good reason is kept, shown to the owner on `GET /api/submissions/{id}` (16.15) and the hash is kept so an unchanged resend is refused.
+
+**Confirm.** A contributor named by the owner is held in `claimed` and is not in the stored file (16.15). A maintainer confirms one by its index in the list: the stored file then names that person and no other, so **its hash changes** and the approval must be of the new hash (the maintainer saw the new page). Confirming twice changes nothing; one confirmation never confirms another. The owner's own edit drops every confirmation.
+
+**Audit.** `approve`, `return` and `confirm` write an audit row with actor `maintainer:<n>` (the service's own number) and the target `submission:<n>`.

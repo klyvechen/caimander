@@ -64,6 +64,7 @@ class SubBase(unittest.TestCase):
                "HUB_OAUTH_CLIENT_ID": "demo-client", "HUB_OAUTH_CLIENT_SECRET": "demo-client-pass-" + "x" * 20, "HUB_OAUTH_REDIRECT": REDIRECT}
         if self.DAYS is not None:
             env["HUB_MIN_ACCOUNT_DAYS"] = str(self.DAYS)
+        env.update(self.extra_env())
         self.config = config.load(env)
         conn = db.connect(self.config.db_path)
         db.migrate(conn)
@@ -75,6 +76,9 @@ class SubBase(unittest.TestCase):
         self.app = app.make_app(self.config, clock=lambda: self.now[0])
         self.users = {}
         self.bodies = []
+
+    def extra_env(self):
+        return {}
 
     def conn(self):
         c = db.connect(self.config.db_path)
@@ -380,7 +384,8 @@ class StateMoveTest(SubBase):
         self.user(1001)
         for state in ("pending", "approved", "pr_open", "published", "withdrawn"):
             sid = self.put_row(1001, "route-%s" % state.replace("_", "-"), state)
-            self.assertEqual("invalid_state", self.call("PUT", "/api/submissions/%d" % sid, 1001, {"workflow": workflow("route-" + state.replace("_", "-"))}).code, state)
+            if state != "approved":                                               # an edit of an approved one is allowed (SPEC 16.16)
+                self.assertEqual("invalid_state", self.call("PUT", "/api/submissions/%d" % sid, 1001, {"workflow": workflow("route-" + state.replace("_", "-"))}).code, state)
             self.assertEqual("invalid_state", self.submit(sid).code, state)
         for state in ("approved", "pr_open", "published", "withdrawn"):
             sid = self.put_row(1001, "wd-%s" % state.replace("_", "-"), state)

@@ -18,7 +18,7 @@ LIVE = ("draft", "pending", "returned", "approved", "pr_open", "scan_failed")   
 # state -> the states it may move to (ADR 0002 section 3). Anything else is refused.
 MOVES = {
     "draft": {"pending", "withdrawn"},
-    "pending": {"returned", "approved", "withdrawn"},
+    "pending": {"returned", "approved", "scan_failed", "withdrawn"},
     "returned": {"draft", "withdrawn"},
     "approved": {"pr_open", "scan_failed", "pending"},          # an edit after approval makes it pending again
     "pr_open": {"published", "closed"},
@@ -27,7 +27,7 @@ MOVES = {
     "published": set(),
     "withdrawn": set(),
 }
-EDITABLE = ("draft", "returned")
+EDITABLE = ("draft", "returned", "approved")        # an edit of an approved one makes it pending again (and clears the approval)
 WITHDRAWABLE = ("draft", "pending", "returned", "scan_failed", "closed")
 ID_PARAM = re.compile(r"[0-9]{1,12}")
 
@@ -175,13 +175,15 @@ def replace(ctx, sid):
     if len(raw) > schema.MAX_BYTES:
         raise Reject("bad_workflow")
     with db.immediate(ctx.db):
-        ctx.intake("edit")
         row = _mine(ctx, sid)                                         # again, inside: it may have changed meanwhile
         if row["state"] not in EDITABLE:
             raise Reject("invalid_state")
+        ctx.intake("submit" if row["state"] == "approved" else "edit")     # back in the queue: the caps of the queue apply
         if row["state"] == "returned":
             move(ctx.db, row, "draft", ctx.now)
-        ctx.db.execute("UPDATE submissions SET workflow = ?, content_hash = ?, scan_result = ?, claimed = ?, updated = ? WHERE id = ?",
+        elif row["state"] == "approved":
+            move(ctx.db, row, "pending", ctx.now)
+        ctx.db.execute("UPDATE submissions SET workflow = ?, content_hash = ?, scan_result = ?, claimed = ?, confirmed = '[]', updated = ? WHERE id = ?",
                        (raw, digest, _store_problems(problems), json.dumps(claimed), clock.iso(ctx.now), row["id"]))
         touch(ctx.db, ctx.user_id, row["workflow_id"], ctx.now)
         row = ctx.db.execute("SELECT * FROM submissions WHERE id = ?", (row["id"],)).fetchone()
@@ -256,3 +258,13 @@ ROUTES = {
     ("POST", "/api/submissions/{id}/submit"): Route(_with_id(submit)),
     ("POST", "/api/submissions/{id}/withdraw"): Route(_with_id(withdraw)),
 }
+
+
+def approved_hash(conn, submission_id):
+    """The hash a maintainer approved and that still stands: the submission is `approved` and the file has not changed since.
+    None otherwise (a change after approval clears it by changing the state and the hash)."""
+    row = conn.execute("SELECT state, content_hash FROM submissions WHERE id = ?", (submission_id,)).fetchone()
+    if row is None or row["state"] != "approved":
+        return None
+    review = conn.execute("SELECT hash_approved FROM reviews WHERE submission_id = ? AND decision = 'approve' ORDER BY id DESC LIMIT 1", (submission_id,)).fetchone()
+    return row["content_hash"] if review and review["hash_approved"] == row["content_hash"] else None
