@@ -38,6 +38,8 @@ def erase_rows(conn, key, user, now, actor):
     is made anonymous, and the keyed hash goes into the deletion ledger. Returns nothing."""
     uid, gid = user["id"], user["github_id"]
     h = blocks.id_hash(key, gid)
+    if conn.execute("SELECT 1 FROM submissions WHERE user_id = ? AND state IN ('approved', 'pr_open')", (uid,)).fetchone():
+        conn.execute("UPDATE stray_check SET due = 1")        # the worker looks for the pull request left behind, though no submission names it any more
     conn.execute("UPDATE workflow_owners SET owner_github_id = NULL WHERE owner_github_id = ?", (gid,))       # "no owner": maintainers only
     conn.execute("UPDATE reviews SET maintainer_id = 0 WHERE maintainer_id = ?", (gid,))
     conn.execute("UPDATE pr_notes SET github_id = 0 WHERE github_id = ?", (gid,))

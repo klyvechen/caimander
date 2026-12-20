@@ -95,6 +95,9 @@ CREATE TABLE published (workflow_id TEXT PRIMARY KEY, title_en TEXT NOT NULL, ti
 CREATE VIRTUAL TABLE search_index USING fts5(workflow_id UNINDEXED, title, summary, roles, tokenize = 'unicode61 remove_diacritics 2');
 CREATE TABLE index_state (id INTEGER PRIMARY KEY CHECK (id = 1), fingerprint TEXT, built TEXT);
 INSERT INTO index_state (id) VALUES (1);
+"""), (11, """
+CREATE TABLE stray_check (id INTEGER PRIMARY KEY CHECK (id = 1), due INTEGER NOT NULL);
+INSERT INTO stray_check (id, due) VALUES (1, 0);
 """)]
 
 

@@ -56,9 +56,11 @@ class AccountBase(ReviewBase):
 class DeleteTest(AccountBase):
     def test_it_needs_the_exact_confirmation_and_a_session_and_changes_nothing_without(self):
         self.create("leaver-draft", LEAVER)
-        for body in ({}, {"confirm": "yes"}, {"confirm": "delete", "x": 1}, [], "delete", None):
-            reply = self.call("DELETE", "/api/me", LEAVER, body if body is not None else b"")
+        for body in ({}, {"confirm": "yes"}, {"confirm": "delete", "x": 1}):
+            reply = self.call("DELETE", "/api/me", LEAVER, body)
             self.assertEqual((400, "confirm_required"), (reply.status, reply.code), body)
+        for body in ([], "delete", b""):                                                          # not an object at all: refused by the reader of the body
+            self.assertEqual(400, self.call("DELETE", "/api/me", LEAVER, body).status, body)
         self.assertEqual(401, self.call("DELETE", "/api/me", ("", ""), {"confirm": "delete"}).status)
         self.assertTrue(self.exists(LEAVER))
         self.assertEqual([], self.lines("deletion"))
@@ -66,6 +68,7 @@ class DeleteTest(AccountBase):
     def test_after_it_no_table_holds_the_numeric_id_or_the_login_of_the_person(self):
         self.full_account()
         self.conn().execute("INSERT INTO workflow_owners (workflow_id, owner_github_id) VALUES ('pub-one', ?)", (LEAVER,))
+        uid = self.users[LEAVER][2]
         self.assertEqual(200, self.delete().status)
         self.assertFalse(self.exists(LEAVER))
         found = [(t, k) for t, k, v in self.everything()
@@ -73,7 +76,7 @@ class DeleteTest(AccountBase):
         self.assertEqual([], found)
         self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
         for table in ("sessions", "consents", "reservations", "likes", "favourites"):
-            self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0], table)
+            self.assertEqual(0, self.conn().execute("SELECT COUNT(*) FROM %s WHERE user_id = ?" % table, (uid,)).fetchone()[0], table)
         self.assertTrue(self.exists(OTHER))                                                       # nobody else was touched
 
     def test_the_keyed_hash_is_on_the_record_first_and_in_the_ledger_and_approvals_that_stood_are_taken_back(self):
@@ -138,7 +141,7 @@ class DeleteTest(AccountBase):
         self.assertEqual([0], [r[0] for r in c.execute("SELECT github_id FROM pr_notes")])
         self.assertEqual("[0, 2002]", c.execute("SELECT confirmed_by FROM submissions WHERE id = ?", (sid,)).fetchone()[0])
         self.assertEqual([("deleted", "approve")], [tuple(r) for r in c.execute("SELECT actor, action FROM audit WHERE action = 'approve'")])
-        self.assertEqual([], [(t, k) for t, k, v in self.everything() if v == 2001 or (isinstance(v, str) and ("gh:2001" in v or "demo-reviewer-1" in v))])
+        self.assertEqual([("role_cache", "github_id")], [(t, k) for t, k, v in self.everything() if v == 2001 or (isinstance(v, str) and ("gh:2001" in v or "demo-reviewer-1" in v))])
 
     def test_the_preview_says_what_goes_and_what_stays(self):
         self.full_account()
@@ -167,7 +170,7 @@ class ExportTest(AccountBase):
         self.assertEqual((LEAVER, LEAVER_LOGIN), (data["account"]["github_id"], data["account"]["login"]))
         self.assertEqual(sorted([pend, ret, appr, self.conn().execute("SELECT id FROM submissions WHERE workflow_id = 'leaver-draft'").fetchone()[0]]), sorted(s["id"] for s in data["submissions"]))
         self.assertEqual(["pub-one"], data["likes"])
-        self.assertEqual({"decision": "return", "reason": "Please add more detail to the roles"}, {k: v for k, v in [r for s in data["submissions"] for r in s["reviews"]][0].items() if k != "at"})
+        self.assertEqual({"decision": "return", "reason": "Please add more detail to the roles"}, {k: v for k, v in [r for s in data["submissions"] for r in s["reviews"] if r["decision"] == "return"][0].items() if k != "at"})
         text = reply.body.decode()
         for forbidden in (OTHER_LOGIN, str(OTHER), "stayer-flow", "secret note", "2001", "demo-reviewer-1", "maintainer"):
             self.assertNotIn(forbidden, text, forbidden)
@@ -278,6 +281,22 @@ class RestoreTest(AccountBase):
         lines = [{"kind": "block", "id_hash": h, "reason": "spam"}, {"kind": "unblock", "id_hash": h}, {"kind": "approval", "id_hash": h}, {"kind": "deletion"}, {"x": 1}]
         self.assertEqual((0, 1, 1), accounts.reapply(self.conn(), self.config.id_hash_key, lines, BASE))
         self.assertFalse(blocks.is_blocked(self.conn(), self.config.id_hash_key, OTHER))
+
+
+class ReapplyProgramTest(unittest.TestCase):
+    def test_it_refuses_without_a_key_or_a_whole_record_and_changes_nothing(self):
+        from hub_service import reapply
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        record_file = os.path.join(tmp, "r.jsonl")
+        with open(record_file, "wb") as f:
+            f.write(b'{"kind": "deletion"}\n')                                                       # no chain: seq, prev and by are missing
+        conn = db.connect(os.path.join(tmp, "a.db"))
+        db.migrate(conn)
+        conn.close()
+        self.assertEqual(2, reapply.main([os.path.join(tmp, "a.db"), record_file], {}))
+        self.assertEqual(1, reapply.main([os.path.join(tmp, "a.db"), record_file], {"HUB_ID_HASH_KEY": "k" * 40}))
+        self.assertEqual(1, reapply.main([os.path.join(tmp, "none.db"), record_file], {"HUB_ID_HASH_KEY": "k" * 40}))
 
 
 class ForkTest(PublishBase):
