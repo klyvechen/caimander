@@ -33,6 +33,11 @@ class FakeGitHub:
         self.expires = EXPIRES
         self.fail_status = 500
         self.on_patch = None
+        self.fork_main = "a" * 40                                   # the fork is behind the upstream (`main` is "b" * 40 in the manual tests)
+        self.compare_files = [{"filename": ".github/workflows/ci.yml"}, {"filename": "README.md"}]
+        self.decision = "REVIEW_REQUIRED"
+        self.review_status = 200
+        self.pr_user = BOT
         self.main = "a" * 40
         fake = self
 
@@ -87,12 +92,16 @@ class FakeGitHub:
         scope = {"tok-11": REPO, "tok-22": FORK}.get(token)
         if scope is None:
             return 401, {}
+        if path == "/graphql":
+            return 200, {"data": {"repository": {"pullRequest": {"reviewDecision": self.decision}}}}
         m = re.fullmatch(r"/repos/([^/]+/[^/]+)/(.*)", path)
         repo, rest = m.group(1), m.group(2)
         if rest.startswith("git/ref/heads/"):
             name = rest[len("git/ref/heads/"):]
             if repo == REPO and name == "main":
                 return 200, {"object": {"sha": self.main}}
+            if repo == FORK and name == "main":
+                return 200, {"object": {"sha": self.fork_main}}
             sha = self.refs.get(name)
             return (200, {"object": {"sha": sha}}) if sha and repo == FORK else (404, {})
         if rest.startswith("git/refs/heads/") and method == "DELETE":
@@ -128,7 +137,7 @@ class FakeGitHub:
             assert scope == REPO
             number = len(self.pulls) + 1
             self.pulls[number] = {"number": number, "state": "open", "merged": False, "head": {"label": body["head"], "ref": body["head"].split(":", 1)[1], "repo": {"full_name": FORK}},
-                                  "base": {"ref": body["base"]}, "user": {"id": BOT}, "body": body["body"]}
+                                  "base": {"ref": body["base"]}, "user": {"id": self.pr_user}, "body": body["body"], "mergeable_state": "blocked"}
             return 201, self.pulls[number]
         m = re.fullmatch(r"pulls/(\d+)", rest)
         if m:
@@ -141,7 +150,17 @@ class FakeGitHub:
         m = re.fullmatch(r"issues/(\d+)/comments", rest)
         if m:
             return 200, self.page(self.comments.get(int(m.group(1)), []), query)
+        if rest.startswith("compare/") and method == "GET":
+            return 200, {"files": self.compare_files}
+        m = re.fullmatch(r"pulls/(\d+)/reviews/(\d+)/dismissals", rest)
+        if m and method == "PUT":
+            return 200, {"id": int(m.group(2)), "state": "DISMISSED"}
         m = re.fullmatch(r"pulls/(\d+)/reviews", rest)
+        if m and method == "POST":
+            if self.review_status != 200:
+                return self.review_status, {"message": "no"}
+            self.reviews.setdefault(int(m.group(1)), []).append({"id": 77, "body": "", "user": {"id": BOT}, "state": "APPROVED"})
+            return 200, {"id": 77}
         if m:
             return 200, self.page(self.reviews.get(int(m.group(1)), []), query)
         return 404, {}
