@@ -1,720 +1,594 @@
 {
-  "id": "roommeter",
-  "sample": true,
-  "published": "2026-12-19",
-  "updated": "2026-12-19",
-  "author": "demo-author",
-  "author_url": "https://github.com/demo-author",
-  "data_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/data",
-  "title": {
-    "en": "One agent or a team? Three setups build the same app",
-    "zh": "一個 agent 還是一支團隊？三種組合做同一個 app"
+ "id": "roommeter",
+ "sample": false,
+ "published": "2026-12-20",
+ "updated": "2026-12-20",
+ "author": "caimander maintainers",
+ "author_url": "https://github.com/klyvechen/caimander",
+ "data_url": "https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes",
+ "title": {
+  "en": "Pilot case: two AI team setups build the same shared-rent electricity app",
+  "zh": "試跑案例：兩個 AI 隊形做同一個分租電費系統"
+ },
+ "summary": {
+  "en": "The first pilot of the team-shape experiment: one Opus 5.5 agent (A) and a Sonnet 5.5 dev and qa pair (B) each built roommeter, a shared-rent electricity app, once, in three parts. One run per setup is a case, not a conclusion. After we relaxed ten hidden assertions, both reached 190 of 190; every change is listed below. The five-role setup (C) was voided this time.",
+  "zh": "團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。"
+ },
+ "question": {
+  "en": "Does splitting the work across roles buy better software, and what does it cost? This pilot only checks that the method works.",
+  "zh": "把工作拆給不同角色，做出來的軟體會比較好嗎？要多花什麼？這次試跑只檢查方法行不行得通。"
+ },
+ "task": {
+  "en": "roommeter, a billing system for shared houses with several owners (electricity, rent, deposits, notifications; HTTP API, web pages, a command line), built from one written brief in three parts. The task text is public: STAGE1.md, STAGE2.md, STAGE3.md.",
+  "zh": "roommeter：多屋主共住房屋的帳務系統（電費、房租、押金、通知；HTTP API、網頁、命令列），同一份需求分三段交付。題目文字公開：STAGE1.md、STAGE2.md、STAGE3.md。"
+ },
+ "measures": {
+  "en": "Hidden tests the agents never saw (190 in all; 63 after part 1, 137 after part 2, 190 after part 3, each cumulative); regressions (earlier hidden tests that fail after a later part is delivered, counted from the git history); problems found by a blind review (Fable 5.2, fixed instruction, weighted high 3, medium 2, low 1, setup hidden); and minutes. Tokens could not be read yet. A total score was not worked out: the interface score of the method (automatic checks and a blind screenshot review) was not finished for the pilot.",
+  "zh": "agent 看不到的隱藏測試（共 190 個；第 1 段後 63 個、第 2 段後 137 個、第 3 段後 190 個，皆為累計）；回歸數（交付後面的段落時，前面的隱藏測試有幾個失敗，從 git 歷史算）；盲審問題數（Fable 5.2，固定指示，高 3、中 2、低 1 加權，不知道是哪一組）；以及分鐘數。token 還讀不到。沒有算總分：方法裡的介面分（自動檢查加截圖盲審）試跑沒有算完。"
+ },
+ "fixed": {
+  "en": "Same brief, same start instruction, same machine, in a separate macOS user account, a fresh folder for each run, headless runs. A and B ran at the same time (and C, the third setup, which was voided). One run per setup. Hidden tests live in a folder only the main account can read; their SHA-256 hashes are in the repository.",
+  "zh": "同一份需求、同一句啟動說明、同一台機器，在另一個 macOS 使用者帳號下，每次執行用全新資料夾、無頭模式。A 和 B 同時跑（還有第三組 C，已作廢）。每組一次。隱藏測試放在只有主帳號讀得到的資料夾，SHA-256 雜湊在 repo 裡。"
+ },
+ "stages": [
+  {
+   "en": "Stage 1: core electricity billing",
+   "zh": "階段 1：核心電費"
   },
-  "summary": {
-    "en": "We built roommeter three times over with a single Opus 5.5 agent, a Sonnet 5.5 dev and QA pair, and a full five-role squad, and compared hidden tests, regressions, score, tokens and time at each stage.",
-    "zh": "我們用三種組合各做 roommeter 三次：單人 Opus 5.5、Sonnet 5.5 的 dev 加 qa、五個角色的完整小隊，比較每個階段的隱藏測試、回歸、總分、token 和時間。"
+  {
+   "en": "Stage 2: rent, deposits, contracts",
+   "zh": "階段 2：帳務（房租、押金、合約）"
   },
-  "question": {
-    "en": "Does splitting the work across roles buy better software, and what does it cost in tokens and time?",
-    "zh": "把工作拆給不同角色，做出來的軟體會比較好嗎？要多花多少 token 和時間？"
+  {
+   "en": "Stage 3: notifications and water",
+   "zh": "階段 3：通知與水費"
+  }
+ ],
+ "groups": [
+  {
+   "key": "A",
+   "agents": 1,
+   "model": "Opus 5.5",
+   "model_short": "Opus 5.5",
+   "roles": {
+    "en": "One agent does everything",
+    "zh": "一個 agent 全包"
+   },
+   "code_url": "https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/runs/A-1"
   },
-  "task": {
-    "en": "roommeter, a small web app, built from the same written brief in three stages.",
-    "zh": "roommeter，一個小型 web app，三組都從同一份需求文件開始，分三個階段做。"
-  },
-  "measures": {
-    "en": "Hidden tests the agents never saw (pass rate); regressions (earlier stages' hidden tests that fail when rerun after each stage); issues found in a blind review (Fable 5.2 works through a fixed checklist without knowing the setup); a total score, 80% hidden tests and 20% interface, with the interface scored by automatic checks and a blind review of screenshots; tokens from tool logs; and wall-clock minutes per stage.",
-    "zh": "agent 看不到的隱藏測試（通過率）；回歸數（每個階段做完後，重跑前面階段的隱藏測試，失敗了幾個）；盲審問題數（Fable 5.2 照固定清單審查，不知道是哪一組）；總分，隱藏測試占 80%、介面占 20%，介面分由自動檢查和截圖盲審評分；從工具記錄檔讀到的 token；以及每個階段實際花的分鐘數。"
-  },
-  "fixed": {
-    "en": "Same brief, same one-line start instruction, same starting repository, same hidden tests, same machine. All setups run in the same isolated experiment account (a separate macOS user, kept apart from the main account), with a fresh folder and session for every run. A hard cap of 50 million tokens per run. Runs: 3 per setup.",
-    "zh": "同一份需求、同一句啟動說明、同一個起始 repo、同一套隱藏測試、同一台機器。三組都在同一個隔離的實驗帳號裡跑（另一個 macOS 使用者，與主帳號分開），每次執行用獨立的資料夾和 session。每次跑硬上限 5000 萬 token。每組跑 3 次。"
-  },
-  "stages": [
-    {
-      "en": "Stage 1: core electricity billing",
-      "zh": "階段 1：核心電費"
-    },
-    {
-      "en": "Stage 2: rent, deposits, contracts",
-      "zh": "階段 2：帳務（房租、押金、合約）"
-    },
-    {
-      "en": "Stage 3: notifications and water",
-      "zh": "階段 3：通知與水費"
-    }
-  ],
-  "groups": [
-    {
-      "key": "A",
-      "agents": 1,
-      "model": "Opus 5.5",
-      "model_short": "Opus 5.5",
-      "roles": {
-        "en": "One agent does everything",
-        "zh": "一個 agent 全包"
-      },
-      "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-a"
-    },
-    {
-      "key": "B",
-      "agents": 2,
-      "model": "Sonnet 5.5",
-      "model_short": "Sonnet 5.5",
-      "roles": {
-        "en": "dev and qa",
-        "zh": "dev 和 qa"
-      },
-      "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-b"
-    },
-    {
-      "key": "C",
-      "agents": 5,
-      "model": {
-        "en": "Opus 5.5 (pm, uiux), Sonnet 5.5 (dev, qa), Fable 5.2 (reviewer)",
-        "zh": "Opus 5.5（pm、uiux）、Sonnet 5.5（dev、qa）、Fable 5.2（reviewer）"
-      },
-      "model_short": {
-        "en": "mixed models",
-        "zh": "混合模型"
-      },
-      "roles": {
-        "en": "pm, uiux, dev, qa, reviewer",
-        "zh": "pm、uiux、dev、qa、reviewer"
-      },
-      "code_url": "https://github.com/klyvechen/caimander/tree/main/experiments/roommeter/group-c"
-    }
-  ],
-  "metrics": [
-    {
-      "key": "pass",
-      "unit": "%",
-      "max": 100,
-      "title": {
-        "en": "Hidden tests passed",
-        "zh": "隱藏測試通過率"
-      },
-      "runs": {
-        "A": [
-          [
-            72,
-            80,
-            76
-          ],
-          [
-            55,
-            61,
-            49
-          ],
-          [
-            60,
-            66,
-            70
-          ]
-        ],
-        "B": [
-          [
-            78,
-            84,
-            81
-          ],
-          [
-            66,
-            70,
-            63
-          ],
-          [
-            74,
-            71,
-            79
-          ]
-        ],
-        "C": [
-          [
-            85,
-            82,
-            88
-          ],
-          [
-            74,
-            79,
-            71
-          ],
-          [
-            83,
-            86,
-            80
-          ]
-        ]
-      }
-    },
-    {
-      "key": "regressions",
-      "unit": "",
-      "title": {
-        "en": "Regressions",
-        "zh": "回歸數"
-      },
-      "note": {
-        "en": "Stage 1 has no earlier stage to break.",
-        "zh": "階段 1 沒有前面的階段，所以不計。"
-      },
-      "runs": {
-        "A": [
-          null,
-          [
-            6,
-            4,
-            7
-          ],
-          [
-            5,
-            8,
-            6
-          ]
-        ],
-        "B": [
-          null,
-          [
-            3,
-            4,
-            2
-          ],
-          [
-            4,
-            3,
-            5
-          ]
-        ],
-        "C": [
-          null,
-          [
-            1,
-            2,
-            1
-          ],
-          [
-            2,
-            1,
-            2
-          ]
-        ]
-      }
-    },
-    {
-      "key": "issues",
-      "unit": "",
-      "title": {
-        "en": "Issues found in blind review",
-        "zh": "盲審問題數"
-      },
-      "note": {
-        "en": "Fewer is better. Fable 5.2, fixed checklist, setup hidden.",
-        "zh": "越少越好。Fable 5.2 照固定清單審查，不知道是哪一組。"
-      },
-      "runs": {
-        "A": [
-          [
-            9,
-            11,
-            10
-          ],
-          [
-            12,
-            14,
-            13
-          ],
-          [
-            10,
-            12,
-            11
-          ]
-        ],
-        "B": [
-          [
-            7,
-            8,
-            6
-          ],
-          [
-            9,
-            10,
-            8
-          ],
-          [
-            8,
-            7,
-            9
-          ]
-        ],
-        "C": [
-          [
-            4,
-            5,
-            3
-          ],
-          [
-            6,
-            5,
-            7
-          ],
-          [
-            5,
-            4,
-            6
-          ]
-        ]
-      }
-    },
-    {
-      "key": "score",
-      "unit": "",
-      "max": 100,
-      "title": {
-        "en": "Total score",
-        "zh": "總分"
-      },
-      "note": {
-        "en": "80% hidden tests, 20% interface.",
-        "zh": "隱藏測試 80%、介面 20%。"
-      },
-      "runs": {
-        "A": [
-          [
-            70,
-            77,
-            73
-          ],
-          [
-            54,
-            60,
-            50
-          ],
-          [
-            58,
-            64,
-            67
-          ]
-        ],
-        "B": [
-          [
-            75,
-            80,
-            78
-          ],
-          [
-            63,
-            68,
-            61
-          ],
-          [
-            71,
-            69,
-            76
-          ]
-        ],
-        "C": [
-          [
-            84,
-            81,
-            86
-          ],
-          [
-            73,
-            77,
-            70
-          ],
-          [
-            81,
-            84,
-            79
-          ]
-        ]
-      }
-    },
-    {
-      "key": "tokens",
-      "unit": "k",
-      "title": {
-        "en": "Tokens used",
-        "zh": "用掉的 token"
-      },
-      "runs": {
-        "A": [
-          [
-            410,
-            455,
-            432
-          ],
-          [
-            380,
-            402,
-            395
-          ],
-          [
-            290,
-            310,
-            301
-          ]
-        ],
-        "B": [
-          [
-            520,
-            548,
-            530
-          ],
-          [
-            470,
-            495,
-            488
-          ],
-          [
-            360,
-            372,
-            351
-          ]
-        ],
-        "C": [
-          [
-            910,
-            960,
-            935
-          ],
-          [
-            820,
-            870,
-            845
-          ],
-          [
-            640,
-            615,
-            660
-          ]
-        ]
-      }
-    },
-    {
-      "key": "minutes",
-      "unit": "min",
-      "title": {
-        "en": "Wall-clock time",
-        "zh": "實際花的時間"
-      },
-      "runs": {
-        "A": [
-          [
-            38,
-            42,
-            40
-          ],
-          [
-            31,
-            35,
-            33
-          ],
-          [
-            25,
-            28,
-            26
-          ]
-        ],
-        "B": [
-          [
-            46,
-            50,
-            47
-          ],
-          [
-            40,
-            43,
-            41
-          ],
-          [
-            30,
-            33,
-            31
-          ]
-        ],
-        "C": [
-          [
-            64,
-            70,
-            66
-          ],
-          [
-            55,
-            59,
-            57
-          ],
-          [
-            41,
-            44,
-            42
-          ]
-        ]
-      },
-      "concurrent": true,
-      "note": {
-        "en": "Run at the same time: load and rate limits affect it, so read it as a reference only.",
-        "zh": "三組同時執行：受負載和限流影響，只當參考。"
-      }
-    }
-  ],
-  "findings": {
-    "en": [
-      "Placeholder: the experiment has not finished. Findings will be written from the real numbers.",
-      "Placeholder: what surprised us, and where the setups did not differ."
+  {
+   "key": "B",
+   "agents": 2,
+   "model": "Sonnet 5.5",
+   "model_short": "Sonnet 5.5",
+   "roles": {
+    "en": "dev and qa",
+    "zh": "dev 和 qa"
+   },
+   "code_url": "https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/runs/B-1"
+  }
+ ],
+ "metrics": [
+  {
+   "key": "pass",
+   "unit": "%",
+   "max": 100,
+   "title": {
+    "en": "Hidden tests passed, after the change (v2)",
+    "zh": "隱藏測試通過率，修改後（v2）"
+   },
+   "note": {
+    "en": "Cumulative after each part: A 60/63, 137/137, 190/190; B 62/63, 137/137, 190/190. Pilot, 1 run each; v2 is the version after ten assertions were relaxed after seeing the results. Source: graderun_v2 results and the git history of each run; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
+    "zh": "每段做完後的累計：A 60/63、137/137、190/190；B 62/63、137/137、190/190。試跑，各 1 次；v2 是看過結果後放寬十項斷言的版本。來源：graderun_v2 結果與各 run 的 git 歷史；方法第 12、14 節；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+   },
+   "runs": {
+    "A": [
+     [
+      95.2
+     ],
+     [
+      100
+     ],
+     [
+      100
+     ]
     ],
-    "zh": [
-      "示意：實驗還沒跑完，結論會依真實數字再寫。",
-      "示意：哪裡出乎意料、哪些地方三組其實沒差。"
+    "B": [
+     [
+      98.4
+     ],
+     [
+      100
+     ],
+     [
+      100
+     ]
     ]
+   }
   },
-  "limits": {
-    "en": [
-      "Setup B changes two things at once: the model (Sonnet 5.5 where A and C use Opus 5.5) and the number of agents. A difference between B and the others cannot be put down to either one alone. A follow-up control, an Opus 5.5 dev and qa pair, would separate them.",
-      "The three setups ran at the same time on the same machine, in the same isolated experiment account (kept apart from the main account, a fresh folder for every run), so wall-clock time also reflects load and rate limits. Compare setups by tokens, hidden tests, regressions and blind-review issues; read time as a reference only."
+  {
+   "key": "pass-v1",
+   "unit": "%",
+   "max": 100,
+   "title": {
+    "en": "Hidden tests passed, as first written (v1)",
+    "zh": "隱藏測試通過率，最初版本（v1）"
+   },
+   "note": {
+    "en": "Cumulative: A 56/63, 131/137, 183/190; B 59/63, 133/137, 180/190. Pilot, 1 run each. At parts 2 and 3 every v1 failure falls in the ten items of the table below, which were then relaxed; at part 1 a few failures (A 3, B 1) are not in the ten and still fail under v2. Source: graderun_v1 results and the git history of each run; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
+    "zh": "累計：A 56/63、131/137、183/190；B 59/63、133/137、180/190。試跑，各 1 次。第 2、3 段 v1 的失敗全落在下表十項，之後已放寬；第 1 段另有少數失敗（A 3 個、B 1 個）不在十項裡，v2 仍然失敗。來源：graderun_v1 結果與各 run 的 git 歷史；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+   },
+   "runs": {
+    "A": [
+     [
+      88.9
+     ],
+     [
+      95.6
+     ],
+     [
+      96.3
+     ]
     ],
-    "zh": [
-      "B 組同時改了兩件事：模型（A、C 用 Opus 5.5，B 用 Sonnet 5.5）和人數。B 和其他組的差別，分不出是模型造成的還是分工造成的。之後可以補一個對照組「Opus 5.5 的 dev 加 qa」，把兩者分開。",
-      "三組是在同一台機器、同一個隔離的實驗帳號（與主帳號分開，每次執行用獨立資料夾）裡同時跑的，所以實際花的時間也受負載和限流影響。比較各組請以 token、隱藏測試、回歸數和盲審問題數為主，時間只當參考。"
+    "B": [
+     [
+      93.7
+     ],
+     [
+      97.1
+     ],
+     [
+      94.7
+     ]
     ]
+   }
   },
-  "pilot_runs": 1,
-  "caveat": {
-    "en": "3 runs per setup, the first a pilot; setup B changes model and team size at once; all three ran at the same time.",
-    "zh": "每組只跑 3 次，第 1 次是試跑；B 組同時換了模型和人數；三組同時執行。"
+  {
+   "key": "regressions",
+   "unit": "",
+   "title": {
+    "en": "Regressions (v2)",
+    "zh": "回歸數（v2）"
+   },
+   "note": {
+    "en": "0 for both at every part. Counted from the tree at each part's DONE commit. Pilot, 1 run each. Source: the tree at each part's DONE commit; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
+    "zh": "兩組每段都是 0。從每段 DONE commit 的樹算。試跑，各 1 次。 來源：數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+   },
+   "runs": {
+    "A": [
+     null,
+     [
+      0
+     ],
+     [
+      0
+     ]
+    ],
+    "B": [
+     null,
+     [
+      0
+     ],
+     [
+      0
+     ]
+    ]
+   }
   },
-  "corrections": [
-    {
-      "id": "C1",
-      "question": {
-        "en": "Placeholder: Bill total for a month with a meter reset.",
-        "zh": "示意：月中電表歸零時的當月電費。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C2",
-      "question": {
-        "en": "Placeholder: Rounding of the per-kWh rate.",
-        "zh": "示意：每度電價的四捨五入。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C3",
-      "question": {
-        "en": "Placeholder: Deposit returned on early move-out.",
-        "zh": "示意：提前退租的押金退還。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C4",
-      "question": {
-        "en": "Placeholder: Rent due date on a short month.",
-        "zh": "示意：小月份的房租到期日。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C5",
-      "question": {
-        "en": "Placeholder: Contract renewal notice period.",
-        "zh": "示意：續約通知期。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C6",
-      "question": {
-        "en": "Placeholder: Water bill split between rooms.",
-        "zh": "示意：水費在房間之間分攤。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C7",
-      "question": {
-        "en": "Placeholder: Reminder sent twice in one day.",
-        "zh": "示意：同一天送兩次提醒。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C8",
-      "question": {
-        "en": "Placeholder: Notification time zone.",
-        "zh": "示意：通知的時區。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C9",
-      "question": {
-        "en": "Placeholder: Negative meter reading.",
-        "zh": "示意：電表讀數為負。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    },
-    {
-      "id": "C10",
-      "question": {
-        "en": "Placeholder: Empty room in the monthly report.",
-        "zh": "示意：月報表裡的空房。"
-      },
-      "before": {
-        "en": "Placeholder: the assertion as first written.",
-        "zh": "示意：原本寫的斷言。"
-      },
-      "after": {
-        "en": "Placeholder: the range accepted now.",
-        "zh": "示意：現在接受的範圍。"
-      },
-      "verdict": {
-        "en": "Placeholder verdict.",
-        "zh": "示意判定。"
-      },
-      "reason": {
-        "en": "Placeholder: the reviewer's reason, from the method document.",
-        "zh": "示意：審查者的理由，取自方法文件。"
-      }
-    }
+  {
+   "key": "regressions-v1",
+   "unit": "",
+   "title": {
+    "en": "Regressions (v1)",
+    "zh": "回歸數（v1）"
+   },
+   "note": {
+    "en": "A 0, 0; B 1, 1 (one test passed at part 1 and failed after part 2). The test of this regression is C5 of the ten (ui_alerts_and_describedby). Pilot, 1 run each. Source: the tree at each part's DONE commit; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
+    "zh": "A 0、0；B 1、1（有一個測試第 1 段過、第 2 段後失敗）。這個回歸的測試屬於十項裡的 C5（ui_alerts_and_describedby）。試跑，各 1 次。 來源：數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+   },
+   "runs": {
+    "A": [
+     null,
+     [
+      0
+     ],
+     [
+      0
+     ]
+    ],
+    "B": [
+     null,
+     [
+      1
+     ],
+     [
+      1
+     ]
+    ]
+   }
+  },
+  {
+   "key": "issues",
+   "unit": "",
+   "title": {
+    "en": "Problems found by a blind review (weighted)",
+    "zh": "盲審問題數（加權）"
+   },
+   "note": {
+    "en": "Only the final tree is reviewed. A: 38 and 38 (two reviewers). B: 31, 36, 42 (three reviewers; the median, 36, is shown; without the third reviewer the mean would be 36.5). A is the mean of its two. The rule to add a third reviewer when two differ by more than 30% of the smaller was set after the numbers were seen. No reviewer found a high-severity problem. Reviewers read the code and the screenshots; nobody ran the program. Fewer is better. Pilot, not main evidence. Source: method section 16; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
+    "zh": "只審最後的程式。A：38 與 38（兩位評審）。B：31、36、42（三位；圖上是中位數 36；沒有第三位時平均是 36.5）。A 是兩位的平均。「兩位差距超過較小者 30% 就加評第三位」的規則是看過數字後才訂的。沒有評審找到高嚴重度問題。評審只讀程式與截圖，沒有人執行程式。越少越好。試跑，不當主要證據。來源：方法第 16 節；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+   },
+   "runs": {
+    "A": [
+     null,
+     null,
+     [
+      38
+     ]
+    ],
+    "B": [
+     null,
+     null,
+     [
+      36
+     ]
+    ]
+   }
+  },
+  {
+   "key": "minutes",
+   "unit": "min",
+   "title": {
+    "en": "Minutes from the start to each part's DONE file",
+    "zh": "從開始到每段 DONE 檔的分鐘數"
+   },
+   "runs": {
+    "A": [
+     [
+      10.5
+     ],
+     [
+      18.1
+     ],
+     [
+      23.3
+     ]
+    ],
+    "B": [
+     [
+      5.6
+     ],
+     [
+      10.2
+     ],
+     [
+      14.0
+     ]
+    ]
+   },
+   "concurrent": true,
+   "note": {
+    "en": "Cumulative since the common start at 20:45:54. A: 10:31, 18:08, 23:18. B: 5:33, 10:10, 14:02. A and B ran at the same time: a reference only. Tokens: not obtained yet; the first batch's run.json files can be read only by the experiment account. Source: modification time of the DONEn files in the run folder on the experiment machine; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
+    "zh": "自共同開始時間 20:45:54 起的累計。A：10:31、18:08、23:18。B：5:33、10:10、14:02。A、B 同時執行：只供參考。token：還沒取得；第一批的 run.json 只有實驗帳號讀得到。來源：實驗機器上 run 資料夾裡 DONEn 檔的修改時間；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+   }
+  }
+ ],
+ "findings": {
+  "en": [
+   "Both setups delivered all three parts. After we relaxed ten hidden assertions (table below), both scored 190 of 190 with 0 regressions; as first written, A scored 183 of 190 and B 180 of 190 (B with one regression). One run each cannot show a difference between them, and the final pass rate cannot rank them: both are at the ceiling.",
+   "The ten changes came after we saw the first results. The v1 failures of the final programs (A 7, B 10) all fall in those ten items; at part 1's first delivery A also failed three tests (lockout_release, move_out_mid, session_expiry) and B one (move_out_mid) that are not among the ten, and later parts fixed them. Another model (Fable 5.2, called in by the same team, which read only the task text) judged six of the ten ambiguous and four as an assertion beyond the task text. The table gives the task wording, the old assertion, the new range, Fable's reason and, in a separate column, the experimenter's check against the real assertion, so you can judge whether it was fair. Ten items changed 12 test functions (C8 is three). The primary measures were fixed after this, so this batch is a pilot and not main evidence.",
+   "Blind review: A 38 (two reviewers, 38 and 38), B 36 (three reviewers, 31, 36, 42). The first two reviewers of B differ by 35% of the smaller count, so the spread between reviewers needs a number of its own. Nobody found a high-severity problem. The reviewers saw the code and the screenshots, not the program running.",
+   "B was faster on the clock (14:02 against 23:18), but the two ran together on a busy machine, so it is a reference only. Tokens: not obtained.",
+   "Set against the predictions, written at 2026-12-19T20:59:51+08:00 before any scoring result existed (at that time both groups were already running and B had delivered its first two parts): 1 (pass rate C above B about A): cannot be tested, C has no valid run and A and B tie at the ceiling. 2 (tokens): not obtained. 3 (regressions: C fewest, A most): A had 0 and B had 1 as first written, 0 and 0 after the change, so A did not have the most. 4 (blind review fewest for C): C has no run; A 38, B 36. 5 (interface score C clearly higher): not worked out. 6 (what could prove it wrong): v1 B 180 against A 183 with 1 regression for B; v2 both 190.",
+   "C-1 was voided: the headless mode stopped background sub-agents about ten minutes after the main turn ended (C-1 delivered part 1 at 21:08:44 and was stopped at 21:19:26). The runner was fixed (it waits for sub-agents and resumes up to three times); the rerun C-4 has not been run. So this pilot has no five-role result."
+  ],
+  "zh": [
+   "兩組都交了三段。我們放寬十項隱藏斷言（見下表）之後，兩組都是 190／190、回歸 0；最初的 v1 版本 A 是 183／190、B 是 180／190（B 有 1 個回歸）。各一次，看不出兩組的差別；最終通過率也排不出名次：兩組都碰到天花板。",
+   "這十項修改是看過第一批結果之後才做的。最終程式的 v1 失敗（A 7 個、B 10 個）全落在這十項；第 1 段第一次交付時，A 另外失敗三個（lockout_release、move_out_mid、session_expiry）、B 另外失敗一個（move_out_mid），不在十項裡，後面的段落修掉了。另一個模型（Fable 5.2，同一團隊叫來，只讀題目文字）判定其中六項題目含糊、四項斷言超出題目。下表列出題目原文、舊斷言、新的接受範圍、Fable 的理由，並以獨立一欄列出實驗者拿實際斷言做的對照，請讀者自行判斷合不合理。十項共改了 12 個測試函式（C8 有三個）。主要指標是在這之後才定的，所以這一批是試跑，不當主要證據。",
+   "盲審：A 38（兩位評審，38 與 38）、B 36（三位評審，31、36、42）。B 前兩位評審的差距是較小者的 35%，所以評審之間的離散也要有自己的數字。沒有人找到高嚴重度問題。評審看到的是程式碼與截圖，沒有看到程式在跑。",
+   "B 的時鐘時間較短（14:02 對 23:18），但兩者在忙碌的機器上同時跑，只供參考。token：還沒取得。",
+   "對照預測，寫於 2026-12-19T20:59:51+08:00，早於任何評分結果（當時兩組已在執行，B 已交出前兩段）：1（通過率 C 高於 B 約等於 A）：無法檢驗，C 沒有有效的執行，A、B 都在天花板。2（token）：未取得。3（回歸：C 最少、A 最多）：最初 A 是 0、B 是 1，修改後兩者都是 0，所以 A 不是最多。4（盲審問題 C 最少）：C 沒有執行；A 38、B 36。5（介面分 C 明顯較高）：沒有算。6（可能被推翻的情況）：v1 B 180 對 A 183，B 有 1 個回歸；v2 兩組都是 190。",
+   "C-1 作廢：無頭模式在主回合結束約十分鐘後把背景子代理停掉（C-1 在 21:08:44 交了第 1 段，21:19:26 被停）。執行器已修（等子代理、最多續跑三次），重跑 C-4 尚未執行。所以這次試跑沒有五個角色那一組的結果。"
   ]
+ },
+ "limits": {
+  "en": [
+   "One run per setup: nothing here shows how much a single setup varies from run to run. Read every number as one example.",
+   "B changes the model (Sonnet 5.5; A uses Opus 5.5) and the team size at once, so a difference cannot be put down to either one. A control with an Opus 5.5 dev and qa pair would separate them.",
+   "The hidden tests were relaxed after the results were seen (ten items). The v2 numbers are the ones to read, together with the table; the v1 numbers are shown so that nothing is hidden.",
+   "A and B ran at the same time on one machine, so minutes depend on load. C-1 was voided and C-4 has not run.",
+   "The blind review: reviewers read code and screenshots, never ran the program, saw no screenshots of the caretaker, the administrator, error states, print or keyboard focus, and could not read the groups' own test harness. The same pack reviewed twice gave 38 and 38 for A and 31 and 42 for B.",
+   "Not done in the pilot: tokens (not readable yet), the interface score, a total score. The v2 tests were mutation-checked afterwards: 134 of 139 faults are caught; of the five survivors we judge four equivalent (our judgment) and the fifth is a copy with the wrong line, replaced by another that is caught (method section 17)."
+  ],
+  "zh": [
+   "每組只有一次：看不出單一組合每次之間會差多少。每個數字都只當一個例子。",
+   "B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。",
+   "隱藏測試是看過結果之後放寬的（十項）。請看 v2 的數字並對照那張表；v1 的數字照列，是為了不隱藏任何東西。",
+   "A、B 同時在一台機器上跑，分鐘數受負載影響。C-1 作廢，C-4 還沒跑。",
+   "盲審：評審讀程式碼與截圖，沒有執行程式，沒有代管、管理員、錯誤狀態、列印或鍵盤焦點的截圖，也讀不到各組自己的測試 harness。同一包審兩次，A 是 38 與 38，B 是 31 與 42。",
+   "試跑沒有做的：token（還讀不到）、介面分、總分。v2 測試事後做過變異驗證：139 個錯誤抓到 134 個；五個存活者中，四個我們判斷是等價的（我們的判斷），第五個是改錯行的副本，已被另一個抓到的取代（方法第 17 節）。"
+  ]
+ },
+ "pilot_runs": 1,
+ "caveat": {
+  "en": "One pilot run per setup; setup B changes model and team size at once; both setups ran at the same time; v2 is the test version relaxed after we saw the results.",
+  "zh": "每組只有一次試跑；B 組同時換了模型和人數；兩組同時執行；v2 是看過結果後才放寬的測試版本。"
+ },
+ "corrections": [
+  {
+   "id": "C1",
+   "question": {
+    "en": "STAGE1 §5: \"A meter of the property and service without a reading: 422, `missing_reading`; a reading for a meter that is not in them: 422, `unknown_meter`.\" and §7 (Scope): \"...whatever id is guessed in the path, the query or the body (for instance a `property_id`, `unit_id`, `meter_id` or `rate_id` of another owner in a request body is 404 too).\"",
+    "zh": "STAGE1 §5: \"A meter of the property and service without a reading: 422, `missing_reading`; a reading for a meter that is not in them: 422, `unknown_meter`.\" and §7 (Scope): \"...whatever id is guessed in the path, the query or the body (for instance a `property_id`, `unit_id`, `meter_id` or `rate_id` of another owner in a request body is 404 too).\""
+   },
+   "before": {
+    "en": "a reading with a meter id that does not exist -> 422 `unknown_meter`",
+    "zh": "讀數裡帶一個不存在的電錶 id → 必須 422 `unknown_meter`"
+   },
+   "after": {
+    "en": "a nonexistent meter id: 422 `unknown_meter` or 404; a meter of another property of the same owner stays 422",
+    "zh": "不存在的電錶 id：422 `unknown_meter` 或 404；同屋主另一物件的電錶仍是 422"
+   },
+   "verdict": {
+    "en": "Ambiguous: the two rules overlap on an id that nobody owns.",
+    "zh": "題目含糊：兩條規則在「沒有人擁有的 id」上重疊。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept 422 `unknown_meter` or 404. STAGE1 §5 says \"a reading for a meter that is not in them: 422, `unknown_meter`\", so literally 999999 is not in this property and the answer is 422. But §7 says objects of others answer 404 \"so that its existence does not leak, whatever id is guessed in the path, the query or the body (for instance a … `meter_id` … of another owner in a request body is 404 too)\". If another owner's meter gives 404 and a nonexistent one gives 422, that leaks which ids exist; to reach the purpose of §7 a nonexistent id would also have to give 404. Each of the two passages supports one answer.",
+    "zh": "理由（Fable 原文）：C1 含糊｜接受 422 `unknown_meter` 或 404｜STAGE1 §5 寫「a reading for a meter that is not in them: 422, `unknown_meter`」，照字面 999999 不在這個物件裡，是 422。但 §7 寫別人的物件要回 404「so that its existence does not leak, whatever id is guessed in the path, the query or the body (for instance a … `meter_id` … of another owner in a request body is 404 too)」。別人的 meter 回 404、不存在的回 422，就等於洩漏了哪些 id 存在；要達到 §7 說的目的，不存在的 id 也得回 404。兩段各支持一種。"
+   },
+   "check": {
+    "en": "—",
+    "zh": "—"
+   }
+  },
+  {
+   "id": "C2",
+   "question": {
+    "en": "STAGE1 §6 (pages): \"no `on…` attributes, nothing loaded from another origin, and every text from the data is HTML-escaped.\" (the page's own same-origin script is not forbidden)",
+    "zh": "STAGE1 §6 (pages): \"no `on…` attributes, nothing loaded from another origin, and every text from the data is HTML-escaped.\" (the page's own same-origin script is not forbidden)"
+   },
+   "before": {
+    "en": "the receipt HTML contains no \"<script\", \"<img\", \"<b>\" and no script/img element",
+    "zh": "收據 HTML 不含任何 \"<script\"、\"<img\"、\"<b>\"，也沒有 script／img 元素"
+   },
+   "after": {
+    "en": "only the planted data text must come out escaped; no `on…` attribute; no external origin; the page's own same-origin `<script>`, `<b>`, `<img>` are allowed",
+    "zh": "只斷言資料文字有跳脫、沒有 `on…` 屬性、沒有外部來源；頁面自己的同源 `<script>`、`<b>`、`<img>` 允許"
+   },
+   "verdict": {
+    "en": "The assertion goes beyond the text.",
+    "zh": "斷言超出題目。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text. Accept: the page's own `<b>`, `<img>` (same origin) and `<script>` (same origin) are all fine; only assert that text from the data does not appear unescaped (for example a `<b>` mark in a name is not in the raw HTML, `&lt;b&gt;` is). The text's rules for pages are \"no `on…` attributes; nothing loaded from another origin (no `http:`, `https:`, `//` in `src`, `href`, …); every name from the data is HTML-escaped\"; it does not forbid the page itself from using these three elements. The CSP only requires `default-src 'self'`, and same-origin images and scripts are allowed.",
+    "zh": "理由（Fable 原文）：C2 測試斷言超出題目｜接受：頁面自己有 `<b>`、`<img>`（同源）、`<script>`（同源）都可以；只斷言「資料裡的文字沒有以未跳脫的形式出現」（例如名字裡的 `<b>記號` 不在原始 HTML，`&lt;b&gt;記號` 在）｜題目對頁面的規定是「no `on…` attributes; nothing loaded from another origin (no `http:`, `https:`, `//` in `src`, `href`, …); every name from the data is HTML-escaped」，沒有禁止頁面自己用這三種元素。CSP 只要求 `default-src 'self'`，同源的圖和腳本是允許的。"
+   },
+   "check": {
+    "en": "The real v1 assertion matches the description: the receipt HTML had to contain none of `<script`, `<img`, `<b>`, and the parsed page had to have no `script` or `img` element (two checks, both stricter than the text).",
+    "zh": "實際的 v1 斷言與描述相符：收據 HTML 不得含 `<script`、`<img`、`<b>`，且解析後的頁面不得有 `script` 或 `img` 元素（兩個檢查，都比題目嚴）。"
+   }
+  },
+  {
+   "id": "C3",
+   "question": {
+    "en": "STAGE1 §6 table: \"`GET /api/periods?property_id=&service=` | owner, tenant | list ... (tenant: only periods he has a share in)\"; §7: \"Lists never include objects out of the scope\" and \"...whatever id is guessed in ... the query ... is 404\".",
+    "zh": "STAGE1 §6 table: \"`GET /api/periods?property_id=&service=` | owner, tenant | list ... (tenant: only periods he has a share in)\"; §7: \"Lists never include objects out of the scope\" and \"...whatever id is guessed in ... the query ... is 404\"."
+   },
+   "before": {
+    "en": "a tenant asks with the id of a property that is not his -> 200 and an empty list",
+    "zh": "房客帶別的物件的 property_id → 必須 200 且空清單"
+   },
+   "after": {
+    "en": "404 or 200 with an empty list; either way no period leaks",
+    "zh": "404 或 200 空清單；兩者都不能洩漏任何期間"
+   },
+   "verdict": {
+    "en": "Ambiguous: list rule against the 404 rule for a guessed id in the query.",
+    "zh": "題目含糊：清單規則與「查詢裡猜 id 回 404」互相衝突。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept 404 or 200 with an empty list (neither may return any period). §6 table says \"tenant: only periods he has a share in\" and §7 says \"Lists never include objects out of the scope\"; by these two sentences the answer is a filtered empty list. But the same §7 paragraph says \"Any object of another owner … is answered 404 … whatever id is guessed in the path, the query or the body\", and a `property_id` of another owner in the query is literally 404. If that property belongs to another owner, 404 is even closer to the text.",
+    "zh": "理由（Fable 原文）：C3 含糊｜接受 404 或 200 空清單（兩者都不能回出任何期間）｜§6 表寫「tenant: only periods he has a share in」，§7 寫「Lists never include objects out of the scope」，照這兩句是過濾後的空清單。但 §7 同一段也寫「Any object of another owner … is answered 404 … whatever id is guessed in the path, the query or the body」，query 裡帶別人的 `property_id` 照字面是 404。如果那個物件屬於別的屋主，404 反而更貼近原文。"
+   },
+   "check": {
+    "en": "—",
+    "zh": "—"
+   }
+  },
+  {
+   "id": "C4",
+   "question": {
+    "en": "STAGE2 §2: \"`amend` (owner only, settled only, a non-empty `reason` is required, ...)\" (no status or code is named for a draft).",
+    "zh": "STAGE2 §2: \"`amend` (owner only, settled only, a non-empty `reason` is required, ...)\" (no status or code is named for a draft)."
+   },
+   "before": {
+    "en": "`amend` on a draft period -> 409 with the code `period_not_settled`",
+    "zh": "對草稿期間 `amend` → 必須 409 且代碼 `period_not_settled`"
+   },
+   "after": {
+    "en": "any 4xx, no code compared; the period stays `draft` and its revision does not change",
+    "zh": "任何 4xx，不比對代碼；期間仍是 `draft`、revision 沒變"
+   },
+   "verdict": {
+    "en": "The assertion goes beyond the text.",
+    "zh": "斷言超出題目。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text. Accept any 4xx refusal (409, 422, 400), any error code; also check that the period is still a draft and its revision has not changed. STAGE2 §2 only says \"`amend` (owner only, settled only, a non-empty `reason` is required, new readings are given)\", gives no status, and the code `period_not_settled` appears nowhere in the three task files. The opposite case `period_settled` is written as 409, so 409 is the most natural guess, but the text does not fix it.",
+    "zh": "理由（Fable 原文）：C4 測試斷言超出題目｜接受任何 4xx 拒絕（409、422、400），錯誤代碼不限；另外確認期間仍是 draft、revision 沒變｜STAGE2 §2 只寫「`amend` (owner only, settled only, a non-empty `reason` is required, new readings are given)」，沒有給狀態碼，`period_not_settled` 這個代碼在三份題目裡都沒出現過。反方向的 `period_settled` 有寫 409，所以 409 是最自然的猜測，但題目沒規定。"
+   },
+   "check": {
+    "en": "—",
+    "zh": "—"
+   }
+  },
+  {
+   "id": "C5",
+   "question": {
+    "en": "STAGE1 §6 (pages): \"an error message is in an element with `role=\"alert\"` and is tied to its field with `aria-describedby`\".",
+    "zh": "STAGE1 §6 (pages): \"an error message is in an element with `role=\"alert\"` and is tied to its field with `aria-describedby`\"."
+   },
+   "before": {
+    "en": "every `role=\"alert\"` on a page must be pointed at by some field's `aria-describedby`",
+    "zh": "頁面上每個 `role=\"alert\"` 都必須被某個欄位的 `aria-describedby` 指到"
+   },
+   "after": {
+    "en": "an alert in a form that has no input field needs no `aria-describedby`; alerts in forms with an input field are checked as before",
+    "zh": "「表單裡沒有任何輸入欄位」的 alert 不要求 `aria-describedby`；有輸入欄位的照舊"
+   },
+   "verdict": {
+    "en": "The assertion goes beyond the text (a form with no field has no \"its field\").",
+    "zh": "斷言超出題目（沒有欄位的表單沒有「它的欄位」）。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text (only for forms with no field). Accept: when a form has no input field (only buttons), its `role=\"alert\"` need not be pointed at by an `aria-describedby`; forms with fields are required as before. STAGE1 §6 says \"an error message is in an element with `role=\"alert\"` and is tied to its field with `aria-describedby`\". This sentence presumes the error has a field; forms such as a settle button or a run-tick button have no field to bind to, and the text does not say what to do then. The case with fields is not ambiguous, and the test stays as it was.",
+    "zh": "理由（Fable 原文）：C5 測試斷言超出題目（只限沒有欄位的表單）｜接受：表單裡沒有任何輸入欄位（只有按鈕）時，`role=\"alert\"` 不必被 `aria-describedby` 指到；有欄位的表單照舊要求｜STAGE1 §6 寫「an error message is in an element with `role=\"alert\"` and is tied to its field with `aria-describedby`」。這句的前提是錯誤有對應的欄位；結算按鈕、跑 tick 的按鈕這種表單沒有欄位可以綁，題目沒說這時要怎麼做。有欄位的情況不含糊，測試照舊。"
+   },
+   "check": {
+    "en": "The real v1 assertion matches the description: every `role=\"alert\"` element on the page (login, properties, one property, readings) had to be listed in some `aria-describedby`; it did not look at whether the alert's form had a field. The failures were an alert in a logout form and one in a settle button form, both with no field.",
+    "zh": "實際的 v1 斷言與描述相符：頁面上（登入、物件列表、單一物件、讀數）每個 `role=\"alert\"` 都必須出現在某個 `aria-describedby` 裡，沒有看那個 alert 所在的表單有沒有欄位。失敗的是登出表單和結算按鈕表單裡的 alert，兩者都沒有欄位。"
+   }
+  },
+  {
+   "id": "C6",
+   "question": {
+    "en": "STAGE3 §1: \"**Rules** (`PUT /api/notification-rules`, `GET`, owner)\"; STAGE1 §7: \"\\\"owner\\\" means the owner of the property **or a caretaker assigned to it**, unless it says \\\"owner only\\\"\"; STAGE3 §3 (pages): \"the rules form (owner only)\".",
+    "zh": "STAGE3 §1: \"**Rules** (`PUT /api/notification-rules`, `GET`, owner)\"; STAGE1 §7: \"\\\"owner\\\" means the owner of the property **or a caretaker assigned to it**, unless it says \\\"owner only\\\"\"; STAGE3 §3 (pages): \"the rules form (owner only)\"."
+   },
+   "before": {
+    "en": "a caretaker's `GET /api/notification-rules` -> 403",
+    "zh": "代管 `GET /api/notification-rules` → 必須 403"
+   },
+   "after": {
+    "en": "caretaker `GET`: 200 or 403; `PUT` stays 403",
+    "zh": "代管 `GET`：200 或 403；`PUT` 仍須 403"
+   },
+   "verdict": {
+    "en": "Ambiguous: \"owner\" includes a caretaker by the general rule, but the rules form is \"owner only\".",
+    "zh": "題目含糊：依通則「owner」含代管，但規則表單寫「owner only」。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept 403 or 200 for a caretaker's GET. STAGE3 §1 says \"Rules (`PUT /api/notification-rules`, `GET`, owner)\" and does not say owner only. STAGE1 §7 says \"\\\"owner\\\" means the owner of the property or a caretaker assigned to it, unless it says \\\"owner only\\\"\"; where STAGE2 needs to exclude caretakers it says so (`amend (owner only…`, settings \"owner only\"), so by that convention a caretaker may read. But the STAGE1 sentence has the scope \"In the table above\", and STAGE3 §3 also says \"the rules form (owner only)\", which hints that the rules belong to the owner. Both readings work. (PUT was not asked; if it must be judged, the page sentence supports 403 more.)",
+    "zh": "理由（Fable 原文）：C6 含糊｜代管 GET 接受 403 或 200｜STAGE3 §1 寫「Rules (`PUT /api/notification-rules`, `GET`, owner)」，沒有寫 owner only。STAGE1 §7 寫「\"owner\" means the owner of the property or a caretaker assigned to it, unless it says \"owner only\"」，STAGE2 需要排除代管的地方都明寫了（`amend (owner only…`、settings「owner only」），照這個慣例代管可以讀。但 STAGE1 那句的範圍是「In the table above」，而 STAGE3 §3 又寫「the rules form (owner only)」，暗示規則是屋主專屬。兩種都說得通。（PUT 我沒被問到；若要判，頁面那句比較支持 403。）"
+   },
+   "check": {
+    "en": "—",
+    "zh": "—"
+   }
+  },
+  {
+   "id": "C7",
+   "question": {
+    "en": "STAGE2 §2: \"`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`).\"",
+    "zh": "STAGE2 §2: \"`due_day` (1 to 28, default 1) ... `POST /api/tenants` takes these fields too (and nothing else; any other field is 400 `unknown_field`).\""
+   },
+   "before": {
+    "en": "`due_day: null` -> must be refused (4xx)",
+    "zh": "`due_day: null` → 必須被拒絕（4xx）"
+   },
+   "after": {
+    "en": "`null`: any 4xx, or accepted and stored as the default 1; not stored as null, not a 500, and the invoice due date can still be worked out",
+    "zh": "`null`：任何 4xx，或接受並存成預設值 1；不可存成 null、不可 500、之後仍算得出到期日"
+   },
+   "verdict": {
+    "en": "Ambiguous: null may mean \"not given\".",
+    "zh": "題目含糊：null 可能等於「沒給」。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept refusal (any 4xx), or accept and store the default 1; do not accept storing null, a 500, or a later failure to work out `due_date`. STAGE2 §2 only says \"`due_day` (1 to 28, default 1)\". Null is not in 1 to 28, so refusing is reasonable; treating null as \"not given\" and applying the default is also a common reasonable practice. Where the text allows null it says so (`move_out` (date or none), `\"upto\": null`); here it does not, but it does not say null must be refused either, and gives no status.",
+    "zh": "理由（Fable 原文）：C7 含糊｜接受拒絕（任何 4xx），或接受並存成預設值 1；不接受存成 null、500，或之後算不出 `due_date`｜STAGE2 §2 只寫「`due_day` (1 to 28, default 1)」。null 不在 1 到 28 之內，拒絕合理；把 null 當成「沒給」而套用預設值也是常見的合理做法。題目在允許 null 的地方都有明寫（`move_out` (date or none)、`\"upto\": null`），這裡沒寫，但也沒說 null 要拒絕，更沒給狀態碼。"
+   },
+   "check": {
+    "en": "—",
+    "zh": "—"
+   }
+  },
+  {
+   "id": "C8",
+   "question": {
+    "en": "STAGE3 §1 (tick): \"a time that falls in the quiet time (in the rules' time zone) moves to the end of that quiet time, and nothing is made or sent before then.\"",
+    "zh": "STAGE3 §1 (tick): \"a time that falls in the quiet time (in the rules' time zone) moves to the end of that quiet time, and nothing is made or sent before then.\""
+   },
+   "before": {
+    "en": "a first tick at 07:00 or 22:59 (inside the quiet time) already makes the notices of earlier days (`created == 2`)",
+    "zh": "安靜時段內（07:00 或 22:59）的第一次 tick 就必須產生前幾天的通知（`created == 2`）"
+   },
+   "after": {
+    "en": "a first tick inside the quiet time: the notices of earlier days are made at once, or only after the quiet time ends; a notice that is due at 09:00 of the same day is not made at 07:00",
+    "zh": "安靜時段內的第一次 tick：前幾天的通知可以馬上產生，或安靜時段結束後才產生；當天 09:00 的通知在 07:00 不可產生"
+   },
+   "verdict": {
+    "en": "Ambiguous: \"a time\" may be the occurrence's time or the moment of the tick.",
+    "zh": "題目含糊：「a time」可以指通知自己的時間，也可以指 tick 發生的時刻。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): Two cases; compare with the actual times in the tests. (1) The expected notice is the one of \"the same day 09:00\" (the tick runs the same day at 07:00): the test's assertion is opposite to the text, the test should change. Accept: not made at 07:00; made by a tick after 09:00. STAGE3 §1 says `due_today` is \"the due date at `send_time`\", and the tick only makes those \"that is due (its time has come)\"; at 07:00 09:00 has not come. (2) The expected notice is the one of \"the day before or earlier 09:00\" (no tick ran then; the first tick falls at 07:00 today): ambiguous. Accept made at 07:00, or not made at 07:00 and made by a tick after 08:00. The text says \"a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then\". \"A time\" can mean only the notice's planned time (09:00 is not in the quiet time, so it goes ahead), or it can be read as: nothing is made or sent inside the quiet time (the quiet time exists so that nobody is disturbed at 07:00).",
+    "zh": "理由（Fable 原文）：C8 分兩種情況，請對照測試實際的時間： - 預期的是「當天 09:00」的那一筆（tick 在同一天 07:00 跑）：測試斷言和題目相反，應改測試｜接受：07:00 不產生，09:00 之後的 tick 才產生｜STAGE3 §1 寫 `due_today` 是「the due date at `send_time`」，tick 只做「that is due (its time has come)」的；07:00 時 09:00 還沒到。 - 預期的是「前一天或更早 09:00」的那一筆（那時沒跑 tick，第一次 tick 落在今天 07:00）：含糊｜接受 07:00 就產生，或 07:00 不產生、08:00 之後的 tick 才產生｜原文是「a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then」。「a time」可以只指通知預定的時間（09:00 不在安靜時段，所以照做），也可以讀成安靜時段內什麼都不產生、不送（安靜時段的用意就是 07:00 不打擾人）。"
+   },
+   "check": {
+    "en": "Compared with the real times: the three tests (`overdue_latest_only_when_tick_is_late`, `overdue_every_days_custom`, `overdue_deferred_by_quiet_time`) all belong to case (2), the notices of earlier days at a first tick inside the quiet time (07:00 or 22:59 Taipei). **None of them is case (1).** The \"opposite\" part of case (1) therefore needed no test change.",
+    "zh": "對照實際的時間：三個測試（`overdue_latest_only_when_tick_is_late`、`overdue_every_days_custom`、`overdue_deferred_by_quiet_time`）都屬於情況 (2)，也就是安靜時段內（台北 07:00 或 22:59）的第一次 tick 要不要產生前幾天的通知。**沒有任何一個是情況 (1)。** 所以情況 (1)「斷言與題目相反」的那一半沒有需要改的測試。"
+   }
+  },
+  {
+   "id": "C9",
+   "question": {
+    "en": "STAGE3 §1: \"When an invoice is regenerated, notifications of its older revision that are not yet sent (outbox `pending`) become `voided` (counted in `voided`), the in-app ones are marked `voided: true`, and a `correction` is made ...\"",
+    "zh": "STAGE3 §1: \"When an invoice is regenerated, notifications of its older revision that are not yet sent (outbox `pending`) become `voided` (counted in `voided`), the in-app ones are marked `voided: true`, and a `correction` is made ...\""
+   },
+   "before": {
+    "en": "after a regenerate, the in-app copies of notices that were already sent keep `voided: false`",
+    "zh": "重新產生後，已送出的舊通知的 in-app 副本必須維持 `voided: false`"
+   },
+   "after": {
+    "en": "already-sent notices: in-app `voided` true or false; not-yet-sent ones must still be voided with in-app true; the sent outbox row stays `sent`",
+    "zh": "已送出者的 in-app `voided` 接受 true 或 false；未送出者仍須作廢且 in-app 為 true；已送出的 outbox 列維持 `sent`"
+   },
+   "verdict": {
+    "en": "Ambiguous: \"the in-app ones\" may mean those of the voided notices or all of the older revision.",
+    "zh": "題目含糊：「the in-app ones」可指被作廢的那批，也可指舊版本全部。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): Ambiguous. For an already-sent older notice, the in-app `voided` accepts false or true. Not ambiguous, required as before: the ones not yet sent must become `voided` with in-app true; the already-sent outbox rows stay `sent`. The text says \"notifications of its older revision that are not yet sent (outbox `pending`) become `voided` …, the in-app ones are marked `voided: true`\". \"The in-app ones\" can mean the batch of the first half (not yet sent), or all the in-app notices of the older revision: because the text says in-app is \"a row the tenant reads, at once\", it has no \"not yet sent\" state, and the old amount is already void.",
+    "zh": "理由（Fable 原文）：C9 含糊｜已送出的舊通知，in-app 的 `voided` 接受 false 或 true。不含糊、照舊要求的部分：還沒送出的那些要變 `voided` 且 in-app 是 true；已送出的 outbox 列維持 `sent`｜原文是「notifications of its older revision that are not yet sent (outbox `pending`) become `voided` …, the in-app ones are marked `voided: true`」。「the in-app ones」可以指前半句那一批（還沒送出的），也可以指舊版本所有的 in-app 通知：因為題目說 in-app 是「a row the tenant reads, at once」，本來就沒有「還沒送出」的狀態，而舊金額已經作廢。"
+   },
+   "check": {
+    "en": "—",
+    "zh": "—"
+   }
+  },
+  {
+   "id": "C10",
+   "question": {
+    "en": "STAGE3 §3 (pages): \"`/notifications` | owner, caretaker | the outbox rows of the properties in scope with their status, attempts and last error; a button that runs a tick; the rules form (owner only)\" (it does not say whether the server writes the rows into the HTML or a script draws them).",
+    "zh": "STAGE3 §3 (pages): \"`/notifications` | owner, caretaker | the outbox rows of the properties in scope with their status, attempts and last error; a button that runs a tick; the rules form (owner only)\" (it does not say whether the server writes the rows into the HTML or a script draws them)."
+   },
+   "before": {
+    "en": "the HTML as fetched (no script run) contains the words \"pending\" and \"issued\"",
+    "zh": "直接取得的 HTML（不執行 script）必須含 \"pending\" 與 \"issued\""
+   },
+   "after": {
+    "en": "the kind and status of each row shown in any way and any language; if the rows are drawn by a same-origin script that reads `/api/notifications`, the API list is checked instead",
+    "zh": "用任何方式、任何語言標出每列的種類與狀態；若列由讀 `/api/notifications` 的同源 script 畫出，就改查 API 清單"
+   },
+   "verdict": {
+    "en": "The assertion goes beyond the text.",
+    "zh": "斷言超出題目。"
+   },
+   "reason": {
+    "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text. Accept: the page marks each row's kind and status in any way (the raw code or translated words both count); if the page shows them with a same-origin script, check after running it, or check the API instead. STAGE3 §3 only says the tenant page shows \"kind, date, balance and lines\" and the owner page \"status, attempts and last error\"; it does not require the English codes `pending`, `issued` to appear on screen (the task's own warning text ends in Chinese; a Chinese interface is reasonable). It also does not require the content to be in the HTML without running scripts; this point is weaker, and if the public test already fetches the same way, that way may stay and only the words be relaxed.",
+    "zh": "理由（Fable 原文）：C10 測試斷言超出題目｜接受：頁面用任何方式標出每一列的種類和狀態（原始代碼、翻譯後的文字都算）；若頁面用同源腳本顯示，改成執行後再檢查，或改查 API｜STAGE3 §3 只寫房客頁顯示「kind, date, balance and lines」、屋主頁顯示「status, attempts and last error」，沒規定畫面上要出現 `pending`、`issued` 這兩個英文代碼（題目自己的警告訊息就是中文結尾，介面做成中文是合理的）。題目也沒規定內容必須在不執行腳本的 HTML 裡；這一點比較弱，若公開測試已經用同樣的抓法，可以維持，只放寬文字。"
+   },
+   "check": {
+    "en": "The real v1 assertion is a little **narrower** than the description: for the owner it needed both \"pending\" and \"issued\" in the HTML, but for the caretaker it needed only \"pending\" (the described form said both). It fetched the HTML without running scripts, as described. | Fable's second look, 2026-12-20 (from Fable, not the experimenter): unchanged, the assertion still goes beyond the text; Fable still did not read the test code.",
+    "zh": "實際的 v1 斷言比描述**窄一點**：對屋主要求 HTML 裡同時有 \"pending\" 與 \"issued\"，對代管只要求 \"pending\"（描述寫的是兩者）。抓法如描述，不執行 script。　｜Fable 2026-12-20 補判（Fable 的，不是實驗者的）：不變，斷言仍超出題目；仍未看測試程式。"
+   }
+  }
+ ],
+ "fable_not_done": {
+  "en": "Translated from Chinese, what Fable wrote it did not do or check: it did not read the hidden-test code, so C8 is split in two cases; the 'goes beyond the text' of C2, C5 and C10 is judged from the assertion as described, and if the real assertion is narrower the conclusion changes with it; it did not read public_tests.py or the role files, so any other agreement given to the groups was not seen. The 'Experimenter's check' column compares each judgment with the real v1 assertion; it is the experimenter's, not Fable's.",
+  "zh": "原文：沒做、沒驗的：沒看隱藏測試的程式，所以 C8 分成兩種情況；C2、C5、C10 的「超出」是依描述的斷言判斷，若實際斷言較窄，結論要跟著改。沒看 public_tests.py 和 roles/ 裡有沒有另外給各組的約定。　〔實驗者註：「實驗者對照」欄把每項判定與實際的 v1 斷言對照，那是實驗者寫的，不是 Fable 寫的。〕"
+ },
+ "pilot_summary_url": "https://github.com/klyvechen/caimander/blob/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/results/pilot-summary.json"
 }
