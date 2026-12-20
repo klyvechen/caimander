@@ -1,0 +1,37 @@
+[Unit]
+Description=hub web process
+After=hub-appender.service
+Requires=hub-appender.service hub-web.socket
+
+[Service]
+User=hub-web
+Group=hub-svc
+SupplementaryGroups=hub-appender
+EnvironmentFile=/etc/hub/web.env
+UMask=0007
+# the socket comes from hub-web.socket (mode 0660, group hub-proxy, which holds the proxy's user and nobody else): gunicorn takes it as fd 3.
+# --umask is the second line of defence for any socket gunicorn makes itself. The settings are read when a worker starts: a wrong one
+# fails the unit at once (hub_service/wsgi.py).
+ExecStart=/usr/bin/gunicorn --bind fd://3 --umask 007 --workers 2 --threads 4 --timeout 30 --graceful-timeout 20 hub_service.wsgi:application
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hub
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=localhost
+MemoryMax=512M
+TasksMax=64
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

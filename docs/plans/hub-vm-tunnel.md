@@ -16,9 +16,9 @@ questions of section 13 of the ADR. A Traditional Chinese twin is `hub-vm-tunnel
 | 4 | Domain and **its own Cloudflare Tunnel** (`deploy/hub/cloudflared.yml`): the Tunnel is an outgoing connection from the VM, no port is opened on the home router | the domain's DNS, one Tunnel | **the domain `caimander.com` is bought** |
 | 5 | The program files and settings: `deploy/hub/*.service`, `env.example` filled with values made **on the VM** (no secret travels through the repository or a chat), the nginx proxy, the append-only record file (`chattr +a`) | the VM | steps 3 and 4 |
 | 6 | The off-machine record and the backup target (section 6, decision 3), with a credential that can only add; the read credential lives with the owner | the cloud storage | the owner's agreement to the cost |
-| 7 | Run the checks of `docs/runbook/launch-checklist.md` and the drills F1 to F5 of `docs/runbook/drills.md`; keep the results in the checklist | the VM | everything above |
+| 7 | Run the checks of `docs/runbook/launch-checklist.md` and the drills DR1 to DR5 of `docs/runbook/drills.md`; keep the results in the checklist | the VM | everything above |
 
-**Opening to the public** waits for step 7 **and** drills F1 to F5 to pass (and, as the checklist says, the test with a real account). Until then
+**Opening to the public** waits for step 7 **and** drills DR1 to DR5 to pass (and, as the checklist says, the test with a real account). Until then
 the service listens on no public address (plan rule 7); the Tunnel stays unconfigured or points at a page that says "not open".
 
 ## 2. What the existing services on the host can feel
@@ -37,12 +37,22 @@ the service listens on no public address (plan rule 7); the Tunnel stays unconfi
 
 Docker and libvirt both write firewall rules, and each can undo the other's. So:
 
-- The VM's rules go in the **`DOCKER-USER` chain** (which Docker leaves alone) or in an nftables chain with the right priority and hook, never in a
-  table Docker rewrites. The rule set is written once, in a file in this repository (`deploy/hub/`), not typed by hand.
-- **Before any firewall change**, save the whole state: `iptables-save > <dated file>` and `nft list ruleset > <dated file>`. The change has a
-  **one-command undo** that loads those two files back, written before the change is made and tested once on a quiet moment.
+- **Two files, never mixed.** `deploy/hub/nftables-vm.conf` is for the VM only (its first line says never to load it on the host: it drops by
+  default and would cut the host's own services and containers). `deploy/hub/nftables-host.nft` is for the host: **its own table**
+  (`hub_vm_guard`), **named in every rule by the VM's bridge**, a default of `accept`, and **no flush**: a packet that is not the VM's is never
+  touched, so Docker's chains and libvirt's NAT go on as they were. It runs ahead of Docker's chains (a lower priority number) so the
+  VM's drops come first.
+- **The VM's path to the host itself is a different chain.** A forward rule never sees a packet for the host's own address (its SSH, its
+  services). The host file has an input chain for the VM's bridge that answers the address lease and drops the rest. The libvirt network
+  of `deploy/hub/libvirt-network.xml` has `dns enable='no'`: libvirt's own resolver would otherwise answer the VM and reach the home resolver
+  through the host.
+- **Before any firewall change**, `deploy/hub/host-guard.sh apply` saves `nft list ruleset` and `iptables-save` in dated files **for reading**,
+  checks the file (`nft -c`) and loads it. **The undo is `host-guard.sh undo`: it deletes our own table and nothing else.** An old whole-system
+  snapshot is never loaded back: containers are rebuilt at every release with new addresses and rules, and the snapshot would put the old ones
+  over the current ones. The change is made between two release batches, after the product manager of the services on the host and the CI/CD
+  role agreed, and the undo is tried once on a quiet moment first.
 - **After every step of 1 to 3, the existing services' health is checked** (their own health checks, and a look at what is listening); a step that
-  makes any of them unhealthy is undone with the one command before the next step starts.
+  makes any of them unhealthy is undone with `host-guard.sh undo` before the next step starts.
 
 ## 4. The tailnet must not be a way round the isolation (added at review)
 
@@ -64,7 +74,7 @@ home resolver, and a lookup of a neighbour's name, fail.
 ## 6. Decisions of the review (CEO, 2026-12-20)
 
 1. **Gates.** Steps 0 to 3 start only when the owner says the existing host may be worked on. Step 4 waits for the purchase of `caimander.com`.
-   Opening to the public waits for step 7 and drills F1 to F5 to pass.
+   Opening to the public waits for step 7 and drills DR1 to DR5 to pass.
 2. **Who operates, and when.** The host is operated by the CI/CD role. The windows are agreed between the product manager of the service whose release
    batches run on the host and the owner. **Suggested: weekdays 03:00 to 05:00**, which avoids the batches at 00:00, 08:00 and 16:00. A reboot outside
    the window is reported to that product manager. A graphics-driver upgrade that needs a reboot is **scheduled in the same window**, never on its own.
@@ -85,7 +95,7 @@ gate that has **not** been run yet.
 ## 8. Backing out
 
 Every step is undone by itself: stop and delete the VM (its disk holds the only copy of the database, so the latest backup is checked first), delete
-the Tunnel and its DNS record, remove the host firewall rules by the one-command undo of section 3. Nothing on the host's other services was changed,
+the Tunnel and its DNS record, remove the host firewall rules with `host-guard.sh undo` (section 3). Nothing on the host's other services was changed,
 so nothing there needs undoing.
 
 ## 9. Still the owner's to decide

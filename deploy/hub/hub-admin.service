@@ -1,0 +1,38 @@
+[Unit]
+Description=hub admin program (Unix socket, no TCP port)
+After=hub-appender.service
+Requires=hub-appender.service
+
+[Service]
+# Its own group: the socket (mode 0660) is reachable by this user, its group and root. `tailscale serve` runs as root and connects to it;
+# no other service user, and not the proxy's user, can. The group of the database is added as a second group.
+User=hub-admin
+Group=hub-admin
+SupplementaryGroups=hub-svc hub-appender
+EnvironmentFile=/etc/hub/admin.env
+RuntimeDirectory=hub-admin
+RuntimeDirectoryMode=0750
+UMask=0007
+ExecStart=/usr/bin/python3 -m hub_service.admin
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hub
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=localhost
+MemoryMax=128M
+TasksMax=32
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

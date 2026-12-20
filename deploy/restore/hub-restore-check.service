@@ -1,0 +1,21 @@
+[Unit]
+Description=monthly restore trial of the newest hub backup (runs on the RESTORE MACHINE, never on the hub's VM)
+
+[Service]
+# The hub's VM holds only the public half of the backup key and no credential that can read the backups. This unit therefore belongs on a
+# separate machine that holds the read credential and the private half (the owner's own machine or a small scratch host). The scratch
+# folder is the unit's own runtime directory: it is removed when the run ends, so a restored database (with whatever people were deleted
+# after the backup) does not stay on disk until next month.
+Type=oneshot
+User=hub-restore
+EnvironmentFile=/etc/hub-restore/restore.env
+RuntimeDirectory=hub-restore
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=no
+PrivateTmp=true
+ExecStart=/usr/local/bin/hub-restore-check.sh
+ProtectSystem=strict
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+MemoryMax=1G

@@ -1,0 +1,99 @@
+# Hub launch checklist
+
+**Until every line is ticked, the service binds to no public address and the Tunnel serves nothing** (plan rule 7). Each line says how it is checked;
+the person who checks writes the date, their role (not a name) and what they saw in the last column of their own copy of this page. The checklist
+in the repository stays empty. **Nothing here is ticked yet.**
+
+Order: A to E can be done as the host is built; F (the drills) and G (the real-account test) come last; the owner signs H.
+
+## A. The host (ADR 0002 section 13, item 1: the seven conditions)
+
+| # | Condition | Check |
+|---|---|---|
+| A1 | **Its own VM, not a container.** | From inside the VM: no Docker socket (`ls -l /var/run/docker.sock` fails), none of the other services' files, and none of their addresses answers. |
+| A2 | **Its own Cloudflare Tunnel and domain, no inbound port.** | `python3 -m hub_service.ops ports <the host's public address>` finds nothing open from outside; the router has no forwarding to the VM. |
+| A3 | **The system users** (web, worker, appender, plus admin and backup). | `id hub-web hub-worker hub-appender hub-admin hub-backup`: each exists, none has a login shell or a password, none is in another's group except the shared ones of `deploy/hub/*.service`. |
+| A4 | **The off-machine record goes to another place, and a separate backup is made** (the host's own backup does not count). The place is cloud object storage with a key that can only add and **object lock** on (or the fallback of `docs/plans/hub-vm-tunnel.md` section 6). | Make a record line (a test block and unblock on the test hub); read it from the other place with the owner's read key. Make a backup; list it on the far side. **Try to delete and to overwrite an object with the hub's own key: both refused.** The read key is not on the VM (`grep` the VM for it finds nothing). |
+| A5 | **The VM is cut off from the home network and from the tailnet** (NAT, firewall: out only to Cloudflare, GitHub, the record target and one resolver; the tailnet gives the VM a tag that the owner's devices alone may reach, on port 22 and the admin interface, and refuses every connection the VM starts). | From inside the VM, `hub_service.ops.unreachable([(<a private address>, 22), (<the host's address>, 22), (<a neighbour service>, <its port>), (<a tailnet host>, 22)])`: the answer must be `(True, [])`. **Record the result here.** DNS: a lookup through the home resolver, and a lookup of a neighbour's name, fail from inside the VM. From the owner's device, SSH to the VM works; from another tailnet node it does not. |
+| A6 | **CPU, memory and disk limits on the VM** (for example 2 cores, 2 GB). | A flood test against the hub from outside (more than 20 sign-in starts a minute, large bodies at the limit) leaves the host's other services answering and the host's load under the agreed bound; the VM's disk cannot grow past its fixed size. |
+| A7 | **The reboot and maintenance windows are agreed with whoever runs the host** *before* the VM was built (suggested weekdays 03:00 to 05:00, away from the host's release batches). | The agreement is written in the host's notes (date, who). |
+| A8 | The host can run KVM, and the firewall rules of the VM do not disturb the host's containers (`docs/plans/hub-vm-tunnel.md` section 3). | `kvm-ok` says yes before step 1; `deploy/hub/host-guard.sh apply` saved the dated copies of the rules, `host-guard.sh undo` (it deletes only the guard's own table) was tried once, **every rule of `nftables-host.nft` names the VM's bridge** (the test of the repository checks the file; read `nft list table inet hub_vm_guard` on the host), the change was made between two release batches with the product manager's and the CI/CD role's agreement, and the existing services' own health checks pass before, after the rules are loaded and after the undo. The VM cannot reach the host's own address on any port and cannot ask libvirt's resolver (`dns enable='no'`). |
+
+## B. Network and proxy
+
+| # | Item | Check |
+|---|---|---|
+| B1 | Only 443 is reachable. | `python3 -m hub_service.ops ports <address>` from a machine outside (the monthly scan uses the same). |
+| B2 | `Strict-Transport-Security` is on every answer. | `python3 -m hub_service.ops check <https address>`: `PASS hsts`. |
+| B3 | **The proxy overwrites the client address header; the service believes only that.** `HUB_PROXY_HEADER` is set. | The same command **with `--proxy-header` set to that very name** (it fails without one): `PASS forged proxy header ignored` (it sends 25 starts, each with another forged value; a 429 must come back, and the first start must not already be refused). **The start-up reminder of SPEC 16.1 does not appear** in the production log. |
+| B4 | The admin interface is reachable only through the tailnet, and a forged identity or a wrong `Host` at the public address reaches nothing. | `python3 -m hub_service.ops check <https address> --proxy-header <name> --admin-host <name>`: `PASS admin unreachable` (the web process's `404 not_found` for both the forged and the plain request; a 401 or 403 is a FAIL). From a device **not** in the tailnet rules, the admin name does not answer. **There is no local TCP port for the admin program**: `ss -tlnp` shows only the proxy's `127.0.0.1:8080` (and the Tunnel's own), and nginx has no admin server. The admin socket is 0660 `hub-admin:hub-admin` in a 0750 directory, the group holds nobody else (`ls -l`, `getent group hub-admin`); `/run/hub-web.sock` is 0660 `hub-web:hub-proxy` and the group holds only the proxy's user. |
+| B5 | SSH listens on the tailnet address only, keys only. | `ss -tlnp` shows no `:22` on another address; `sshd -T | grep -i passwordauthentication` says `no`. |
+| B6 | The alerts exist and **were tested**, including one that does not run on the VM. | Fill a scratch volume past the threshold: the `HUB_NOTIFY` message arrives. Stop the web process: the uptime message arrives within 10 minutes. **Stop the whole VM (or the Tunnel): the outside probe (a monitor on another network that fetches the public `/api/health`) tells the owner**; the VM's own alert cannot. |
+| B7 | The clock is right, and the VM's own needs get through its firewall. | `timedatectl timesync-status` (or `chronyc tracking`) shows a synchronised clock; `tailscale status` is up; `apt update` (or the system's update command) reaches the mirror; the notify and heartbeat messages arrive; the object storage answers; DHCP renews (or the address is fixed). |
+
+## C. The service
+
+| # | Item | Check |
+|---|---|---|
+| C1 | SQLite 3.27+ with FTS5 on the host. | `PASS sqlite` in the same check, and the web process starts. |
+| C2 | The database file is mode 0660, `/var/lib/hub` is 2770, the group is shared only by web, worker, admin and backup (the runbook says what that means). | `ls -ld /var/lib/hub`; `ls -l`; `getent group hub-svc`; after a restart of the web process, the new `-wal` and `-shm` files have the group `hub-svc`. |
+| C3 | The appender's record file is its own user's and **append-only**; the socket is 0660 for a group of the three users; `HUB_APPENDER_WRITERS` lists the right numbers per kind and no root. | `ls -l`; `python3 -c "from hub_service import ops; print(ops.append_only('<file>'))"` is True; read the setting. |
+| C4 | **The off-machine side receives the newest `seq` and line hash after every write**, and a check compares them with the file. **Not built yet: nothing in `deploy/` ships the record (runbook section 7). The hub does not open without it.** | Add a line; compare the far side's last `seq` and hash with the file's; truncate a **copy** of the far side by one line and see the check fail. |
+| C5 | The production server is not the demo one. | `ps` shows `gunicorn` with workers and a timeout, behind the proxy that buffers whole requests (`proxy_request_buffering on`). |
+| C6 | Migrations: the database is at version **13**. | `sqlite3 <db> "select max(version) from schema_migrations"` says 13 (one more for each later migration). |
+| C7 | One App for one environment; the key file is mode 0400, the worker's, **and has no pass phrase**; the test App has no installation. | Read the App's settings page; `ls -l`; `openssl pkey -in <key file> -noout </dev/null` reads it without asking for a pass phrase. |
+| C8 | Every secret is in a file readable only by the process that needs it, **none in the repository**. | `scripts/precheck.sh` passes on the repository; `ls -l /etc/hub`. |
+
+## D. Backup, restore, record
+
+| # | Item | Check |
+|---|---|---|
+| D1 | The daily backup runs, is encrypted, and **its credential cannot delete or overwrite**. | Run `hub-backup.service`; run it again with the same name (`now` the same): `backup_exists`. With the backup's own credential on the far side, try to delete and overwrite one object: both refused. |
+| D2 | The heartbeat arrives only after a delivered backup. | Make the target unwritable, run the unit: no ping, and the far side's alert fires within a day. |
+| D3 | **A restore works**: drill DR1 of `drills.md`. | Written up there. |
+| D4 | After a restore **every session is gone**. | `python3 -m hub_service.ops restore` prints counts with `sessions` and `oauth_attempts` at 0 (the test of the repository checks the same). |
+| D5 | The deletion and block lists are re-applied from the off-machine copy after a restore. | Drill 1 includes `python3 -m hub_service.reapply`. |
+
+## E. The static site and the repository
+
+| # | Item | Check |
+|---|---|---|
+| E1 | **The static site builds and is complete with the app off and without fetching any link.** | `python3 -m unittest tests.test_hub_ops` (the build runs with the network refused and no built page links into the app); `python3 -m unittest tests.test_site_links` walks every internal link of the site and fails on a missing target. |
+| E2 | `CODEOWNERS` and branch protection hold: the maintainers' file and the workflows folder need the owner's review; the App cannot merge. | Read the ruleset; try to push a branch change as the App to a protected path: refused. |
+| E3 | Privacy notice: the operator's details (point 1), the named hosting and backup providers with their countries (5) and the breach route (10) are filled in; **a qualified reader has read it for the law that applies** (ADR section 13, items 7 and 8); the page no longer says it is a draft. | The notice at `/privacy` after the change; the reader's note in the host's notes. |
+| E4 | A security contact exists and is on the notice and in `SECURITY.md`. | Send it a test message; a person answers. |
+
+## F. Drills (each written up in `drills.md`, with its date and result; named DR1 to DR7 so that they are not mixed up with the rows of this page or with the manual test's F1 to F5)
+
+DR1 restore from backup (on the restore machine, with the approvals check) · DR2 rotate each secret, and the rotation list does **not** hold `HUB_ID_HASH_KEY` · DR3 revoke the App's key, replace it, list the
+App's pull requests against the off-machine record · DR4 the bot account taken over · DR5 an intake pause (and resume) · DR6 an outage with the app off
+(the static site still serves, the alerts fire, the outside probe fires) · DR7 the load test within the limits of SPEC 16.12.
+
+## G. The test with a real account (**must pass; not run yet**)
+
+`docs/plans/hub-github-manual-test.md` (and its zh-TW twin): a person with a real GitHub account signs in (the **real** sign-in, not the local fake),
+accepts the notice, submits a workflow, a maintainer approves it, the App opens the pull request, it is merged, the workflow appears in search; then the
+same person deletes the account and the lists of SPEC 16.19 are what the page said. **This has not been run.** Until it has, and its result is written
+in the host's notes with the date, the hub does not open. The test App and its fork are made for it and removed or left without an installation after.
+
+## To check on the host (what a program in the repository could not check)
+
+The repository's tests read these files and check their shape; none of them was loaded by systemd, nginx, nftables, sshd (only its parser, where one
+is installed), gunicorn, the tailnet or libvirt on Linux. **Each line is to be checked on the host and the result written in the host's notes.**
+
+- `systemd-analyze verify /etc/systemd/system/hub-*.service /etc/systemd/system/hub-web.socket` says nothing; `systemd-analyze security hub-web.service` (and the others) is read.
+- `${NAME}` in `ExecStart` reaches the tool as one argument (run the backup once; run `systemctl show hub-backup -p ExecStart`).
+- gunicorn takes the socket from systemd as `fd://3` (the web process answers on `/run/hub-web.sock` after `systemctl start hub-web.socket`), and a wrong setting stops the unit.
+- `nginx -t` passes; `error_log ... crit` and `access_log off` are what the running server does; a request to a stopped upstream leaves no request line in the log.
+- `nft -c -f nftables-vm.conf` (in the VM) and `nft -c -f nftables-host.nft` (on the host) pass; the VM file reloads without clearing tailscaled's own rules.
+- `tailscale serve` accepts a Unix socket as its target and sets `Tailscale-User-Login` to the caller (and removes a copy the caller sent). If this version cannot, the fallback is nginx on a Unix socket in a 0750 directory owned by root, with `tailscale serve` as its only client; do not go back to a local TCP port.
+- libvirt: `virsh net-dumpxml hub` shows `<dns enable='no'/>`; the VM cannot resolve through the host; `virsh autostart` is set; `kvm-ok` passes.
+- `sshd -T` shows the settings of `00-hub.conf` (and no later file changed one); after a reboot of the VM the SSH port answers on the tailnet address.
+- `chattr +a` on the record file works on this file system; the appender still appends to it.
+- `age` (or the chosen tool) encrypts on the VM with the public half only, and the restore machine decrypts it.
+
+## H. Signing
+
+The owner reads this page with every line ticked and the drills written up, and writes the date the hub opened. Only then does the Tunnel serve
+`hub.example.org` and `HUB_HOST`'s public side exist. **The answers to the open questions of ADR 0002 section 13 are the owner's and are not
+written in this repository by the developer**; the lines above that depend on them (E3 and the host names) wait for those answers.

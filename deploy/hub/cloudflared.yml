@@ -1,0 +1,9 @@
+# /etc/cloudflared/config.yml -- the Tunnel of this hub only (its own domain, no inbound port). Credentials file: mode 0400.
+# Manage this Tunnel from THIS FILE only. Do not add routes in the Cloudflare dashboard: a Tunnel that is managed remotely could be given a
+# route to any local port, and nothing here would show it. The only local address is the proxy on 8080; the admin program has no TCP port.
+tunnel: <tunnel id>
+credentials-file: /etc/cloudflared/<tunnel id>.json
+ingress:
+  - hostname: hub.example.org
+    service: http://127.0.0.1:8080
+  - service: http_status:404

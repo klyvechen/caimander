@@ -1,0 +1,40 @@
+# ONLY FOR THE HOST (the machine that runs the hub's VM). NEVER LOAD nftables-vm.conf ON THE HOST, and never this file in the VM.
+#
+# What it does: limits what the VM may reach through the host. It has its own table, `hub_vm_guard`; **it flushes nothing and
+# replaces nothing but that table**. Its default is `accept`: a packet that does not come in on the VM's bridge is never touched, so
+# the host's own services and its containers (Docker's chains, libvirt's NAT) go on as they were. **Every rule below names the VM's
+# bridge in its first words** (the launch checklist A8 reads this: a rule without it is a mistake).
+#
+# Apply and undo with host-guard.sh. The undo is `nft delete table inet hub_vm_guard`: it removes exactly this table. Do NOT undo by loading
+# an old `nft list ruleset` or `iptables-save` file back: containers are rebuilt at every release with new addresses and rules, and an old
+# whole-system snapshot would put the old ones over the current ones. The snapshots host-guard.sh saves are for reading only.
+#
+# Placeholders: replace the bridge's name (the one in libvirt-network.xml) and the resolver.
+
+define vm_if    = "virbr-hub"
+define resolver = 198.51.100.53
+define private  = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8 }
+
+table inet hub_vm_guard { }
+delete table inet hub_vm_guard
+table inet hub_vm_guard {
+    # traffic the VM sends through the host to somewhere else
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname $vm_if ct state established,related accept
+        iifname $vm_if meta nfproto ipv6 drop
+        iifname $vm_if ip daddr $resolver udp dport 53 accept     # the one resolver
+        iifname $vm_if ip daddr $resolver tcp dport 53 accept
+        iifname $vm_if ip daddr $private drop                     # the home network, other VMs, the containers' networks, every tailnet node
+        iifname $vm_if tcp dport { 53, 853 } drop
+        iifname $vm_if udp dport { 53, 853 } drop                 # any other resolver or DNS-over-TLS
+    }
+    # traffic the VM sends to the host itself (the forward chain never sees it): the host's own addresses, its SSH, its services,
+    # libvirt's own resolver. Only the address lease is answered.
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname $vm_if ct state established,related accept
+        iifname $vm_if udp sport 68 udp dport 67 accept           # DHCP
+        iifname $vm_if drop
+    }
+}

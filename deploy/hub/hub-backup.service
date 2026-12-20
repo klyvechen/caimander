@@ -1,0 +1,30 @@
+[Unit]
+Description=hub daily backup (encrypted, added to a target that cannot be overwritten)
+
+[Service]
+Type=oneshot
+User=hub-backup
+Group=hub-svc
+EnvironmentFile=/etc/hub/backup.env
+# `${NAME}` hands the setting to the tool as ONE argument, dashes and spaces included; the tool splits it like a shell. It refuses to run
+# without an encryption command. The heartbeat is run by the tool only after both files were delivered, so a silent failure is a missing
+# ping on the far side. /var/lib/hub is writable because SQLite's read-only connection to a database in WAL mode still touches its -shm file.
+ExecStart=/usr/bin/python3 -m hub_service.ops backup /var/lib/hub/hub.db --put-cmd ${HUB_BACKUP_PUT} --encrypt-cmd ${HUB_BACKUP_ENCRYPT} --heartbeat-cmd ${HUB_HEARTBEAT}
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hub
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=localhost
+MemoryMax=512M
+TasksMax=32

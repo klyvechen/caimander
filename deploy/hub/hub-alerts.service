@@ -1,0 +1,27 @@
+[Unit]
+Description=hub disk and uptime alerts
+
+[Service]
+Type=oneshot
+User=hub-backup
+EnvironmentFile=/etc/hub/backup.env
+# No `; true`: the unit fails when an alert fired or when the notify command could not send it, so `systemctl --failed` shows it too.
+# This looks at the hub from the same machine. A dead machine, Tunnel or public proxy raises no alert here: an outside probe is needed too
+# (docs/runbook/hub-runbook.md section 2).
+ExecStart=/usr/bin/python3 -m hub_service.ops alerts /var/lib/hub 2048 http://127.0.0.1:8080/api/health --notify-cmd ${HUB_NOTIFY}
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=128M
+TasksMax=32

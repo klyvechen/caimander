@@ -1,0 +1,11 @@
+[Unit]
+Description=socket of the hub web process (only the proxy's group may connect)
+
+[Socket]
+ListenStream=/run/hub-web.sock
+SocketUser=hub-web
+SocketGroup=hub-proxy
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target

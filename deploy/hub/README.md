@@ -1,0 +1,22 @@
+# Deploy files of the hub service (SPEC 16.21)
+
+Examples for the VM of `docs/runbook/launch-checklist.md`. Every name here (`hub.example.org`, `hub-web`, the tailnet address) is
+a placeholder: copy the files, change the names, keep the shape. **No file here holds a secret**: secrets live in `/etc/hub/*.env`
+files that are mode 0600 and owned by root (systemd reads them before it drops to the service's user), and in the key files they point to. Nothing in this folder starts
+by itself and nothing is public until the launch checklist is complete (plan rule 7).
+
+| File | What it is for |
+|---|---|
+| `env.example` | every setting of the three processes and the admin program, with a placeholder value |
+| `hub-appender.service`, `hub-web.service` (+ `hub-web.socket`), `hub-worker.service`, `hub-admin.service` | the four programs, each under its own user, start order appender, web and admin, worker last; each has systemd's sandbox settings and a memory limit; the web socket is made by systemd (mode 0660, group `hub-proxy`) |
+| `hub-backup.service` + `.timer` | the daily backup (`hub_service.ops backup`), encrypted by a public-key command, written to a target that only adds files |
+| `hub-alerts.service` + `.timer` | every five minutes: free disk space and the uptime of `/api/health` seen from this machine (an outside probe is also needed), each with the owner's notify command |
+| `nginx-hub.conf` | the reverse proxy: only the Tunnel reaches it, HSTS, no access log, only `crit` errors, the client address from the Tunnel header only; **no admin server**: the admin program's own socket is reached by `tailscale serve` |
+| `00-hub.conf`, `ssh-after-tailnet.conf` | SSH on the tailnet address only, keys only, no agent forwarding; the first starts with `00` because sshd uses the first value it reads; the second makes sshd wait for the tailnet address at boot |
+| `nftables-vm.conf` | **only for the VM**: nothing in, out only to the listed services (resolver, time, mirror, Tailscale, Cloudflare, GitHub, record and backup, heartbeat), no private range, host or tailnet node; replaces only its own table |
+| `nftables-host.nft`, `host-guard.sh`, `libvirt-network.xml` | **only for the host**: its own table that names the VM's bridge in every rule and flushes nothing; `host-guard.sh undo` deletes that table; the libvirt network without a resolver of its own |
+| `cloudflared.yml` | the Tunnel of this hub alone |
+
+The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
+Nothing in these files was loaded by a program in the repository's tests: the checks that need Linux, systemd, nginx, nftables or the
+tailnet are listed in `docs/runbook/launch-checklist.md` under "To check on the host".

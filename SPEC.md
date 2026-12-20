@@ -552,7 +552,7 @@ Each line also carries `at`, `by`, a number `seq` that starts at 1 and `prev`, t
 
 ### 16.14 The admin program
 
-`python3 -m hub_service.admin` is a **separate program that listens on a Unix socket and on no TCP port** (`HUB_ADMIN_SOCKET`). The socket is made with mode **0660** (owner and one group; `HUB_ADMIN_GROUP` names the group, the proxy's system user is in it and nobody else is), so only the proxy can connect at all. It has **no public route** (a test: `/api/health`, `/api/me` and the sign-in routes are 404 there, and no `/admin` route exists on the public listener). The proxy of the host (a tailnet gate, plan S14) forwards to the socket; the public proxy never does. A left-over socket file from an earlier run is replaced; anything else at that path is left alone and the start fails.
+`python3 -m hub_service.admin` is a **separate program that listens on a Unix socket and on no TCP port** (`HUB_ADMIN_SOCKET`). The socket is made with mode **0660** (owner and one group; `HUB_ADMIN_GROUP` names the group; in the deployment of S14 it is the admin user's own group, so only that user and root can open it), so only the one gate that is allowed can connect at all. It has **no public route** (a test: `/api/health`, `/api/me` and the sign-in routes are 404 there, and no `/admin` route exists on the public listener). The tailnet gate (`tailscale serve`, run by root, which sets the identity header to the caller) forwards to the socket; the public proxy never does, and **no local TCP port stands between them** (a port on the machine could be reached by any process on it with a header it made up). A left-over socket file from an earlier run is replaced; anything else at that path is left alone and the start fails.
 
 **What it reads.** Only its own settings (16.1): the database, `HUB_ID_HASH_KEY`, the appender socket, its own socket, name, header and operators. It does not read the sign-in secret, the client id or the address key, so a break-in of this program does not hand them over.
 
@@ -754,3 +754,48 @@ The service serves its own pages from `hub_service/pages.py`; the look is uiux's
 **Rules every page keeps.** (1) Templates are files in `hub_service/templates/`, read once; the layout wraps each page. (2) **Every value that is not the template's own markup or a text of the i18n tables is HTML-escaped** by the renderer (`pages.render`), quotes included; a value is never read as a template again, and a missing field is an error. Only html that the module made from its own templates (`Markup`) is passed through. A test renders a corpus (`<script>`, an attribute break, entities, a comment, a closing table) in both languages and checks that no tag of the data is in the output; **a later page needs no escaping of its own, and a template that writes a value some other way fails the template test**. (3) No inline script or style, no event attribute, no address that is not this service's own, so the CSP of 16.2 holds on every page; a test reads every template and every answer. (4) Texts are the i18n keys `app.*` and `notice.*`, in both tables, the English one without CJK. (5) The language is `?lang=en|zh`, else the first language of `Accept-Language`, else English; nothing is stored, and the answer says `Content-Language`. (6) Every page and file carries the security headers of 16.2, `no-store` included.
 
 **The notice and the schema.** `pages.NOTICE_ROWS` says for each row of the notice which stored columns it tells about; `pages.NOT_PERSONAL` lists the tables with no data about a person. **A test compares them with the schema after all migrations: a new column that is in no row, or a row for a column that does not exist, fails.** The page shows every row with its columns, why and how long, and the ten statements. The notice is a **draft** until the operator's details (statement 1), the named hosting and backup providers with their countries (5) and the breach route (10) are filled in and a qualified reader has read it (ADR 0002 section 13, items 7 and 8); the page says so. `NOTICE_VERSION` is the version a submitter accepts (16.15).
+
+
+### 16.21 Operations
+
+What runs the hub, how it is saved, how it is checked on the deployed host. The steps are in `docs/runbook/hub-runbook.md`, the list that must be true
+before the hub is public in `docs/runbook/launch-checklist.md`, the drills (DR1 to DR7) in `docs/runbook/drills.md`, the example files in `deploy/hub/`
+(and `deploy/restore/` for the machine that tries the restore), and the host plan in `docs/plans/hub-vm-tunnel.md`. **Nothing in the repository holds a
+secret or the address of a live hub, and nothing in it was loaded by systemd, nginx, nftables or the tailnet: the checklist lists what is to be checked on
+the host.**
+
+**The server.** `python3 -m hub_service` is the local demo server (one connection at a time, 10 seconds of silence). A production server runs
+`hub_service.wsgi:application` under a server with workers and timeouts (for example `gunicorn --workers 2 --threads 4 --timeout 30`), behind a reverse
+proxy that buffers whole requests; the service itself keeps no state in memory. **The settings are read and the migrations run when the module is
+imported (a worker's start)**, so a wrong setting fails the unit at once. The web process gets its socket from systemd (`hub-web.socket`, mode 0660, the
+proxy's group); the admin program has its own Unix socket and **no TCP port**, and the proxy has no admin server (16.14). The database file is mode 0660
+with a group shared by the web process, the worker, the admin program and the backup user: **a broken-into web process can write the database**, and the
+protection is the off-machine record (16.13), not the file modes.
+
+**The tool.** `python3 -m hub_service.ops` (standard library only). A command that is a setting (`--encrypt-cmd`, `--put-cmd`, `--decrypt-cmd`,
+`--heartbeat-cmd`, `--notify-cmd`) is **one text**, split like a shell would, so a command with dashes of its own is one argument of ours.
+
+| Command | Does |
+|---|---|
+| `backup <db> (--dir <dir> \| --put-cmd "...") (--encrypt-cmd "..." \| --no-encrypt) [--heartbeat-cmd "..."]` | SQLite's online copy (safe while the service runs), encrypted by the command (a public-key tool, so the host cannot read its own backups), handed to the target under a **new name** with a `*.counts.json` beside it (table names and row counts only). **Without an encryption command it refuses** (`not_encrypted`); a plain copy needs `--no-encrypt`. The heartbeat runs only after both files were delivered. **The tool has no delete and no overwrite**: a name that exists is `backup_exists`, and the code of the backup part holds none of the words that remove or replace (a test reads it) |
+| `restore <backup> <scratch> [--decrypt-cmd "..."] [--counts <file>]` | decrypts, checks `PRAGMA integrity_check`, runs the migrations, **empties `sessions` and `oauth_attempts`**, writes `hub.db` (0600, in a 0700 folder) and compares every table with the counts file; a difference is printed and the exit status is 1. A folder that already holds `hub.db`, `-wal` or `-shm` is `scratch_in_use`; a file that is not a database is `not_a_database`, and what was written is removed. The counts catch damage in transit, **not a forged backup** |
+| `approvals <db> <record file>` | after a restore, before the worker: every submission that is `approved` or `pr_open` must have an approval of the same content hash in the off-machine record and no later `revoke`; it prints the ids that have none and exits 1; a record whose chain is not whole is `chain_broken` |
+| `ports <host> [--range 1-65535] [--allow 443]` | the open TCP ports of **one** address (IPv4 or IPv6: run it for each) that are not allowed (exit 1 if any) |
+| `check <https url> --proxy-header <name> [--admin-host <name>]` | `Strict-Transport-Security` with `max-age` of at least 180 days; **a forged proxy header is ignored** (25 sign-in starts, each with another forged value, must meet the per-address limit's 429; the name must be the one the service believes, `HUB_PROXY_HEADER`, and the first start must not already be refused: else FAIL); SQLite 3.27+ with FTS5; with `--admin-host`, the forged and the plain `GET /admin/state` must both be the **web process's `404 not_found`** (a 401 or 403 may be the admin program's own refusal, so it fails) |
+| `alerts <path> <MiB> <health url> --notify-cmd "..."` | runs the notify command when free space is under the threshold or the health address does not answer 200; exits 1 when an alert fired and 2 (`notify_failed`) when the notify command could not send it. It looks from the same machine: an outside probe is also needed |
+| `rotation` | prints the settings the runbook rotates and the steps; the keyed-hash setting is never in it (a test checks) |
+
+The module also has the checks the launch checklist uses by hand: `mode_is`, `append_only` (`chflags` flags or `lsattr`), and `unreachable` (the
+addresses of a list that are **not** cut off; from inside the VM the list must be empty: a private address, the host, a neighbour service, a tailnet
+host). Only a dropped packet counts as cut off (a time-out, or `EPERM`, which a local firewall's drop gives): a refusal means a machine answered.
+
+**What a restore does and does not.** A restore brings back the database as of the backup, so deletions and blocks made after it are re-applied from the
+off-machine record (`hub_service.reapply`, 16.19); the worker starts last, after `approvals` passed and the record and the bot's open pull requests were
+read, and finds each pull request again by its branch name (16.17). Every session is gone after a restore. The monthly trial runs on a **separate machine**
+that holds the read credential, because the hub's VM holds only the public half of the backup key.
+
+**What is not built.** Nothing yet sends the record off the machine after every write (16.13 says that is its guarantee); it is a launch blocker listed
+in the runbook (section 7) and the checklist (C4).
+
+**What the checks do not prove.** They show the deployed settings at one moment. The record proves a write, not the truth (16.13); the launch checklist
+also needs a test with a real GitHub account, which has to be run by a person.
