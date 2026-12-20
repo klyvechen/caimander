@@ -27,8 +27,8 @@ class PageBase(ReviewBase):
     def consent(self, number):
         self.conn().execute("INSERT INTO consents (user_id, notice_version, at) VALUES (?, ?, ?)", (self.uid(number), submissions.NOTICE_VERSION, clock.iso(BASE)))
 
-    def get(self, path, who=1001, lang="en", query=""):
-        reply = self.call("GET", path, who, query=("lang=%s&%s" % (lang, query)).rstrip("&"))
+    def get(self, path, who=1001, lang=None, query=""):
+        reply = self.call("GET", path, who, query="&".join(x for x in ("lang=" + lang if lang else "", query) if x))
         if reply.status == 200:
             self.seen.append(reply.body.decode())
         return reply
@@ -136,6 +136,52 @@ class HardeningTest(PageBase):
         self.assertIn("form.dataset.account", js)
         self.assertIn("lock(true)", js)                                                           # an edit page cannot save before the saved text is loaded
         self.assertIn('data-account="%d"' % self.uid(1001), self.get("/submit").body.decode())
+
+
+class LangTravelsTest(PageBase):
+    def test_a_page_opened_with_a_language_keeps_it_on_every_link_and_redirect_and_one_opened_without_adds_nothing(self):
+        page = self.get("/mine", 1001, "zh").body.decode()
+        for href in re.findall(r'href="(/[^"]*)"', page):
+            if href.startswith(("/assets/", "/api/", "/auth/")):
+                continue
+            self.assertIn("lang=", href, href)
+        self.assertEqual("/signin?lang=zh", self.where(self.get("/mine", ANON, "zh")))
+        self.assertEqual("/signin?lang=en", self.where(self.get("/queue/1", ANON, "en")))
+        plain = self.call("GET", "/mine", 1001).body.decode()
+        self.assertNotIn("lang=zh\"", plain.replace('hreflang="zh-Hant"', "").replace("?lang=zh", "?LANG", 1))
+        self.assertEqual("/signin", self.where(self.call("GET", "/mine", ANON)))
+        search = self.get("/search", ANON, "zh").body.decode()
+        self.assertIn('<input type="hidden" name="lang" value="zh">', search)
+
+    def test_the_script_adds_the_language_to_the_addresses_it_goes_to(self):
+        with open(os.path.join(pages.STATIC, "app.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertEqual(1, js.count("window.location.assign("))                                  # only inside nav()
+        self.assertIn("function nav(where)", js)
+
+
+class FrameAndFormTest(PageBase):
+    def test_the_labels_inside_the_chinese_frame_are_chinese_and_the_english_ones_english(self):
+        sid = self.pending("demo-claims", contributors=["demo-owner", "demo-friend"])
+        en = self.get("/queue/%d" % sid, 2001, "en").body.decode()
+        zh = self.get("/queue/%d" % sid, 2001, "zh").body.decode()
+        for page in (en, zh):                                                  # both languages are on the page, side by side
+            english, chinese = page.split('<pre class="framed"')[1:3]
+            self.assertIn("claimed contributors:", english)
+            self.assertNotIn("claimed contributors:", chinese)
+            self.assertIn(i18n.ZH["review.claimed"], chinese)
+
+    def test_a_paused_intake_is_told_on_the_pages_of_submitting_and_the_form_names_where_the_draft_lives(self):
+        for path in ("/submit", "/mine"):
+            self.assertNotIn('class="banner"', self.get(path).body.decode())
+        from hub_service import limits
+        conn = self.conn()
+        limits.set_paused(conn, True, self.now[0], "admin:1")
+        for path in ("/submit", "/mine"):
+            self.assertIn('<div class="banner" role="alert"><div class="wrap">' + html.escape(i18n.EN["app.err.intake_paused"]), self.get(path).body.decode())
+        page = self.get("/submit").body.decode()
+        self.assertIn(html.escape(i18n.EN["app.submit.local"]), page)
+        self.assertIn(html.escape(i18n.ZH["app.submit.local"]), self.get("/submit", 1001, "zh").body.decode())
 
 
 class ContentTest(PageBase):

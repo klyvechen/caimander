@@ -1,7 +1,7 @@
 <p class="lead">${app.submit.lead}</p>
 <p id="restored" class="hint" hidden>${app.submit.restored}</p>
 <p id="sent" class="note" role="status" hidden>${app.submit.sent}</p>
-<section class="errsum" id="errsum" role="alert" aria-labelledby="es" tabindex="-1" hidden><h2 id="es"></h2><ul id="es-list"></ul><p class="hint">${app.submit.saved_note}</p></section>
+<section class="errsum" id="errsum" role="alert" aria-labelledby="es" tabindex="-1" hidden><h2 id="es"></h2><ul id="es-list"></ul><p class="hint" id="es-note">${app.submit.saved_note}</p></section>
 <form id="wf" class="app-form" novalidate data-account="${account}" data-sid="${sid}" data-wid="${wid}" data-notice="${notice}">
 <fieldset class="fs"><legend>${app.submit.basics}</legend>
 <div class="row3">
@@ -29,6 +29,7 @@ ${title}${summary}
 <p class="hint" id="f-contributors-h">${app.submit.others_hint}</p></div>
 </fieldset>
 <div class="acts2"><button type="submit" class="btn out" data-act="save">${app.submit.save}</button><span class="hint" id="saved" hidden>${app.submit.saved}</span></div>
+<p class="hint">${app.submit.local}</p>
 <section class="stmt" aria-labelledby="before"><h2 id="before">${app.submit.before}</h2>
 <label class="chk"><input type="checkbox" id="s-licence" value="CC-BY-4.0"><span><b>${app.submit.s1}</b>${app.submit.s1b}</span></label>
 <label class="chk"><input type="checkbox" id="s-notice" value="${notice}"><span><b>${app.submit.s2}</b>${app.submit.s2b} <a href="/privacy">${notice_link}</a></span></label>

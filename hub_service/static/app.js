@@ -8,6 +8,12 @@
   var token = meta ? meta.getAttribute("content") : "";
   var msgs = (doc.getElementById("msgs") || {}).dataset || {};
 
+  // The language travels: when this address names one, so does every address the script goes to.
+  function nav(where) {
+    var chosen = /(?:^|[?&])lang=(en|zh)(?:&|$)/.exec(window.location.search);
+    if (chosen && where.indexOf("lang=") < 0) where += (where.indexOf("?") < 0 ? "?" : "&") + "lang=" + chosen[1];
+    window.location.assign(where);
+  }
   function camel(code) {
     return "err" + code.split("_").map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join("");
   }
@@ -29,11 +35,13 @@
     band.parentNode.insertBefore(box, band);
     box.scrollIntoView({ block: "nearest" });
   }
+  var onFormFail = null;        // on the submit page a message is shown in the form's own box, next to the buttons
   function fail(error, vars) {
     var code = error && error.code ? error.code : "internal";
-    if (code === "unauthorized" || code === "reauth_required") { window.location.assign("/signin"); return; }
-    if (code === "consent_required") { window.location.assign("/notice"); return; }
-    banner(say(code, vars || { request_id: error && error.request_id || "" }));
+    if (code === "unauthorized" || code === "reauth_required") { nav("/signin"); return; }
+    if (code === "consent_required") { nav("/notice"); return; }
+    var text = say(code, vars || { request_id: error && error.request_id || "" });
+    if (onFormFail) onFormFail(text); else banner(text);
   }
 
   function api(method, path, body) {
@@ -104,11 +112,11 @@
   function done(result, where, clear) {
     if (!result.ok) return fail(result.error);
     if (clear) clearDrafts();
-    window.location.assign(where);
+    nav(where);
   }
   function finished(result) {
     if (!result.ok) return fail(result.error);
-    window.location.assign("/queue");
+    nav("/queue");
   }
 
   doc.addEventListener("click", function (event) {
@@ -261,10 +269,23 @@
     try { window.localStorage.setItem(storeKey, JSON.stringify({ at: new Date().toISOString(), w: build() })); } catch (e) { /* storage is off: nothing is kept in the browser */ }
   }
 
+  function labelOf(target) {
+    // "Role 2, What it does English": the group of the field, its number, and its label
+    var label = doc.querySelector('label[for="' + target.id + '"]');
+    var text = label ? label.textContent.replace(/\s+/g, " ").trim() : "";
+    var item = target.closest("li[data-item]");
+    if (item) {
+      var name = item.querySelector(".rh b");
+      var n = Array.prototype.indexOf.call(item.parentNode.children, item) + 1;
+      text = (name ? name.textContent + " " + n + ", " : "") + text;
+    }
+    return text;
+  }
   function problemsList(problems, code) {
     var heading = doc.getElementById("es");
     var list = doc.getElementById("es-list");
     list.textContent = "";
+    doc.getElementById("es-note").hidden = false;
     heading.textContent = say(code || "check_failed", { n: problems.length });
     if (problems.length === 1 && msgs.errCheckFailedOne) heading.textContent = msgs.errCheckFailedOne;
     problems.forEach(function (p) {
@@ -272,20 +293,43 @@
       var a = doc.createElement("a");
       var target = p.where ? field(p.where) || field(p.where.replace(/\[\d+\]$/, "")) : null;
       a.href = "#" + (target ? target.id : "wf");
-      a.textContent = (p.where ? p.where + ": " : "") + (p.message || "");
+      a.textContent = (target ? labelOf(target) + ": " : p.where ? p.where + ": " : "") + (p.message || "");
       li.appendChild(a);
       list.appendChild(li);
-      if (target) target.setAttribute("aria-invalid", "true");
+      if (target) {
+        target.setAttribute("aria-invalid", "true");
+        var box = target.closest(".field");
+        var note = doc.createElement("p");
+        note.className = "ferr";
+        note.id = target.id + "-err";
+        note.textContent = p.message || "";
+        box.appendChild(note);
+        box.classList.add("bad");
+        target.setAttribute("aria-describedby", ((target.getAttribute("aria-describedby") || "") + " " + note.id).trim());
+      }
     });
     summary.hidden = false;
     summary.focus();
   }
   function clearProblems() {
     summary.hidden = true;
+    Array.prototype.forEach.call(form.querySelectorAll(".ferr"), function (el) {
+      var target = doc.getElementById(el.id.replace(/-err$/, ""));
+      if (target) target.setAttribute("aria-describedby", (target.getAttribute("aria-describedby") || "").replace(el.id, "").trim());
+      el.remove();
+    });
+    Array.prototype.forEach.call(form.querySelectorAll(".field.bad"), function (el) { el.classList.remove("bad"); });
     Array.prototype.forEach.call(form.querySelectorAll("[aria-invalid]"), function (el) { el.removeAttribute("aria-invalid"); });
     var old = doc.querySelector(".banner.js");
     if (old) old.remove();
   }
+  onFormFail = function (text) {
+    doc.getElementById("es").textContent = text;
+    doc.getElementById("es-list").textContent = "";
+    doc.getElementById("es-note").hidden = true;
+    summary.hidden = false;
+    summary.focus();
+  };
 
   function save() {
     clearProblems();
@@ -358,7 +402,7 @@
           return;
         }
         try { window.localStorage.removeItem(storeKey); } catch (e) { /* none */ }
-        window.location.assign("/mine");
+        nav("/mine");
       });
     });
   });

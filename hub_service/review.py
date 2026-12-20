@@ -5,6 +5,7 @@ import json
 import re
 import unicodedata
 
+from caimander import i18n
 from caimander.hub import aiseo, scan, schema
 
 from . import audit, blocks, clock, db, record, submissions
@@ -81,10 +82,13 @@ def _view(conn, row):
             raise Reject("bad_workflow")                  # a file whose form is wrong has no view: a fixed answer, not a crash
         claims = _claims(row)
         if claims:
-            lines += ["", "claimed contributors:"] + ["%d. %s (%s)" % (i + 1, login, "confirmed" if ok else "not confirmed") for i, (login, ok) in enumerate(claims)]
+            words = i18n.TEXT[lang]
+            lines += ["", words["review.claimed"]] + [words["review.claimed_line"].format(n=i + 1, login=login, state=words["review.confirmed" if ok else "review.not_confirmed"])
+                                                      for i, (login, ok) in enumerate(claims)]
         said = conn.execute("SELECT github_id, body FROM pr_notes WHERE submission_id = ? ORDER BY kind, note_id", (row["id"],)).fetchall()
         if said:                                           # what a maintainer wrote on the pull request: data, inside the frame like the rest
-            lines += ["", "comments and reviews on the pull request:"] + ["maintainer %d: %s" % (c["github_id"], c["body"]) for c in said]
+            words = i18n.TEXT[lang]
+            lines += ["", words["review.notes"]] + [words["review.note_line"].format(id=c["github_id"], body=c["body"]) for c in said]
         out[key] = aiseo.frame(row["id"], lines)
     return out
 

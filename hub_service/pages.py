@@ -14,7 +14,7 @@ import urllib.parse
 
 from caimander import i18n
 
-from . import accounts, auth, blocks, clock, discover, review, roles, submissions
+from . import accounts, auth, blocks, clock, discover, limits, review, roles, submissions
 from .app import ERRORS, Raw, Reject, Route
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -149,8 +149,21 @@ def viewer(ctx):
                   last is not None and last["notice_version"] == NOTICE_VERSION, created)
 
 
-def go(where):
-    return Raw(302, [("Location", where)])
+def explicit_lang(environ):
+    """`en` or `zh` when the address names one (`?lang=`), else None: only then does the language travel on every link and redirect (nothing is stored)."""
+    asked = re.search(r"(?:^|&)lang=(en|zh)(?:&|$)", environ.get("QUERY_STRING", ""))
+    return asked.group(1) if asked else None
+
+
+def with_lang(environ, where):
+    chosen = explicit_lang(environ)
+    if not chosen or "lang=" in where:
+        return where
+    return where + ("&" if "?" in where else "?") + "lang=" + chosen
+
+
+def go(ctx, where):
+    return Raw(302, [("Location", with_lang(ctx.environ, where))])
 
 
 def member(ctx, restricted_ok=False, notice_ok=False):
@@ -158,11 +171,11 @@ def member(ctx, restricted_ok=False, notice_ok=False):
     who has not read the current notice -> the notice."""
     v = viewer(ctx)
     if v is None:
-        return None, go("/signin")
+        return None, go(ctx, "/signin")
     if v.restricted and not restricted_ok:
-        return None, go("/account")
+        return None, go(ctx, "/account")
     if not v.consented and not notice_ok and not (v.restricted and restricted_ok):       # a blocked person reaches their data without the notice
-        return None, go("/notice")
+        return None, go(ctx, "/notice")
     return v, None
 
 
@@ -204,12 +217,18 @@ def shell(ctx, v, lang, title, body, *, sub="", banner="", current="", wide=Fals
     msgs = "".join(' data-%s="%s"' % (k.replace(".", "-").replace("_", "-")[4:], html.escape(v_, quote=True))
                    for k, v_ in i18n.TEXT[lang].items() if k.startswith(("app.err.", "app.js.")))
     site = ctx.config.site_url
-    return render("layout", lang, lang_code=lang, title=title, heading=title, csrf=v.csrf if v else "", mark=Markup(MARK),
+    page = render("layout", lang, lang_code=lang, title=title, heading=title, csrf=v.csrf if v else "", mark=Markup(MARK),
                   who=Markup(render("who", lang, login=v.login) if v and not v.restricted else ""),
                   other_href=link, other_code=other_lang, other_name=i18n.TEXT[other_lang]["app.lang.self"],
                   nav=Markup(nav), banner=Markup(render("banner", lang, text=banner) if banner else ""),
                   sub=Markup("<p>%s</p>" % html.escape(sub) if sub else ""), body=body, wide=" wide" if wide else "", msgs=Markup(msgs),
                   hub=Markup(render("hublink", lang, href=site) if site else ""))
+    chosen = explicit_lang(ctx.environ)
+    if chosen:
+        def carry(found):
+            return 'href="%s"' % with_lang(ctx.environ, found.group(1))
+        page = re.sub(r'href="(/(?!assets/|api/|auth/)[^"#]*)"', carry, page)
+    return page
 
 
 def view(ctx, v, lang, title, body, **more):
@@ -222,7 +241,7 @@ def refused(ctx, v, lang, error, current=""):
     """A page for a code that stops the whole page (the banner of the design, section 2)."""
     code = error.code if isinstance(error, Reject) else "internal"
     if code in ("unauthorized", "reauth_required") and v is None:
-        return go("/signin")
+        return go(ctx, "/signin")
     page = shell(ctx, v, lang, text(lang, "app.err." + code if "app.err." + code in i18n.TEXT[lang] else "app.err.internal", request_id=getattr(ctx, "request_id", ""), n=0, days=""),
                  Markup(""), banner=banner_for(lang, code, ctx), current=current)
     return Raw(ERRORS.get(code, 500), [("Content-Type", "text/html; charset=utf-8"), ("Content-Language", lang)], page.encode("utf-8"))
@@ -234,7 +253,7 @@ def signin(ctx):
     lang = choose_lang(ctx.environ)
     v = viewer(ctx)
     if v is not None:
-        return go("/account" if v.restricted else "/")
+        return go(ctx, "/account" if v.restricted else "/")
     error = ctx.query.get("error")
     banner = banner_for(lang, error, ctx) if error in ("sign_in_failed", "not_configured", "rate_limited") else ""
     return view(ctx, None, lang, text(lang, "app.signin.title"), Markup(render("signin", lang)), sub=text(lang, "app.signin.sub"), banner=banner, current="signin")
@@ -245,7 +264,7 @@ def notice(ctx):
     lang = choose_lang(ctx.environ)
     v = viewer(ctx)
     if v is None:
-        return go("/signin")
+        return go(ctx, "/signin")
     return privacy_page(ctx, v, lang, changed=True)
 
 
@@ -283,9 +302,9 @@ def search(ctx):
     lang = choose_lang(ctx.environ)
     v = viewer(ctx)
     if v is not None and v.restricted:
-        return go("/account")
+        return go(ctx, "/account")
     if v is not None and not v.consented:
-        return go("/notice")
+        return go(ctx, "/notice")
     query = ctx.query.get("q")
     results, banner, shown = [], "", query is not None
     if shown:
@@ -308,7 +327,8 @@ def search(ctx):
                       "other_lang": "en" if lang == "zh-Hant" else "zh-Hant", "industry": r["industry"],
                       "agents": text(lang, "app.search.agents", n=r["agents"]), "marks": Markup(marks)})
     count = text(lang, "app.search.n", n=len(results)) if results else (text(lang, "app.search.none") if shown and not banner else "")
-    body = Markup(render("search", lang, q=query or "", count=count, rows=many("result", lang, items), has=Markup("<ul class=\"res\">%s</ul>" % many("result", lang, items).html) if items else Markup("")))
+    chosen = explicit_lang(ctx.environ)
+    body = Markup(render("search", lang, q=query or "", lang_field=Markup('<input type="hidden" name="lang" value="%s">' % chosen if chosen else ""), count=count, rows=many("result", lang, items), has=Markup("<ul class=\"res\">%s</ul>" % many("result", lang, items).html) if items else Markup("")))
     return view(ctx, v, lang, text(lang, "app.search.title"), body, banner=banner, current="search")
 
 
@@ -352,7 +372,7 @@ def mine(ctx):
     body = Markup(render("mine", lang, counter=Markup(render("counter", lang, label=text(lang, "app.mine.needs"), n=needs, cls="" if needs else " unlit")),
                          list=Markup("<ul class=\"rows\">%s</ul>" % many("mine_row", lang, rows).html if rows else render("empty", lang, text=text(lang, "app.mine.empty"))),
                          older=Markup(older)))
-    return view(ctx, v, lang, text(lang, "app.mine.title"), body, current="mine")
+    return view(ctx, v, lang, text(lang, "app.mine.title"), body, current="mine", banner=banner_for(lang, "intake_paused", ctx) if limits.paused(ctx.db) else "")
 
 
 def queue(ctx):
@@ -472,7 +492,8 @@ def submit(ctx):
                          title=pair("title", t("app.submit.title_f"), "title", False, schema.TITLE),
                          summary=pair("summary", t("app.submit.summary_f"), "summary", True, schema.SUMMARY),
                          t_role=Markup(role), t_handoff=Markup(handoff), t_card=Markup(card)))
-    return view(ctx, v, lang, text(lang, "app.submit.title"), body, sub=text(lang, "app.submit.sub"), current="submit")
+    return view(ctx, v, lang, text(lang, "app.submit.title"), body, sub=text(lang, "app.submit.sub"), current="submit",
+                banner=banner_for(lang, "intake_paused", ctx) if limits.paused(ctx.db) else "")
 
 
 def not_found(ctx):

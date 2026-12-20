@@ -180,3 +180,10 @@ table.fields th{text-align:left}
 .app-form{display:grid;gap:20px}
 .row3,.pair{align-items:start}
 .btn[disabled]:hover{background:var(--line2)}
+
+/* review page: its blocks sit in #review, not directly in .app */
+#review>*+*{margin-top:24px}
+/* a field with a problem: amber frame (the text under it is .ferr) */
+[aria-invalid=true]{border:2px solid var(--budget-warn)}
+.rows .st{justify-self:start}
+.tbl table.fields{min-width:640px}
