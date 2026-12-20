@@ -15,7 +15,7 @@ BASE, REPO = "https://pages.example/demo", "acme/demo"
 
 
 def sample():
-    with open(os.path.join(ROOT, "articles", "roommeter", "article.json"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "tests", "fixtures", "roommeter-sample.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
