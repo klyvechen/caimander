@@ -5,6 +5,8 @@
     python3 -m hub_service.ops ports <host> [--allow 443]
     python3 -m hub_service.ops check <public url> [--admin-host name] [--proxy-header name]
     python3 -m hub_service.ops approvals <db> <record file>
+    python3 -m hub_service.ops ship <record file> --state <file> --put-cmd "..." [--notify-cmd "..."] [--heartbeat-cmd "..."]
+    python3 -m hub_service.ops record-verify <folder of batches> [--against <record file>] [--out <file>]
     python3 -m hub_service.ops alerts <path> <min free MiB> <health url> --notify-cmd "..."
 
 Standard library only. **This module has no delete and no overwrite**: the backup target takes a new name or refuses, so a host that
@@ -54,10 +56,16 @@ class DirTarget:
     def __init__(self, path):
         self.path = path
 
-    def put(self, name, data):
+    def put(self, name, data, sha256=None):
+        """With `sha256` (the record's batches): a file of that name that holds exactly these bytes is a success, so a delivery whose answer was
+        lost can be repeated; a file of that name with other bytes is still `backup_exists`."""
         try:
             fd = os.open(os.path.join(self.path, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
         except FileExistsError:
+            if sha256:
+                with open(os.path.join(self.path, name), "rb") as f:
+                    if hashlib.sha256(f.read()).hexdigest() == sha256:
+                        return
             raise OpsError("backup_exists")
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -69,8 +77,11 @@ class CommandTarget:
     def __init__(self, command):
         self.command = list(command)
 
-    def put(self, name, data):
-        done = subprocess.run(self.command + [name], input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def put(self, name, data, sha256=None):
+        """The command gets the sha256 of the bytes in `HUB_PUT_SHA256`: for the record's batches it must succeed when an object of that name
+        with that sha256 is already there, and fail when the name is taken by other bytes (deploy/hub/ship-put.sh does it)."""
+        env = dict(os.environ, HUB_PUT_SHA256=sha256 or hashlib.sha256(data).hexdigest())
+        done = subprocess.run(self.command + [name], input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
         if done.returncode != 0:
             raise OpsError("backup_not_delivered")
 
@@ -195,6 +206,146 @@ def check_approvals(db_path, record_path):
     # the hash is also worked out again from the stored text: a row whose text differs from the approved one but whose hash column was copied
     # from a real approval does not pass
     return [i for i, h, text in rows if not standing.get(h) or hashlib.sha256(bytes(text)).hexdigest() != h]
+
+
+# ---- the record leaves the machine -------------------------------------------------------------------------------------------
+
+def _whole_lines(path):
+    """The lines of the record that end with a newline (a last half line is not sent: the appender repairs it at its next start)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    lines = data.split(b"\n")
+    lines.pop()                                              # what follows the last newline: b"" or a half line
+    return lines
+
+
+def _seq_of(raw):
+    try:
+        seq = json.loads(raw).get("seq")
+    except (ValueError, AttributeError):
+        return None
+    return seq if isinstance(seq, int) and not isinstance(seq, bool) else None
+
+
+def _digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _read_state(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            state = json.load(f)
+    except FileNotFoundError:
+        state = {}
+    return {"lines": 0, "hash": "0" * 64, "failing_since": None, "alerted_at": None, **state}
+
+
+def _write_state(path, state):
+    tmp = path + ".new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def ship(record_path, state_path, target, now=None, notify=None, alert_after=600, alert_every=1800, heartbeat=None, limit=2000):
+    """Sends the lines of the record that were not sent yet, as one batch, to a target that only adds. A batch is two objects:
+    `record-<first line>-<last line>.jsonl` (the lines as they are) and its `.meta.json` (the line numbers, the first and last `seq`, the number
+    of lines, the sha256 of the batch, **the hash of the previous batch's last line** and the hash of this batch's last line), so whoever
+    holds the far side can check that the batches follow each other. The state file (line count and last hash) moves on only after both
+    objects were delivered; a repeat of a delivery whose answer was lost finds the same bytes under the same name and counts as delivered.
+    The file is read only: if the last line already sent is not the same any more, the record was changed under us (`record_changed`).
+    Returns the number of lines sent. A failure is remembered; after `alert_after` seconds of failing in a row the notify command runs (and
+    again every `alert_every` seconds), and `OpsError("ship_failed")` is raised. The heartbeat runs after every successful run, also when there was
+    nothing new, so a dead timer is a missing ping."""
+    now = now if now is not None else datetime.datetime.utcnow().timestamp()
+    state = _read_state(state_path)
+    lines = _whole_lines(record_path)
+    if state["lines"] > len(lines) or (state["lines"] and _digest(lines[state["lines"] - 1]) != state["hash"]):
+        raise OpsError("record_changed")                    # shorter than what was sent, or the last sent line is another line now
+    fresh = lines[state["lines"]:state["lines"] + limit]
+    try:
+        if fresh:
+            first, last = state["lines"] + 1, state["lines"] + len(fresh)
+            data = b"".join(raw + b"\n" for raw in fresh)
+            seqs = [n for n in map(_seq_of, fresh) if n is not None]
+            meta = {"first_line": first, "last_line": last, "lines": len(fresh), "first_seq": seqs[0] if seqs else None,
+                    "last_seq": seqs[-1] if seqs else None, "sha256": _digest(data), "prev_last_hash": state["hash"], "last_hash": _digest(fresh[-1])}
+            stem = "record-%010d-%010d" % (first, last)
+            meta_bytes = json.dumps(meta, sort_keys=True).encode()
+            target.put(stem + ".jsonl", data, _digest(data))
+            target.put(stem + ".meta.json", meta_bytes, _digest(meta_bytes))
+            state.update(lines=last, hash=meta["last_hash"])
+    except OpsError as error:
+        _fail(state_path, state, now, notify, alert_after, alert_every)
+        raise OpsError("ship_failed") from error
+    state.update(failing_since=None, alerted_at=None)
+    _write_state(state_path, state)
+    if heartbeat and subprocess.run(list(heartbeat), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+        raise OpsError("heartbeat_failed")                  # the batch is delivered and written down: only the ping failed
+    return len(fresh)
+
+
+def _fail(state_path, state, now, notify, alert_after, alert_every):
+    """Remembers that a run failed; tells the owner once it has gone on for `alert_after` seconds, and again every `alert_every`."""
+    state["failing_since"] = state["failing_since"] if state["failing_since"] is not None else now
+    due = now - state["failing_since"] >= alert_after and (state["alerted_at"] is None or now - state["alerted_at"] >= alert_every)
+    if due and notify:
+        state["alerted_at"] = now
+    _write_state(state_path, state)
+    if due and notify:
+        _notify(notify, "the record has not left the machine for %d minutes" % ((now - state["failing_since"]) // 60))
+
+
+def verify_batches(folder, out=None):
+    """Joins the batches of a folder (as fetched from the far side) in order and checks them: the first starts at line 1, every batch follows the one
+    before it (no gap, no overlap, `prev_last_hash` equal to that batch's last hash), each file has the sha256, the number of lines and the last
+    hash its meta says, and the whole is a whole chain that begins at `seq` 1 with no number missing (`appender.verify`). Returns
+    (the last `seq`, the hash of the last line, the number of lines); writes the joined record to `out` if one is given."""
+    from . import appender
+    metas = sorted(n for n in os.listdir(folder) if n.startswith("record-") and n.endswith(".meta.json"))
+    if not metas:
+        raise OpsError("no_batches")
+    joined, expect, previous = [], 1, "0" * 64
+    for name in metas:
+        stem = name[:-len(".meta.json")]
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                meta = json.load(f)
+            with open(os.path.join(folder, stem + ".jsonl"), "rb") as f:
+                data = f.read()
+        except (OSError, ValueError):
+            raise OpsError("batch_missing")
+        lines = data.split(b"\n")
+        if lines.pop() != b"" or not lines:
+            raise OpsError("batch_changed")
+        if meta.get("first_line") != expect or meta.get("last_line") != expect + len(lines) - 1 or meta.get("lines") != len(lines):
+            raise OpsError("batch_gap")
+        if meta.get("sha256") != _digest(data) or meta.get("last_hash") != _digest(lines[-1]):
+            raise OpsError("batch_changed")
+        if meta.get("prev_last_hash") != previous:
+            raise OpsError("batch_link")
+        joined.append(data)
+        expect, previous = meta["last_line"] + 1, meta["last_hash"]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = out or os.path.join(tmp, "record.log")
+        with open(path, "wb") as f:
+            f.write(b"".join(joined))
+        if appender.verify(path) is not None:
+            raise OpsError("chain_broken")
+        last_seq = max((n for n in map(_seq_of, b"".join(joined).split(b"\n")) if n is not None), default=0)
+    return last_seq, previous, expect - 1
+
+
+def compare_with_record(folder, record_path):
+    """(whether the far side is a prefix of the appender's file, how many lines the far side is behind). The far side may be behind by what was
+    written since the last delivery (wait a minute and ask again); it must never be ahead of the file or hold another line than the file does."""
+    last_seq, last_hash, count = verify_batches(folder)
+    lines = _whole_lines(record_path)
+    if count > len(lines) or _digest(lines[count - 1]) != last_hash:
+        return False, 0
+    return True, len(lines) - count
 
 
 # ---- checks on the deployed host --------------------------------------------------------------------------------------------
@@ -384,6 +535,18 @@ def main(argv=None):
     r.add_argument("scratch")
     r.add_argument("--decrypt-cmd", type=_cmd)
     r.add_argument("--counts")
+    sh = sub.add_parser("ship")
+    sh.add_argument("record")
+    sh.add_argument("--state", required=True, help="the file that remembers how many lines were sent (the shipper's own, not the record's)")
+    sh.add_argument("--put-cmd", type=_cmd, required=True, help="reads the file on standard input, the name last; see deploy/hub/ship-put.sh")
+    sh.add_argument("--notify-cmd", type=_cmd)
+    sh.add_argument("--heartbeat-cmd", type=_cmd)
+    sh.add_argument("--alert-after", type=int, default=600, help="seconds of failing in a row before the owner is told")
+    rv = sub.add_parser("record-verify")
+    rv.add_argument("folder")
+    rv.add_argument("--against", help="the appender's own record file: the far side must be a prefix of it")
+    rv.add_argument("--max-behind", type=int, default=0, help="how many lines the far side may be behind (a minute's worth)")
+    rv.add_argument("--out", help="write the joined record here (to rebuild the appender's file)")
     a = sub.add_parser("approvals")
     a.add_argument("db")
     a.add_argument("record")
@@ -416,6 +579,19 @@ def main(argv=None):
             for table, expected, found in differences:
                 print("DIFFERENT %s expected %s found %s" % (table, expected, found), file=sys.stderr)
             return 1 if differences else 0
+        elif args.command == "ship":
+            sent = ship(args.record, args.state, CommandTarget(args.put_cmd), notify=args.notify_cmd, alert_after=args.alert_after, heartbeat=args.heartbeat_cmd)
+            print("sent %d lines" % sent)
+        elif args.command == "record-verify":
+            last_seq, last_hash, count = verify_batches(args.folder, args.out)
+            print("last_seq=%d last_hash=%s lines=%d" % (last_seq, last_hash, count))
+            if args.against:
+                prefix, behind = compare_with_record(args.folder, args.against)
+                if not prefix:
+                    print("the far side is not a prefix of the record file: the file was cut or changed, or the far side is ahead", file=sys.stderr)
+                    return 1
+                print("behind=%d" % behind)
+                return 1 if behind > args.max_behind else 0
         elif args.command == "approvals":
             missing = check_approvals(args.db, args.record)
             if missing:

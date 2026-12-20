@@ -434,6 +434,240 @@ class ApprovalsAfterRestoreTest(Base):
         self.assertEqual("chain_broken", raised.exception.code)
 
 
+class ShipTest(Base):
+    """The record leaves the machine in batches (SPEC 16.13, 16.21)."""
+
+    def setUp(self):
+        super().setUp()
+        self.record = self.path("record.log")
+        self.state = self.path("state.json")
+        self.far = self.path("far")
+        os.makedirs(self.far)
+        self.app = appender.Appender(self.record, lambda: 1800000000)
+        self.n = 0
+
+    def tearDown(self):
+        os.close(self.app.fd)
+
+    def add(self, count=1):
+        for _ in range(count):
+            self.n += 1
+            self.assertTrue(self.app.add(json.dumps({"kind": "deletion", "id_hash": "%064x" % self.n}).encode()))
+
+    def ship(self, **more):
+        return ops.ship(self.record, self.state, more.pop("target", ops.DirTarget(self.far)), **more)
+
+    def test_new_lines_go_in_batches_that_follow_each_other_and_the_far_side_can_check_them(self):
+        self.add(3)
+        self.assertEqual(3, self.ship())
+        self.assertEqual(0, self.ship())                                                   # nothing new: nothing sent
+        self.add(2)
+        self.assertEqual(2, self.ship())
+        names = sorted(os.listdir(self.far))
+        self.assertEqual(4, len(names))
+        second = json.load(open(os.path.join(self.far, [n for n in names if n.endswith(".meta.json")][1])))
+        first = json.load(open(os.path.join(self.far, [n for n in names if n.endswith(".meta.json")][0])))
+        self.assertEqual(first["last_hash"], second["prev_last_hash"])                    # each batch carries the hash of the one before it
+        self.assertEqual("0" * 64, first["prev_last_hash"])
+        self.assertEqual((1, 3, 3), (first["first_seq"], first["last_seq"], first["lines"]))
+        self.assertEqual((4, 5), (second["first_seq"], second["last_seq"]))
+        out = self.path("rebuilt.log")
+        last_seq, last_hash, count = ops.verify_batches(self.far, out)
+        self.assertEqual((5, 5), (last_seq, count))
+        self.assertEqual(open(self.record, "rb").read(), open(out, "rb").read())          # the far side alone rebuilds the file byte for byte
+        self.assertEqual((True, 0), ops.compare_with_record(self.far, self.record))
+        self.add(1)
+        self.assertEqual((True, 1), ops.compare_with_record(self.far, self.record))        # behind by what was written since
+
+    def test_a_half_written_last_line_is_not_sent(self):
+        self.add(2)
+        with open(self.record, "ab") as f:
+            f.write(b'{"kind":"dele')
+        self.assertEqual(2, self.ship())
+
+    def test_a_failed_delivery_moves_nothing_and_a_repeat_after_a_lost_answer_counts_as_done(self):
+        self.add(2)
+        with self.assertRaises(ops.OpsError) as raised:
+            self.ship(target=ops.CommandTarget(["false"]))
+        self.assertEqual("ship_failed", raised.exception.code)
+        self.assertEqual(0, ops._read_state(self.state)["lines"])
+        self.assertEqual([], os.listdir(self.far))
+        # the objects are delivered but the state was not written (the crash of the case): the same bytes under the same names are a success
+        self.assertEqual(2, self.ship())
+        os.remove(self.state)
+        self.assertEqual(2, self.ship())                                                   # a third time: the objects exist with the same sha256
+        self.assertEqual(1, len([n for n in os.listdir(self.far) if n.endswith(".jsonl")]))
+
+    def test_a_name_taken_by_other_bytes_is_a_failure_and_never_replaced(self):
+        self.add(1)
+        stem = "record-%010d-%010d" % (1, 1)
+        with open(os.path.join(self.far, stem + ".jsonl"), "wb") as f:
+            f.write(b"someone else's bytes")
+        with self.assertRaises(ops.OpsError):
+            self.ship()
+        self.assertEqual(b"someone else's bytes", open(os.path.join(self.far, stem + ".jsonl"), "rb").read())
+
+    def test_the_owner_is_told_after_ten_minutes_of_failing_in_a_row_and_not_before_nor_every_minute(self):
+        marker = self.path("told")
+        notify = ["sh", "-c", 'echo "$1" >> "%s"' % marker, "sh"]
+        self.add(1)
+        for minute, told in ((0, 0), (5, 0), (9, 0), (10, 1), (11, 1), (30, 1), (41, 2)):
+            with self.assertRaises(ops.OpsError):
+                self.ship(target=ops.CommandTarget(["false"]), now=1800000000 + minute * 60, notify=notify)
+            self.assertEqual(told, len(open(marker).read().splitlines()) if os.path.exists(marker) else 0, minute)
+        self.assertIn("has not left the machine", open(marker).read())
+        self.assertEqual(1, self.ship(now=1800000000 + 45 * 60))                           # it recovers, and the count of failing starts again
+        self.assertIsNone(ops._read_state(self.state)["failing_since"])
+
+    def test_a_record_that_was_cut_or_changed_after_it_was_sent_is_named(self):
+        self.add(3)
+        self.ship()
+        lines = open(self.record, "rb").read().split(b"\n")
+        with open(self.record, "wb") as f:                                                 # (only a test can: the real file is append-only)
+            f.write(b"\n".join(lines[:2]) + b"\n")
+        with self.assertRaises(ops.OpsError) as raised:
+            self.ship()
+        self.assertEqual("record_changed", raised.exception.code)
+
+    def test_the_heartbeat_runs_also_when_there_was_nothing_new_and_a_failed_ping_is_an_error(self):
+        beat = self.path("beat")
+        ping = ["sh", "-c", 'echo ping >> "%s"' % beat, "sh"]
+        self.add(1)
+        self.ship(heartbeat=ping)
+        self.ship(heartbeat=ping)
+        self.assertEqual(2, len(open(beat).read().splitlines()))
+        with self.assertRaises(ops.OpsError) as raised:
+            self.ship(heartbeat=["false"])
+        self.assertEqual("heartbeat_failed", raised.exception.code)
+
+    def test_the_command_line_ships_and_verifies_and_compares(self):
+        self.add(3)
+        script = self.path("put.sh")
+        with open(script, "w") as f:
+            f.write('#!/bin/sh\ncat > "%s/$1"\n' % self.far)
+        os.chmod(script, 0o700)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(0, ops.main(["ship", self.record, "--state", self.state, "--put-cmd", script]))
+            self.add(1)
+            self.assertEqual(1, ops.main(["record-verify", self.far, "--against", self.record]))     # behind by one: not newest
+            self.assertEqual(0, ops.main(["ship", self.record, "--state", self.state, "--put-cmd", script]))
+            self.assertEqual(0, ops.main(["record-verify", self.far, "--against", self.record]))
+        self.assertIn("last_seq=4", out.getvalue())
+        self.assertIn("behind=0", out.getvalue())
+
+
+class RecordVerifyTest(Base):
+    def make(self, count=6, per_batch=2):
+        self.tag = getattr(self, "tag", 0) + 1                                             # every call builds its own folder
+        record = self.path("record%d.log" % self.tag)
+        app_ = appender.Appender(record, lambda: 1800000000)
+        for i in range(1, count + 1):
+            app_.add(json.dumps({"kind": "deletion", "id_hash": "%064x" % i}).encode())
+        os.close(app_.fd)
+        far = self.path("far%d" % self.tag)
+        os.makedirs(far)
+        lines = open(record, "rb").read().split(b"\n")[:-1]
+        previous = "0" * 64
+        import hashlib
+        for start in range(0, len(lines), per_batch):
+            chunk = lines[start:start + per_batch]
+            data = b"".join(l + b"\n" for l in chunk)
+            meta = {"first_line": start + 1, "last_line": start + len(chunk), "lines": len(chunk), "first_seq": start + 1, "last_seq": start + len(chunk),
+                    "sha256": hashlib.sha256(data).hexdigest(), "prev_last_hash": previous, "last_hash": hashlib.sha256(chunk[-1]).hexdigest()}
+            stem = "record-%010d-%010d" % (start + 1, start + len(chunk))
+            open(os.path.join(far, stem + ".jsonl"), "wb").write(data)
+            open(os.path.join(far, stem + ".meta.json"), "w").write(json.dumps(meta))
+            previous = meta["last_hash"]
+        return record, far
+
+    def code(self, far):
+        with self.assertRaises(ops.OpsError) as raised:
+            ops.verify_batches(far)
+        return raised.exception.code
+
+    def test_a_whole_set_passes_and_reports_the_last_seq(self):
+        record, far = self.make()
+        self.assertEqual(6, ops.verify_batches(far)[0])
+
+    def test_a_set_that_does_not_begin_at_the_first_line_or_has_a_missing_batch_is_refused(self):
+        record, far = self.make()
+        stem = "record-%010d-%010d" % (1, 2)
+        for suffix in (".jsonl", ".meta.json"):
+            os.remove(os.path.join(far, stem + suffix))                                    # the first batch is gone
+        self.assertEqual("batch_gap", self.code(far))
+        record, far = self.make()
+        stem = "record-%010d-%010d" % (3, 4)
+        for suffix in (".jsonl", ".meta.json"):
+            os.remove(os.path.join(far, stem + suffix))                                    # one in the middle
+        self.assertEqual("batch_gap", self.code(far))
+
+    def test_a_batch_without_its_data_or_its_meta_is_missing(self):
+        record, far = self.make()
+        os.remove(os.path.join(far, "record-%010d-%010d.jsonl" % (3, 4)))
+        self.assertEqual("batch_missing", self.code(far))
+
+    def test_a_changed_line_a_wrong_link_and_a_swapped_pair_are_found(self):
+        record, far = self.make()
+        path = os.path.join(far, "record-%010d-%010d.jsonl" % (3, 4))
+        lines = open(path, "rb").read().split(b"\n")
+        open(path, "wb").write(lines[0].replace(b"deletion", b"blocked_") + b"\n" + lines[1] + b"\n")
+        self.assertEqual("batch_changed", self.code(far))                                  # the sha256 of the batch no longer fits
+        record, far = self.make()
+        meta_path = os.path.join(far, "record-%010d-%010d.meta.json" % (3, 4))
+        meta = json.load(open(meta_path))
+        meta["prev_last_hash"] = "f" * 64
+        open(meta_path, "w").write(json.dumps(meta))
+        self.assertEqual("batch_link", self.code(far))
+        record, far = self.make()
+        a, b = (os.path.join(far, "record-%010d-%010d.jsonl" % r) for r in ((1, 2), (3, 4)))
+        da, db_ = open(a, "rb").read(), open(b, "rb").read()
+        open(a, "wb").write(db_)
+        open(b, "wb").write(da)
+        self.assertIn(self.code(far), ("batch_changed", "batch_link", "chain_broken"))
+
+    def test_a_chain_that_does_not_start_at_seq_one_is_refused_even_when_every_batch_is_whole(self):
+        import hashlib
+        record, far = self.make(count=4, per_batch=4)
+        line = open(os.path.join(far, "record-%010d-%010d.jsonl" % (1, 4)), "rb").read().split(b"\n")[1:-1]      # lines 2..4 only, as if line 1 never was
+        data = b"".join(l + b"\n" for l in line)
+        stem = "record-%010d-%010d" % (1, 3)
+        for n in os.listdir(far):
+            os.remove(os.path.join(far, n))
+        meta = {"first_line": 1, "last_line": 3, "lines": 3, "first_seq": 2, "last_seq": 4, "sha256": hashlib.sha256(data).hexdigest(),
+                "prev_last_hash": "0" * 64, "last_hash": hashlib.sha256(line[-1]).hexdigest()}
+        open(os.path.join(far, stem + ".jsonl"), "wb").write(data)
+        open(os.path.join(far, stem + ".meta.json"), "w").write(json.dumps(meta))
+        self.assertEqual("chain_broken", self.code(far))
+
+    def test_the_far_side_ahead_of_or_unlike_the_file_does_not_compare(self):
+        record, far = self.make()
+        self.assertEqual((True, 0), ops.compare_with_record(far, record))
+        lines = open(record, "rb").read().split(b"\n")[:-1]
+        open(record, "wb").write(b"\n".join(lines[:4]) + b"\n")                          # the file was cut: the far side is ahead
+        self.assertEqual((False, 0), ops.compare_with_record(far, record))
+        lines[5] = lines[5].replace(b"deletion", b"blocked_")
+        open(record, "wb").write(b"\n".join(lines) + b"\n")                              # the last line was changed (a middle one is the chain's to find: appender.verify)
+        self.assertFalse(ops.compare_with_record(far, record)[0])
+
+
+class ShipPutScriptTest(Base):
+    """deploy/hub/ship-put.sh: a repeat with the same bytes is a success, other bytes under the same name are not."""
+
+    def run_put(self, name, data, store, sha=None):
+        import hashlib
+        env = dict(os.environ, HUB_PUT_SHA256=sha or hashlib.sha256(data).hexdigest(),
+                   HUB_PUT_TRY="sh -c 'set -C; cat > \"%s/$1\"' sh" % store, HUB_PUT_SHA_OF="sh -c 'shasum -a 256 \"%s/$1\" | cut -d\" \" -f1' sh" % store)
+        return subprocess.run(["sh", os.path.join(ROOT, "deploy", "hub", "ship-put.sh"), name], input=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+    def test_free_name_writes_same_bytes_again_succeeds_other_bytes_fail_and_nothing_is_replaced(self):
+        store = self.path("store")
+        os.makedirs(store)
+        self.assertEqual(0, self.run_put("a.jsonl", b"one\n", store))
+        self.assertEqual(0, self.run_put("a.jsonl", b"one\n", store))                    # the answer was lost, the batch is sent again
+        self.assertNotEqual(0, self.run_put("a.jsonl", b"two\n", store))
+        self.assertEqual(b"one\n", open(os.path.join(store, "a.jsonl"), "rb").read())
+
+
 class WsgiStartTest(unittest.TestCase):
     def run_import(self, environ):
         env = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": ROOT}
@@ -484,7 +718,7 @@ class DeployFilesTest(unittest.TestCase):
 
     def test_the_settings_in_the_example_are_known_to_the_service_or_the_spec(self):
         spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
-        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh")
+        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh")
         for name in set(re.findall(r"HUB_[A-Z_]+", read("hub", "env.example") + read("restore", "restore.env.example"))):
             self.assertIn(name, text, name)
 
@@ -611,6 +845,22 @@ class DeployFilesTest(unittest.TestCase):
         for name in ("hub-vm-tunnel.md", "hub-vm-tunnel.zh-TW.md"):
             text = open(os.path.join(ROOT, "docs", "plans", name), encoding="utf-8").read()
             self.assertTrue("root" in text and ("any public address" in text or "任何公網位址" in text), name)
+
+    def test_the_shipper_is_its_own_user_with_read_only_access_to_the_record_and_the_appender_has_no_network(self):
+        ship, timer = units()["hub-ship.service"], units()["hub-ship.timer"]
+        self.assertRegex(ship, r"(?m)^User=hub-ship$")
+        self.assertIn("ReadOnlyPaths=/var/lib/hub-appender", ship)
+        self.assertNotIn("ReadWritePaths", ship)                                           # nothing but its own state directory is writable
+        self.assertIn("StateDirectory=hub-ship", ship)
+        self.assertIn("--put-cmd ${HUB_SHIP_PUT}", ship)
+        self.assertIn("--notify-cmd ${HUB_NOTIFY}", ship)
+        self.assertIn("--heartbeat-cmd ${HUB_SHIP_HEARTBEAT}", ship)
+        self.assertIn("OnUnitActiveSec=1min", timer)
+        appender_unit = units()["hub-appender.service"]
+        self.assertIn("RestrictAddressFamilies=AF_UNIX\n", appender_unit)
+        self.assertNotIn("AF_INET", appender_unit)
+        self.assertIn("HUB_SHIP_PUT=", read("hub", "env.example"))
+        self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(HUB, "ship-put.sh")]).returncode)
 
     def test_the_vm_network_gives_the_vm_no_resolver_of_the_hosts(self):
         import xml.dom.minidom

@@ -15,6 +15,7 @@ written), `docs/plans/hub-vm-tunnel.md` (the host).
 | web | `gunicorn ... hub_service.wsgi:application` | `hub-web` | `/run/hub-web.sock`, made by `hub-web.socket` (0660, group `hub-proxy`: the proxy's user and nobody else) |
 | admin | `python3 -m hub_service.admin` | `hub-admin` | its own Unix socket (0660, group `hub-admin`): only root can open it besides its user, and `tailscale serve` (root) does; **no TCP port, and nginx has no admin server** |
 | worker | `python3 -m hub_service.worker` | `hub-worker` | nothing |
+| shipper | `python3 -m hub_service.ops ship` (a timer, every minute) | `hub-ship` | nothing; the only one that sends the record out. It reads the record file (group `hub-ship`, mode 0640) and writes only its own state file |
 
 **Start order**: appender first, then web and admin, **the worker last**. Stop in the reverse order. After any loss of the database the worker
 starts only after step 8 of section 7. The settings are read when a worker starts: a wrong setting fails the unit at once.
@@ -95,16 +96,37 @@ a line says someone with the web user's rights asked for it, not that a person d
 
 ## 7. The record that leaves the machine
 
-**Not built yet, and a launch blocker (checklist C4).** The appender writes only its own file. Nothing in `deploy/` yet sends the record to
-another place, so today "the off-machine side receives the newest `seq` and line hash after every write" is a requirement, not a fact. What it
-needs: a job under the appender's user that sends every new line (with its `seq` and the hash of the line) to the add-only target of
-`docs/plans/hub-vm-tunnel.md` (object storage with object lock), at most a minute behind; and a check that compares the far side's last `seq`
-and hash with the file's. Until it exists the hub does not open.
+`hub-ship.timer` runs `python3 -m hub_service.ops ship` every minute as `hub-ship` (it can read the record file and write nothing there; the appender
+has no network). Each run sends the whole lines that were not sent yet as one batch of two **new** objects to the add-only target (object storage with
+object lock): `record-<first line>-<last line>.jsonl` and its `.meta.json` (the line numbers, the first and last `seq`, the sha256, **the hash of the
+previous batch's last line** and the hash of this batch's last line). Set it up once: `chgrp hub-ship` and `chmod 0640` on the record file, `/var/lib/hub-appender`
+mode 0711, **then** `chattr +a`; `/etc/hub/ship.env` as in `deploy/hub/env.example`.
 
-**If the VM is lost with its disk**, the record is rebuilt from that copy: put the lines in order of `seq` into one new file, run
-`python3 -c "from hub_service import appender; print(appender.verify('<file>'))"` (it must print `None`), put the file where `HUB_APPENDER_FILE`
-points (mode 0600, the appender's user), set the append-only flag, and start the appender; its next line continues the numbers. A record that is
-shorter than the last `seq` the far side acknowledged was cut: stop and treat it as an incident.
+**What this does not give, said plainly.** The far side is about a minute behind. **If the host is taken over, the lines of the last minute or so may
+never have been sent**, and whoever holds the host can stop the shipper. What the far side lacks is the end of the record, not its middle; the missing
+lines are found when the heartbeat stops or the alert fires, and by comparing the far side with the file (`--against`). The record proves a write, not the truth
+(section 3 is still the owner's step).
+
+**The put command and a delivery whose answer was lost.** The batch's name is fixed by its line numbers. If a batch was delivered but the state file did not
+get written (a crash, a full disk), the next run sends the same bytes under the same name again, and an object store with object lock refuses to replace
+it, which would stop the shipper for good. So the put command (`deploy/hub/ship-put.sh`) treats "the name is taken by an object with the same sha256" as
+delivered and "taken by other bytes" as a failure. How, per target: **S3-compatible storage**: `HUB_PUT_TRY` is a put with `If-None-Match: *` (a `412` means it exists)
+and `HUB_PUT_SHA_OF` reads the object's stored SHA-256 checksum (upload with `--checksum-algorithm SHA256`) with a head-object call; **an ssh target**:
+`HUB_PUT_TRY` is `ssh <target> 'set -C; cat > "$1"'`-style (refuses an existing file) and `HUB_PUT_SHA_OF` runs `sha256sum` there. A different file under a batch's
+name is never accepted: the shipper then fails, and after ten minutes of failing in a row the notify message goes out (the heartbeat stops too). The test of
+the checklist (C4) repeats a delivery by hand.
+
+**Checking the far side** (on the restore machine, with the read credential): fetch the batches into a folder and run
+`python3 -m hub_service.ops record-verify <folder> --against <a copy of the record file>`. It checks that the first batch begins at line 1, that no batch is
+missing or overlaps, that every batch's sha256, line count, last hash and link to the one before fit, and that the joined record is a whole chain from `seq` 1
+with no number missing. It prints `last_seq=`, `last_hash=` and `lines=` (the number for checklist C4), and with `--against` it fails when the far side is not a
+prefix of the file (cut, changed, or ahead of it) or is behind by more than `--max-behind` lines (default 0: wait a minute after the last write).
+
+**If the VM is lost with its disk**, the record is rebuilt from the far side: fetch the batches, run `python3 -m hub_service.ops record-verify <folder> --out <new file>` (it
+must print the last `seq` and exit 0), put the file where `HUB_APPENDER_FILE` points (mode 0600, the appender's user), then set group and mode of section 7's
+first paragraph and `chattr +a`, and start the appender; its next line continues the numbers. **The rebuilt file ends where the far side ends: lines of the last minute
+before the loss may be missing**, and the approvals and deletions of that minute must be looked for by hand (the database backup, the GitHub side, the people
+concerned). A far side shorter than the last `seq` you know of is not an incident by itself, a record that is shorter than the far side is.
 
 ## 8. Restoring after a loss
 

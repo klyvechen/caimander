@@ -1,0 +1,31 @@
+[Unit]
+Description=send the new lines of the record to the far side (read-only on the record, the only one with a network)
+After=hub-appender.service
+
+[Service]
+Type=oneshot
+# Its own user: it can READ the record file (group hub-ship, mode 0640, set once before `chattr +a`) and write nothing there; the appender,
+# which writes the record, has no network (RestrictAddressFamilies=AF_UNIX). The state file (how many lines were sent) is the shipper's own.
+User=hub-ship
+Group=hub-ship
+EnvironmentFile=/etc/hub/ship.env
+StateDirectory=hub-ship
+ExecStart=/usr/bin/python3 -m hub_service.ops ship /var/lib/hub-appender/record.log --state /var/lib/hub-ship/state.json --put-cmd ${HUB_SHIP_PUT} --notify-cmd ${HUB_NOTIFY} --heartbeat-cmd ${HUB_SHIP_HEARTBEAT}
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/hub-appender
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=localhost
+MemoryMax=256M
+TasksMax=32

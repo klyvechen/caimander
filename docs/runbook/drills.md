@@ -18,7 +18,8 @@ for each; the filled-in results are not committed. **None has been done yet.** T
    **Expect**: the deleted account is gone again and the block is back; exit 3 only if a deletion line matched nothing (read why).
 4. Start the appender, the web process and the admin program, then follow section 7 of the runbook for the worker (record and pull requests read first).
    **Expect**: `GET /api/health` is 200; the worker opens no second pull request for a submission that already has one.
-5. Compare the copy's last `seq` and hash with the appender's.
+5. Compare the copy's last `seq` and hash with the appender's: `python3 -m hub_service.ops record-verify <folder of batches> --against <the appender's file>`.
+6. **Rebuild the record from the far side alone**: `record-verify <folder> --out <new file>` gives a file that `appender.verify` accepts; start a scratch appender on it and add one line (the next `seq` continues). Then stop the shipper for ten minutes (make the target unreachable): the notify message must arrive, and the heartbeat must stop.
 
 Result: ______ (date, role, what was seen, what was changed)
 
