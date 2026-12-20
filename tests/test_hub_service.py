@@ -181,7 +181,7 @@ class AnswersTest(Base):
 
     def test_unknown_route_and_wrong_method_give_the_fixed_codes(self):
         self.error(self.client.call("GET", "/api/nothing"), 404, "not_found")
-        self.error(self.client.call("GET", "/"), 404, "not_found")
+        self.error(self.client.call("GET", "/nothing-here"), 404, "not_found")
         response = self.client.call("POST", "/api/health")
         self.error(response, 405, "method_not_allowed")
         self.assertEqual("GET", response[2]["Allow"])

@@ -36,7 +36,10 @@ def workflow(wid="demo-flow-1", **more):
 class Reply:
     def __init__(self, status, headers, body):
         self.status, self.headers, self.body = status, headers, body
-        self.json = json.loads(body)
+        try:
+            self.json = json.loads(body)
+        except ValueError:                         # a page or a file, not the JSON envelope
+            self.json = None
 
     @property
     def code(self):

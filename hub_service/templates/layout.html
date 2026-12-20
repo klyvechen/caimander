@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="${lang_code}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<a class="skip" href="#main">${page.skip}</a>
+<header><nav aria-label="${page.nav.label}"><a href="/">${page.nav.home}</a> <a href="/privacy">${page.nav.privacy}</a> <a href="?lang=${other}" hreflang="${other}">${page.lang.other}</a></nav></header>
+<main id="main">
+${body}
+</main>
+<footer><a href="/privacy">${page.footer.privacy}</a></footer>
+</body>
+</html>

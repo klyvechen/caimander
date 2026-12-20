@@ -1,5 +1,5 @@
 """Sign-in, who am I, sign-out (SPEC 16.5)."""
-from . import accounts, auth, blocks, clock, discover, github, review, roles, submissions
+from . import accounts, auth, blocks, clock, discover, github, pages, review, roles, submissions
 from .app import Raw, Reject, Route
 
 
@@ -91,4 +91,5 @@ ROUTES = {
     **review.ROUTES,
     **discover.ROUTES,
     **accounts.ROUTES,
+    **pages.ROUTES,
 }

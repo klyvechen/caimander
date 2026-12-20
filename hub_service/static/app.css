@@ -1,0 +1,9 @@
+/* The pages' look comes from uiux (design/hub-app.md); this is only enough to read the skeleton. */
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; color: #1a1f1e; background: #fff; }
+header, main, footer { max-width: 60rem; margin: 0 auto; padding: 0.75rem 1rem; }
+nav a { margin-right: 1rem; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 0; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid #c9d3d0; padding: 0.4rem; text-align: left; vertical-align: top; }
+code { overflow-wrap: anywhere; }
