@@ -60,8 +60,9 @@ class BuildTest(Case):
         self.assertIn("https://github.com/acme/demo/discussions?discussions_q=roommeter", en)
         smap = self.page(out, "sitemap.xml")
         for rel in ("articles/", "articles/roommeter/", "zh/articles/", "zh/articles/roommeter/"):
-            self.assertNotIn("<loc>%s/%s</loc>" % (BASE, rel), smap)  # the article is made-up numbers: noindex, not in the sitemap
-        self.assertIn('<meta name="robots" content="noindex">', self.page(out, "articles/index.html"))
+            self.assertIn("<loc>%s/%s</loc>" % (BASE, rel), smap)  # the pilot article has real numbers: in the sitemap, indexed
+        self.assertNotIn("noindex", self.page(out, "articles/index.html"))
+        self.assertNotIn("Placeholder numbers", en)
 
     def test_a_real_article_is_in_the_sitemap_with_the_other_language_and_a_date(self):
         data = sample()
