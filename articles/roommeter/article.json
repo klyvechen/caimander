@@ -311,8 +311,8 @@
  },
  "pilot_runs": 1,
  "caveat": {
-  "en": "One pilot run per setup; setup B changes model and team size at once; both setups ran at the same time.",
-  "zh": "每組只有一次試跑；B 組同時換了模型和人數；兩組同時執行。"
+  "en": "One pilot run per setup; setup B changes model and team size at once; both setups ran at the same time; v2 is the test version relaxed after we saw the results.",
+  "zh": "每組只有一次試跑；B 組同時換了模型和人數；兩組同時執行；v2 是看過結果後才放寬的測試版本。"
  },
  "corrections": [
   {
