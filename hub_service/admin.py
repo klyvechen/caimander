@@ -101,7 +101,8 @@ def read_audit(ctx):
 
 
 def approval(ctx):
-    """Who approved this content hash, **from the off-machine record only** (never the database): the newest 20 approvals, how
+    """Who approved this content hash, **from the appender's own file only** (the record on this machine; never the database, and the far side
+    is not asked): the newest 20 approvals, how
     many there are in all, how many lines could not be read, and whether the whole file is in order. "Not found" is `found:
     false` with `chain: true`; a chain that is not whole means the answer cannot be trusted either way. The owner reads it before
     merging a pull request (SPEC 15.8, ADR 0002 section 8)."""

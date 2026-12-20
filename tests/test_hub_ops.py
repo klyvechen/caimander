@@ -760,6 +760,70 @@ class RecordVerifyTest(Base):
         self.assertFalse(ops.compare_with_record(far, record)[0])
 
 
+class RecordCheckScriptTest(Base):
+    """deploy/restore/hub-record-check.sh run for real with stand-ins for the fetch commands."""
+
+    def setUp(self):
+        super().setUp()
+        self.record = self.path("record.log")
+        app_ = appender.Appender(self.record, lambda: 1800000000)
+        for i in range(1, 5):
+            app_.add(json.dumps({"kind": "deletion", "id_hash": "%064x" % i}).encode())
+        os.close(app_.fd)
+        self.v1, self.v2 = self.path("v1"), self.path("v2")                                # the far side as it is at the first look, and a little later
+        for folder, count in ((self.v1, 3), (self.v2, 4)):
+            os.makedirs(folder)
+            part = self.path("part%d.log" % count)
+            with open(part, "wb") as f:
+                f.write(b"".join(l + b"\n" for l in open(self.record, "rb").read().split(b"\n")[:count]))
+            ops.ship(part, self.path("state%d.json" % count), ops.DirTarget(folder), first_run=True)
+        self.calls = self.path("calls")
+        self.told, self.pinged = self.path("told"), self.path("pinged")
+        for name, body in (("fetch.sh", 'n=$(cat "%s" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "%s"\nif [ "$n" -ge "${SECOND_LOOK_AT:-2}" ]; then src="%s"; else src="%s"; fi\ncp "$src"/* "$1"/\n' % (self.calls, self.calls, self.v2, self.v1)),
+                           ("local.sh", 'cp "%s" "$1/record.log"\n' % self.record),
+                           ("notify.sh", 'echo "$1" >> "%s"\n' % self.told),
+                           ("ping.sh", 'echo ping >> "%s"\n' % self.pinged)):
+            with open(self.path(name), "w") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(self.path(name), 0o700)
+
+    def run_script(self, **env):
+        base = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": ROOT, "HUB_RECORD_RETRY_SECONDS": "0", "HUB_NOTIFY": self.path("notify.sh"),
+                "HUB_RECORD_FETCH": self.path("fetch.sh"), "HUB_RECORD_LOCAL_FETCH": self.path("local.sh"), "HUB_RECORD_HEARTBEAT": self.path("ping.sh")}
+        base.update(env)
+        base = {k: v for k, v in base.items() if v is not None}
+        return subprocess.run(["sh", os.path.join(ROOT, "deploy", "restore", "hub-record-check.sh")], env=base, cwd=ROOT, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, universal_newlines=True)
+
+    def count(self, path):
+        return len(open(path).read().splitlines()) if os.path.exists(path) else 0
+
+    def test_a_far_side_that_is_a_minute_behind_passes_after_the_second_look_and_pings(self):
+        done = self.run_script()                                                           # first look: 3 of 4 lines; second look: all 4
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual((0, 1), (self.count(self.told), self.count(self.pinged)))
+
+    def test_a_far_side_that_is_still_behind_at_the_second_look_is_a_failure_that_tells_the_owner_and_does_not_ping(self):
+        done = self.run_script(SECOND_LOOK_AT="99")
+        self.assertEqual(1, done.returncode)
+        self.assertEqual((1, 0), (self.count(self.told), self.count(self.pinged)))
+        self.assertIn("do not agree", open(self.told).read())
+
+    def test_a_missing_setting_reaches_the_notify_message_and_the_unit_ends_with_an_error(self):
+        done = self.run_script(HUB_RECORD_FETCH=None)
+        self.assertEqual(1, done.returncode)
+        self.assertIn("HUB_RECORD_FETCH is not set", open(self.told).read())
+        done = self.run_script(HUB_NOTIFY=None)                                            # and without a notify command it still says so, on stderr
+        self.assertEqual(1, done.returncode)
+        self.assertIn("HUB_NOTIFY is not set", done.stderr)
+        self.assertEqual(1, self.count(self.told))
+
+    def test_without_the_local_copy_it_runs_with_a_warning_and_finds_only_what_the_batches_alone_show(self):
+        done = self.run_script(HUB_RECORD_LOCAL_FETCH=None)
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertIn("HUB_RECORD_LOCAL_FETCH is not set", done.stderr)
+
+
 class ShipPutScriptTest(Base):
     """deploy/hub/ship-put.sh: a repeat with the same bytes is a success, other bytes under the same name are not."""
 
@@ -781,7 +845,7 @@ class ShipPutScriptTest(Base):
         self.assertEqual(0, self.run_put("b.jsonl", data, store))
         hexsum = hashlib.sha256(data).hexdigest()
         b64 = base64.b64encode(hashlib.sha256(data).digest()).decode()
-        for printed in (hexsum, hexsum + "  b.jsonl", b64):
+        for printed in (hexsum, hexsum.upper(), hexsum + "  b.jsonl", b64):
             self.assertEqual(0, self.run_put("b.jsonl", data, store, sha_of="echo %s #" % printed), printed)     # `#` swallows the name added last
         self.assertNotEqual(0, self.run_put("b.jsonl", data, store, sha_of="echo nothing-like-a-checksum #"))
         self.assertIn("neither 64 hex digits nor the base64", self.stderr)
@@ -846,7 +910,7 @@ class DeployFilesTest(unittest.TestCase):
 
     def test_the_settings_in_the_example_are_known_to_the_service_or_the_spec(self):
         spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
-        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh") + read("restore", "hub-record-check.sh")
+        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh") + read("restore", "hub-record-check.sh") + read("restore", "fetch-local-record.sh")
         for name in set(re.findall(r"HUB_[A-Z_]+", read("hub", "env.example") + read("restore", "restore.env.example"))):
             self.assertIn(name, text, name)
 
@@ -1013,6 +1077,32 @@ class DeployFilesTest(unittest.TestCase):
                 for line in ("passwordauthentication no", "allowagentforwarding no", "permitrootlogin no"):
                     self.assertIn(line, done.stdout)
 
+    def test_the_restore_machine_reads_the_record_through_one_forced_command_and_nothing_else(self):
+        sshd = read("hub", "00-hub.conf")
+        self.assertRegex(sshd, r"(?m)^AllowUsers hub-operator@\S+ hub-recordread@\S+")          # a user only from its own device's address
+        block = sshd[sshd.index("Match User hub-recordread"):]
+        self.assertIn("ForceCommand /bin/cat /var/lib/hub-appender/record.log", block)
+        for setting in ("DisableForwarding yes", "AllowStreamLocalForwarding no", "PermitUserRC no", "PermitTTY no", "AllowTcpForwarding no",
+                        "AllowAgentForwarding no", "X11Forwarding no", "PermitTunnel no"):
+            self.assertIn(setting, block)
+        self.assertRegex(sshd[:sshd.index("Match User")], r"(?m)^AllowStreamLocalForwarding no$")          # and for everybody else
+        self.assertIn("Tailscale SSH must be OFF", sshd)
+        self.assertIn("--shell /bin/sh", sshd)
+        fetch = read("restore", "fetch-local-record.sh")
+        self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(RESTORE, "fetch-local-record.sh")]).returncode)
+        for need in ("StrictHostKeyChecking=yes", "UserKnownHostsFile=/etc/hub-restore/known_hosts", "IdentitiesOnly=yes", "BatchMode=yes", "$folder/record.log"):
+            self.assertIn(need, fetch)
+        self.assertIn("HUB_RECORD_VM=", read("restore", "restore.env.example"))
+        checklist = open(os.path.join(ROOT, "docs", "runbook", "launch-checklist.md"), encoding="utf-8").read()
+        for need in ("Tailscale SSH is off", "no_batches", "`-L` to a Unix socket", "sshd -T -C user=hub-recordread", "user=hub-operator", "hub-recordread` is in `hub-ship`"):
+            self.assertIn(need, checklist, need)
+        self.assertEqual(1, len(re.findall(r"(?m)^Match ", sshd)))
+        for name in ("hub-vm-tunnel.md", "hub-vm-tunnel.zh-TW.md"):
+            self.assertIn("hub-recordread", open(os.path.join(ROOT, "docs", "plans", name), encoding="utf-8").read(), name)   # the tailnet rule is in the plan
+        if shutil.which("sshd"):
+            done = subprocess.run(["sshd", "-G", "-f", os.path.join(HUB, "00-hub.conf")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            self.assertEqual(0, done.returncode, done.stderr)                               # the Match block parses
+
     def test_the_restore_trial_is_not_on_the_hubs_vm_and_cleans_up_after_itself(self):
         self.assertEqual([], [n for n in os.listdir(HUB) if "restore" in n])
         everything = "".join(units().values()) + read("hub", "env.example")
@@ -1030,9 +1120,13 @@ class DeployFilesTest(unittest.TestCase):
         check = read("restore", "hub-record-check.sh")
         self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(RESTORE, "hub-record-check.sh")]).returncode)
         self.assertRegex(check, r'\$HUB_RECORD_FETCH "\$work/batches" \|\| fail')
+        self.assertIn("--max-behind 0", check)                                              # the lag is dealt with by looking again, not by a tolerance
+        self.assertNotIn("MAX_BEHIND", check + read("restore", "restore.env.example"))
+        self.assertRegex(read("restore", "restore.env.example"), r"(?m)^HUB_RECORD_LOCAL_FETCH=")      # recommended: set in the example, not commented out
         self.assertIn("--against", check)                                                   # with the appender's own file when one is given
         self.assertIn("trap 'rm -rf", check)
         self.assertNotIn("set -e", check)
+        self.assertNotIn("set -u", check)                                                   # a missing setting must reach the notify message, not end the script
         timer = read("restore", "hub-record-check.timer")
         self.assertIn("OnCalendar=*-*-* ", timer)                                          # every day, from outside the VM
         self.assertIn("RuntimeDirectoryPreserve=no", read("restore", "hub-record-check.service"))

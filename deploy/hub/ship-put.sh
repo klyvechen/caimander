@@ -20,7 +20,9 @@ if eval "$HUB_PUT_TRY"' "$name"' < "$tmp"; then
 fi
 existing=$(eval "$HUB_PUT_SHA_OF"' "$name"' 2>/dev/null) || exit 1
 existing=${existing%%[[:space:]]*}                   # `sha256sum` prints "<hash>  <file>": the first word is the hash
-if ! printf '%s' "$existing" | grep -Eq '^[0-9a-f]{64}$'; then
+if printf '%s' "$existing" | grep -Eq '^[0-9A-Fa-f]{64}$'; then
+    existing=$(printf '%s' "$existing" | tr 'A-F' 'a-f')   # hex is compared in lower case (only hex: base64 keeps its case)
+else
     # S3's ChecksumSHA256 is the base64 text of the 32 raw bytes: turn it into hex
     decoded=$(printf '%s' "$existing" | base64 -d 2>/dev/null | od -An -v -tx1 | tr -d ' \n')
     if printf '%s' "$decoded" | grep -Eq '^[0-9a-f]{64}$'; then
