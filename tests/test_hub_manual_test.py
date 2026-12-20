@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
+from caimander import i18n
 from hub_service import manual_test
 from tests.test_hub_publish import BOT, FORK, REPO, FakeGitHub
 
@@ -24,6 +25,8 @@ class ManualTestBase(unittest.TestCase):
         cls.tmp.cleanup()
 
     def setUp(self):
+        self.addCleanup(i18n.set_lang, i18n.lang())
+        i18n.set_lang("en")
         self.gh = FakeGitHub(self.pub)
         self.addCleanup(self.gh.stop)
         self.gh.main = "b" * 40
