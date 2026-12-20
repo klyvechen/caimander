@@ -58,7 +58,7 @@ def _claims(row):
     return [(login, login in confirmed) for login in claimed]
 
 
-def _view(row):
+def _view(conn, row):
     """The text of the submission in both languages, framed (SPEC 15.7) with the claimed contributors inside the frame too, so
     nothing a stranger wrote is outside it."""
     data = _data(row)
@@ -68,6 +68,9 @@ def _view(row):
         claims = _claims(row)
         if claims:
             lines += ["", "claimed contributors:"] + ["%d. %s (%s)" % (i + 1, login, "confirmed" if ok else "not confirmed") for i, (login, ok) in enumerate(claims)]
+        said = conn.execute("SELECT github_id, body FROM pr_comments WHERE submission_id = ? ORDER BY comment_id", (row["id"],)).fetchall()
+        if said:                                           # what a maintainer wrote on the pull request: data, inside the frame like the rest
+            lines += ["", "comments on the pull request:"] + ["maintainer %d: %s" % (c["github_id"], c["body"]) for c in said]
         out[key] = aiseo.frame(row["id"], lines)
     return out
 
@@ -90,9 +93,9 @@ def read_list(ctx, _):
 
 def read_one(ctx, sid):
     row = _pending(ctx, sid)
-    if row["state"] != "pending":
+    if row["state"] not in ("pending", "pr_open"):             # a pull request that is open shows what the maintainers wrote on it
         raise Reject("not_found")
-    return 200, {"id": row["id"], "state": row["state"], "content_hash": row["content_hash"], "view": _view(row),
+    return 200, {"id": row["id"], "state": row["state"], "content_hash": row["content_hash"], "view": _view(ctx.db, row),
                  "claimed": [{"index": i, "confirmed": ok} for i, (_, ok) in enumerate(_claims(row))]}
 
 

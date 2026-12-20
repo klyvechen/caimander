@@ -13,7 +13,7 @@ from caimander import i18n
 from caimander.hub import maintainers
 from caimander.i18n import t
 
-from . import config, db, limits, log, roles, submissions
+from . import config, db, limits, log, publish, roles, submissions
 
 
 class SyncError(Exception):
@@ -128,13 +128,20 @@ def main(env=None, clock=time.time, sleep=time.sleep, rounds=None):
     conn = db.connect(cfg.db_path)
     try:
         db.migrate(conn)
-        count, retry = 0, Retry()
+        count, retry, pr_retry = 0, Retry(), Retry()
         while rounds is None or count < rounds:
             now = int(clock())
             try:
                 run_if_due(conn, cfg, now, retry=retry)
             except Exception as error:               # the loop goes on; only the class name is kept
                 log.logger.error("failure", exc_info=(type(error), None, None))
+            if cfg.app is not None and count % 6 == 0 and pr_retry.ready(now):      # about every 30 seconds
+                try:
+                    publish.run_once(conn, cfg.app, now)
+                    pr_retry.worked()
+                except Exception as error:           # no key, no network, GitHub down: wait, then try again
+                    pr_retry.failed(now)
+                    log.logger.error("publish round failure", exc_info=(type(error), None, None))
             if count % 12 == 0:
                 limits.prune(conn, now)              # about once a minute
                 submissions.release_expired(conn, now)

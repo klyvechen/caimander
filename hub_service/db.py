@@ -72,7 +72,16 @@ CREATE UNIQUE INDEX submissions_live ON submissions(workflow_id)
   WHERE workflow_id != '' AND state IN ('draft', 'pending', 'returned', 'approved', 'pr_open', 'scan_failed', 'closed');
 """),
     # The contributors a maintainer has confirmed (SPEC 16.16).
-    (7, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';")]
+    (7, "ALTER TABLE submissions ADD COLUMN confirmed TEXT NOT NULL DEFAULT '[]';"),
+    # The pull request (SPEC 16.17) and the comments of maintainers taken from it.
+    (8, """
+ALTER TABLE submissions ADD COLUMN pr_number INTEGER;
+ALTER TABLE submissions ADD COLUMN pr_branch TEXT;
+ALTER TABLE submissions ADD COLUMN close_reason TEXT;
+CREATE TABLE pr_comments (
+  submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, comment_id INTEGER NOT NULL, github_id INTEGER NOT NULL,
+  body TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (submission_id, comment_id));
+""")]
 
 
 class TooNew(Exception):
