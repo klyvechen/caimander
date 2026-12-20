@@ -39,7 +39,7 @@ class Running:
         case.addCleanup(tmp.cleanup)
         self.socket, self.file = os.path.join(tmp.name, "a.sock"), os.path.join(tmp.name, "record.jsonl")
         self.clock = [BASE]
-        self.appender = appender.Appender(self.file, lambda: self.clock[0], {k: frozenset({os.getuid()}) for k in config.KINDS})
+        self.appender = appender.Appender(self.file, lambda: self.clock[0], {k: frozenset({os.getuid()}) for k in config.KINDS + ("find",)})
         self.server = appender.listen(self.socket)
         self.stop = False
         self.thread = threading.Thread(target=self.loop)
@@ -366,7 +366,13 @@ class AuditTest(LimitBase):
                                       ("admin:7", "rename", ""), ("admin:7", "pause", "x" * 65), ("admin:7;DROP", "pause", "")):
             with self.assertRaises(ValueError, msg=(actor, action, target)):
                 audit.write(conn, self.now[0], actor, action, target)
-        self.assertEqual(2, conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0])
+        audit.write(conn, self.now[0], "operator:7", "block", "idhash:" + "ab12" * 3)
+        audit.write(conn, self.now[0], "operator:7", "lookup", "approval:" + "0f" * 6)
+        for target in ("hash:" + "ab12" * 3, "idhash:" + "ab12" * 2, "idhash:" + "ab12" * 4, "idhash:" + "AB12" * 3, "approval:" + "g" * 12,
+                       "approval:" + "0f" * 6 + "0", "approval: " + "0f" * 6, "idhash:" + "ab12" * 3 + "\n"):
+            with self.assertRaises(ValueError, msg=target):
+                audit.write(conn, self.now[0], "operator:7", "block", target)
+        self.assertEqual(4, conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0])
 
 
 class AppenderTest(LimitBase):
@@ -514,7 +520,7 @@ class AppenderTest(LimitBase):
         time.sleep(2.3)
         slow.settimeout(1)
         try:
-            self.assertEqual(b"", slow.recv(16))                                         # it was hung up on, with no answer
+            self.assertIn(slow.recv(16), (b"", b"error\n"))                                  # it was hung up on, at most with an error
         except ConnectionError:
             pass
         slow.close()

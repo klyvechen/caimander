@@ -504,7 +504,7 @@ class NoOutgoingTest(RolesBase):
                     hits = [m.group(0).strip() for m in pattern.finditer(f.read())]
                 if hits:
                     found[name] = hits
-        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py"}, set(found), found)
+        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py", "admin.py"}, set(found), found)
         with open(os.path.join(HERE, "hub_service", "record.py"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("AF_UNIX", text)              # the web process's record sender only ever talks to a socket on this machine

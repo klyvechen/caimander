@@ -187,6 +187,37 @@ class Appender:
         return True
 
 
+def asked(line):
+    """The content hash of a well-formed question `{"find": "<64 hex>"}`, else None. A question never writes."""
+    try:
+        record = json.loads(line.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return None
+    if isinstance(record, dict) and set(record) == {"find"} and _text(record["find"], HEX):
+        return record["find"]
+    return None
+
+
+def find(path, content_hash, limit=20):
+    """What the file holds for one content hash: `{"approvals": [newest first, at most `limit`], "total": n, "skipped": bad lines,
+    "chain": whether `verify` finds the whole file in order}`. A line that cannot be read is counted and skipped, never an error."""
+    found, total, skipped = [], 0, 0
+    try:
+        with open(path, "rb") as f:
+            for raw in f:
+                try:
+                    record = json.loads(raw)
+                    if record.get("kind") == "approval" and record["content_hash"] == content_hash:
+                        total += 1
+                        found.append({k: record[k] for k in ("maintainer", "submission", "workflow", "at")})
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    skipped += 1
+        chain = verify(path) is None
+    except FileNotFoundError:
+        chain = True
+    return {"approvals": found[::-1][:limit], "total": total, "skipped": skipped, "chain": chain}
+
+
 def _read_line(conn, deadline):
     """One line (at most MAX_LINE plus its newline) read within the connection's total time; None when there is none."""
     buf = b""
@@ -206,9 +237,18 @@ def handle(conn, appender):
     with conn:
         try:
             line = _read_line(conn, time.monotonic() + DEADLINE)
-            conn.sendall(b"ok\n" if line is not None and appender.add(line, peer_uid(conn)) else b"refused\n")
-        except OSError:
-            pass
+            uid = peer_uid(conn)
+            wanted = asked(line) if line is not None else None
+            if wanted:
+                allowed = appender.writers is None or (uid is not None and uid in appender.writers.get("find", ()))
+                conn.sendall(json.dumps(find(appender.path, wanted), separators=(",", ":")).encode() + b"\n" if allowed else b"refused\n")
+            else:
+                conn.sendall(b"ok\n" if line is not None and appender.add(line, uid) else b"refused\n")
+        except Exception:                      # whatever went wrong the other side gets an error and the program goes on
+            try:
+                conn.sendall(b"error\n")
+            except OSError:
+                pass
 
 
 _slots = threading.BoundedSemaphore(MAX_CONNECTIONS)

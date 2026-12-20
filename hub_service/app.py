@@ -17,7 +17,7 @@ ERRORS = {"bad_json": 400, "sign_in_failed": 400, "unauthorized": 401, "bad_orig
           "method_not_allowed": 405, "length_required": 411, "too_large": 413, "unsupported_media_type": 415, "internal": 500,
           "not_configured": 503, "roles_stale": 503, "forbidden": 403, "reauth_required": 401,
           "rate_limited": 429, "intake_paused": 503, "account_refused": 403, "account_too_new": 403, "too_many_drafts": 429,
-          "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503}
+          "too_many_pending": 429, "queue_full": 503, "record_unavailable": 503, "bad_host": 400}
 SAFE_METHODS = ("GET", "HEAD")
 # No inline script, no third-party origin; the pages of later parts load everything from their own address.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -50,6 +50,7 @@ class Context:
     def __init__(self, config, request_id, body, environ, now):
         self.config, self.request_id, self.json, self.environ, self.now = config, request_id, body, environ, now
         self.user_id, self.session_token, self.session_hash, self.headers, self._db = None, None, None, [], None
+        self.operator = None            # the admin program's caller (a number), never a user
 
     @property
     def db(self):
@@ -181,9 +182,12 @@ def _guard(ctx, method):
         raise Reject("bad_csrf")
 
 
-def make_app(config, routes=None, clock=time.time):
-    """The WSGI callable. `routes` adds to the defaults (tests register their own); `clock` gives seconds (a fake one in tests)."""
-    table = _compile({**_routes(), **(routes or {})})
+def make_app(config, routes=None, clock=time.time, guard=None):
+    """The WSGI callable. `routes` adds to the defaults (tests register their own); `clock` gives seconds (a fake one in tests).
+    With a `guard` (the admin program) the routes given are the **only** routes, so no public route is on that listener, and the
+    guard replaces the session check."""
+    table = _compile(dict(routes or {}) if guard else {**_routes(), **(routes or {})})
+    check = guard or _guard
 
     def respond(start_response, status, payload, request_id, extra=()):
         if isinstance(payload, Raw):
@@ -216,7 +220,7 @@ def make_app(config, routes=None, clock=time.time):
                 ctx = Context(config, request_id, None, environ, int(clock()))
                 try:
                     if protected:
-                        _guard(ctx, method)
+                        check(ctx, method)
                     ctx.json, code = _body(environ, protected and method not in SAFE_METHODS)
                     if code:
                         raise Reject(code)
@@ -236,7 +240,7 @@ def make_app(config, routes=None, clock=time.time):
             # Only the class name reaches the log, and the answer is the same fixed text whatever went wrong.
             log.logger.error("failure", exc_info=(type(error), None, None))
             status, payload, extra = (*failure("internal", request_id), [])
-        log.request(route, status, request_id, ctx.user_id if ctx else None)
+        log.request(route, status, request_id, ctx.user_id if ctx else None, ctx.operator if ctx else None)
         return respond(start_response, status, payload, request_id, extra)
 
     return app
