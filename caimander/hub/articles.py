@@ -26,9 +26,11 @@ L10N = {
                list_title="Articles", list_summary="Experiments and notes on running AI agent teams with caimander.",
                published="Published", updated="Updated", by="By", model="Model", roles="Roles",
                table_caption="{m}: every run", show_numbers="Show the numbers", na="Does not apply", concurrent="Run at the same time",
-               pilot="pilot", pilot_note="Bars are the mean of each setup's runs after the pilot; filled dots are those runs. Hollow dots are the pilot run, which is not used as main evidence.",
+               pilot="pilot", pilot_only_note="Each setup has only its pilot run so far. Each ring is that run; there is no mean, and one run cannot rank the setups.",
+               pilot_label="pilot", pilot_note="Bars are the mean of each setup's runs after the pilot; filled dots are those runs. Hollow dots are the pilot run, which is not used as main evidence.",
                c_id="#", c_question="Question (original text)", c_before="Original assertion", c_after="Accepted after the change",
-               c_verdict="Fable verdict and reason", c_none="No hidden test was changed."),
+               c_verdict="Fable verdict and reason", c_check="Experimenter's check", c_none="No hidden test was changed.",
+               c_notdone="What Fable did not do or check", pilot_summary_link="Numbers and test names (pilot-summary.json)"),
     "zh": dict(lang="zh-Hant", pre="zh/", alt_pre="", alt_lang="en", alt_label="English", stage="階段", mean="平均",
                run="第", setup="組別", agents="個 agent", agent="個 agent", sample_tag="示意數字",
                chart_note="長條是每組各次的平均，圓點是每一次的結果。",
@@ -36,9 +38,11 @@ L10N = {
                list_title="文章", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
                published="發布", updated="更新", by="作者", model="模型", roles="角色",
                table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用", concurrent="同時執行",
-               pilot="試跑", pilot_note="長條是每組試跑以外各次的平均，實心點是那幾次的結果。空心點是試跑，不當主要證據。",
+               pilot="試跑", pilot_only_note="目前每組只有試跑。每個圓圈就是那一次的結果，沒有平均；只跑一次，不能拿來分高下。",
+               pilot_label="試跑", pilot_note="長條是每組試跑以外各次的平均，實心點是那幾次的結果。空心點是試跑，不當主要證據。",
                c_id="#", c_question="題目（原文）", c_before="原本的斷言", c_after="修改後接受的範圍",
-               c_verdict="Fable 判定與理由", c_none="沒有修改任何隱藏測試。"),
+               c_verdict="Fable 判定與理由", c_check="實驗者對照", c_none="沒有修改任何隱藏測試。",
+               c_notdone="Fable 沒做、沒驗的", pilot_summary_link="數字與測試名稱（pilot-summary.json）"),
 }
 
 e = html.escape
@@ -76,11 +80,16 @@ def chart(m, stages, groups, L, uid, sample, pilot=0):
     pw, ph = W - left - 12, H - top - bottom
     # a stage can be None: the measure does not apply there (regressions in stage 1)
     means = {g: [_mean(r, pilot) for r in m["runs"][g]] for g in groups}
+    only = pilot_only(m, pilot)
     peak = max(max(max(r) for r in m["runs"][g] if r) for g in groups)
     ymax, step = (100, 25) if m.get("max") == 100 else nice_max(peak)
+    # room for the longest axis label ("10 min" at the phone's larger text), so it is never cut at the left edge
+    longest = max(len(fmt(i * step, m["unit"])) for i in range(int(round(ymax / step)) + 1))
+    left = max(left, 14 + 10 * longest)
+    pw = W - left - 12
     y = lambda v: top + ph - v / ymax * ph
     out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-labelledby="{uid}-t" class="chart">',
-           f'<title id="{uid}-t">{e(txt(m["title"], L))}. {e(t["pilot_note"] if pilot else t["chart_note"])}</title><defs>',
+           f'<title id="{uid}-t">{e(txt(m["title"], L))}. {e(note(t, pilot, only))}</title><defs>',
            f'<pattern id="{uid}-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="{COLOR["B"]}"/><line x1="0" y1="0" x2="0" y2="6" stroke="#fff" stroke-width="2" stroke-opacity=".55"/></pattern>',
            f'<pattern id="{uid}-dots" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="{COLOR["C"]}"/><circle cx="3" cy="3" r="1.2" fill="#fff" fill-opacity=".6"/></pattern></defs>']
     v = 0
@@ -93,9 +102,23 @@ def chart(m, stages, groups, L, uid, sample, pilot=0):
     bw, gap = 26, 2
     for si, st in enumerate(stages):
         x0 = left + slot * si + (slot - (bw * len(groups) + gap * (len(groups) - 1))) / 2
-        if means[groups[0]][si] is None:
+        if not m["runs"][groups[0]][si]:
             out.append(f'<text x="{left + slot * si + slot / 2:.1f}" y="{top + ph - 8:.1f}" class="na">{e(t["na"])}</text>')
             out.append(f'<text x="{left + slot * si + slot / 2:.1f}" y="{top + ph + 38:.1f}" class="sl sn">{e(short(stages[si], L))}</text>')
+            continue
+        if only:  # no bar: a mean of pilot runs would look like evidence; a ring in the setup's colour per run
+            pitch = 64  # wide enough that two value labels ("95.2%") never touch, also on a phone
+            first = left + slot * si + slot / 2 - pitch * (len(groups) - 1) / 2
+            for gi, g in enumerate(groups):
+                cx0 = first + gi * pitch
+                rs = m["runs"][g][si]
+                for ri, rv in enumerate(rs):
+                    cx = cx0 + (ri - (len(rs) - 1) / 2) * 7
+                    out.append(f'<circle cx="{cx:.1f}" cy="{y(rv):.1f}" r="6" class="ring" stroke="{COLOR[g]}"><title>{g} · {e(txt(st, L))}: {e(t["pilot_label"])} {e(fmt(rv, m["unit"]))}</title></circle>')
+                if len(rs) == 1:
+                    out.append(f'<text x="{cx0:.1f}" y="{y(rs[0]) - 11:.1f}" class="vl">{e(fmt(rs[0], m["unit"]))}</text>')
+                out.append(f'<text x="{cx0:.1f}" y="{top + ph + 22:.1f}" class="gl">{g}</text>')  # clear of a ring at 0
+            out.append(f'<text x="{left + slot * si + slot / 2:.1f}" y="{top + ph + 42:.1f}" class="sl sn">{e(short(stages[si], L))}</text>')
             continue
         for gi, g in enumerate(groups):
             x = x0 + gi * (bw + gap)
@@ -118,12 +141,19 @@ def chart(m, stages, groups, L, uid, sample, pilot=0):
     return "".join(out), means
 
 
+def pilot_only(m, pilot):
+    """True when every stage of this metric has nothing but pilot runs: then there is no mean to draw."""
+    return pilot > 0 and all(len(r) == pilot for runs in m["runs"].values() for r in runs if r)
+
+
+def note(t, pilot, only):
+    return t["pilot_only_note"] if only else t["pilot_note"] if pilot else t["chart_note"]
+
+
 def _mean(r, pilot=0):
-    """Mean of a stage's runs without the leading pilot runs; None where the measure does not apply."""
-    if not r:
-        return None
-    main = r[pilot:]
-    return sum(main) / len(main)
+    """Mean of a stage's runs without the leading pilot runs; None where the measure does not apply or only pilots ran."""
+    main = (r or [])[pilot:]
+    return sum(main) / len(main) if main else None
 
 
 def table(m, stages, groups, means, L, sample=False, pilot=0, caveat=""):
@@ -132,18 +162,25 @@ def table(m, stages, groups, means, L, sample=False, pilot=0, caveat=""):
     rl = (lambda i: f"{t['run']} {i}") if L == "en" else (lambda i: f"第 {i} 次")
     head = "".join(f'<th scope="col" class="pilot">{e(rl(i + 1))} ({e(t["pilot"])})</th>' if i < pilot else f'<th scope="col">{e(rl(i + 1))}</th>'
                    for i in range(runs))
+    only = pilot_only(m, pilot)
     rows = []
     for si, st in enumerate(stages):
         for g in groups:
             cells = "".join(f"<td>{e(fmt(v, m['unit']))}</td>" for v in (m["runs"][g][si] or [None] * runs))
-            rows.append(f'<tr><th scope="row">{e(txt(st, L))} · {g}</th>{cells}<td><b>{e(fmt(means[g][si], m["unit"]))}</b></td></tr>')
+            mean = "" if only else f'<td><b>{e(fmt(means[g][si], m["unit"]))}</b></td>'
+            rows.append(f'<tr><th scope="row">{e(txt(st, L))} · {g}</th>{cells}{mean}</tr>')
     cap = t["table_caption"].format(m=txt(m["title"], L)) + (f' ({t["concurrent"]})' if L == "en" and m.get("concurrent") else f'（{t["concurrent"]}）' if m.get("concurrent") else "")
     if caveat:  # the limits stand beside the numbers, not only at the end of the article
         cap = caveat + (" " if L == "en" else "") + cap
     if sample:
         cap = t["sample_tag"] + ": " + cap
     return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["stage"])} · {e(t["setup"])}</th>{head}'
-            f'<th scope="col">{e(t["mean"])}</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
+            f'{"" if only else "<th scope=" + chr(34) + "col" + chr(34) + ">" + e(t["mean"]) + "</th>"}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
+
+
+def _lines(v, L):
+    """A text with ' | ' (or a full-width bar) in it is shown as separate lines; every part is escaped."""
+    return "<br>".join(e(x) for x in re.split(r" \| |　｜", txt(v, L)))
 
 
 def corrections(d, L):
@@ -151,21 +188,31 @@ def corrections(d, L):
     rows = d.get("corrections") or []
     if not rows:
         return f"<p>{e(t['c_none'])}</p>"
-    head = "".join(f'<th scope="col">{e(t[k])}</th>' for k in ("c_id", "c_question", "c_before", "c_after", "c_verdict"))
-    body = "".join(f'<tr><th scope="row">{e(c["id"])}</th><td>{e(txt(c["question"], L))}</td><td>{e(txt(c["before"], L))}</td>'
-                   f'<td>{e(txt(c["after"], L))}</td><td><span class="verdict">{e(txt(c["verdict"], L))}</span> {e(txt(c["reason"], L))}</td></tr>'
-                   for c in rows)
-    return f'<div class="tbl"><table class="data corr"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+    # one labelled block per changed test, not a table: the cells are paragraphs, and six narrow columns
+    # made rows screens tall and pushed the last column out of sight
+    def block(k, body, cls=""):
+        return f'<div class="{cls}"><dt>{e(t[k])}</dt><dd>{body}</dd></div>' if cls else f'<div><dt>{e(t[k])}</dt><dd>{body}</dd></div>'
+    items = "".join(
+        f'<li id="corr-{e(c["id"])}"><h3 class="cid">{e(c["id"])}</h3><dl>'
+        + block("c_question", e(txt(c["question"], L)), "wide")
+        + block("c_before", e(txt(c["before"], L))) + block("c_after", e(txt(c["after"], L)))
+        + block("c_verdict", f'<b class="verdict">{e(txt(c["verdict"], L))}</b> {e(txt(c["reason"], L))}', "wide")
+        + (block("c_check", _lines(c["check"], L), "wide check") if "check" in c else "")
+        + "</dl></li>" for c in rows)
+    out = f'<ol class="corr">{items}</ol>'
+    if d.get("fable_not_done"):  # what the reviewer says it did not do stands under its table
+        out += f'<h3>{e(t["c_notdone"])}</h3><p>{e(txt(d["fable_not_done"], L))}</p>'
+    return out
 
 
-def legend(d, L):
+def legend(d, L, ring=False):
     t = L10N[L]
     items = []
     for g in d["groups"]:
         k = g["key"]
         n = g["agents"]
         who = f'{n} {t["agent"] if n == 1 else t["agents"]}' if L == "en" else f"{n} {t['agents']}"
-        items.append(f'<li><span class="sw sw-{k}" aria-hidden="true"></span><b>{k}</b> {e(who)} · {e(txt(g.get("model_short", g["model"]), L))}</li>')
+        items.append(f'<li><span class="sw{" ring" if ring else ""} sw-{k}" aria-hidden="true"></span><b>{k}</b> {e(who)} · {e(txt(g.get("model_short", g["model"]), L))}</li>')
     return '<ul class="legend">' + "".join(items) + "</ul>"
 
 
@@ -207,6 +254,7 @@ def _check(d, folder):
           and all(isinstance(d.get(k), str) and DATE.fullmatch(d[k]) for k in ("published", "updated"))
           and isinstance(d.get("sample"), bool) and isinstance(d.get("author"), str)
           and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
+          and (d.get("pilot_summary_url") is None or (isinstance(d["pilot_summary_url"], str) and URL.fullmatch(d["pilot_summary_url"])))
           and isinstance(d.get("groups"), list) and d["groups"] and isinstance(d.get("metrics"), list)
           and len({g.get("key") for g in d["groups"] if isinstance(g, dict)}) == len(d["groups"])
           and len({m.get("key") for m in d["metrics"] if isinstance(m, dict)}) == len(d["metrics"])
@@ -225,11 +273,11 @@ CORR_ID = re.compile(r"C[0-9]{1,3}")
 
 
 def _pilot_ok(d):
-    """pilot_runs, if given, is a whole number that leaves at least one run that is not a pilot in every stage."""
+    """pilot_runs, if given, is a whole number no larger than the runs of any stage (all pilot: rings, no mean)."""
     p = d.get("pilot_runs", 0)
     if not isinstance(p, int) or isinstance(p, bool) or p < 0:
         return False
-    return all(len(r) > p for m in d["metrics"] if isinstance(m, dict) and isinstance(m.get("runs"), dict)
+    return all(len(r) >= p for m in d["metrics"] if isinstance(m, dict) and isinstance(m.get("runs"), dict)
                for runs in m["runs"].values() if isinstance(runs, list) for r in runs if r)
 
 
@@ -297,17 +345,19 @@ def build_page(d, L, templates, repo, base):
         svg, means = chart(m, d["stages"], groups, L, uid, d["sample"], pilot)
         sp = "" if L == "zh" else " "
         # the limits come first, beside the numbers, not only at the end of the article
-        cap = (f'<b class="caveat">{e(caveat)}</b>' + sp if caveat else "") + e(t["pilot_note"] if pilot else t["chart_note"])
+        only = pilot_only(m, pilot)
+        cap = (f'<b class="caveat">{e(caveat)}</b>' + sp if caveat else "") + e(note(t, pilot, only))
         cap += (sp + e(txt(m["note"], L))) if m.get("note") else ""
         ctag = f' <span class="tag-concurrent">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
         figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
-                    f'{legend(d, L)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, d["sample"], pilot, caveat)}</figure>')
+                    f'{legend(d, L, only)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, d["sample"], pilot, caveat)}</figure>')
     grows = "".join(f'<tr><th scope="row"><span class="sw sw-{g["key"]}" aria-hidden="true"></span>{g["key"]}</th><td>{g["agents"]}</td>'
                     f'<td>{e(txt(g["model"], L))}</td><td>{e(txt(g["roles"], L))}</td><td><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></td></tr>'
                     for g in d["groups"])
     hdr = ("<tr><th scope=\"col\">Setup</th><th scope=\"col\">Agents</th><th scope=\"col\">Model</th><th scope=\"col\">Roles</th><th scope=\"col\">Code</th></tr>" if L == "en"
            else "<tr><th scope=\"col\">組別</th><th scope=\"col\">agent 數</th><th scope=\"col\">模型</th><th scope=\"col\">角色</th><th scope=\"col\">程式碼</th></tr>")
     links = (f'<li><a href="{e(d["data_url"])}">{e(t["data_link"])}</a></li>' +
+             (f'<li><a href="{e(d["pilot_summary_url"])}">{e(t["pilot_summary_link"])}</a></li>' if d.get("pilot_summary_url") else "") +
              "".join(f'<li><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></li>' for g in d["groups"]))
     canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
     mark = t["sample_tag"] + ". " if d["sample"] else ""  # the same sentence in the meta description, the headline and the table captions

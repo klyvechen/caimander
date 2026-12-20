@@ -110,6 +110,15 @@ class Board:
                 pass
             time.sleep(self.config.chef_watch.every)
 
+    def keep_blocked_notify(self):
+        from . import blocked_notify
+        while True:
+            try:
+                blocked_notify.run(self.config, wait=False)
+            except Exception:  # one failed check must not end the loop
+                pass
+            time.sleep(blocked_notify.EVERY)
+
     def keep_fresh(self):
         while True:
             try:
@@ -271,6 +280,8 @@ def serve(config, port):
           flush=True)
     # Reading the logs the first time takes a while; do not wait for a visitor to start it.
     threading.Thread(target=server.board.collected, daemon=True).start()
+    if config.notify.enabled:  # the optional blocked-notify (SPEC 14.5): it needs no chef-watch
+        threading.Thread(target=server.board.keep_blocked_notify, daemon=True).start()
     if config.chef_watch.enabled:  # the optional chef-watch (SPEC 14): the same check as `caimander chef-watch --once`
         threading.Thread(target=server.board.keep_chef_watch, daemon=True).start()
     if config.guard.enabled:  # the guard reads a file each scan writes, so scan without waiting for a visitor

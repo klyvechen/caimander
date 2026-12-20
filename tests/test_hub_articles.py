@@ -15,7 +15,7 @@ BASE, REPO = "https://pages.example/demo", "acme/demo"
 
 
 def sample():
-    with open(os.path.join(ROOT, "articles", "roommeter", "article.json"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "tests", "fixtures", "roommeter-sample.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -60,8 +60,28 @@ class BuildTest(Case):
         self.assertIn("https://github.com/acme/demo/discussions?discussions_q=roommeter", en)
         smap = self.page(out, "sitemap.xml")
         for rel in ("articles/", "articles/roommeter/", "zh/articles/", "zh/articles/roommeter/"):
-            self.assertNotIn("<loc>%s/%s</loc>" % (BASE, rel), smap)  # the article is made-up numbers: noindex, not in the sitemap
-        self.assertIn('<meta name="robots" content="noindex">', self.page(out, "articles/index.html"))
+            self.assertIn("<loc>%s/%s</loc>" % (BASE, rel), smap)  # the pilot article has real numbers: in the sitemap, indexed
+        self.assertNotIn("noindex", self.page(out, "articles/index.html"))
+        self.assertNotIn("Placeholder numbers", en)
+
+    def test_the_check_column_the_fable_paragraph_and_the_summary_link_are_shown_in_both_languages(self):
+        arts = articles.load(os.path.join(ROOT, "articles"))
+        out = os.path.join(self.tmp, "site")
+        site.build([], out, TEMPLATES, REPO, BASE, arts)
+        for rel, col, title in (("articles/roommeter/index.html", "Experimenter&#x27;s check", "What Fable did not do or check"),
+                                ("zh/articles/roommeter/index.html", "實驗者對照", "Fable 沒做、沒驗的")):
+            page = self.page(out, rel)
+            self.assertIn("<dt>%s</dt>" % col, page)
+            self.assertIn("<h3>%s</h3>" % title.replace("'", "&#x27;"), page)
+            self.assertIn("pilot-summary.json)</a>" if rel.startswith("articles") else "pilot-summary.json）</a>", page)
+            self.assertIn("second look" if rel.startswith("articles") else "補判", page)  # the C10 second look is in its own line of the check cell
+            self.assertIn("<br>", page)
+
+    def test_the_check_column_is_left_out_when_no_row_has_a_check(self):
+        data = sample()
+        out = self.build(data)
+        self.assertNotIn("Experimenter", self.page(out, "articles/roommeter/index.html"))
+        self.assertNotIn("pilot-summary", self.page(out, "articles/roommeter/index.html"))
 
     def test_a_real_article_is_in_the_sitemap_with_the_other_language_and_a_date(self):
         data = sample()
@@ -217,19 +237,32 @@ class PilotAndCorrectionsTest(Case):
         for cap in caps:
             self.assertTrue(cap.startswith('<b class="caveat">3 runs per setup'), cap[:80])
 
-    def test_corrections_are_a_table_escaped_and_none_says_so(self):
+    def test_corrections_are_labelled_blocks_escaped_and_none_says_so(self):
         data = sample()
         data["corrections"][0]["question"]["en"] = "<script>x</script>"
         page = self.page(self.build(data), "articles/roommeter/index.html")
-        self.assertIn('table class="data corr"', page)
+        self.assertIn('<ol class="corr">', page)
         self.assertIn("&lt;script&gt;x&lt;/script&gt;", page)
         self.assertNotIn("<script>x", page)
         data["corrections"] = []
         page = self.page(self.build(data), "articles/roommeter/index.html")
         self.assertIn("No hidden test was changed.", page)
 
+    def test_only_pilot_runs_draw_rings_without_a_mean(self):
+        data = sample()
+        data["pilot_runs"] = 1
+        for m in data["metrics"]:
+            for g in m["runs"]:
+                m["runs"][g] = [r[:1] if r else r for r in m["runs"][g]]
+        page = self.page(self.build(data), "articles/roommeter/index.html")
+        self.assertNotIn("<path d=", page)  # no bars
+        self.assertIn('class="ring"', page)
+        self.assertIn("there is no mean, and one run cannot rank the setups", page)
+        self.assertNotIn('<th scope="col">Mean</th>', page)
+        self.assertIn('class="sw ring sw-A"', page)
+
     def test_bad_pilot_runs_or_corrections_are_refused(self):
-        for change in (lambda d: d.update(pilot_runs=3), lambda d: d.update(pilot_runs=-1), lambda d: d.update(pilot_runs=True),
+        for change in (lambda d: d.update(pilot_runs=4), lambda d: d.update(pilot_runs=-1), lambda d: d.update(pilot_runs=True),
                        lambda d: d["corrections"][0].update(id="X1"), lambda d: d["corrections"].append(copy.deepcopy(d["corrections"][0])),
                        lambda d: d["corrections"][0].pop("reason")):
             data = sample()
@@ -263,6 +296,7 @@ class RefusedTest(Case):
         self.refused(lambda d: d.update(id="other"))  # the id is the folder name
         self.refused(lambda d: d.update(updated="yesterday"))
         self.refused(lambda d: d.update(author_url="javascript:alert(1)"))
+        self.refused(lambda d: d.update(pilot_summary_url="javascript:alert(1)"))
         self.refused(lambda d: d["groups"][0].update(code_url="http://example.org/x"))
         self.refused(lambda d: d["groups"][0].update(key='A" onload="x'))
         self.refused(lambda d: d["metrics"][0].update(key='a b"'))

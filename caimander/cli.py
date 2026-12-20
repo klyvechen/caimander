@@ -3,7 +3,7 @@ import json
 import sys
 
 from . import board, config, i18n, spec, usage
-from . import chef_watch, overview as _overview
+from . import blocked_notify, chef_watch, overview as _overview
 from .usage import report as _report
 from .collect import collect
 from .i18n import t
@@ -38,6 +38,9 @@ def main(argv=None) -> int:
     watching = commands.add_parser("chef-watch", help=t("help.chef_watch"))
     watching.add_argument("--once", action="store_true", required=True)
     watching.add_argument("--dry-run", action="store_true")
+    telling = commands.add_parser("blocked-notify", help=t("help.blocked_notify"))
+    telling.add_argument("--once", action="store_true", required=True)
+    telling.add_argument("--dry-run", action="store_true")
     overview = commands.add_parser("board", help=t("help.board"))
     overview.add_argument("--json", action="store_true", required=True)
     overview.add_argument("--no-text", action="store_true")
@@ -68,6 +71,16 @@ def main(argv=None) -> int:
             try:
                 result = chef_watch.run(settings, args.dry_run)
             except Exception as error:  # a fixed message: the real one could carry a path or a line of a log
+                print(t("cli.report_failed", kind=type(error).__name__), file=sys.stderr)
+                return 1
+            print(json.dumps(result))
+        elif args.command == "blocked-notify":
+            if not settings.notify.enabled and not args.dry_run:
+                print(json.dumps({"events": [], "sent": False, "channels": [], "reason": "off"}))
+                return 0
+            try:
+                result = blocked_notify.run(settings, args.dry_run)
+            except Exception as error:  # a fixed message: the real one could carry a path or an address
                 print(t("cli.report_failed", kind=type(error).__name__), file=sys.stderr)
                 return 1
             print(json.dumps(result))
