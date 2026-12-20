@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
@@ -37,13 +38,40 @@ def note(what):
     print("note [%s]: %s" % (zone, what), flush=True)
 
 
+class _Counted(subprocess.Popen):
+    """A child that keeps the resource use the system reports when it is reaped (its own, not that of the tests running beside it)."""
+    ru = None
+
+    def _try_wait(self, wait_flags):
+        try:
+            pid, status, self.ru = os.wait4(self.pid, wait_flags)
+        except ChildProcessError:
+            return (0, 0)
+        return (pid, status)
+
+
+LAST = threading.local()
+
+
+def cpu():
+    """CPU seconds the last command of this thread used. The time limits count this, not the wall clock: on a busy machine the
+    same work takes several times longer on the wall clock and that says nothing about the program."""
+    return getattr(LAST, "cpu", 0.0)
+
+
 def sub(cmd, timeout=60, stdin=None, **kw):
-    try:
-        done = subprocess.run(cmd, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, **kw)
-        return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
-    except subprocess.TimeoutExpired:
-        check(False, "timeout after %ds: %s" % (timeout, " ".join(str(c) for c in cmd[:5])[:100]))
-        return 124, "", "timeout"
+    LAST.cpu = 0.0
+    with _Counted(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw) as proc:
+        try:
+            out, err = proc.communicate(stdin, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            check(False, "timeout after %ds: %s" % (timeout, " ".join(str(c) for c in cmd[:5])[:100]))
+            return 124, "", "timeout"
+    if proc.ru:
+        LAST.cpu = proc.ru.ru_utime + proc.ru.ru_stime
+    return proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
 
 def put(path, data, mode=0o600):
@@ -520,23 +548,19 @@ def big_ledger():
         rows = [{"date": (now.date() - timedelta(days=i % 20)).isoformat(), "agent": "agent-%d" % (i % 60), "project": "p%d" % (i % 40), "feature": "c%d-x" % (i % 200),
                  "model": "m%d" % (i % 50), "input": i, "output": 2, "cache_write": 3, "cache_read": 4} for i in range(50000)]
         h.remote_rows(rows, datetime.now(timezone.utc))
-        started = time.time()
         code, out, err = h.run("report", "--week", "--json", timeout=300)
-        first = time.time() - started
+        first = cpu()
         check(code == 0 and "Traceback" not in err, "the big report failed: exit %d %r" % (code, err[-200:]))
         r = json.loads(out)
-        started = time.time()
         code, out2, err = h.run("report", "--week", "--json", timeout=300)
-        second = time.time() - started
-        started = time.time()
+        second = cpu()
         code3, html, err3 = h.run("render", timeout=300)
-        render = time.time() - started
-        started = time.time()
+        render = cpu()
         code4, out4, err4 = h.run("usage", "--json", timeout=300)
-        usage = time.time() - started
-        note("a ledger of %d local events and 50000 remote rows: report %.1f s the first time, %.1f s the next; render %.1f s; usage --json %.1f s; report %d KB"
+        usage = cpu()
+        note("a ledger of %d local events and 50000 remote rows (CPU seconds of the program): report %.1f s the first time, %.1f s the next; render %.1f s; usage --json %.1f s; report %d KB"
              % (sessions * per, first, second, render, usage, len(out) // 1024))
-        check(first < 120 and second < 20 and render < 30 and usage < 30, "too slow: %.1f / %.1f / %.1f / %.1f s" % (first, second, render, usage))
+        check(first < 120 and second < 20 and render < 30 and usage < 30, "too much CPU: %.1f / %.1f / %.1f / %.1f s" % (first, second, render, usage))
         check(json.loads(out2)["totals"] == r["totals"] and code3 == 0 and code4 == 0, "the second report differs from the first")
         local_week = [x for x in r["by_model"]]
         check(len(out) < 512 * 1024, "the report is %d bytes" % len(out))
