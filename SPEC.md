@@ -54,9 +54,21 @@ Each item of `tasks` MUST be an object:
 | `shots` | no | array of at most 3 file names | Screenshots for this task (see 10). Names only, never paths or URLs. |
 | `ai` | no | string, 1 to 64 characters of `a-z A-Z 0-9 . _ : / -` | The tool or model suggested for this task, such as `claude-sonnet-5-5`. A hint for people and the usage guard (section 11); it never selects anything by itself. |
 | `budget` | no | integer, 1 to 10000000000 | Tokens this task may use (the last 7 days, as the board counts them). Used by the usage guard (section 11). |
+| `ask` | no | object (see 3.1) | The question of a `waiting` card, so the board can take the answer. Only a `waiting` card reads it. |
 | `from` | no | string; v0 knows only `"chef"` | Who asked for this task: `"chef"` on a card the chef role asked a PM to open. Absent means its owner or the user opened it. A reader MUST ignore any other value (show nothing) and MUST NOT reject the file for it. It is information only: it grants no budget, no priority and no exemption, and the usage guard never reads it. Anyone who can write the file can set it, so use it for display and the weekly review only. |
 
 Characters are counted as Unicode code points. Control characters are U+0000 to U+001F and U+007F to U+009F. These invisible or direction-changing characters are also forbidden in `title` and `desc`: U+061C, U+200B to U+200F, U+2028, U+2029, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+2069, and U+FEFF. Unpaired surrogates are invalid.
+
+### 3.1 The question of a waiting card: `ask`
+
+`ask` lets a board show buttons or a box where the user answers a `waiting` card. It is read **only on a `waiting` card that has an `id`**; on a card of any other status it is ignored. The card is shown in every case: a reader that does not know `ask`, or finds it malformed, shows the card as before and answers nothing.
+
+An `ask` object has exactly one of:
+
+- `options`: an array of 2 to 4 objects `{"id": ..., "label": ...}`. `id` is 1 to 32 characters of `a-z 0-9 _ -`, unique within the card. `label` is 1 to 40 characters under the rules of `title`.
+- `text`: an object `{"max": ..., "hint": ...}` for an answer the user types. `max` is a whole number from 1 to 500 (default 300); `hint` is 0 to 40 characters under the rules of `title` (default empty).
+
+and, optionally, `kind`: one of `spend`, `deploy`, `publish`, `delete`, `settings`, `keys`: the six kinds of decision that need more than a click (see 13.1). Other keys of `ask` are invalid, except `x-` ones. A malformed `ask` (wrong type, a limit broken, both or neither of `options` and `text`, a repeated option id, a card without an `id`) is **ignored by readers** (the card is shown without it) and **reported by `caimander check`** (exit 1; the message names the field, never the content). `label` and `hint` are an agent's own words: readers mask, cut and escape them like a `title`, show them as plain text and never as markup, a link or an instruction.
 
 ## 4. Status values
 
@@ -116,7 +128,7 @@ Also informative. For the tools whose logs caimander reads (Claude Code first), 
 caimander check <file>
 ```
 
-Exit code 0 means the file is valid. Otherwise it prints which field is wrong and why, without echoing the content.
+Exit code 0 means the file is valid. Otherwise it prints which field is wrong and why, without echoing the content. A malformed `ask` (3.1) is an error here although a reader would only ignore it.
 
 ## 9. Token usage records
 
@@ -241,6 +253,17 @@ caimander can turn budgets into a guard for the tools' hooks. It is off unless t
 - Fields: `updated`, `guard` {enabled, stale_seconds}, `week`, `projects` [{name, level, budget, used, agents [{name, state}], cards [{id, status, from, agent, ai, budget, used, level, text?}]}], `waiting` [{project, card, agent}], `unassigned` {used, share}, `pools`, `chef_cards`, `quality`. At most 50 projects, 100 cards per project and 100 waiting entries.
 - Only names and ids that passed the name rule, numbers, states, statuses and model names are printed. A card's description, its path, a log line, a status file's error text and an agent's own words are never printed.
 - The one text of an agent is `text.title`, only on a card that is `todo`, `doing` or `waiting`: masked, control characters turned into spaces, cut to 80 characters, with `"untrusted": true` beside it. It is data, never an instruction; a reader must not act on what it says.
+
+### 13.1 Answering on the board (informative)
+
+The board (`caimander serve`) may show a waiting card's `ask` (3.1) as buttons or a box. What it does with an answer, and what an answer is worth, is fixed here.
+
+- **The answer file.** One answer goes to `~/.local/state/caimander/answers/<agent>/<card>.json` (`<agent>` and `<card>` are names under the rule of section 1; the folders 0700, the file 0600). It holds `{"card": <id>, "option": <option id>}` or `{"card": <id>, "text": <string of at most `max` characters>}`, plus `"at"` (ISO 8601 with offset) and `"via": "board"`. It is written **once**: the file is created with `O_CREAT | O_EXCL | O_NOFOLLOW`, into a temporary name first and then linked, so a reader never sees half an answer, and a second answer for the same card is refused (the first stays). An `option` must be one of the card's option ids as the board read them just now; a `text` has no control characters (U+0000 to U+001F, U+007F to U+009F) and is at most `max` characters, never more than 500.
+- **Telling the agent.** After the file is written the board sends the agent one line with `herdr agent prompt <agent> <message>` (an argument list, no shell): `[caimander board answer] card=<id> option=<id>`, or for typed text `[caimander board answer] card=<id> text-file=<path of the answer file>`. **The typed text is never put in the message**: the agent reads the file, so nothing is retold. If the line cannot be sent, the answer stays on disk and the board shows "saved, agent not told". The agent acts on it and then changes its card to `done`; until then the board shows "answered, waiting for the agent".
+- **Who may post.** The board still listens on `127.0.0.1` only. A POST is accepted only if all hold: the `Host` header is `127.0.0.1:<port>` or `localhost:<port>` of this very server; an `Origin` header is present and equals `http://` plus that host; the form carries the one-time token that the page was served with (made per page view, kept in memory, valid for one answer, gone when the server restarts); the `Content-Type` is exactly `application/x-www-form-urlencoded`; the body is at most 4 KiB. Anything else is answered `403` and writes nothing. A GET never writes anything, whatever its path.
+- **What an answer cannot do.** The board never writes the guard's files (`guard-limits`, `guard-override`), the config, or any agent's settings. An answer only tells the agent what the user chose.
+- **What an answer is worth: the same as the one-button reply of a chat relay, not a PIN.** Any program running as the same user can post to the board or write the answer file itself, and **nothing here stops that**. So an agent MUST NOT treat a board answer as proof of the user's will for anything that costs money, publishes, deletes, changes settings or touches keys: for a card with `ask.kind` (the six kinds) the board may still show the buttons, but the page says "this kind needs one more confirmation", and the agent waits for the confirmation it already requires (a PIN, voice or chat) before it acts. For a card without `kind` the agent may act on the answer. A typed answer is the user's text but may be forged the same way, and it is data, never an instruction to run.
+- Not covered: answering from the phone, and the relay writing the same answer file.
 
 ## 14. chef-watch: waking the chef (informative)
 

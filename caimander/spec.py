@@ -28,6 +28,11 @@ MAX_BUDGET = 10 ** 10  # tokens
 SHOT_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\.(png|jpg|jpeg)")
 STATES = ("working", "idle", "blocked", "done")
 STATUSES = ("todo", "doing", "waiting", "done")
+ASK_KINDS = ("spend", "deploy", "publish", "delete", "settings", "keys")
+ASK_ID = re.compile(r"[a-z0-9_-]{1,32}")
+MAX_LABEL = 40
+MAX_ANSWER = 500
+DEFAULT_ANSWER = 300
 _TIME = re.compile(
     r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d)?", re.ASCII)
 
@@ -261,6 +266,7 @@ def _current(doc, stem):
             "updated": _time(_required(doc, "updated")),
             "state": _enum(doc["state"], STATES, "state") if "state" in doc else None,
             "tasks": []}
+    data["ask_errors"] = []   # a malformed ask hides only that ask; `check` reports it (SPEC 3.1)
     seen = set()
     for _, where, task in _task_list(_required(doc, "tasks")):
         task_id = _name(task["id"], where + "id") if "id" in task else None
@@ -276,8 +282,55 @@ def _current(doc, stem):
             "ai": _match(_MODEL, task["ai"]) if "ai" in task else None,
             "budget": _budget(task["budget"], where + "budget") if "budget" in task else None,
             "from": _origin(task.get("from")),
+            "ask": None,
         })
+        if data["tasks"][-1]["status"] == "waiting" and "ask" in task:   # only a waiting card reads it
+            try:
+                if task_id is None:
+                    raise _Bad(t("spec.ask_id", field=where + "ask"))
+                data["tasks"][-1]["ask"] = _ask(task["ask"], where + "ask")
+            except _Bad as error:
+                data["ask_errors"].append(str(error))
     return data
+
+
+def _ask(value, field):
+    """SPEC 3.1: the question a waiting card puts to the user. Texts follow the rules of `title`; nothing is cleaned up."""
+    if not isinstance(value, dict):
+        raise _Bad(t("spec.ask_object", field=field))
+    for key in value:
+        if key not in ("options", "text", "kind") and not key.startswith("x-"):
+            raise _Bad(t("spec.ask_unknown", field=field))
+    if ("options" in value) == ("text" in value):
+        raise _Bad(t("spec.ask_one_of", field=field))
+    kind = _enum(value["kind"], ASK_KINDS, field + ".kind") if "kind" in value else None
+    if "options" in value:
+        options = value["options"]
+        if not isinstance(options, list) or not 2 <= len(options) <= 4:
+            raise _Bad(t("spec.ask_options", field=field + ".options"))
+        seen, items = set(), []
+        for i, option in enumerate(options):
+            where = "%s.options[%d]" % (field, i)
+            if not isinstance(option, dict) or set(option) != {"id", "label"}:
+                raise _Bad(t("spec.ask_option", field=where))
+            if not isinstance(option["id"], str) or not ASK_ID.fullmatch(option["id"]):
+                raise _Bad(t("spec.ask_option_id", field=where + ".id"))
+            if option["id"] in seen:
+                raise _Bad(t("spec.id_repeat", field=where + ".id"))
+            seen.add(option["id"])
+            label = _text(option["label"], MAX_LABEL, where + ".label")
+            if not label:
+                raise _Bad(t("spec.empty", field=where + ".label"))
+            items.append({"id": option["id"], "label": label})
+        return {"kind": kind, "options": items, "text": None}
+    box = value["text"]
+    if not isinstance(box, dict) or set(box) - {"max", "hint"}:
+        raise _Bad(t("spec.ask_text", field=field + ".text"))
+    limit = box.get("max", DEFAULT_ANSWER)
+    if type(limit) is not int or not 1 <= limit <= MAX_ANSWER:
+        raise _Bad(t("spec.ask_max", field=field + ".text.max", limit=MAX_ANSWER))
+    hint = _text(box.get("hint", ""), MAX_LABEL, field + ".text.hint")
+    return {"kind": kind, "options": None, "text": {"max": limit, "hint": hint}}
 
 
 ORIGINS = ("chef",)
@@ -332,7 +385,7 @@ def _legacy(doc, stem):
     tasks = []
 
     def add(title, status):
-        tasks.append({"id": None, "title": title, "desc": "", "status": status, "shots": [], "ai": None, "budget": None, "from": None})
+        tasks.append({"id": None, "title": title, "desc": "", "status": status, "shots": [], "ai": None, "budget": None, "from": None, "ask": None})
 
     if "tasks" in doc:
         for _, where, task in _task_list(doc["tasks"]):

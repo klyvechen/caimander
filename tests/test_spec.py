@@ -200,5 +200,80 @@ class QaM3Test(unittest.TestCase):
         self.assertLessEqual(len(shown), spec.MAX_TITLE)
 
 
+class AskTest(unittest.TestCase):
+    """SPEC 3.1: the question of a waiting card."""
+
+    def ask(self, ask, status="waiting", id="a"):
+        card = {"title": "t", "status": status, "ask": ask}
+        if id:
+            card["id"] = id
+        return run(doc(tasks=[card]))
+
+    def test_options_and_a_text_box_are_read_and_defaults_apply(self):
+        data = self.ask({"options": [{"id": "yes", "label": "Go"}, {"id": "no_1", "label": "Stop"}], "kind": "deploy"}).data
+        self.assertEqual([], data["ask_errors"])
+        self.assertEqual({"kind": "deploy", "options": [{"id": "yes", "label": "Go"}, {"id": "no_1", "label": "Stop"}], "text": None}, data["tasks"][0]["ask"])
+        box = self.ask({"text": {}}).data["tasks"][0]["ask"]
+        self.assertEqual({"kind": None, "options": None, "text": {"max": 300, "hint": ""}}, box)
+        self.assertEqual(500, self.ask({"text": {"max": 500, "hint": "x" * 40}}).data["tasks"][0]["ask"]["text"]["max"])
+
+    def test_only_a_waiting_card_reads_it_and_a_bad_one_elsewhere_is_not_an_error(self):
+        for status in ("todo", "doing", "done"):
+            data = self.ask("garbage", status=status).data
+            self.assertIsNone(data["tasks"][0]["ask"])
+            self.assertEqual([], data["ask_errors"])
+
+    def test_a_malformed_ask_is_ignored_with_the_card_shown_and_named_in_the_errors(self):
+        good = [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]
+        bad = {
+            "string": "yes", "none": {}, "both": {"options": good, "text": {}},
+            "one option": {"options": good[:1]}, "five": {"options": [{"id": "o%d" % i, "label": "L"} for i in range(5)]},
+            "repeat id": {"options": [good[0], good[0]]}, "upper id": {"options": [{"id": "A", "label": "x"}, good[1]]},
+            "long id": {"options": [{"id": "a" * 33, "label": "x"}, good[1]]},
+            "no label": {"options": [{"id": "a"}, good[1]]}, "extra key": {"options": [dict(good[0], url="x"), good[1]]},
+            "empty label": {"options": [{"id": "a", "label": ""}, good[1]]},
+            "long label": {"options": [{"id": "a", "label": "x" * 41}, good[1]]},
+            "label control": {"options": [{"id": "a", "label": "a\u0007b"}, good[1]]},
+            "label invisible": {"options": [{"id": "a", "label": "a\u202eb"}, good[1]]},
+            "kind": {"options": good, "kind": "pay"}, "unknown key": {"options": good, "link": "x"},
+            "max zero": {"text": {"max": 0}}, "max 501": {"text": {"max": 501}}, "max bool": {"text": {"max": True}},
+            "max float": {"text": {"max": 5.0}}, "hint long": {"text": {"hint": "x" * 41}}, "text key": {"text": {"x": 1}},
+            "text string": {"text": "free"},
+        }
+        for name, ask in bad.items():
+            result = self.ask(ask)
+            self.assertEqual("ok", result.status, name)                      # the card is still there
+            self.assertIsNone(result.data["tasks"][0]["ask"], name)
+            self.assertEqual(1, len(result.data["ask_errors"]), name)
+        self.assertEqual([], self.ask({"options": good, "x-note": 1}).data["ask_errors"])   # x- keys stay free
+        self.assertEqual(1, len(self.ask({"options": good}, id=None).data["ask_errors"]))      # the answer is filed under the id
+
+    def test_check_reports_a_malformed_ask_without_echoing_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def check(ask):
+                path = os.path.join(folder, "example-pm.json")
+                with open(path, "w") as f:
+                    json.dump(doc(updated=datetime.now(timezone.utc).isoformat(), tasks=[{"id": "a", "title": "t", "status": "waiting", "ask": ask}]), f)
+                return subprocess.run([sys.executable, "-m", "caimander", "check", path], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual(0, check({"options": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]}).returncode)
+            failed = check({"text": {"max": 9999, "hint": "SECRET-HINT"}})
+            self.assertEqual(1, failed.returncode)
+            self.assertIn("ask.text.max", failed.stderr.decode())
+            self.assertNotIn("9999", failed.stderr.decode())
+            self.assertNotIn("SECRET-HINT", failed.stderr.decode() + failed.stdout.decode())
+
+    def test_every_message_has_both_languages(self):
+        for key in ("spec.ask_id", "spec.ask_object", "spec.ask_unknown", "spec.ask_one_of", "spec.ask_options", "spec.ask_option",
+                    "spec.ask_option_id", "spec.ask_text", "spec.ask_max"):
+            self.assertIn(key, i18n.EN)
+            self.assertIn(key, i18n.ZH)
+
+    def test_the_spec_names_what_the_board_must_do(self):
+        text = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
+        for need in ("### 3.1 The question of a waiting card", "O_EXCL", "`403`", "one-time token", "text-file=", "nothing here stops that",
+                     "this kind needs one more confirmation", "`spend`, `deploy`, `publish`, `delete`, `settings`, `keys`"):
+            self.assertIn(need, text, need)
+
+
 if __name__ == "__main__":
     unittest.main()

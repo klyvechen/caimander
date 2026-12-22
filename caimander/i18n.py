@@ -136,6 +136,14 @@ EN = {
                         "each as a whole query value such as ?task={{task}}",
     "config.status_required": "config: status_required must be an array of agent name patterns (a-z 0-9 . _ - with * and ?)",
     "spec.budget": "{field} must be a whole number of tokens from 1 to {limit}",
+    "spec.ask_id": "{field}: the card needs an id, since the answer is filed under it",
+    "spec.ask_object": "{field}: must be an object", "spec.ask_unknown": "{field}: takes only options, text and kind",
+    "spec.ask_one_of": "{field}: needs exactly one of options and text",
+    "spec.ask_options": "{field}: must be a list of 2 to 4 options",
+    "spec.ask_option": "{field}: must be an object with id and label only",
+    "spec.ask_option_id": "{field}: must be 1 to 32 characters of a-z 0-9 _ -",
+    "spec.ask_text": "{field}: must be an object with max and hint only",
+    "spec.ask_max": "{field} must be a whole number from 1 to {limit}",
     "config.guard": "config: guard takes enabled (true/false), warn <= block_prompt <= block_tool (percent), "
                     "max_age (seconds) and exempt (an array of agent names)",
     "config.routing": "config: routing is an array (at most 100) of {{prefix, ai, budget}}; prefix is lower-case "
@@ -851,6 +859,14 @@ ZH = {
     "config.reply_url": "config: reply_url 只能用 {{project}}、{{owner}}、{{task}}，而且要放在完整的查詢值，例如 ?task={{task}}",
     "config.status_required": "config: status_required 必須是 agent 名稱樣式的陣列（a-z 0-9 . _ - 加上 * 和 ?）",
     "spec.budget": "{field} 必須是 1 到 {limit} 的整數 token 數",
+    "spec.ask_id": "{field}: 卡片需要 id，答案會以它存檔",
+    "spec.ask_object": "{field}: 必須是物件", "spec.ask_unknown": "{field}: 只收 options、text、kind",
+    "spec.ask_one_of": "{field}: options 與 text 必須恰好給一個",
+    "spec.ask_options": "{field}: 必須是 2 到 4 個選項的陣列",
+    "spec.ask_option": "{field}: 必須是只有 id 與 label 的物件",
+    "spec.ask_option_id": "{field}: 必須是 1 到 32 個 a-z 0-9 _ - 字元",
+    "spec.ask_text": "{field}: 必須是只有 max 與 hint 的物件",
+    "spec.ask_max": "{field} 必須是 1 到 {limit} 的整數",
     "config.guard": "config: guard 只能有 enabled（true/false）、warn <= block_prompt <= block_tool（百分比）、"
                     "max_age（秒）和 exempt（agent 名稱陣列）",
     "config.routing": "config: routing 是最多 100 筆的陣列，每筆 {{prefix, ai, budget}}；prefix 是小寫字母、數字和 . _ -，"

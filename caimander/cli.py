@@ -18,6 +18,10 @@ def check(path) -> int:
     if result.data["legacy"]:  # the board still reads these; writers must upgrade
         print(t("cli.error", message=t("cli.legacy")), file=sys.stderr)
         return 1
+    if result.data["ask_errors"]:  # the board ignores a wrong ask; the writer must hear about it
+        for message in result.data["ask_errors"]:
+            print(t("cli.error", message=message), file=sys.stderr)
+        return 1
     print(t("cli.ok_stale" if result.data["stale"] else "cli.ok"))
     return 0
 
