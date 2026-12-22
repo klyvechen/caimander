@@ -136,14 +136,17 @@ class BackupRestoreTest(Base):
 
 class CheckTest(Base):
     def test_the_port_check_finds_an_open_port_that_is_not_allowed_and_passes_one_that_is(self):
-        with socket.socket() as listener:
+        # The port that is "not open" is held by this test, bound and never listening: nothing else can take it (port + 1 could be
+        # opened by a test running at the same time), and a connection to it is refused.
+        with socket.socket() as listener, socket.socket() as shut:
             listener.bind(("127.0.0.1", 0))
             listener.listen(1)
-            port = listener.getsockname()[1]
-            ok, extra = ops.check_ports("127.0.0.1", [port, port + 1] if port < 65535 else [port], allowed=(443,))
+            shut.bind(("127.0.0.1", 0))
+            port, closed = listener.getsockname()[1], shut.getsockname()[1]
+            ok, extra = ops.check_ports("127.0.0.1", [port, closed], allowed=(443,))
             self.assertEqual((False, [port]), (ok, extra))
-            self.assertEqual((True, []), ops.check_ports("127.0.0.1", [port], allowed=(port,)))
-        self.assertEqual([], ops.open_ports("127.0.0.1", [port]))
+            self.assertEqual((True, []), ops.check_ports("127.0.0.1", [port, closed], allowed=(port,)))
+            self.assertEqual([], ops.open_ports("127.0.0.1", [closed]))
 
     def test_the_hsts_check_wants_the_header_with_a_long_age(self):
         def serving(value):
