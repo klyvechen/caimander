@@ -66,6 +66,7 @@ class LocalNoTokenTest(unittest.TestCase):
         self.assertEqual(404, self.get("/", "evil.example.com", extra=forwarded)[0])
         # a reverse proxy on this machine (Tailscale Serve) passes any Host its reader writes: none of its requests is "local"
         for header in (("X-Forwarded-Host", "evil.example.com"), ("X-Forwarded-For", "100.64.0.9"), ("Forwarded", "for=100.64.0.9"),
+                       ("X-Forwarded-Proto", "https"), ("X-Real-IP", "100.64.0.9"), ("Via", "1.1 proxy"), ("CF-Connecting-IP", "198.51.100.7"),
                        ("Tailscale-User-Login", "demo-user@example.org"), ("Tailscale-Funnel-Request", "?1"), ("tailscale-app-capabilities", "{}")):
             self.assertEqual(404, self.get("/", extra=[header])[0], header)
             self.assertEqual(404, self.get("/p/demo", extra=[header])[0], header)

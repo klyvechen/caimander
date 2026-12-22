@@ -28,7 +28,8 @@ TOKEN_PATH = "~/.config/caimander/token"
 CACHE_SECONDS = 20
 CODE_CHECK = 10  # seconds between two looks at the program files
 LOCAL = ("127.0.0.1", "::1")
-FORWARDING = ("x-forwarded-for", "x-forwarded-host", "forwarded")   # and every Tailscale-* header: a proxy made this request
+FORWARDING = ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip", "via", "cf-connecting-ip")
+# and every Tailscale-* header: a proxy made this request
 
 
 def forwarded(headers):

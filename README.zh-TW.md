@@ -62,7 +62,7 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 
 **不要用 Funnel。** Funnel 只能開在 443、8443、10000 這幾個 port，所以 9791 上的看板不可能被這樣公開。就算有人對它開了 Funnel，經過 Funnel 的請求沒有登入標頭（偽造的也會被 Serve 拿掉），一樣進不來。
 
-**回答卡片只能在這台機器上做。** 有問題的 waiting 卡（SPEC 3.1）只對這台機器上的讀者（`127.0.0.1` 或 `localhost`）顯示按鈕和輸入框。手機經 Serve 看到的是卡片和一行說明，答案要回到這台機器上送出。只要請求帶有 `X-Forwarded-For`、`X-Forwarded-Host`、`Forwarded` 或任何 `Tailscale-*` 標頭，不管 `Host` 寫什麼，都不當成本機（否則 tailnet 上的人可以自己寫 `Host: 127.0.0.1:<port>`）。**請從 tailnet 的另一台裝置實測一次：**開了 `local_no_token` 且登入名稱不在 `tailnet_logins` 時，`curl -i -H 'Host: 127.0.0.1:8791' https://<你的 serve 位址>/` 必須被拒（404）；`curl -i -X POST -H 'Host: 127.0.0.1:8791' -H 'Origin: http://127.0.0.1:8791' -H 'Content-Type: application/x-www-form-urlencoded' -d 't=x' https://<你的 serve 位址>/b/<token>/answer` 也必須被拒（403）。
+**回答卡片只能在這台機器上做。** 有問題的 waiting 卡（SPEC 3.1）只對這台機器上的讀者（`127.0.0.1` 或 `localhost`）顯示按鈕和輸入框。手機經 Serve 看到的是卡片和一行說明，答案要回到這台機器上送出。只要請求帶有 `X-Forwarded-For`、`X-Forwarded-Host`、`X-Forwarded-Proto`、`Forwarded`、`X-Real-IP`、`Via`、`CF-Connecting-IP` 或任何 `Tailscale-*` 標頭，不管 `Host` 寫什麼，都不當成本機（否則 tailnet 上的人可以自己寫 `Host: 127.0.0.1:<port>`）。**請從 tailnet 的另一台裝置實測一次：**開了 `local_no_token` 且登入名稱不在 `tailnet_logins` 時，`curl -i -H 'Host: 127.0.0.1:8791' https://<你的 serve 位址>/` 必須被拒（404）；`curl -i -X POST -H 'Host: 127.0.0.1:8791' -H 'Origin: http://127.0.0.1:8791' -H 'Content-Type: application/x-www-form-urlencoded' -d 't=x' https://<你的 serve 位址>/b/<token>/answer` 也必須被拒（403）。**看板分辨不出來的一種情況：**不加上面任何標頭、又把 `Host` 改成看板自己位址的代理（nginx 預設就是這樣），看起來跟本機讀者一模一樣，拿到 token 連結的人就能用瀏覽器以外的工具作答。所以看板前面不要放這種代理；Tailscale Serve 和上面說的通道都會送出標頭。
 
 剩下的風險：這台機器上的其他程式或其他 OS 帳號，可以直接連 `127.0.0.1` 自己送出這些標頭。同一個帳號的程式本來就讀得到 token 檔，所以只有在多人共用的機器上才有差別。
 

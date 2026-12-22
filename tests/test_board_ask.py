@@ -324,6 +324,8 @@ class AskTest(unittest.TestCase):
     def test_i2_a_request_a_proxy_passed_on_is_not_local_whatever_its_host_says(self):
         page = self.page()
         for name, value in (("X-Forwarded-For", "100.64.0.9"), ("X-Forwarded-Host", "x"), ("Forwarded", "for=1.2.3.4"),
+                            ("X-Forwarded-Proto", "https"), ("X-Real-IP", "100.64.0.9"), ("Via", "1.1 proxy"),
+                            ("CF-Connecting-IP", "198.51.100.7"),
                             ("Tailscale-User-Login", "demo-user@example.org"), ("Tailscale-Funnel-Request", "?1")):
             self.assertEqual(403, self.post({"card": "pick", "option": "teal"}, page=page, **{name: value})[0], name)
         self.assertFalse(os.path.exists(self.root))
