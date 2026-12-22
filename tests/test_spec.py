@@ -271,7 +271,7 @@ class AskTest(unittest.TestCase):
     def test_the_spec_names_what_the_board_must_do(self):
         text = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
         for need in ("### 3.1 The question of a waiting card", "`link` fails when the name exists", "`403`", "one-time token", "text-file=", "nothing here stops that",
-                     "Other (type it)", ".untold", "form-action 'self'", "`spend`, `deploy`, `publish`, `delete`, `settings`, `keys`"):
+                     "Other (type it)", "Tailscale-*", "no token", ".untold", "form-action 'self'", "`spend`, `deploy`, `publish`, `delete`, `settings`, `keys`"):
             self.assertIn(need, text, need)
 
 

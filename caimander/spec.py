@@ -295,9 +295,12 @@ def _current(doc, stem):
     return data
 
 
-def ask_hash(ask):
-    """A short fingerprint of a parsed ask: an answer is only an answer to the question it was given to (SPEC 13.1)."""
-    flat = json.dumps({k: ask.get(k) for k in ("kind", "options", "text")}, sort_keys=True, separators=(",", ":"))
+def ask_hash(task):
+    """A short fingerprint of what the user is shown: the card's title and description and its ask. An answer is only an
+    answer to the question it was given to (SPEC 13.1), so a card that changes what it says is another question."""
+    ask = task["ask"]
+    flat = json.dumps({"title": task["title"], "desc": task["desc"], **{k: ask.get(k) for k in ("kind", "options", "text")}},
+                      sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(flat.encode("utf-8")).hexdigest()[:16]
 
 

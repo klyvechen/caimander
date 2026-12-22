@@ -1,4 +1,5 @@
 """The user's answers to waiting cards (SPEC 13.1): the answer file, told once, never replaced by a second answer."""
+import errno
 import json
 import os
 import re
@@ -10,11 +11,11 @@ import time
 from datetime import datetime
 
 from .chef_watch import wake
-from .spec import MAX_ANSWER, NAME, _INVISIBLE, _is_control, ask_hash
+from .spec import MAX_ANSWER, NAME, _INVISIBLE, _is_control
 
 DIR = "~/.local/state/caimander/answers"
 MAX_FILE = 4096
-MAX_FORM = 4096          # the most a POST body may hold
+MAX_FORM = 8192          # the most a POST body may hold: 500 Chinese characters are 4500 bytes once encoded
 PREFIX = "〔caimander 看板・使用者回答〕"
 TOKEN_LIFE = 2 * 3600   # a page open longer than this must be loaded again
 MAX_TOKENS = 500
@@ -90,13 +91,25 @@ def read(agent, card, root=None):
     return record
 
 
-def write(agent, card, ask, option, text, now, root=None):
+def _real_folder(path):
+    """A folder of ours that is a real folder: a link in its place would send the answer somewhere else."""
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except FileNotFoundError:
+        return True   # not made yet
+
+
+def write(agent, card, q, option, text, now, root=None):
     """Write the answer once. Returns (record, path). Raises Taken when this question has an answer, OSError when writing fails.
     An answer to an older question of the same card (another `q`) is the one stale file this may replace."""
     folder = _folder(agent, root)
+    if not (_real_folder(os.path.dirname(folder)) and _real_folder(folder)):
+        raise OSError(errno.ELOOP, "answers folder is a link")
     os.makedirs(os.path.dirname(folder), mode=0o700, exist_ok=True)
     os.makedirs(folder, mode=0o700, exist_ok=True)
-    record = {"card": card, "agent": agent, "q": ask_hash(ask), "at": now.isoformat(timespec="seconds"), "via": "board"}
+    if not (_real_folder(os.path.dirname(folder)) and _real_folder(folder)):
+        raise OSError(errno.ELOOP, "answers folder is a link")
+    record = {"card": card, "agent": agent, "q": q, "at": now.isoformat(timespec="seconds"), "via": "board"}
     record["option" if option else "text"] = option or text
     if option == "other":
         record["text"] = text
@@ -113,7 +126,7 @@ def write(agent, card, ask, option, text, now, root=None):
                 break
             except FileExistsError:
                 old = read(agent, card, root)
-                if old is None or old["q"] == record["q"]:
+                if old is None or old["q"] == record["q"]:   # a file we cannot read counts as an answer: nothing is overwritten
                     raise Taken()
                 os.unlink(path)            # the card asked something else since: that answer is not this one's
         else:

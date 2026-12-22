@@ -1,5 +1,5 @@
 """HTTP server: GET /b/<token>/ and /b/<token>/p/<project> (screenshots under s/), and one POST, /b/<token>/answer, which
-files the user's answer to a waiting card (SPEC 13.1). A GET never writes anything.
+files the user's answer to a waiting card (SPEC 13.1). A GET files no answer and writes no setting (its caches aside).
 
 With local_no_token, the same paths without /b/<token> for requests from and addressed to this machine.
 """
@@ -21,11 +21,18 @@ from .collect import collect
 from .config import reply_link
 from .guard import limits
 from .i18n import t
+from .spec import ask_hash
 from .spec import NAME, SHOT_NAME
 
 TOKEN_PATH = "~/.config/caimander/token"
 CACHE_SECONDS = 20
 LOCAL = ("127.0.0.1", "::1")
+FORWARDING = ("x-forwarded-for", "x-forwarded-host", "forwarded")   # and every Tailscale-* header: a proxy made this request
+
+
+def forwarded(headers):
+    """True when a reverse proxy (Tailscale Serve, a tunnel) sent the request: its source is this machine, but the person is not."""
+    return any(name.lower() in FORWARDING or name.lower().startswith("tailscale-") for name in headers.keys())
 TS_HOST = re.compile(r"[a-z0-9.-]+\.ts\.net(:[0-9]{1,5})?")
 MAX_FAILURES = 20  # per source address within WINDOW seconds
 WINDOW = 60
@@ -69,6 +76,7 @@ class Board:
         self.failures = {}
         self.started, self.notified = time.time(), False
         self.tokens = answers.Tokens()
+        self.answering = threading.Lock()   # one answer at a time: this server is the only process that files them
         self.tell = answers.tell     # replaced in tests
         self.fresh = lambda: collect(self.config)
 
@@ -183,9 +191,10 @@ class Board:
             self.failures[source] = (recent + [now])[-MAX_FAILURES - 1:]
             return len(recent) >= MAX_FAILURES
 
-    def addressed_here(self, source, hosts, port):
-        """A request from this machine that also names this machine: a rebound domain name does not."""
-        return (source in LOCAL and len(hosts) == 1
+    def addressed_here(self, source, hosts, port, proxied=False):
+        """A request from this machine that also names this machine: a rebound domain name does not, and neither does one that
+        a reverse proxy on this machine passed on with a Host of its reader's choosing."""
+        return (source in LOCAL and not proxied and len(hosts) == 1
                 and hosts[0] in ("127.0.0.1:%d" % port, "localhost:%d" % port, "[::1]:%d" % port))
 
     def via_tailscale(self, source, hosts, logins, funnel):
@@ -194,7 +203,7 @@ class Board:
                 and len(logins) == 1 and logins[0] in self.config.tailnet_logins
                 and len(hosts) == 1 and TS_HOST.fullmatch(hosts[0]) is not None)
 
-    def link(self, path, source, hosts, port, logins, funnel):
+    def link(self, path, source, hosts, port, logins, funnel, proxied=False):
         """(base, rest) for a path that may be served: a right token, or the local or tailnet way in; else (None, status)."""
         parts = path.split("/")  # "", "b", token, then "", "p"/project or "s"/agent/task/name
         if (len(parts) >= 4 and parts[:2] == ["", "b"]
@@ -202,7 +211,7 @@ class Board:
             # A right token is always served: behind a tunnel everyone shares one source address.
             return "/b/%s/" % self.token, parts[3:]
         if self.config.local_no_token and len(parts) >= 2 and parts[0] == "" and parts[1] != "b":
-            if not self.addressed_here(source, hosts, port):
+            if not self.addressed_here(source, hosts, port, proxied):
                 return None, 404  # no secret to guess here, so nothing to slow down
             return "/", parts[1:]
         if (len(parts) >= 2 and parts[0] == "" and parts[1] != "b"
@@ -210,15 +219,17 @@ class Board:
             return "/", parts[1:]
         return None, (429 if self.failed(source) else 404)
 
-    def ask_for(self, data, base, page=""):
-        """What a page needs to show the answer forms; None when no card of this read asks anything."""
+    def ask_for(self, data, base, page="", here=False):
+        """What a page needs to show the answer forms; None when no card of this read asks anything. Only a reader who can
+        really answer (`here`) gets a token; anyone else sees a note where the form would be (SPEC 13.1)."""
         if not any(task.get("ask") for a in data.agents if a.directory and not a.error for task in a.tasks):
             return None
-        return board.Ask(base + "answer", self.tokens.make(), answers.read, page)
+        return board.Ask(base + "answer", self.tokens.make() if here else None, answers.read, page)
 
-    def route(self, path, source, hosts=(), port=0, logins=(), funnel=False):
+    def route(self, path, source, hosts=(), port=0, logins=(), funnel=False, proxied=False):
         """Return (status, html or (content type, bytes) or None)."""
-        base, rest = self.link(path, source, hosts, port, logins, funnel)
+        base, rest = self.link(path, source, hosts, port, logins, funnel, proxied)
+        here = self.addressed_here(source, hosts, port, proxied) and hosts[0] != "[::1]:%d" % port
         if base is None:
             return rest, None
         if base:
@@ -227,13 +238,13 @@ class Board:
                 data, used = self.collected()
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
                                                urls=self.shot_urls(data, base), reply=self.reply,
-                                               ask=self.ask_for(data, base))
+                                               ask=self.ask_for(data, base, "", here))
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
                                             urls=self.shot_urls(data, base),
                                             info=self.config.project_info.get(rest[1]), reply=self.reply,
-                                            ask=self.ask_for(data, base, rest[1]))
+                                            ask=self.ask_for(data, base, rest[1], here))
                 if body:
                     return 200, body
             if len(rest) == 4 and rest[0] == "s":
@@ -244,8 +255,9 @@ class Board:
 
     def answer(self, path, source, headers, body_of, port):
         """One POST to <base>answer (SPEC 13.1). Returns (status, html or None, Location or None). body_of(n) reads n bytes."""
+        proxied = forwarded(headers)
         base, rest = self.link(path, source, headers.get_all("Host", []), port,
-                               headers.get_all("Tailscale-User-Login", []), "Tailscale-Funnel-Request" in headers)
+                               headers.get_all("Tailscale-User-Login", []), "Tailscale-Funnel-Request" in headers, proxied)
         if base is None:
             return rest, None, None
         if rest != ["answer"]:
@@ -255,7 +267,7 @@ class Board:
         same = ("127.0.0.1:%d" % port, "localhost:%d" % port)
         types = headers.get_all("Content-Type", [])
         lengths = headers.get_all("Content-Length", [])
-        if not (source in LOCAL and len(hosts) == 1 and hosts[0] in same and origins == ["http://" + hosts[0]]
+        if not (source in LOCAL and not proxied and len(hosts) == 1 and hosts[0] in same and origins == ["http://" + hosts[0]]
                 and types == ["application/x-www-form-urlencoded"] and len(lengths) == 1
                 and lengths[0].isdigit() and 0 < int(lengths[0]) <= answers.MAX_FORM):
             return back(403)
@@ -269,10 +281,10 @@ class Board:
             fields = parse_qs(raw.decode("utf-8"), keep_blank_values=True, strict_parsing=True, max_num_fields=8)
         except (ValueError, UnicodeDecodeError):
             return None
-        if any(len(v) != 1 for v in fields.values()) or not set(fields) <= {"t", "card", "agent", "page", "option", "text"}:
+        if any(len(v) != 1 for v in fields.values()) or not set(fields) <= {"t", "card", "agent", "page", "q", "option", "text"}:
             return None
         form = {k: v[0] for k, v in fields.items()}
-        return form if {"t", "card", "agent", "page"} <= set(form) else None
+        return form if {"t", "card", "agent", "page", "q"} <= set(form) else None
 
     def _file_answer(self, form, base):
         agent, card, page = form["agent"], form["card"], form["page"]
@@ -286,9 +298,20 @@ class Board:
         if not found or found[1]["status"] != "waiting" or not found[1].get("ask") or page not in ("", project):
             return 410, board.refusal_page(410, project or "", base, who=agent, on=page), None
         task = dict(found[1], agent=agent)
-        ask = task["ask"]
+        ask, q = task["ask"], ask_hash(task)
+        if form["q"] != q:   # what the user read is not what the card says now: nothing is filed (SPEC 13.1)
+            return 410, board.refusal_page(410, project, base, who=agent, on=page), None
+        told = []
+        with self.answering:
+            result = self._answer_once(form, base, data, task, project, page, away, told)
+        for record, path in told:   # the herdr call may take long: not inside the lock
+            self.tell(record, path)
+        return result
+
+    def _answer_once(self, form, base, data, task, project, page, away, told):
+        agent, card, ask, q = task["agent"], task["id"], task["ask"], ask_hash(task)
         existing = answers.read(agent, card)
-        if existing and existing["q"] == spec_hash(ask):
+        if existing and existing["q"] == q:
             return 409, board.refusal_page(409, project, base, who=agent, record=existing, task=task, on=page), None
         try:
             option, text = answers.choose(ask, form.get("option"), form.get("text"))
@@ -302,12 +325,12 @@ class Board:
             view = board.Ask(base + "answer", self.tokens.make(), answers.read, page, {(agent, card): slot})
             return 400, self._page(data, base, page, view), None
         try:
-            record, path = answers.write(agent, card, ask, option, text, answers.now_local())
+            record, path = answers.write(agent, card, q, option, text, answers.now_local())
         except answers.Taken:
             return 409, board.refusal_page(409, project, base, who=agent, record=answers.read(agent, card), task=task, on=page), None
         except OSError:
             return 500, board.refusal_page(500, project, base, who=agent, on=page), None
-        self.tell(record, path)
+        told.append((record, path))
         with self.lock:
             self.data = None   # the next page is read again, with the answer in it
         fragment = "#ak-" + ("" if page else project + "-") + card
@@ -320,11 +343,6 @@ class Board:
                                         info=self.config.project_info.get(page), reply=self.reply, ask=view)
         return board.render_board(data, self.config.budgets, used, base=base, urls=self.shot_urls(data, base),
                                   reply=self.reply, ask=view)
-
-
-def spec_hash(ask):
-    from .spec import ask_hash
-    return ask_hash(ask)
 
 
 def board_error(refused, limit):
@@ -346,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
             status, body = self.server.board.route(self.path, self.client_address[0],
                                                    self.headers.get_all("Host", []), self.server.server_port,
                                                    self.headers.get_all("Tailscale-User-Login", []),
-                                                   "Tailscale-Funnel-Request" in self.headers)
+                                                   "Tailscale-Funnel-Request" in self.headers, forwarded(self.headers))
         except Exception as error:  # never a traceback or a path to the client
             print("caimander: %s" % type(error).__name__, flush=True)
             status, body = 500, None

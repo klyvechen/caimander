@@ -92,7 +92,7 @@ def projects(agents):
 class Ask(NamedTuple):
     """What a page needs to show the answer forms (SPEC 13.1). Pages made without one (a static file) show no forms."""
     action: str                    # where the forms post: "<base>answer"
-    token: str                     # the one-time token of this page view
+    token: Optional[str]           # the one-time token of this page view; None: this reader cannot answer here
     read: Callable                 # (agent, card) -> the answer record or None
     page: str = ""                 # "" on the overview, else the name of the project page
     errors: dict = {}              # (agent, card) -> {"typed" or "other": (the text kept, the message)}
@@ -108,7 +108,7 @@ def answer_of(ask, task):
     if not askable(ask, task):
         return None
     record = ask.read(task["agent"], task["id"])
-    return record if record and record["q"] == ask_hash(task["ask"]) else None
+    return record if record and record["q"] == ask_hash(task) else None
 
 
 def by_answer(tasks, ask):
@@ -122,7 +122,8 @@ def unanswered(tasks, ask):
 
 def _hidden(task, ask):
     return "".join('<input type="hidden" name="%s" value="%s">' % (name, html.escape(value, quote=True))
-                   for name, value in (("t", ask.token), ("card", task["id"]), ("agent", task["agent"]), ("page", ask.page)))
+                   for name, value in (("t", ask.token), ("card", task["id"]), ("agent", task["agent"]), ("page", ask.page),
+                                       ("q", ask_hash(task))))
 
 
 def _text_form(task, ask, field, other=False, value="", error=None):
@@ -168,6 +169,8 @@ def ask_area(task, ask, project, now):
             out += '<p class="ak-x"><b>%s</b>%s<code>%s</code></p>' % (
                 t("ask.lost"), t("ask.lost_how", who=who_), html.escape(t("ask.lost_line", id=task["id"])))
         return '<div class="ak">%s</div>' % out
+    if ask.token is None:   # read from somewhere that cannot post (SPEC 13.1): no form, no token, a word on where to answer
+        return '<div class="ak"><p class="ak-h">%s</p></div>' % t("ask.remote")
     fid = field_id(task, project, ask)
     kept = ask.errors.get((task["agent"], task["id"]), {})
     out = []
@@ -489,6 +492,8 @@ def refusal_page(code, project, base, who="", record=None, task=None, on=""):
     """The page of a refused answer (403, 409, 410, 500): what happened and the way back. Never says which check failed."""
     values = {"who": e(who)}
     key = "ask.%d" % code
+    if code == 409 and not record:
+        key = "ask.409_unread"   # a file is there that the board cannot read: it says so and writes nothing
     if code == 409 and record:
         try:
             when = clock(datetime.fromisoformat(record["at"]), datetime.now().astimezone())

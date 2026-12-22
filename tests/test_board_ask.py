@@ -90,7 +90,10 @@ class AskTest(unittest.TestCase):
     def post(self, fields, page=None, **headers):
         """A form post as the page itself would send it; headers override the right ones."""
         page = page or self.page()
-        body = urlencode(dict({"t": self.token_of(page), "agent": "demo-dev", "page": re.search(r'name="page" value="([^"]*)"', page).group(1)}, **fields))
+        form = re.search(r'name="t" value="[^"]+"><input type="hidden" name="card" value="%s"><input type="hidden" name="agent" value="[^"]*">'
+                         r'<input type="hidden" name="page" value="([^"]*)"><input type="hidden" name="q" value="(\w+)">' % fields["card"], page)
+        found = form.groups() if form else ("", "0" * 16)           # a card the page has no form for: a made-up q
+        body = urlencode(dict({"t": self.token_of(page), "agent": "demo-dev", "page": found[0], "q": found[1]}, **fields))
         sent = {"Content-Type": "application/x-www-form-urlencoded", "Origin": "http://127.0.0.1:%d" % self.port}
         sent.update(headers)
         sent = {k: v for k, v in sent.items() if v is not None}
@@ -143,9 +146,10 @@ class AskTest(unittest.TestCase):
         self.assertIn("<b>3</b>", text.split("Needs you</span>")[1])             # 4 -> 3: an answered card no longer calls
 
     def test_the_second_answer_is_refused_and_the_first_stays(self):
+        second = self.page(self.base + "p/acme")                                   # a page read before the first answer
         self.post({"card": "pick", "option": "teal"})
         before = open(self.answer_file()).read()
-        status, text, _ = self.post({"card": "pick", "option": "white"}, page=self.page(self.base + "p/acme"))
+        status, text, _ = self.post({"card": "pick", "option": "white"}, page=second)
         self.assertEqual(409, status)
         self.assertIn("already answered", text)
         self.assertIn("Teal", text)
@@ -295,6 +299,92 @@ class AskTest(unittest.TestCase):
         self.assertEqual(403, status)
         self.assertIn('role="alert"', text)
         self.assertIn('href="%s"' % self.base, text)
+
+
+    # ---- fable's review of board-ask: I1 to I6
+    def test_i1_a_page_read_before_the_title_changed_cannot_answer_the_new_question(self):
+        page = self.page()
+        self.write_status([card("pick", "Run the migration on BETA (live data)?", OPTIONS)] + CARDS[1:])   # same options, other words
+        status, text, _ = self.post({"card": "pick", "option": "teal"}, page=page)
+        self.assertEqual(410, status)
+        self.assertFalse(os.path.exists(self.answer_file()))
+        self.assertEqual([], self.told)
+        self.assertEqual(303, self.post({"card": "pick", "option": "teal"})[0])         # a page read now is fine
+
+    def test_i1_an_answer_does_not_stay_on_a_card_whose_title_or_description_changed_after(self):
+        self.post({"card": "pick", "option": "teal"})
+        self.assertIn("You chose", self.page())
+        self.write_status([card("pick", "Delete ALL backups?", OPTIONS)] + CARDS[1:])
+        self.assertNotIn("You chose", self.page())
+        self.write_status([dict(card("pick", "Which colour?", OPTIONS), desc="now it costs money")] + CARDS[1:])
+        self.assertNotIn("You chose", self.page())
+        self.write_status(CARDS)
+        self.assertIn("You chose", self.page())                                          # the question it was given to again
+
+    def test_i2_a_request_a_proxy_passed_on_is_not_local_whatever_its_host_says(self):
+        page = self.page()
+        for name, value in (("X-Forwarded-For", "100.64.0.9"), ("X-Forwarded-Host", "x"), ("Forwarded", "for=1.2.3.4"),
+                            ("Tailscale-User-Login", "demo-user@example.org"), ("Tailscale-Funnel-Request", "?1")):
+            self.assertEqual(403, self.post({"card": "pick", "option": "teal"}, page=page, **{name: value})[0], name)
+        self.assertFalse(os.path.exists(self.root))
+        self.assertEqual([], self.told)
+
+    def test_i3_many_posts_at_once_for_one_card_give_one_answer_and_no_500(self):
+        self.post({"card": "pick", "option": "teal"})                                    # an old answer file is there
+        self.write_status([card("pick", "Which colour, now?", OPTIONS)] + CARDS[1:])
+        pages = [self.page() for _ in range(5)]                                         # the listen queue of the server is 5
+        codes, gate = [], threading.Barrier(5)
+
+        def go(page, i):
+            gate.wait()
+            codes.append(self.post({"card": "pick", "option": "white" if i % 2 else "teal"}, page=page)[0])
+        threads = [threading.Thread(target=go, args=(page, i)) for i, page in enumerate(pages)]
+        [th.start() for th in threads]
+        [th.join() for th in threads]
+        self.assertEqual({303: 1, 409: 4}, {c: codes.count(c) for c in set(codes)})
+        self.assertEqual(2, len(self.told))                                              # the first answer, and this one: told once each
+        self.assertEqual(self.told[-1][0]["option"], json.load(open(self.answer_file()))["option"])
+
+    def test_i4_an_answer_file_nobody_can_read_is_409_and_nothing_is_written(self):
+        os.makedirs(os.path.dirname(self.answer_file()))
+        for junk in ("not json at all", '{"card": "pick"}', "[]", "\x00" * 10):
+            with open(self.answer_file(), "w") as f:
+                f.write(junk)
+            status, text, _ = self.post({"card": "pick", "option": "teal"})
+            self.assertEqual(409, status, junk)
+            self.assertEqual(junk, open(self.answer_file()).read())
+        self.assertEqual([], self.told)
+
+    def test_i4_an_agent_folder_that_is_a_link_is_not_followed(self):
+        elsewhere = os.path.join(self.tmp.name, "elsewhere")
+        os.makedirs(elsewhere)
+        os.makedirs(self.root)
+        os.symlink(elsewhere, os.path.join(self.root, "demo-dev"))
+        self.assertEqual(500, self.post({"card": "pick", "option": "teal"})[0])
+        self.assertEqual([], os.listdir(elsewhere))
+        self.assertEqual([], self.told)
+
+    def test_i5_five_hundred_chinese_characters_fit_in_other(self):
+        text = "字" * 500
+        status, _, _ = self.post({"card": "pick", "option": "other", "text": text})
+        self.assertEqual(303, status)
+        self.assertEqual(text, json.load(open(self.answer_file()))["text"])
+
+    def test_i6_a_reader_who_cannot_answer_here_gets_no_form_and_no_token(self):
+        before = len(self.server.board.tokens.live)
+        for headers in ({"Host": "demo.example-tailnet.ts.net"}, {"X-Forwarded-For": "100.64.0.9"}, {"Tailscale-User-Login": "demo-user@example.org"}):
+            status, text, _ = self.request("GET", self.base, headers=headers)
+            self.assertEqual(200, status)
+            self.assertNotIn("<form", text)
+            self.assertNotIn('name="t"', text)
+            self.assertIn(i18n.t("ask.remote"), text)
+        self.assertEqual(before, len(self.server.board.tokens.live))
+
+    def test_i6_a_stranger_opening_the_page_many_times_cannot_push_out_the_users_token(self):
+        page = self.page()
+        for _ in range(answers.MAX_TOKENS + 50):
+            self.request("GET", self.base, headers={"Host": "demo.example-tailnet.ts.net"})
+        self.assertEqual(303, self.post({"card": "pick", "option": "teal"}, page=page)[0])
 
 
 class CleanTest(unittest.TestCase):

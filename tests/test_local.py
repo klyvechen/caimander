@@ -64,7 +64,11 @@ class LocalNoTokenTest(unittest.TestCase):
                 self.assertEqual(404, self.get(path, *hosts)[0], hosts)
         forwarded = [("X-Forwarded-Host", "127.0.0.1:%d" % p), ("Forwarded", "host=127.0.0.1:%d" % p)]
         self.assertEqual(404, self.get("/", "evil.example.com", extra=forwarded)[0])
-        self.assertEqual(200, self.get("/", extra=[("X-Forwarded-Host", "evil.example.com")])[0])
+        # a reverse proxy on this machine (Tailscale Serve) passes any Host its reader writes: none of its requests is "local"
+        for header in (("X-Forwarded-Host", "evil.example.com"), ("X-Forwarded-For", "100.64.0.9"), ("Forwarded", "for=100.64.0.9"),
+                       ("Tailscale-User-Login", "demo-user@example.org"), ("Tailscale-Funnel-Request", "?1"), ("tailscale-app-capabilities", "{}")):
+            self.assertEqual(404, self.get("/", extra=[header])[0], header)
+            self.assertEqual(404, self.get("/p/demo", extra=[header])[0], header)
         for path in ("/b/wrong/", "/b/", "/b", "/x"):  # wrong token links are still counted
             self.assertIn(self.get(path)[0], (404, 429), path)
 
