@@ -406,7 +406,9 @@ def master(waiting, blocked, over=None):
 
 def page(title, header, strip, main):
     words = (("open", "page.open"), ("current", "page.current"), ("show", "fold.open"), ("hide", "fold.close"),
-             ("id", "card.id"), ("owner", "card.owner"), ("tokens", "card.tokens"))  # the phone task list labels its lines
+             ("id", "card.id"), ("owner", "card.owner"), ("tokens", "card.tokens"),
+             ("machine", "col.machine"), ("state", "col.state"), ("file", "col.file"),
+             ("updated", "col.updated"))  # the phone task and agent lists label their lines
     labels = ":root{%s}\n" % ";".join('--l-%s:"%s"' % (name, t(key)) for name, key in words)
     return ('<!DOCTYPE html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
@@ -622,7 +624,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         project_info(info), " on" if waiting else "", t("ask.title", n=len(waiting)), asks,
         t("spread.title"), bar, legend,
         t("agents.title"),
-        table("dt", [t("col." + c) for c in ("agent", "machine", "state", "file", "updated")] + ["csf"], rows),
+        table("dt da", [t("col." + c) for c in ("agent", "machine", "state", "file", "updated")] + ["csf"], rows),
         t("week.title"), guard_bar(p.name, budgets.get(p.name), usage, big=True) + chef_bar(p, usage),
         "" if p.name in budgets else '<p class="cr">%s</p>' % t("budget.how"),
         day_bars(p, usage),

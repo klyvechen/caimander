@@ -432,3 +432,19 @@ html:lang(en) .dt thead th{white-space:normal}
   .tl td:nth-child(n+3)::before{color:var(--ink3)}
   .tl td:last-child{text-align:left}
 }
+/* "Agents and status files" on a phone: the same short list. The agent name heads the row; the state keeps its dot. */
+@media (max-width:599px){
+  .da thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .da,.da tbody{display:block}
+  .da tr{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:10px 0;border-bottom:1px solid var(--line2)}
+  .da th,.da td{display:block;padding:0;border:0;background:none;position:static;text-align:left;white-space:normal;min-width:0}
+  .da th[scope=row]{font-weight:600;overflow-wrap:anywhere}
+  .da td{font-size:13px;color:var(--ink2);overflow-wrap:anywhere}
+  .da td::before{color:var(--ink3)}
+  .da td:nth-child(2)::before{content:var(--l-machine) " "}
+  .da td:nth-child(3)::before{content:var(--l-state) " "}
+  .da td:nth-child(4)::before{content:var(--l-file) " "}
+  .da td:nth-child(5)::before{content:var(--l-updated) " "}
+  .da td:nth-child(6)::before{content:"csf "}
+  .da .ag{display:inline-flex}
+}
