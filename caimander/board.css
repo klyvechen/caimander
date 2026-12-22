@@ -417,3 +417,18 @@ html:lang(en) .dt thead th{white-space:normal}
 @media (max-width:899px){
   .pgrid{grid-template-columns:minmax(0,1fr);gap:8px}
 }
+/* "All tasks" on a phone: a scrolled table cut the ID to its tail, so each row becomes a short list item.
+   Line 1 status, line 2 title and description, then ID, owner and tokens, each with its label (--l-* from page()). */
+@media (max-width:599px){
+  .tl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tl,.tl tbody{display:block}
+  .tl tr{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:10px 0;border-bottom:1px solid var(--line2)}
+  .tl th,.tl td{display:block;padding:0;border:0;background:none;position:static;text-align:left;white-space:normal;min-width:0}
+  .tl th[scope=row]{min-width:0;margin:2px 0}
+  .tl td:nth-child(n+3){font-size:13px;color:var(--ink2);overflow-wrap:anywhere}
+  .tl td:nth-child(3)::before{content:var(--l-id) " "}
+  .tl td:nth-child(4)::before{content:var(--l-owner) " "}
+  .tl td:nth-child(5)::before{content:var(--l-tokens) " "}
+  .tl td:nth-child(n+3)::before{color:var(--ink3)}
+  .tl td:last-child{text-align:left}
+}

@@ -405,7 +405,8 @@ def master(waiting, blocked, over=None):
 
 
 def page(title, header, strip, main):
-    words = (("open", "page.open"), ("current", "page.current"), ("show", "fold.open"), ("hide", "fold.close"))
+    words = (("open", "page.open"), ("current", "page.current"), ("show", "fold.open"), ("hide", "fold.close"),
+             ("id", "card.id"), ("owner", "card.owner"), ("tokens", "card.tokens"))  # the phone task list labels its lines
     labels = ":root{%s}\n" % ";".join('--l-%s:"%s"' % (name, t(key)) for name, key in words)
     return ('<!DOCTYPE html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
