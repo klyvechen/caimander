@@ -10,7 +10,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import board, i18n, images, notify, usage
+from . import board, code_version, i18n, images, notify, usage
 from .collect import collect
 from .config import reply_link
 from .guard import limits
@@ -19,6 +19,7 @@ from .spec import NAME, SHOT_NAME
 
 TOKEN_PATH = "~/.config/caimander/token"
 CACHE_SECONDS = 20
+CODE_CHECK = 10  # seconds between two looks at the program files
 LOCAL = ("127.0.0.1", "::1")
 TS_HOST = re.compile(r"[a-z0-9.-]+\.ts\.net(:[0-9]{1,5})?")
 MAX_FAILURES = 20  # per source address within WINDOW seconds
@@ -62,6 +63,7 @@ class Board:
         self.data, self.usage, self.read_at = None, None, 0.0
         self.failures = {}
         self.started, self.notified = time.time(), False
+        self.code, self.code_checked, self.code_changed = code_version.fingerprint(), time.monotonic(), False
 
     def collected(self):
         with self.lock:
@@ -71,6 +73,14 @@ class Board:
                 self.usage = usage.safe_update(self.data, self.config)
                 self.read_at = time.monotonic()
             return self.data, self.with_stall(self.usage)
+
+    def restart_needed(self):
+        """True once the program's files differ from what this board loaded (checked at most every 10 seconds; stays true)."""
+        with self.lock:
+            if not self.code_changed and time.monotonic() - self.code_checked >= CODE_CHECK:
+                self.code_checked = time.monotonic()
+                self.code_changed = code_version.fingerprint() != self.code
+            return self.code_changed
 
     def stall(self, now=None):
         """Seconds the guard's data has stood still (None: it is fine, or the guard is off). Read from the file itself,
@@ -205,12 +215,14 @@ class Board:
             if rest == [""]:
                 data, used = self.collected()
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
-                                               urls=self.shot_urls(data, base), reply=self.reply)
+                                               urls=self.shot_urls(data, base), reply=self.reply,
+                                               restart=self.restart_needed())
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
                                             urls=self.shot_urls(data, base),
-                                            info=self.config.project_info.get(rest[1]), reply=self.reply)
+                                            info=self.config.project_info.get(rest[1]), reply=self.reply,
+                                            restart=self.restart_needed())
                 if body:
                     return 200, body
             if len(rest) == 4 and rest[0] == "s":
