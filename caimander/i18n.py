@@ -212,6 +212,7 @@ EN = {
     "pool.uncounted_budget": "Estimated weekly allowance {budget}",
     "pool.committed": "Project budgets add up to {sum}, {gap} more than this pool",
     "card.ai": "Suggested AI", 
+    "board.restart": "The program has been updated since this board started. Restart the board to use the new version.",
     "guard.stalled": "Guard stopped: its data was last made {age}, so nothing is being limited. Keep caimander running.",
     "guard.notify.stalled": "The guard's data has stopped updating ({minutes} min), so nothing is being limited. "
                             "Keep caimander running.",
@@ -972,6 +973,7 @@ ZH = {
     "pool.uncounted_budget": "估計週額度 {budget}",
     "pool.committed": "各專案配額加起來 {sum}，比這個池多 {gap}",
     "card.ai": "建議用的 AI", 
+    "board.restart": "程式已更新，請重新啟動看板。",
     "guard.stalled": "守門資料停了：最後一次更新是 {age}，目前不會擋任何工作。請讓 caimander 保持執行。",
     "guard.notify.stalled": "守門資料停了（{minutes} 分鐘沒更新），目前不會擋任何工作。請讓 caimander 保持執行。",
     "guard.stalled_off": "守門資料停了：它的時間在未來（這台電腦的時間對嗎？），目前不會擋任何工作。請讓 caimander 保持執行。",

@@ -543,7 +543,10 @@ def master(waiting, blocked, over=None):
 
 
 def page(title, header, strip, main):
-    words = (("open", "page.open"), ("current", "page.current"), ("show", "fold.open"), ("hide", "fold.close"))
+    words = (("open", "page.open"), ("current", "page.current"), ("show", "fold.open"), ("hide", "fold.close"),
+             ("id", "card.id"), ("owner", "card.owner"), ("tokens", "card.tokens"),
+             ("machine", "col.machine"), ("state", "col.state"), ("file", "col.file"),
+             ("updated", "col.updated"))  # the phone task and agent lists label their lines
     labels = ":root{%s}\n" % ";".join('--l-%s:"%s"' % (name, t(key)) for name, key in words)
     return ('<!DOCTYPE html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
@@ -618,12 +621,16 @@ def pool_row(usage):
             '<div class="pgrid">%s</div></div></section>') % (t("pool.title"), t("pool.note"), "".join(cells))
 
 
-def stall_band(usage):
-    """The band above everything when the guard's data has stopped: nothing is being limited meanwhile."""
+def stall_band(usage, restart=False):
+    """The band above everything when the guard's data has stopped (nothing is being limited meanwhile), or when the
+    program's files changed after this board started (restart: what it shows may come from the old code)."""
+    bands = ""
+    if restart:
+        bands += '<div class="stall" role="status"><div class="wrap">%s</div></div>\n' % e(t("board.restart"))
     if not (usage and usage.guard and usage.guard_stale is not None):
-        return ""
+        return bands
     words = t("guard.stalled", age=ago(usage.guard_stale)) if usage.guard_stale >= 0 else t("guard.stalled_off")
-    return '<div class="stall" role="status"><div class="wrap">%s</div></div>\n' % e(words)
+    return bands + '<div class="stall" role="status"><div class="wrap">%s</div></div>\n' % e(words)
 
 
 def problem_strip(data, usage=None):
@@ -648,7 +655,8 @@ def strip(items):
         t("strip.title"), "".join("<span>%s</span>" % e(i) for i in items))
 
 
-def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=no_shots, reply=no_reply, ask=None):
+def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=no_shots, reply=no_reply, ask=None,
+                 restart=False):
     """base is "/b/<token>/" when served; None (static file) leaves out links."""
     all_projects = projects(data.agents)
     now = data.at
@@ -684,7 +692,7 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
             ("na", "state.unknown"))
     footer = '<footer><span>%s</span>%s</footer>' % (t("footer"), "".join(
         '<span class="ag"><i class="%s"></i>%s</span>' % (css, t(key)) for css, key in dots))
-    return page("caimander", header, stall_band(usage) + pool_row(usage) + problem_strip(data, usage),
+    return page("caimander", header, stall_band(usage, restart) + pool_row(usage) + problem_strip(data, usage),
                 '<main class="wrap">%s%s</main>' % ("".join(out), footer))
 
 
@@ -702,7 +710,7 @@ def project_info(info):
 
 
 def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/", urls=no_shots,
-                   info=None, reply=no_reply, ask=None):
+                   info=None, reply=no_reply, ask=None, restart=False):
     """None when no project of that name was read this time (404)."""
     p = next((p for p in projects(data.agents) if p.name == name), None)
     if p is None:
@@ -769,7 +777,7 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         project_info(info), " on" if open_count else "", t("ask.title", n=open_count), asks,
         t("spread.title"), bar, legend,
         t("agents.title"),
-        table("dt", [t("col." + c) for c in ("agent", "machine", "state", "file", "updated")] + ["csf"], rows),
+        table("dt da", [t("col." + c) for c in ("agent", "machine", "state", "file", "updated")] + ["csf"], rows),
         t("week.title"), guard_bar(p.name, budgets.get(p.name), usage, big=True) + chef_bar(p, usage),
         "" if p.name in budgets else '<p class="cr">%s</p>' % t("budget.how"),
         day_bars(p, usage),
@@ -779,4 +787,4 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
               tasks))
     # Without these a machine's missing tokens would look like a real, smaller number.
     notes = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage, p.name)
-    return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, stall_band(usage) + strip(notes), main)
+    return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, stall_band(usage, restart) + strip(notes), main)
