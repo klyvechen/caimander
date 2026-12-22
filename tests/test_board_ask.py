@@ -377,7 +377,10 @@ class AskTest(unittest.TestCase):
             self.assertEqual(200, status)
             self.assertNotIn("<form", text)
             self.assertNotIn('name="t"', text)
-            self.assertIn(i18n.t("ask.remote"), text)
+            self.assertIn(i18n.t("ask.remote", who="demo-dev"), text)
+            self.assertNotIn("Second yes", text)                                           # nothing to press, so no "one more confirmation"
+            self.assertNotIn("Answer here", text)                                           # the small line is the plain one again
+            self.assertIn("Reply to demo-dev", text)
         self.assertEqual(before, len(self.server.board.tokens.live))
 
     def test_i6_a_stranger_opening_the_page_many_times_cannot_push_out_the_users_token(self):

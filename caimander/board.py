@@ -170,7 +170,7 @@ def ask_area(task, ask, project, now):
                 t("ask.lost"), t("ask.lost_how", who=who_), html.escape(t("ask.lost_line", id=task["id"])))
         return '<div class="ak">%s</div>' % out
     if ask.token is None:   # read from somewhere that cannot post (SPEC 13.1): no form, no token, a word on where to answer
-        return '<div class="ak"><p class="ak-h">%s</p></div>' % t("ask.remote")
+        return '<div class="ak"><p class="ak-h">%s</p></div>' % t("ask.remote", who=who_)
     fid = field_id(task, project, ask)
     kept = ask.errors.get((task["agent"], task["id"]), {})
     out = []
@@ -431,11 +431,11 @@ def card(task, spent="—", urls=no_shots, link=None, guard="", ask=None, projec
     small = {"waiting": who(task) if link else t("card.reply_to", who=who(task)), "doing": task["agent"]}.get(status)
     area, css = "", dict(SECTIONS)[status]
     if askable(ask, task):   # the answer is right here: no "Reply to ..."
-        area, link = ask_area(task, ask, project, now), None
+        area = ask_area(task, ask, project, now)
         if answer_of(ask, task):
-            small, css = t("ask.done", who=e(task["agent"])), "ak-d"
-        else:
-            small = "%s%s%s" % (who(task), t("sep.dot"), t("ask.open"))
+            small, css, link = t("ask.done", who=e(task["agent"])), "ak-d", None
+        elif ask.token is not None:   # a reader who cannot answer keeps the card's small line and its reply link
+            small, link = "%s%s%s" % (who(task), t("sep.dot"), t("ask.open")), None
     rows = [(t("card.title"), e(task["title"]))]
     if task["desc"]:
         rows.append((t("card.desc"), e(task["desc"])))
@@ -719,11 +719,11 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         link = reply_to(reply, p.name, task)
         area, css, small = "", "c w dw", None
         if askable(ask, task):   # the answer is right here: no "Reply to ..."
-            area, link = ask_area(task, ask, p.name, now), None
+            area = ask_area(task, ask, p.name, now)
             if answer_of(ask, task):
-                css, small = "c dw ak-d", t("ask.done", who=e(task["agent"]))
-            else:
-                small = t("ask.small_linked", who=e(who(task)), sep=t("sep.dot"), id=e(task["id"]))
+                css, small, link = "c dw ak-d", t("ask.done", who=e(task["agent"])), None
+            elif ask.token is not None:   # a reader who cannot answer keeps the card's small line and its reply link
+                small, link = t("ask.small_linked", who=e(who(task)), sep=t("sep.dot"), id=e(task["id"])), None
         if small is None:
             small = t("ask.small_linked" if link else "ask.small", who=e(who(task)), sep=t("sep.dot"),
                       id=e(task["id"] or "—"))
