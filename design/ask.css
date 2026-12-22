@@ -1,0 +1,55 @@
+/* board-ask: answer a waiting card on the board (design/ask.md). Append to caimander/board.css.
+   The form sits inside a waiting card, on the calling fill: white controls, call-coloured text, a white focus ring. */
+.ak{display:flex;flex-direction:column;gap:10px;margin:10px 0 2px;font-size:14px;font-weight:400;line-height:1.5}
+.cd .ak{margin:0 10px 10px}
+.dw .ak{max-width:46rem}  /* the project page is 1440 wide: keep the box and buttons to a reading width */
+.ak form{display:flex;flex-direction:column;gap:8px;margin:0}
+.ak fieldset{border:0;margin:0;padding:0;min-width:0}
+.ak legend,.ak label{display:block;padding:0;margin:0 0 6px;font-size:13px;font-weight:700;color:#fff}
+.ak-o{display:flex;flex-wrap:wrap;gap:8px}
+.ak button{font:inherit;font-size:14px;font-weight:700;line-height:1.35;min-height:44px;max-width:100%;padding:9px 14px;
+  border:1px solid #fff;border-radius:5px;background:#fff;color:var(--call);text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.ak button:hover{background:var(--call-ink)}
+.ak button:active{background:#ffd0bb}
+.ak button:focus-visible,.ak textarea:focus-visible,.ak-y>summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ak textarea{display:block;width:100%;min-height:5.5em;padding:8px 10px;border:1px solid #fff;border-radius:5px;
+  background:#fff;color:var(--ink);font:inherit;font-size:15px;line-height:1.5;resize:vertical}
+.ak textarea::selection{background:var(--sel);color:#fff}
+.ak-h{margin:0;font-size:13px;color:var(--call-ink)}
+.ak-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.ak-n{font-size:13px;color:var(--call-ink)}
+/* "Other (type it)": always there under the options; a quiet outline until opened */
+.ak-y>summary{list-style:none;display:inline-flex;align-items:center;min-height:44px;padding:9px 14px;border:1px dashed #fff;
+  border-radius:5px;color:#fff;font-weight:700;cursor:pointer}
+.ak-y>summary::-webkit-details-marker{display:none}
+.ak-y[open]>summary{border-style:solid;margin-bottom:8px}
+/* the six kinds: one framed sentence before the controls, no new colour */
+.ak-2{margin:0;padding:8px 10px;border:1px solid var(--call-ink);border-radius:5px;font-size:13px;color:#fff}
+.ak-2 b{display:inline-block;margin-right:6px;padding:0 6px;border-radius:3px;background:#fff;color:var(--call);font-size:12px}
+/* a field the server sent back: white box, red words; the field gets a dark 2px edge */
+.ak-e{margin:0;padding:6px 10px;border-radius:5px;background:#fff;color:var(--bad);font-size:13px;font-weight:700}
+.ak textarea[aria-invalid=true]{border:2px solid var(--disp)}
+/* answered: the user is done, the agent's turn. It leaves the calling fill (One Caller Rule) */
+.c.ak-d{background:var(--panel);border:1px solid var(--line);color:var(--ink);font-weight:400}
+.c.ak-d>b,.c.ak-d .cd>summary{font-weight:700}
+.c.ak-d small{color:var(--teal);font-weight:700}
+.ak-a{margin:0;font-size:14px;color:var(--ink2);overflow-wrap:anywhere}
+.ak-a q{color:var(--ink);font-weight:700}
+.ak-a q::before,.ak-a q::after{content:none}
+.ak-x{margin:0;padding:8px 10px;border-radius:5px;background:var(--warn-bg);color:var(--warn);font-size:13px}
+.ak-x b{display:block;color:var(--warn)}
+.ak-x code{display:block;margin-top:4px;padding:4px 6px;border-radius:3px;background:#fff;color:var(--ink);
+  font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;user-select:all}
+/* the page after a refused answer: one panel, what happened, what to do, the way back */
+.akp{max-width:40em;display:flex;flex-direction:column;gap:8px;padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.akp h2{font-size:18px}
+.akp p{color:var(--ink2)}
+.akp a{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;color:var(--teal);font-weight:700;text-underline-offset:3px}
+.akp a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+@media (max-width:599px){
+  .ak-o{flex-direction:column}
+  .ak-o button,.ak-y>summary,.ak-f button{width:100%}
+  .ak-f{flex-direction:column;align-items:stretch}
+}
+/* an opened waiting card's facts: the .75 opacity left the labels at 4.0:1 on the calling fill; call-ink is 5.7:1 */
+.c.w .cm dt{opacity:1;color:var(--call-ink)}

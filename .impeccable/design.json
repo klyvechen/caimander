@@ -621,7 +621,7 @@
       }
     ],
     "constraints": [
-      "No script, forms, buttons, images or external fonts.",
+      "No script, images or external fonts. The one form is the answer area of a waiting card with an `ask` (design/ask.md): POST to the same origin with a one-time token; CSP adds form-action 'self'.",
       "Links only in two fixed in-site forms built by the program: /b/<token>/ and /b/<token>/p/<project> (project passes the name rule and was read this time, else 404). No external links, no action links, no link built from file data.",
       "Charts only in CSS or inline SVG.",
       "Inline CSS only; must render under Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'.",
@@ -864,7 +864,7 @@
       "Do use only fictional names (acme-web, demo-pm, mac-mini, build-box) in examples and fixtures, and Traditional Chinese for UI strings."
     ],
     "donts": [
-      "Don't add `<script>`, forms, buttons or external fonts; the board is read-only and the user acts elsewhere. The only images are task screenshots served under the private link.",
+      "Don't add `<script>`, buttons or forms other than the answer area of a waiting card that carries an `ask` (design/ask.md), or external fonts; that answer only tells the agent what the user chose. The only images are task screenshots served under the private link.",
       "Don't add links that perform actions, any link whose target is built from file data, or external links anywhere but the detail page's 專案資訊 (from the user's config.json only).",
       "Don't paint an empty waiting section or an idle counter in the calling colour.",
       "Don't use the calling orange for blocked, errors or emphasis; blocked has its own red, problems use amber or plain text.",

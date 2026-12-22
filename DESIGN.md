@@ -571,7 +571,7 @@ The public site wears the board's world turned outward: a full-bleed `shell` ban
 - **Do** use only fictional names (acme-web, demo-pm, mac-mini, build-box) in examples and fixtures, and Traditional Chinese for UI strings.
 
 ### Don't:
-- **Don't** add `<script>`, forms, buttons or external fonts; the board is read-only and the user acts elsewhere. The only images are task screenshots served under the private link.
+- **Don't** add `<script>`, buttons or forms other than the answer area of a waiting card that carries an `ask` (design/ask.md: options as buttons, "Other" and text as a box, the six kinds with a second-yes sentence, answered cards off the calling fill), or external fonts; that answer only tells the agent what the user chose. The only images are task screenshots served under the private link.
 - **Don't** add links that perform actions, any link whose target is built from file data, or external links anywhere but the detail page's 專案資訊 (from the user's config.json only).
 - **Don't** paint an empty waiting section or an idle counter in the calling colour.
 - **Don't** use the calling orange for blocked, errors or emphasis; blocked has its own red, problems use amber or plain text.
