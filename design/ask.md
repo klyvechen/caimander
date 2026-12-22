@@ -106,13 +106,27 @@ The project page, a card with options; `ACTION` and the token come from dev:
 - **The 403 page shows one sentence for every cause.** The page does not say which check failed: telling a forged request which rule it broke helps no one. For a typed answer in 409, use "you wrote" with the first 60 characters.
 - **Dev, CSP:** the board's policy is `default-src 'none'`, and `form-action` does not fall back to `default-src`. Add `form-action 'self'` so the policy says where forms may go. Everything else stays as it is.
 
-## 7. Phone (390 px)
+## 7. Viewed from another machine
+
+A viewer reaches the board through Tailscale Serve or a tunnel when the Host is not 127.0.0.1 or localhost, or when the request carries `X-Forwarded-*` or `Tailscale-*` headers. That viewer sees the waiting cards, but gets no form and no token. In place of the controls, the `.ak` area holds one quiet sentence, `<p class="ak-h">` with no frame and no tag:
+
+- `ask.remote`
+  - zh: 這個畫面只能看，不能回答。要回答，請到執行看板的那台電腦上打開看板，或直接回覆 {who}。
+  - en: This view is read-only. To answer, open the board on the computer it runs on, or reply to {who} directly.
+
+What changes for that viewer:
+
+- **The six kinds' second-yes sentence is left out:** with no buttons on the card, it would read as if there were something to press.
+- **The card's small line goes back to the line of a card without `ask`:** `ask.small` on the project page and `card.reply_to` on the overview, without `ask.open`. When a reply link is configured, `talk.reply` stays.
+- **Answered and not-delivered cards show as usual,** including the line to paste: it can be copied on a phone too.
+
+## 8. Phone (390 px)
 
 - Option buttons, "Other" and "Send answer" each take a full row. Every target is at least 44 px high.
 - A long option label (up to 40 characters) wraps inside its button.
 - The second-yes sentence wraps under its tag.
 
-## 8. Checked
+## 9. Checked
 
 Rendered with `render_ask.py`. Checked in Chrome at 1440 and 390 px, Traditional Chinese and English:
 - the project page, the overview and the error states;
