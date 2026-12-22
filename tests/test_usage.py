@@ -65,6 +65,32 @@ class Case(unittest.TestCase):
                             "content": [{"type": "text", "text": SECRET}]}}
 
 
+class MemoShapeTest(Case):
+    """The board of a serve that ran for days read a doing history another version had written: 'too many values to unpack'
+    made the whole usage part fail ('usage ValueError' on every load). Entries of another shape are dropped, not fatal."""
+    def memo(self, doing):
+        import sqlite3
+        db = sqlite3.connect(os.path.join(self.home, ".cache/caimander/state.db"))
+        (value,) = db.execute("SELECT value FROM memo").fetchone()
+        memo = json.loads(value)
+        memo["doing"] = doing
+        db.execute("UPDATE memo SET value = ?", (json.dumps(memo),))
+        db.commit()
+        db.close()
+
+    def test_a_history_entry_of_another_shape_does_not_stop_the_report(self):
+        self.run_usage(snap("demo-dev", "acme", "t1"))
+        now = NOW.timestamp()
+        for doing in ({"demo-dev": [[now - 90000, ["t1"]]]},                                # older version: no project
+                      {"demo-dev": [[now - 90000, ["t1"], "acme"]]},                         # this version
+                      {"demo-dev": [[now - 90000, ["t1"], "acme", "extra"], [now - 80000, ["t1"], "acme"]]},   # a newer one
+                      {"demo-dev": [None, 7, "x", [1], [now, "t1"], [now, ["t1"], "acme"]]},
+                      {"demo-dev": "text", "other": 5}, [], None):
+            self.memo(doing)
+            data, result = self.run_usage(snap("demo-dev", "acme", "t1"))
+            self.assertIsNotNone(result, doing)
+
+
 class ClaudeTest(Case):
     LOG = ".claude/projects/p/s1.jsonl"
 
