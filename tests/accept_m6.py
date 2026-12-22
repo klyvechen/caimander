@@ -178,7 +178,7 @@ class Server:
         return self.get(self.base + "s/%s/%s/%s" % (agent, tid, name))
 
 
-CSP = "default-src 'none'; style-src 'unsafe-inline'"
+CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
 
 
 def check_headers(headers, what, images_on=True):
