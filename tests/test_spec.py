@@ -233,7 +233,7 @@ class AskTest(unittest.TestCase):
             "no label": {"options": [{"id": "a"}, good[1]]}, "extra key": {"options": [dict(good[0], url="x"), good[1]]},
             "empty label": {"options": [{"id": "a", "label": ""}, good[1]]},
             "long label": {"options": [{"id": "a", "label": "x" * 41}, good[1]]},
-            "label control": {"options": [{"id": "a", "label": "a\u0007b"}, good[1]]},
+            "other id": {"options": [{"id": "other", "label": "x"}, {"id": "b", "label": "B"}]}, "label control": {"options": [{"id": "a", "label": "a\u0007b"}, good[1]]},
             "label invisible": {"options": [{"id": "a", "label": "a\u202eb"}, good[1]]},
             "kind": {"options": good, "kind": "pay"}, "unknown key": {"options": good, "link": "x"},
             "max zero": {"text": {"max": 0}}, "max 501": {"text": {"max": 501}}, "max bool": {"text": {"max": True}},
@@ -270,8 +270,8 @@ class AskTest(unittest.TestCase):
 
     def test_the_spec_names_what_the_board_must_do(self):
         text = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
-        for need in ("### 3.1 The question of a waiting card", "O_EXCL", "`403`", "one-time token", "text-file=", "nothing here stops that",
-                     "this kind needs one more confirmation", "`spend`, `deploy`, `publish`, `delete`, `settings`, `keys`"):
+        for need in ("### 3.1 The question of a waiting card", "`link` fails when the name exists", "`403`", "one-time token", "text-file=", "nothing here stops that",
+                     "Other (type it)", ".untold", "form-action 'self'", "`spend`, `deploy`, `publish`, `delete`, `settings`, `keys`"):
             self.assertIn(need, text, need)
 
 

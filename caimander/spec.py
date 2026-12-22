@@ -1,5 +1,6 @@
 """The only CSF parser (SPEC.md). Error messages never echo file content."""
 import errno
+import hashlib
 import json
 import math
 import os
@@ -294,6 +295,12 @@ def _current(doc, stem):
     return data
 
 
+def ask_hash(ask):
+    """A short fingerprint of a parsed ask: an answer is only an answer to the question it was given to (SPEC 13.1)."""
+    flat = json.dumps({k: ask.get(k) for k in ("kind", "options", "text")}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(flat.encode("utf-8")).hexdigest()[:16]
+
+
 def _ask(value, field):
     """SPEC 3.1: the question a waiting card puts to the user. Texts follow the rules of `title`; nothing is cleaned up."""
     if not isinstance(value, dict):
@@ -313,7 +320,7 @@ def _ask(value, field):
             where = "%s.options[%d]" % (field, i)
             if not isinstance(option, dict) or set(option) != {"id", "label"}:
                 raise _Bad(t("spec.ask_option", field=where))
-            if not isinstance(option["id"], str) or not ASK_ID.fullmatch(option["id"]):
+            if not isinstance(option["id"], str) or not ASK_ID.fullmatch(option["id"]) or option["id"] == "other":   # "other" is the board's own
                 raise _Bad(t("spec.ask_option_id", field=where + ".id"))
             if option["id"] in seen:
                 raise _Bad(t("spec.id_repeat", field=where + ".id"))

@@ -1,0 +1,330 @@
+"""board-ask (SPEC 3.1, 13.1): answering a waiting card on the board. A real server on a free port, a fake herdr."""
+import http.client
+import json
+import os
+import re
+import tempfile
+import threading
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+from urllib.parse import urlencode
+
+from caimander import answers, board, config, i18n, server, spec
+
+NOW = datetime.now(timezone.utc)
+
+
+def card(cid, title, ask=None, status="waiting"):
+    out = {"id": cid, "title": title, "status": status}
+    if ask is not None:
+        out["ask"] = ask
+    return out
+
+
+OPTIONS = {"options": [{"id": "teal", "label": "Teal"}, {"id": "white", "label": "White"}]}
+CARDS = [
+    card("pick", "Which colour?", OPTIONS),
+    card("pay", "Upgrade the runner?", dict(OPTIONS, kind="spend")),
+    card("say", "What should the note say?", {"text": {"max": 20, "hint": "one short line"}}),
+    card("plain", "Plain waiting card"),
+    card("busy", "A doing card with an ask", OPTIONS, status="doing"),
+]
+
+
+class AskTest(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("en")
+        self.addCleanup(i18n.set_lang, "en")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        home = mock.patch.dict(os.environ, HOME=self.tmp.name)
+        home.start()
+        self.addCleanup(home.stop)
+        self.status = os.path.join(self.tmp.name, "status")
+        os.makedirs(self.status)
+        self.write_status(CARDS)
+        self.token = server.load_token(os.path.join(self.tmp.name, "token"))
+        self.server = server.make_server(config.Config("laptop", (self.status,), {}, False), self.token, 0)
+        self.told = []
+        self.delivered = True
+
+        def tell(record, path):
+            self.told.append((record, path, answers.message(record, path)))
+            if not self.delivered:
+                answers.tell(record, path, run=lambda *a, **k: mock.Mock(returncode=1))
+            return self.delivered
+        self.server.board.tell = tell
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.port = self.server.server_port
+        self.base = "/b/%s/" % self.token
+        self.root = os.path.join(self.tmp.name, ".local", "state", "caimander", "answers")
+
+    def write_status(self, cards):
+        with open(os.path.join(self.status, "demo-dev.json"), "w") as f:
+            json.dump({"csf": 0, "agent": "demo-dev", "project": "acme", "updated": datetime.now(timezone.utc).isoformat(),
+                       "tasks": cards}, f)
+        board_ = getattr(self, "server", None)
+        if board_:
+            board_.board.data = None
+
+    def request(self, method, path, body=None, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request(method, path, body, headers or {})
+        response = conn.getresponse()
+        text = response.read().decode()
+        out = (response.status, text, response)
+        conn.close()
+        return out
+
+    def page(self, path=None):
+        status, text, _ = self.request("GET", path or self.base)
+        self.assertEqual(200, status)
+        return text
+
+    def token_of(self, page):
+        return re.search(r'name="t" value="([^"]+)"', page).group(1)
+
+    def post(self, fields, page=None, **headers):
+        """A form post as the page itself would send it; headers override the right ones."""
+        page = page or self.page()
+        body = urlencode(dict({"t": self.token_of(page), "agent": "demo-dev", "page": re.search(r'name="page" value="([^"]*)"', page).group(1)}, **fields))
+        sent = {"Content-Type": "application/x-www-form-urlencoded", "Origin": "http://127.0.0.1:%d" % self.port}
+        sent.update(headers)
+        sent = {k: v for k, v in sent.items() if v is not None}
+        return self.request("POST", self.base + "answer", body, sent)
+
+    def answer_file(self, card_id="pick"):
+        return os.path.join(self.root, "demo-dev", card_id + ".json")
+
+    # ---- what the page shows
+    def test_the_forms_the_counts_and_the_policy(self):
+        text = self.page()
+        self.assertIn('<button type="submit" name="option" value="teal">Teal</button>', text)
+        self.assertIn("Other (type it)", text)
+        self.assertIn('action="%sanswer"' % self.base, text)
+        self.assertIn("Second yes", text)                                       # only the one with a kind
+        self.assertEqual(1, text.count("Second yes"))
+        self.assertIn('maxlength="20"', text)                                    # the text card's limit
+        self.assertIn("one short line", text)
+        self.assertNotIn("Reply to demo-dev", text.split("Plain waiting card")[0].split("Which colour?")[1])
+        self.assertNotIn('value="busy"', text)                                   # only a waiting card reads its ask
+        self.assertIn('<div class="win on"><span>Needs you</span><b>4</b>', text)
+        _, _, response = self.request("GET", self.base)
+        self.assertIn("form-action 'self'", response.getheader("Content-Security-Policy"))
+        project = self.page(self.base + "p/acme")
+        self.assertIn("Your call 4", project)
+        self.assertIn('id="ak-say"', project)                                    # the project page: the plain card id
+        self.assertIn('id="ak-acme-say"', text)                                  # the overview: with the project
+
+    def test_a_static_page_without_a_server_shows_no_form(self):
+        from caimander import collect
+        from caimander.sources.base import AgentSnapshot
+        parsed = spec.parse(json.dumps({"csf": 0, "agent": "demo-dev", "project": "acme", "updated": NOW.isoformat(),
+                                        "tasks": CARDS}).encode(), "demo-dev", NOW).data
+        view = collect.Collected([AgentSnapshot("laptop", "demo-dev", "acme", "working", parsed["tasks"], NOW, directory="/x")], (), 1, NOW)
+        self.assertNotIn("<form", board.render_board(view, {}, None, base=None))
+
+    # ---- answering
+    def test_one_click_files_the_answer_tells_the_agent_and_the_card_reads_answered(self):
+        status, _, response = self.post({"card": "pick", "option": "teal"})
+        self.assertEqual(303, status)
+        self.assertEqual(self.base + "#ak-acme-pick", response.getheader("Location"))
+        record = json.load(open(self.answer_file()))
+        self.assertEqual(("pick", "teal", "board"), (record["card"], record["option"], record["via"]))
+        self.assertEqual((0o600, 0o700), (os.stat(self.answer_file()).st_mode & 0o777,
+                                           os.stat(os.path.dirname(self.answer_file())).st_mode & 0o777))
+        self.assertEqual("〔caimander 看板・使用者回答〕 card=pick option=teal", self.told[0][2])
+        text = self.page()
+        self.assertIn("You chose <q>Teal</q>", text)
+        self.assertIn("Answered; demo-dev is on it", text)
+        self.assertIn("<b>3</b>", text.split("Needs you</span>")[1])             # 4 -> 3: an answered card no longer calls
+
+    def test_the_second_answer_is_refused_and_the_first_stays(self):
+        self.post({"card": "pick", "option": "teal"})
+        before = open(self.answer_file()).read()
+        status, text, _ = self.post({"card": "pick", "option": "white"}, page=self.page(self.base + "p/acme"))
+        self.assertEqual(409, status)
+        self.assertIn("already answered", text)
+        self.assertIn("Teal", text)
+        self.assertEqual(before, open(self.answer_file()).read())
+        self.assertEqual(1, len(self.told))
+
+    def test_a_typed_answer_goes_in_the_file_and_the_message_names_the_file_not_the_text(self):
+        self.assertEqual(303, self.post({"card": "say", "text": "Ship\r\nit \x07now"}, page=self.page(self.base + "p/acme"))[0])
+        record = json.load(open(self.answer_file("say")))
+        self.assertEqual("Ship it now", record["text"])                          # breaks became spaces, controls went
+        message = self.told[-1][2]
+        self.assertIn("text-file=" + self.answer_file("say"), message)
+        self.assertNotIn("Ship", message)
+
+    def test_other_files_option_other_with_the_text(self):
+        status, _, response = self.post({"card": "pick", "option": "other", "text": "Something warmer"},
+                                        page=self.page(self.base + "p/acme"))
+        self.assertEqual((303, self.base + "p/acme#ak-pick"), (status, response.getheader("Location")))
+        record = json.load(open(self.answer_file()))
+        self.assertEqual(("other", "Something warmer"), (record["option"], record["text"]))
+        self.assertIn("option=other text-file=", self.told[0][2])
+        self.assertIn("You wrote <q>Something warmer</q>", self.page(self.base + "p/acme"))
+
+    def test_a_kind_card_says_the_agent_will_ask_again_once_answered(self):
+        self.post({"card": "pay", "option": "teal"})
+        self.assertIn("will still ask you once more", self.page())
+
+    def test_an_answer_not_delivered_shows_the_line_to_paste_and_stays(self):
+        self.delivered = False
+        self.assertEqual(303, self.post({"card": "pick", "option": "teal"})[0])
+        text = self.page()
+        self.assertIn("Saved, not delivered", text)
+        self.assertIn("[caimander board: user answer] card=pick", text)
+        self.assertNotIn(self.root, text)                                         # no path on the page
+        self.assertTrue(os.path.exists(self.answer_file()[:-5] + ".untold"))
+
+    # ---- who may post
+    def test_forged_requests_are_refused_and_write_nothing(self):
+        page = self.page()
+        good = {"card": "pick", "option": "teal"}
+        cases = {
+            "other host": dict(Host="evil.example:%d" % self.port),
+            "host without port": dict(Host="127.0.0.1"),
+            "no origin": dict(Origin=None),
+            "other origin": dict(Origin="http://evil.example"),
+            "origin of another port": dict(Origin="http://127.0.0.1:1"),
+            "origin null": dict(Origin="null"),
+            "json": {"Content-Type": "application/json"},
+            "multipart": {"Content-Type": "multipart/form-data; boundary=x"},
+            "type with charset": {"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"},
+        }
+        for name, headers in cases.items():
+            status, text, _ = self.post(good, page=page, **headers)
+            self.assertEqual(403, status, name)
+            self.assertNotIn("Host", text)                                        # it does not say which rule it broke
+        for name, fields in {"bad token": {"t": "nope"}, "no token": {"t": ""}, "extra field": {"x": "1"}}.items():
+            self.assertEqual(403, self.post(dict(good, **fields), page=page)[0], name)
+        self.assertEqual(403, self.request("POST", self.base + "answer", "t=%s&card=pick" % ("a" * 5000),
+                                           {"Content-Type": "application/x-www-form-urlencoded",
+                                            "Origin": "http://127.0.0.1:%d" % self.port})[0])
+        self.assertEqual(403, self.request("POST", self.base + "answer", "",
+                                           {"Content-Type": "application/x-www-form-urlencoded",
+                                            "Origin": "http://127.0.0.1:%d" % self.port})[0])
+        self.assertFalse(os.path.exists(self.root))
+        self.assertEqual([], self.told)
+        self.assertEqual(303, self.post(good, page=page)[0])                          # and the right one still works
+
+    def test_a_token_serves_one_answer_and_not_a_second_post(self):
+        page = self.page()
+        self.assertEqual(303, self.post({"card": "pick", "option": "teal"}, page=page)[0])
+        self.assertEqual(403, self.post({"card": "say", "text": "hello"}, page=page)[0])        # the same page's token again
+        self.assertFalse(os.path.exists(self.answer_file("say")))
+
+    def test_tokens_expire_and_a_restart_forgets_them(self):
+        clock = [0.0]
+        tokens = answers.Tokens(clock=lambda: clock[0])
+        old, fresh = tokens.make(), tokens.make()
+        clock[0] += answers.TOKEN_LIFE + 1
+        self.assertFalse(tokens.take(old))
+        self.assertFalse(tokens.take(fresh))
+        for _ in range(answers.MAX_TOKENS + 20):
+            tokens.make()
+        self.assertLessEqual(len(tokens.live), answers.MAX_TOKENS)
+        self.assertFalse(answers.Tokens().take(tokens.make()))                      # another server never made it
+
+    def test_a_get_never_writes_and_the_wrong_link_gets_nothing(self):
+        before = os.listdir(self.tmp.name)
+        for path in (self.base + "answer", self.base + "answer?card=pick&option=teal", self.base + "p/acme?option=teal"):
+            self.request("GET", path)
+        self.assertEqual(sorted(before), sorted(os.listdir(self.tmp.name)))
+        self.assertFalse(os.path.exists(self.root))
+        status, _, _ = self.request("POST", "/b/wrong/answer", "t=x", {"Content-Type": "application/x-www-form-urlencoded"})
+        self.assertEqual(404, status)
+
+    # ---- refused fields, gone cards, a failing disk
+    def test_a_refused_field_shows_the_page_again_with_the_text_kept_and_a_fresh_token(self):
+        page = self.page(self.base + "p/acme")
+        long = "x" * 25
+        status, text, _ = self.post({"card": "say", "text": long}, page=page)
+        self.assertEqual(400, status)
+        self.assertIn("That is 25 characters; the limit is 20. Shorten it.", text)
+        self.assertIn(long, text)
+        self.assertIn('aria-invalid="true"', text)
+        self.assertNotEqual(self.token_of(page), self.token_of(text))
+        status, text, _ = self.post({"card": "say", "text": " \r\n "}, page=self.page(self.base + "p/acme"))
+        self.assertEqual((400, True), (status, "Write an answer first." in text))
+        status, text, _ = self.post({"card": "pick", "option": "other", "text": ""}, page=self.page())
+        self.assertEqual(400, status)
+        self.assertRegex(text, r'<details class="ak-y" open>')                      # "Other" comes back open
+        status, text, _ = self.post({"card": "pick", "option": "purple"}, page=self.page())
+        self.assertEqual((400, True), (status, "That option is gone." in text))
+        self.assertFalse(os.path.exists(self.root))
+
+    def test_a_card_that_changed_or_is_gone_is_410_and_nothing_is_filed(self):
+        page = self.page()
+        self.write_status([card("pick", "Which colour?", OPTIONS, status="done")] + CARDS[1:])
+        self.assertEqual(410, self.post({"card": "pick", "option": "teal"}, page=page)[0])
+        self.write_status([card("pick", "Which colour?", {"options": [{"id": "red", "label": "Red"}, {"id": "blue", "label": "Blue"}]})])
+        self.assertEqual(400, self.post({"card": "pick", "option": "teal"}, page=self.page())[0])   # the old option is gone, the card is not
+        status, _, _ = self.post({"card": "pick", "option": "red"}, page=self.page())
+        self.assertEqual(303, status)                                              # the new question takes its own answer
+        self.write_status(CARDS)
+        self.assertEqual(410, self.post({"card": "plain", "option": "x"}, page=self.page())[0])                   # a card without an ask
+        self.assertEqual(410, self.post({"card": "nothere", "option": "x"}, page=self.page())[0])
+        self.assertEqual(410, self.post({"card": "pick", "option": "red", "agent": "ghost"}, page=self.page())[0])
+
+    def test_an_old_answer_to_another_question_does_not_count_and_is_replaced(self):
+        self.post({"card": "pick", "option": "teal"})
+        self.write_status([card("pick", "Which colour, again?", {"options": [{"id": "red", "label": "Red"}, {"id": "blue", "label": "Blue"}]})])
+        text = self.page()
+        self.assertNotIn("You chose", text)                                         # it asks something else now
+        self.assertIn('value="red"', text)
+        self.assertEqual(303, self.post({"card": "pick", "option": "red"}, page=text)[0])
+        self.assertEqual("red", json.load(open(self.answer_file()))["option"])
+
+    def test_a_disk_that_cannot_be_written_is_500_and_the_card_stays_open(self):
+        os.makedirs(os.path.dirname(self.root))
+        with open(self.root, "w") as f:                                             # a file where the folder should be
+            f.write("x")
+        status, text, _ = self.post({"card": "pick", "option": "teal"})
+        self.assertEqual(500, status)
+        self.assertIn("not saved", text)
+        self.assertEqual([], self.told)
+
+    def test_a_card_page_of_a_refusal_has_a_way_back_and_no_agent_text(self):
+        status, text, _ = self.post({"card": "pick", "option": "teal"}, Origin="http://evil.example")
+        self.assertEqual(403, status)
+        self.assertIn('role="alert"', text)
+        self.assertIn('href="%s"' % self.base, text)
+
+
+class CleanTest(unittest.TestCase):
+    def test_text_is_cleaned_trimmed_and_limited(self):
+        self.assertEqual("a b c", answers.clean("a\r\nb\tc\x00‮", 10))
+        for raw, code in (("", "empty"), (" \n\t ", "empty"), ("\x07", "empty"), ("x" * 11, "long"), (None, "empty")):
+            with self.assertRaises(answers.Refused) as caught:
+                answers.clean(raw, 10)
+            self.assertEqual(code, caught.exception.code)
+        self.assertEqual(500, len(answers.clean("y" * 500, 9999)))                   # never more than 500
+        with self.assertRaises(answers.Refused):
+            answers.clean("y" * 501, 9999)
+
+    def test_choose_checks_the_option_against_the_card(self):
+        ask = {"kind": None, "options": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}], "text": None}
+        self.assertEqual(("a", None), answers.choose(ask, "a", None))
+        self.assertEqual(("other", "hi"), answers.choose(ask, "other", "hi"))
+        for option, text in (("c", None), (None, None), ("a", "smuggled")):
+            with self.assertRaises(answers.Refused):
+                answers.choose(ask, option, text)
+        box = {"kind": None, "options": None, "text": {"max": 5, "hint": ""}}
+        self.assertEqual((None, "hello"), answers.choose(box, None, "hello"))
+        with self.assertRaises(answers.Refused):
+            answers.choose(box, "other", "hello")
+
+    def test_both_languages_have_every_word(self):
+        for key in ("ask.pick", "ask.other", "ask.send", "ask.twice", "kind.keys", "ask.403_h", "ask.409_text", "ask.lost_line"):
+            self.assertIn(key, i18n.EN)
+            self.assertIn(key, i18n.ZH)
+
+
+if __name__ == "__main__":
+    unittest.main()
