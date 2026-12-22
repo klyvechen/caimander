@@ -252,6 +252,7 @@ def _update(data, config, cache, path):
         agent_project.update(config.agent_projects)
         row = db.execute("SELECT value FROM memo").fetchone()
         memo = json.loads(row[0]) if row else {"files": {}, "sessions": {}, "doing": {}, "features": {}}
+        _sound_doing(memo)
         today = data.at.astimezone().date()
         oldest = today - timedelta(days=KEEP_DAYS)
         if upgrade:  # read the logs again; what only grows while caimander runs (doing history) stays
@@ -355,6 +356,18 @@ def _totals(db, machine, agent_project, commit_index):
         feature = commits.lookup(commit_index, agent_project.get(agent, by_path), agent, at)
         add(day, agent, by_path, feature, model, numbers)
     return totals
+
+
+def _sound_doing(memo):
+    """The memo outlives the program: a longer-running one (a serve started days ago) or a newer one may have written a
+    history entry of another shape. An entry that is not [time, [card ids], optional project] is dropped, never the whole report."""
+    doing = memo.get("doing")
+    if not isinstance(doing, dict):
+        memo["doing"] = {}
+        return
+    for agent, history in list(doing.items()):
+        doing[agent] = [e for e in history if isinstance(history, list) and isinstance(e, list) and len(e) in (2, 3)
+                        and isinstance(e[0], (int, float)) and isinstance(e[1], list)] if isinstance(history, list) else []
 
 
 def _remember_tasks(state, agents, known, machine, oldest, agent_project):
