@@ -1,0 +1,208 @@
+{
+  "id": "decision-placement",
+  "sample": false,
+  "published": "2026-12-23",
+  "updated": "2026-12-23",
+  "author": "caimander maintainers",
+  "author_url": "https://github.com/klyvechen/caimander",
+  "data_url": "https://github.com/klyvechen/caimander/tree/main/docs/experiments/decision-placement",
+  "title": {
+    "en": "A calculation: should the \"why\" live in the code or beside it?",
+    "zh": "試算：「為什麼這樣寫」該放在程式碼裡，還是分開放？"
+  },
+  "summary": {
+    "en": "Token arithmetic for three ways to give an AI agent the decisions behind the code. No model was run. With 10 decisions per file, full text in the code adds 83% to the context; one warning line with a number adds 9%.",
+    "zh": "用 token 算術比較三種放法，看怎麼把程式碼背後的決策交給 AI agent。沒有實際跑任何模型。每檔 10 條決策時，全文寫在程式碼裡讓上下文多 83%；一行警告加編號只多 9%。"
+  },
+  "question": {
+    "en": "What does each placement of decision notes (ADRs) cost in tokens? Whether an agent then obeys the note is a separate question, not answered here.",
+    "zh": "決策紀錄（ADR）放在不同位置，各要多花多少 token？agent 看到之後會不會照做，是另一個問題，這裡沒有回答。"
+  },
+  "task": {
+    "en": "An imagined coding task of 40 steps: the agent reads 10 files, then edits 3 of them. Each edited file has one decision that matters for the change.",
+    "zh": "一個假想的 40 步寫程式任務：agent 先讀 10 個檔案，再改其中 3 個。每個要改的檔案，有一條和這次修改有關的決策。"
+  },
+  "measures": {
+    "en": "Extra tokens compared with the same task without any notes: in the context at the end, and sent over the whole task (everything already read is sent again on each later step; prompt caching is not counted).",
+    "zh": "和完全沒有註解的同一個任務相比，多出的 token：任務結束時的上下文，以及整個任務送出的總量（讀過的內容，後面每一步都會再送一次；沒有計入提示快取）。"
+  },
+  "fixed": {
+    "en": "The files, the steps and the texts of the decisions. Only the place of the text changes.",
+    "zh": "檔案、步驟和決策內容都一樣，只換放的位置。"
+  },
+  "stages": [
+    {
+      "en": "Case 1: 3 decisions per file",
+      "zh": "情況 1：每檔 3 條決策"
+    },
+    {
+      "en": "Case 2: 10 decisions per file",
+      "zh": "情況 2：每檔 10 條決策"
+    }
+  ],
+  "groups": [
+    {
+      "key": "A",
+      "agents": 0,
+      "model": {
+        "en": "None (arithmetic)",
+        "zh": "無（純計算）"
+      },
+      "model_short": {
+        "en": "in the code",
+        "zh": "寫在程式碼裡"
+      },
+      "roles": {
+        "en": "Full text of every decision in the code",
+        "zh": "每條決策的全文都寫在程式碼裡"
+      },
+      "code_url": "https://github.com/klyvechen/caimander/tree/main/docs/experiments/decision-placement"
+    },
+    {
+      "key": "B",
+      "agents": 0,
+      "model": {
+        "en": "None (arithmetic)",
+        "zh": "無（純計算）"
+      },
+      "model_short": {
+        "en": "apart",
+        "zh": "完全分開"
+      },
+      "roles": {
+        "en": "Kept apart; nothing in the code points to it",
+        "zh": "完全分開放，程式碼裡沒有任何提示"
+      },
+      "code_url": "https://github.com/klyvechen/caimander/tree/main/docs/experiments/decision-placement"
+    },
+    {
+      "key": "C",
+      "agents": 0,
+      "model": {
+        "en": "None (arithmetic)",
+        "zh": "無（純計算）"
+      },
+      "model_short": {
+        "en": "line + number",
+        "zh": "一行加編號"
+      },
+      "roles": {
+        "en": "One warning line and a number in the code; full text outside",
+        "zh": "程式碼裡一行警告加編號，全文放外面"
+      },
+      "code_url": "https://github.com/klyvechen/caimander/tree/main/docs/experiments/decision-placement"
+    }
+  ],
+  "caveat": {
+    "en": "Calculated from assumed numbers; no model was run.",
+    "zh": "由假設數字算出，沒有實際跑模型。"
+  },
+  "metrics": [
+    {
+      "key": "context",
+      "unit": "%",
+      "title": {
+        "en": "Extra context at the end of the task",
+        "zh": "任務結束時多出的上下文"
+      },
+      "runs": {
+        "A": [
+          [
+            25.0
+          ],
+          [
+            83.3
+          ]
+        ],
+        "B": [
+          [
+            1.9
+          ],
+          [
+            1.9
+          ]
+        ],
+        "C": [
+          [
+            4.5
+          ],
+          [
+            9.2
+          ]
+        ]
+      },
+      "note": {
+        "en": "Assumed: 10 files read, 3 edited, 3,000 tokens of code per file, 250 per full decision, 20 per warning line; B searches 30% of the time, C opens the full text 85% of the time. Source: simulate.py.",
+        "zh": "假設：讀 10 個檔案、改 3 個，每檔程式碼 3,000 token，決策全文 250，一行警告 20；B 有 30% 會去查，C 有 85% 會打開全文。來源：simulate.py。"
+      }
+    },
+    {
+      "key": "sent",
+      "unit": "%",
+      "title": {
+        "en": "Extra tokens sent over the whole task",
+        "zh": "整個任務多送出的 token"
+      },
+      "runs": {
+        "A": [
+          [
+            25.0
+          ],
+          [
+            83.3
+          ]
+        ],
+        "B": [
+          [
+            0.8
+          ],
+          [
+            0.8
+          ]
+        ],
+        "C": [
+          [
+            3.1
+          ],
+          [
+            7.7
+          ]
+        ]
+      },
+      "note": {
+        "en": "Assumed: 10 files read, 3 edited, 3,000 tokens of code per file, 250 per full decision, 20 per warning line; B searches 30% of the time, C opens the full text 85% of the time. Source: simulate.py.",
+        "zh": "假設：讀 10 個檔案、改 3 個，每檔程式碼 3,000 token，決策全文 250，一行警告 20；B 有 30% 會去查，C 有 85% 會打開全文。來源：simulate.py。"
+      }
+    }
+  ],
+  "findings": {
+    "en": [
+      "Full text in the code grows with every file read, also the files nobody edits: +25% context with 3 decisions per file, +83% with 10.",
+      "One warning line with a number stays small: +4.5% and +9.2%. The warning is still in front of the agent when it reads the line.",
+      "Fully apart is the cheapest (+1.9%), but only because we assumed the agent looks 30% of the time. If it always looks, the cost is +6.5%. The price of not looking, a broken rule, is not in these numbers.",
+      "A fourth way, not in the charts: a tool puts all decisions of a file into the context just before the edit. It costs +8.0% and +25.5%; sending only the decision that matters would cost less.",
+      "Our reading: use one line and a number by default, and add the tool for risky files (payment, login, database)."
+    ],
+    "zh": [
+      "全文寫在程式碼裡，讀幾個檔案就付幾次，沒要改的檔案也算：每檔 3 條時上下文多 25%，10 條時多 83%。",
+      "一行警告加編號一直很小：多 4.5% 和 9.2%。agent 讀到那一行時，警告仍然在眼前。",
+      "完全分開最省（多 1.9%），但那是因為我們假設 agent 只有 30% 會去查。如果每次都查，是多 6.5%。沒去查而違反規則的代價，不在這些數字裡。",
+      "第四種放法沒畫在圖上：由工具在改檔之前，把該檔的決策全部送進上下文。多 8.0% 和 25.5%；只送相關的那一條會更省。",
+      "我們的解讀：平常用一行警告加編號，高風險的檔案（付款、登入、資料庫）再加上工具自動送上。"
+    ]
+  },
+  "limits": {
+    "en": [
+      "This is arithmetic, not an experiment. The \"small sample\" notes on this page come from the shared article template; here there are no runs at all, and the single dot on each bar is the calculated value.",
+      "How often an agent looks up or follows a note (30%, 85%) is our guess. It needs a real test.",
+      "File size, note length and the number of steps are round numbers. Other projects will get other percentages; change the constants in simulate.py.",
+      "Next: a test project with 10 traps (code that looks worth optimising but must not change), run several times per placement, counting how many traps are hit."
+    ],
+    "zh": [
+      "這是算術，不是實驗。頁面上「樣本很小」的提醒來自共用的文章模板；這裡根本沒有跑任何一次，每根長條上的點就是算出來的值。",
+      "agent 多常去查、多常打開全文（30%、85%）是我們猜的，需要實測。",
+      "檔案大小、註解長度和步數都是取整數，換一個專案比例就不同；可以改 simulate.py 裡的常數重算。",
+      "下一步：做一個埋了 10 個陷阱的測試專案（看起來該優化、其實不能動的程式碼），每種放法各跑幾次，數踩中幾個。"
+    ]
+  }
+}
