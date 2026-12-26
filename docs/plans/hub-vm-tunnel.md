@@ -52,6 +52,15 @@ Docker and libvirt both write firewall rules, and each can undo the other's. So:
   snapshot is never loaded back: containers are rebuilt at every release with new addresses and rules, and the snapshot would put the old ones
   over the current ones. The change is made between two release batches, after the product manager of the services on the host and the CI/CD
   role agreed, and the undo is tried once on a quiet moment first.
+- **Installing libvirt is a step of its own.** It adds packages and services, its own firewall chains or tables, and (once a network runs) `ip_forward`,
+  a bridge and a dnsmasq; `host-guard.sh undo` does not take any of that back. The state of the host is written down before and after
+  (`deploy/hub/host-snapshot.sh`: bridges, the `ip_forward` and `br_netfilter` settings, nft and iptables rules, listening ports, containers) and
+  compared; libvirt's `default` network is never started and never set to autostart. Only the hub's own network is used.
+- **The guard is undone by itself unless confirmed.** `host-guard.sh apply` first schedules an undo with systemd (10 minutes; it runs also when the
+  SSH session drops) and loads nothing if that fails; `host-guard.sh confirm` cancels it. `hub-host-guard.service` is enabled only after `confirm`.
+- **Stop, undo and report** when an existing service's health check fails, the remote connection has dropped, or a reboot or the BIOS would be needed.
+  Nothing is forced from anywhere but on site. The line-by-line commands are in `docs/runbook/vm-build-steps.zh-TW.md` (Chinese); the tailnet's tags
+  and rules, done by the user, are in `docs/runbook/tailnet-acl.zh-TW.md`.
 - **After every step of 1 to 3, the existing services' health is checked** (their own health checks, and a look at what is listening); a step that
   makes any of them unhealthy is undone with `host-guard.sh undo` before the next step starts.
 
@@ -80,14 +89,33 @@ home resolver, and a lookup of a neighbour's name, fail.
 1. **Gates.** Steps 0 to 3 start only when the owner says the existing host may be worked on. Step 4 waits for the purchase of `caimander.com`.
    Opening to the public waits for step 7 and drills DR1 to DR5 to pass.
 2. **Who operates, and when.** The host is operated by the CI/CD role. The windows are agreed between the product manager of the service whose release
-   batches run on the host and the owner. **Suggested: weekdays 03:00 to 05:00**, which avoids the batches at 00:00, 08:00 and 16:00. A reboot outside
-   the window is reported to that product manager. A graphics-driver upgrade that needs a reboot is **scheduled in the same window**, never on its own.
+   batches run on the host and the owner. **Weekdays 01:00 to 03:00, finished by 02:45**, to stay clear of the host's daily backup, clean-up and
+   off-machine backup. The guard is applied by 02:30 at the latest, so that its automatic undo falls before 02:45. A reboot outside the window is
+   reported to that product manager. A graphics-driver upgrade that needs a reboot is **scheduled in the same window**, never on its own.
+   **Before anything on the host is touched (installing libvirt counts):** the user is present; the second remote path to the host has been tried that
+   day and works; the day's earlier release batch has finished; the existing services have been backed up by hand once and the backup is there; a
+   pending reboot or a driver version mismatch has been dealt with, or the user has accepted it in so many words.
 3. **The off-machine record and the backup.** Cloud object storage (Cloudflare R2 or Backblaze B2), with a key that can **only add**, and **object lock
    turned on** so an object cannot be deleted or overwritten until its retention ends. The **read and restore key is held only by the owner**, in the
    owner's password manager, never on the hub's VM. **The cost needs the owner's agreement.** If the owner does not agree, the fallback is
    the owner's second machine as the record target plus an **offline backup**.
 4. **VM technology.** KVM with libvirt (qemu). The VM is set to start with the host (`virsh autostart`). Before step 1, `kvm-ok` (or the equivalent)
    must say the host can run KVM, and the result is written in the checklist.
+
+**Order, decided after a read-only look at the host (nothing on the host is touched before its turn):** the user is at the machine → in the BIOS,
+hardware virtualisation is turned on and power-on after a power loss is set → reboot, and check the existing services and the graphics card →
+try the second remote path → in a window of weekdays 01:00 to 03:00, install libvirt and build the VM.
+
+**Conditions on the build:**
+- **Gate:** hardware virtualisation is on (`/dev/kvm` exists). If not, stop.
+- The VM has 2 cores **and a lower CPU weight than the existing services** (set on the slice the VMs live in as well as on the VM, and read back from the
+  cgroup files to show it is in force). Its memory is a fixed 2 GB, not overcommitted; the build does not start when the host's available memory is
+  under a threshold the operator fills in.
+- Around the libvirt installation, note whether `br_netfilter` is loaded, the FORWARD policy and `ip_forward`. If `br_netfilter` became loaded, stop and find
+  out why (bridged traffic would pass iptables and could touch the containers).
+- Simulate the installation first and list what is new, upgraded and removed. A removal, or a change to the graphics driver, the container engine or the
+  kernel, stops it. Base system packages may be upgraded with it: name resolution may drop briefly and the boot image may be rebuilt, so both are checked
+  before and after, and a rebuilt boot image is checked to be complete before any reboot is considered.
 
 ## 7. Cost and effort
 
@@ -100,7 +128,8 @@ gate that has **not** been run yet.
 
 Every step is undone by itself: stop and delete the VM (its disk holds the only copy of the database, so the latest backup is checked first), delete
 the Tunnel and its DNS record, remove the host firewall rules with `host-guard.sh undo` (section 3). Nothing on the host's other services was changed,
-so nothing there needs undoing.
+so nothing there needs undoing. The libvirt installation is taken back item by item (`docs/runbook/vm-build-steps.zh-TW.md`, step 1); a saved
+rule set is never loaded back.
 
 ## 9. Still the owner's to decide
 

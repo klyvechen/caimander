@@ -224,4 +224,4 @@ uptime alert; stop the whole VM and see the outside probe's alert). SSH listens 
 after a reboot); the admin interface is on the tailnet only and the access rules allow only the owner's devices to reach the VM, only on port 22 and the
 admin name. The VM starts no connection to a tailnet node, a private range or the host (checked from inside with `hub_service.ops.unreachable`: only a
 dropped packet counts as cut off). The proxy adds `Strict-Transport-Security` and `python3 -m hub_service.ops check` reads it from the deployed address.
-The host's own firewall changes are made with `deploy/hub/host-guard.sh`, between two release batches (`docs/plans/hub-vm-tunnel.md` section 3).
+The host's own firewall changes are made with `deploy/hub/host-guard.sh` (`apply`, then `confirm`; unconfirmed it undoes itself), between two release batches (`docs/plans/hub-vm-tunnel.md` section 3).

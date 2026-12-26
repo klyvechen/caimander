@@ -1005,10 +1005,23 @@ class DeployFilesTest(unittest.TestCase):
         self.assertRegex(rules, r"(?m)^\s*iifname \$vm_if drop\s*(#.*)?$")                   # the host's own addresses and libvirt's resolver
         # the undo deletes our table; nothing in the script loads a saved whole-system file back
         self.assertIn("nft delete table inet hub_vm_guard", script)
-        for word in ("iptables-restore", "nft flush", "nft -f /var", "restore"):
-            self.assertNotIn(word, script.split("undo)")[1].split(";;")[0] + script.split("apply)")[1].split(";;")[0], word)
+        for word in ("iptables-restore", "nft flush", 'nft -f "$backups', "restore"):
+            self.assertNotIn(word, script, word)
         self.assertIn("nft -c -f", script)                                                  # the file is checked before it is loaded
         self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(HUB, "host-guard.sh")]).returncode)
+
+    def test_the_snapshot_only_reads_and_does_not_overwrite(self):
+        script = os.path.join(HUB, "host-snapshot.sh")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "before")
+            done = subprocess.run(["sh", script, out], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual(0, done.returncode, done.stderr)
+            for name in ("links", "sysctl", "nft", "iptables", "listening", "containers", "libvirt-networks"):
+                self.assertTrue(os.path.exists(os.path.join(out, name)), name)
+            self.assertEqual(1, subprocess.run(["sh", script, out], stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode)
+        code = re.sub(r"(?m)^\s*#.*", "", read("hub", "host-snapshot.sh"))
+        for word in ("nft -f", "delete", "sysctl -w", "iptables -", "restore"):
+            self.assertNotIn(word, code, word)
 
     def test_the_guard_comes_back_after_a_host_reboot_before_the_vm_and_not_through_the_hosts_own_nftables_service(self):
         unit = read("hub", "hub-host-guard.service")

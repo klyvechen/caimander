@@ -16,7 +16,7 @@ by itself and nothing is public until the launch checklist is complete (plan rul
 | `00-hub.conf`, `ssh-after-tailnet.conf` | SSH on the tailnet address only, keys only, no agent forwarding; the first starts with `00` because sshd uses the first value it reads; the second makes sshd wait for the tailnet address at boot |
 | `nftables-vm.conf` | **only for the VM**: nothing in, out only to the listed services (resolver, time, mirror, Tailscale, Cloudflare, GitHub, record and backup, heartbeat), no private range, host or tailnet node; replaces only its own table |
 | `hub-host-guard.service`, `resolv.conf.example` | the host unit that loads the guard table at boot, before libvirt starts the VM (not through the host's `nftables.service`); the VM's resolver file |
-| `nftables-host.nft`, `host-guard.sh`, `libvirt-network.xml` | **only for the host**: its own table that names the VM's bridge in every rule and flushes nothing; `host-guard.sh undo` deletes that table; the libvirt network without a resolver of its own |
+| `nftables-host.nft`, `host-guard.sh`, `libvirt-network.xml` | **only for the host**: its own table that names the VM's bridge in every rule and flushes nothing; `host-guard.sh apply` schedules its own undo and `confirm` keeps the guard; `host-snapshot.sh` records the host before and after installing libvirt; `host-guard.sh undo` deletes that table; the libvirt network without a resolver of its own |
 | `cloudflared.yml` | the Tunnel of this hub alone |
 
 The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
