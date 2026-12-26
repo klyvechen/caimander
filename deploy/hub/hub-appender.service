@@ -9,6 +9,8 @@ EnvironmentFile=/etc/hub/appender.env
 RuntimeDirectory=hub-appender
 RuntimeDirectoryMode=0750
 UMask=0117
+# the program: a copy of the repository that root owns (deploy/hub/README.md)
+WorkingDirectory=/opt/hub
 ExecStart=/usr/bin/python3 -m hub_service.appender
 # the record file: group hub-ship, mode 0640 (so the shipper can read it), then the append-only flag once: chattr +a /var/lib/hub-appender/record.log
 # (launch checklist). This program has no network on purpose; hub-ship.service is the one that sends the record out.

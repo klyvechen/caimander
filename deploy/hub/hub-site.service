@@ -14,7 +14,7 @@ Group=hub-site
 EnvironmentFile=/etc/hub/site.env
 StateDirectory=hub-site
 UMask=0022
-Environment=HOME=/nonexistent PYTHONNOUSERSITE=1
+Environment=HOME=/nonexistent PYTHONNOUSERSITE=1 HUB_SITE_UNIT=1
 ExecStart=/usr/local/bin/hub-site update
 TimeoutStartSec=20min
 ProtectSystem=strict

@@ -10,6 +10,8 @@ RuntimeDirectory=hub-record-check
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=no
 PrivateTmp=true
+# the program: a copy of the repository that root owns (deploy/hub/README.md)
+WorkingDirectory=/opt/hub
 ExecStart=/usr/local/bin/hub-record-check.sh
 ProtectSystem=strict
 NoNewPrivileges=true

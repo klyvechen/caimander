@@ -14,6 +14,6 @@
 8. **Settings → Pages**：**確認它是關的**（開著就關掉）。以前設過 `HUB_PAGES` 變數的話刪掉。
 9. 讓 `main` 不能被改寫或刪除：**Settings → Rules → Rulesets → New ruleset → New branch ruleset**。名稱隨意（例如 `main`），**Enforcement status** 選 `Active`；**Target branches → Add target → Include default branch**；規則只勾 **Restrict deletions** 和 **Block force pushes**（通常預設就勾著），**不要勾 Require a pull request**（只有一個人時會把自己擋住）；按 **Create**。
    選錯了：同一頁點進那個 ruleset，改勾選後按 **Save changes**；或在頁面右上的選單刪掉它再重建。
-10. 開私下回報漏洞：**Settings → Advanced Security**（或 **Code security**）→ **Private vulnerability reporting** → **Enable**。再到 **Security** 分頁確認 `SECURITY.md` 看得到。
+10. 開私下回報漏洞：**Settings → Advanced Security**（或 **Code security**）→ **Private vulnerability reporting** → **Enable**。再到 **Security** 分頁確認 `SECURITY.md` 看得到。用**沒登入的瀏覽器或另一個帳號**打開 Security 分頁，要看得到「Report a vulnerability」按鈕。
 
 之後合併 pull request 前，「Files changed」裡有 `.github/` 的要特別看：那個 pull request 可以改掉檢查它的 workflow。

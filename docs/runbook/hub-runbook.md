@@ -17,6 +17,9 @@ written), `docs/plans/hub-vm-tunnel.md` (the host).
 | worker | `python3 -m hub_service.worker` | `hub-worker` | nothing |
 | shipper | `python3 -m hub_service.ops ship` (a timer, every minute) | `hub-ship` | nothing; the only one that sends the record out. It reads the record file (group `hub-ship`, mode 0640) and writes only its own state file |
 
+**Where the program lives**: `/opt/hub`, a copy of the repository that root owns (how to update it: `deploy/hub/README.md`; not tested on a host). The
+commands of this runbook that say `python3 -m hub_service...` are run from there.
+
 **Start order**: appender first, then web and admin, **the worker last**. Stop in the reverse order. After any loss of the database the worker
 starts only after step 8 of section 7. The settings are read when a worker starts: a wrong setting fails the unit at once.
 

@@ -79,6 +79,12 @@ def _load(state, name, empty):
         return empty
 
 
+def _names(state, name):
+    """history and held: a list of commit ids; anything else that lies there counts as none."""
+    value = _load(state, name, [])
+    return [s for s in value if isinstance(s, str)] if isinstance(value, list) else []
+
+
 def _save(state, name, value):
     path = os.path.join(state, name)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -103,7 +109,8 @@ def _switch(root, sha):
 
 
 def _check(folder):
-    """No link anywhere (the web server would follow it to any file it can read), the two pages every site has, and not too big."""
+    """No link, the two pages every site has, not too big. This catches the accidents of an honest build; a malicious one runs as this
+    same user and can change the files afterwards, and what stops it from reaching further is nginx's setting (checklist E11)."""
     if os.path.islink(folder) or not all(os.path.isfile(os.path.join(folder, name)) for name in ("index.html", "404.html")):
         raise UpdateError("build_failed")
     size = 0
@@ -122,6 +129,10 @@ def _remove_leftovers(releases):
     for name in os.listdir(releases):
         if name.startswith("."):
             path = os.path.join(releases, name)
+            if os.path.islink(path) or not os.path.isdir(path):
+                os.remove(path)
+                continue
+            os.chmod(path, 0o755)
             for where, folders, _ in os.walk(path):
                 for folder in folders:
                     if not os.path.islink(os.path.join(where, folder)):
@@ -170,7 +181,7 @@ def update(root, state, source, repo, base, get=fetch_json):
     try:
         work = tempfile.mkdtemp(prefix="hub-site-")
         sha = latest(work, source)
-        if sha in _load(state, "held", []):
+        if sha in _names(state, "held"):
             return "held"
         if current(root) == sha:
             return "same"
@@ -180,7 +191,7 @@ def update(root, state, source, repo, base, get=fetch_json):
         if said != "passed":
             return {"failed": "ci_failed", "none": "ci_no_run", "unknown": "ci_unknown"}[said]
         build(work, root, sha, repo, base)
-        history = [s for s in _load(state, "history", []) if s != sha] + [sha]
+        history = [s for s in _names(state, "history") if s != sha] + [sha]
         # written down before the switch: stopped in between, a rollback still holds this commit and lands on the one that is shown
         _save(state, "history", history[-KEEP:])
         _switch(root, sha)
@@ -215,11 +226,11 @@ def behind(state, said, now):
 
 def rollback(root, state):
     """Back one release. The commit left behind is held: the timer does not put it back; a newer commit of main goes out as usual."""
-    history = _load(state, "history", [])
+    history = _names(state, "history")
     if len(history) < 2 or not os.path.isdir(os.path.join(root, "releases", history[-2])):
         raise UpdateError("nothing_to_go_back_to")
     bad = history.pop()
-    _save(state, "held", _load(state, "held", []) + [bad])
+    _save(state, "held", _names(state, "held") + [bad])
     _switch(root, history[-1])
     _save(state, "history", history)
     return history[-1]
