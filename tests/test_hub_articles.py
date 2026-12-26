@@ -1,5 +1,6 @@
 """Hub articles: articles/<id>/article.json to pages, list pages, sitemap and JSON-LD; fields are escaped or refused."""
 import copy
+import importlib.util
 import json
 import os
 import re
@@ -333,3 +334,57 @@ class RefusedTest(Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CalculationTest(Case):
+    def real(self):
+        with open(os.path.join(ROOT, "articles", "decision-placement", "article.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_a_calculation_says_so_and_shows_no_runs(self):
+        out = self.build(self.real())
+        for rel, said, never in (("articles/decision-placement/index.html", "A calculation, not an experiment.", "Small sample"),
+                                 ("zh/articles/decision-placement/index.html", "這是試算，不是實驗：", "樣本很小")):
+            page = self.page(out, rel)
+            self.assertEqual(2, page.count(said), rel)
+            self.assertNotIn(never, page, rel)
+            self.assertNotRegex(page, r"\bn ?[=＝] ?\d", rel)
+            for word in ('class="run', 'id="corrections"', "#corrections", "Hidden tests", "0 agents", "0 個 agent"):
+                self.assertNotIn(word, page, (rel, word))
+        listed = self.page(out, "articles/index.html")
+        self.assertIn('<span class="tag-sample">Calculation</span>', listed)
+        self.assertIn('<span class="tag-sample">試算</span>', self.page(out, "zh/articles/index.html"))
+        self.assertIn("calculation, not an experiment", self.page(out, "articles/decision-placement/index.md"))
+
+    def test_an_article_without_a_kind_is_still_an_experiment_and_a_wrong_kind_is_refused(self):
+        page = self.page(self.build(sample()), "articles/%s/index.html" % sample()["id"])
+        self.assertIn("Small sample", page)
+        self.assertIn('class="run', page)
+        for change in ({"kind": "guess"}, {"kind": "calculation", "pilot_runs": 1}):
+            with self.assertRaises(site.BuildError):
+                self.build(dict(self.real(), **change))
+
+    def test_every_number_of_the_calculation_is_what_the_script_gives(self):
+        spec = importlib.util.spec_from_file_location("simulate", os.path.join(ROOT, "docs", "experiments", "decision-placement", "simulate.py"))
+        simulate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(simulate)
+        data, placements = self.real(), {"A": "inline", "B": "separate", "C": "pointer"}
+        metrics = {m["key"]: m["runs"] for m in data["metrics"]}
+        for group, placement in placements.items():
+            for stage, decisions in enumerate((3, 10)):
+                context, sent = simulate.percent(placement, decisions)
+                self.assertEqual(([context], [sent]), (metrics["context"][group][stage], metrics["sent"][group][stage]), (group, decisions))
+        known = {v for n in (3, 10) for p in ("inline", "separate", "pointer", "injected") for v in simulate.percent(p, n)}
+        known |= {simulate.percent("separate", 10, look=1)[0], simulate.percent("pointer", 10, follow=1)[0]}
+        known |= {simulate.LOOK * 100, simulate.FOLLOW * 100}
+        known |= {round(v) for v in known}                                   # the summary rounds 83.3 and 9.2
+        texts = [t for field in ("summary",) for t in data[field].values()]
+        texts += [x for field in ("findings", "limits") for lines in data[field].values() for x in lines]
+        texts += [m["note"][key] for m in data["metrics"] for key in ("en", "zh")]
+        for text in texts:
+            for number in re.findall(r"(\d+(?:\.\d+)?)%", text):
+                self.assertIn(float(number), known, (number, text))
+        for placement_text in (self.real()["findings"]["en"], self.real()["findings"]["zh"]):
+            joined = " ".join(placement_text)
+            for n in (3, 10):
+                self.assertIn("+%s%%" % simulate.percent("injected", n)[1], joined)

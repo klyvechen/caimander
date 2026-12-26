@@ -77,6 +77,8 @@ def article_md(d, key, lang, prefix, base):
     lines = ["# " + _plain(d["title"], key), "", _plain(d["summary"], key), ""]
     if d["sample"]:
         lines += [_t(lang, "sample_note"), ""]
+    if d.get("kind") == "calculation":
+        lines += [_t(lang, "calc_note"), ""]
     lines += ["## " + _t(lang, "question"), _plain(d["question"], key), "", "## " + _t(lang, "task"), _plain(d["task"], key), "",
               "## " + _t(lang, "limits")] + ["- " + x for x in d.get("limits", {}).get(key, [])]
     lines += ["", "%s: %s" % (_t(lang, "page"), _url(base, prefix, "articles/%s/" % d["id"])),
@@ -115,6 +117,8 @@ def llms_full(key, lang, prefix, base, workflows, articles, faq):
             out += ["", "### " + _plain(a["title"], key), _plain(a["summary"], key)]
             if a["sample"]:
                 out += [_t(lang, "sample_note")]
+            if a.get("kind") == "calculation":
+                out += [_t(lang, "calc_note")]
             out += ["%s: %s" % (_t(lang, "page"), _url(base, prefix, "articles/%s/" % a["id"]))]
     if workflows:
         out += ["", "## " + _t(lang, "workflow_pages"), _t(lang, "workflow_note")]
