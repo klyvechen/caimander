@@ -4,6 +4,9 @@
 tunnel: <tunnel id>
 credentials-file: /etc/cloudflared/<tunnel id>.json
 ingress:
-  - hostname: hub.example.org
+  - hostname: caimander.com            # the static site
     service: http://127.0.0.1:8080
+  # the app: these two lines stay commented out until it is opened to the public
+  # - hostname: app.caimander.com
+  #   service: http://127.0.0.1:8080
   - service: http_status:404

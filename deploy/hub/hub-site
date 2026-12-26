@@ -1,0 +1,5 @@
+#!/bin/sh
+# /usr/local/bin/hub-site: the static site's updater, run from the installed copy of the repository whatever folder the caller is in.
+# /opt/hub belongs to root: hub-site cannot write the code it starts from.
+#   sudo -u hub-site /usr/local/bin/hub-site update|rollback
+cd "${HUB_CODE:-/opt/hub}" && exec /usr/bin/python3 -m hub_service.site_update "$@"

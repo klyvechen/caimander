@@ -505,7 +505,8 @@ class NoOutgoingTest(RolesBase):
                     hits = [m.group(0).strip() for m in pattern.finditer(f.read())]
                 if hits:
                     found[name] = hits
-        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py", "admin.py", "publish.py", "ops.py"}, set(found), found)
+        # site_update.py is the site's own program, under its own user: it asks GitHub about the CI run; no service imports it either
+        self.assertEqual({"github.py", "worker.py", "record.py", "appender.py", "admin.py", "publish.py", "ops.py", "site_update.py"}, set(found), found)
         for name in os.listdir(os.path.join(HERE, "hub_service")):         # ops.py is the operator's own tool (checks the deployed host): no service imports it
             if name.endswith(".py") and name != "ops.py":
                 with open(os.path.join(HERE, "hub_service", name), encoding="utf-8") as f:

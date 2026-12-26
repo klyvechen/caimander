@@ -25,7 +25,7 @@
 ## 2. Principles
 
 1. **Git is the public record; the database is the workspace.** What the world can read and cite lives in the repository (`workflows/<id>/workflow.json`) and in the static pages built from it. The database holds what is in progress (drafts, queue, reasons, likes) and what must not be public (sessions, account ids).
-2. **The static site stays static, and stays free of cookies and scripts.** The pages (workflows, articles, `llms.txt`) are built by `caimander hub build` in CI and served as files, exactly as today. Everything interactive lives on a separate address served by the backend (section 4). If the backend is down, readers lose nothing but the forms.
+2. **The static site stays static, and stays free of cookies and third-party scripts** (changed: one small script of its own, for copy buttons; the pages work without it). The pages (workflows, articles, `llms.txt`) are built by `caimander hub build` and served as files. **Changed since:** they are served at `caimander.com` by the hub's own VM, which builds them from the commit of main that passed CI (not by GitHub Pages; `docs/plans/hub-vm-tunnel.md` section 10), so **the home page going live now waits for the VM too**. Everything interactive lives on a separate address served by the backend (section 4). If the backend is down, readers lose nothing but the forms.
 3. **The same scan runs on the way in.** The check of SPEC section 15 (`hub check`, the scan for dangerous intent) runs when the API receives a submission, and again at approval. A submission that fails is returned to its contributor with the same one-line messages the CLI prints (a place and a rule, never a piece of the text).
 4. **Submitted text is data, always.** The backend never executes it and never reads it as a command. Wherever it is shown to a maintainer or copied for an AI, it is framed like SPEC 15.7.
 5. **Least data.** Section 9 lists the only fields stored.
@@ -71,14 +71,14 @@ contributor --(form or API)--> backend: size limits, hub check, rate limit
 
 | Part | What it does |
 |---|---|
-| Static site | Built by CI from git, as today, at `hub.example.org`. No cookies, no scripts, no calls to the backend. It links to the app address for sign-in, submitting, search and likes. |
+| Static site | Built by CI from git, as today, at `hub.example.org`. No cookies, no third-party scripts, no calls to the backend. It links to the app address for sign-in, submitting, search and likes. |
 | App (web process) | At `app.hub.example.org` (a separate address). It serves its own pages and the JSON API: sign-in, submissions, queue, likes, favourites, search, account page. It has no GitHub key. |
 | Database | One SQLite file (WAL). Users, sessions, submissions, reviews, likes, favourites; a search index over published workflows. |
 | Worker | A separate process under a separate system user, the only one that can read the GitHub App's private key. It takes approved submissions from the database, opens pull requests, and polls GitHub for their state. It makes outgoing calls only. |
 | GitHub App and bot account | The bot account owns the fork; the App is installed on it and on this repository, writes the file to the fork and opens the cross-repository pull request; read access to pull requests for the status poll. |
 | GitHub OAuth app | Sign-in only. A different registration from the App, with different secrets. |
 
-**Why two addresses.** The static site has no cookie and no script, and keeps saying so. The sign-in cookie is set by the app address only (host-only, no `Domain`). This also keeps a bug in the app away from the pages that AI crawlers and readers see.
+**Why two addresses.** The static site has no cookie and no third-party script, and keeps saying so. The sign-in cookie is set by the app address only (host-only, no `Domain`). This also keeps a bug in the app away from the pages that AI crawlers and readers see.
 
 **Likes.** The app counts them; the static pages show no like counts in this version (a count would need either a script or a rebuild per like). If the user wants counts on static pages later, the build may read a public `likes.json` the app publishes once an hour. Reading it at build time changes SPEC 15's rule that the build uses no network (see section 13, item 12). Likes are never used to rank or sort anything (section 8).
 
@@ -133,7 +133,7 @@ If the user would rather have no machine to look after, **(b) is the second choi
 | Attack or outage | the operator on duty, with the repository owner as second; the admin interface is reached over the tailnet | acknowledge within the target time the user sets (section 13) |
 | Contact | one published address (security and privacy, `SECURITY.md` and the privacy notice) read by the operator | answered within 30 days at the latest; security reports acknowledged in 3 days |
 
-**If the server is down, the static site still works.** Workflow pages, articles, `llms.txt`, the sitemap and everything a reader or a crawler uses are plain files that do not call the backend. What pauses is only signing in, submitting, likes and favourites, search and the queue. **An outage loses nothing**: drafts are in the database, and the worker retries opening pull requests when it is back. **A restore from backup loses at most one day**: what was written since the last daily backup (a draft, a like, a new submission) is gone; the records that leave the machine at the moment they happen (approvals, deletions and blocks, section 8) are not.
+**If the backend is down, the static site still works** (if the VM or the Tunnel is down, the site is down with it; an edge cache may cover a short while, with no promise). Workflow pages, articles, `llms.txt`, the sitemap and everything a reader or a crawler uses are plain files that do not call the backend. What pauses is only signing in, submitting, likes and favourites, search and the queue. **An outage loses nothing**: drafts are in the database, and the worker retries opening pull requests when it is back. **A restore from backup loses at most one day**: what was written since the last daily backup (a draft, a like, a new submission) is gone; the records that leave the machine at the moment they happen (approvals, deletions and blocks, section 8) are not.
 
 **Monthly cost ceiling.** The user sets a number (section 13). The design must fit under it with one machine, backups and a domain; nothing in it scales its cost with traffic. If a bill nears the ceiling, the operator tells the user before anything is changed.
 
@@ -245,7 +245,7 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 | Audit entries (actor id, action, target id, time) | accountability | 2 years; the actor of a deleted account is shown as "deleted user" |
 | Rate-limit counters (keyed hash of the address, count) | abuse control | 24 hours |
 
-**Not stored**: the email address (not requested), the name or avatar from GitHub, the access token, IP addresses in clear, passwords, the text of anything but submissions and reasons, tracking identifiers. The static site has no cookies and no script; the app sets one session cookie (plus a short-lived sign-in handle) and uses no analytics and no third-party script.
+**Not stored**: the email address (not requested), the name or avatar from GitHub, the access token, IP addresses in clear, passwords, the text of anything but submissions and reasons, tracking identifiers. The static site has no cookies and no third-party script; the app sets one session cookie (plus a short-lived sign-in handle) and uses no analytics and no third-party script.
 
 **Pseudonymised is not anonymous.** A keyed hash of an address or a numeric id can still point to a person for someone who holds the key. The notice calls these pseudonymised data, and the key is kept with the other secrets.
 

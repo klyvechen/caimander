@@ -1,6 +1,7 @@
 # Deploy files of the hub service (SPEC 16.21)
 
-Examples for the VM of `docs/runbook/launch-checklist.md`. Every name here (`hub.example.org`, `hub-web`, the tailnet address) is
+Examples for the VM of `docs/runbook/launch-checklist.md`. The two public names (`caimander.com` for the static site,
+`app.caimander.com` for the app) are the real ones; every other name and address (`hub-web`, the tailnet address) is
 a placeholder: copy the files, change the names, keep the shape. **No file here holds a secret**: secrets live in `/etc/hub/*.env`
 files that are mode 0600 and owned by root (systemd reads them before it drops to the service's user), and in the key files they point to. Nothing in this folder starts
 by itself and nothing is public until the launch checklist is complete (plan rule 7).
@@ -18,7 +19,8 @@ by itself and nothing is public until the launch checklist is complete (plan rul
 | `hub-host-guard.service`, `resolv.conf.example` | the host unit that loads the guard table at boot, before libvirt starts the VM (not through the host's `nftables.service`); the VM's resolver file |
 | `nftables-host.nft`, `host-guard.sh`, `libvirt-network.xml` | **only for the host**: its own table that names the VM's bridge in every rule and flushes nothing; `host-guard.sh apply` schedules its own undo and `confirm` keeps the guard; `host-snapshot.sh` records the host before and after installing libvirt; `host-guard.sh undo` deletes that table; the libvirt network without a resolver of its own |
 | `net-render.py`, `vm-reach.sh` (run in the VM: one target that must time out), `apt-plan.py`, `hub-vm-forward.sh` + `.service`, `libvirtd-after-guard.conf` | **only for the host**: the VM's address range filled in and checked; the package lists for install and removal read from apt's simulation; the two `DOCKER-USER` rules when the host's FORWARD policy is DROP; libvirtd does not start without the guard |
-| `cloudflared.yml` | the Tunnel of this hub alone |
+| `hub-site.service` + `.timer` | every ten minutes: the newest commit of main that passed CI is built into a new folder and switched in by one rename, from its own user (`hub-site`); `sudo -u hub-site /usr/local/bin/hub-site rollback` goes back; `hub-site` (the starter) and `hub-site-notify` + `.service` (the message, another user) belong to it (plan section 10) |
+| `cloudflared.yml` | the Tunnel of this hub alone: the public names only (the app's is commented out until it opens) |
 
 The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
 Nothing in these files was loaded by a program in the repository's tests: the checks that need Linux, systemd, nginx, nftables or the

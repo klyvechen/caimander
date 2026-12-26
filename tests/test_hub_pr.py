@@ -307,7 +307,7 @@ class WorkflowFileTest(unittest.TestCase):
         with open(os.path.join(here, "docs", "hub-workflow.yml"), encoding="utf-8") as f:
             self.text = f.read()
         self.check_job = self.text[self.text.index("\n  check:\n"):self.text.index("\n  pr-code:\n")]
-        self.untrusted_job = self.text[self.text.index("\n  pr-code:\n"):self.text.index("\n  build:\n")]
+        self.untrusted_job = self.text[self.text.index("\n  pr-code:\n"):]
 
     def test_the_trigger_is_pull_request_never_pull_request_target(self):
         self.assertIn("pull_request:", self.text)
@@ -342,7 +342,10 @@ class WorkflowFileTest(unittest.TestCase):
         self.assertNotIn("secrets.", self.untrusted_job)
         self.assertNotIn("needs:", self.untrusted_job)
         self.assertIn("persist-credentials: false", self.untrusted_job)
-        self.assertNotIn("pr-code", self.text.split("\n  build:\n")[1])          # build and deploy do not wait for it
+
+    def test_the_workflow_publishes_nothing(self):
+        for word in ("deploy-pages", "upload-pages-artifact", "HUB_PAGES", "pages: write", "id-token"):
+            self.assertNotIn(word, self.text, word)
         self.assertNotIn("pr-code", self.check_job)
 
     def test_the_job_names_say_what_a_green_light_means(self):

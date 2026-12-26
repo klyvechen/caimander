@@ -1,0 +1,8 @@
+#!/bin/sh
+# /usr/local/bin/hub-site-notify <notify command...>: tells the owner that the site did not update, at most once in six hours.
+# The time is written only when the command succeeded, so a message that could not be sent is tried again at the next failure.
+set -eu
+stamp="${STATE_DIRECTORY:?}/sent"
+if [ -e "$stamp" ] && [ -n "$(find "$stamp" -mmin -360)" ]; then exit 0; fi
+"$@" "the site was not updated, the old pages stay: journalctl -u hub-site"
+touch "$stamp"

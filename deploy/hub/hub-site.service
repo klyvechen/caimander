@@ -1,0 +1,44 @@
+[Unit]
+Description=bring the static site to the newest commit of main that passed CI
+After=network-online.target
+Wants=network-online.target
+# the updater only ends in failure; who sends the message and with what credential is the other unit's, which this user cannot read
+OnFailure=hub-site-notify.service
+
+[Service]
+Type=oneshot
+# its own user: it reads nothing of the web, worker or appender processes (no data, no settings, no keys), and it is the only one
+# that writes the site's folder. It runs the builder of the commit it fetched, so that code gets no more than this user has.
+User=hub-site
+Group=hub-site
+EnvironmentFile=/etc/hub/site.env
+StateDirectory=hub-site
+UMask=0022
+Environment=HOME=/nonexistent PYTHONNOUSERSITE=1
+ExecStart=/usr/local/bin/hub-site update
+TimeoutStartSec=20min
+ProtectSystem=strict
+ReadWritePaths=/var/www/caimander
+InaccessiblePaths=-/run/tailscale -/etc/hub -/etc/cloudflared -/var/lib/hub -/var/lib/hub-appender -/run/hub-appender -/run/hub-admin
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# nothing on this machine or on a private network: its own tailnet address (sshd, the admin's serve) is one of those
+IPAddressDeny=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7
+ProtectProc=invisible
+ProtectClock=true
+ProtectKernelLogs=true
+ProtectHostname=true
+SystemCallFilter=@system-service
+MemoryMax=512M
+TasksMax=64

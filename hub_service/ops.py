@@ -478,16 +478,16 @@ def check_forged_proxy_header(base, header, get=fetch, tries=25):
 
 
 def check_admin_unreachable(base, admin_host, identity_header, get=fetch, local="http://127.0.0.1:8080"):
-    """Two requests, **the web process** must answer both `404 not_found` (it has no such route). Any other answer is a failure: a 403 or 401
-    may come from the admin program itself (reachable, only the identity was wrong), and neither shows that the web process answered.
-    (1) At the public address, with only a forged identity header (a different `Host` is stopped at Cloudflare's edge long before the proxy, so it
-    would say nothing). (2) At `local` (the proxy on the VM itself: run the check there), with the admin name in `Host` and the forged identity.
+    """Two requests that must both be refused. (1) At the public address, with only a forged identity header (a different `Host` is stopped at
+    Cloudflare's edge long before the proxy, so it would say nothing): **the web process** must answer `404 not_found`. (2) At `local` (the proxy
+    on the VM itself: run the check there), with the admin name in `Host` and the forged identity: the proxy has no server of that name, so a
+    plain 404. Any other answer is a failure: a 403 or 401 may come from the admin program itself (reachable, only the identity was wrong).
     A local address that does not answer is a failure too."""
     try:
         answers = [get(base + "/admin/state", {identity_header: "demo-op"}), get(local + "/admin/state", {"Host": admin_host, identity_header: "demo-op"})]
     except OSError as error:
         return False, [str(error)]
-    return all(status == 404 and b"not_found" in body for status, _, body in answers), [status for status, _, _ in answers]
+    return (b"not_found" in answers[0][2] and all(status == 404 for status, _, _ in answers)), [status for status, _, _ in answers]
 
 
 def check_sqlite():

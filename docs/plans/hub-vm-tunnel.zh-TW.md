@@ -75,3 +75,27 @@ Cloudflare Tunnel 與 tailnet：這個規模不收費。網域：年費。物件
 ## 9. 仍由擁有者決定的事
 
 步驟 0 到 3 的開工許可；網域的購買；物件儲存的費用與保留期；維護時段（與 pm 談）。這些都不是開發者決定的。
+
+## 10. 靜態站放在同一台 VM（第 6 節之後的決定：不用 GitHub Pages）
+
+網站上線在 `https://caimander.com`，由 VM 的 nginx 提供檔案；投稿系統是 `https://app.caimander.com`，走同一條 Tunnel。**所以首頁上線現在也要等 VM**：需要步驟 0 到 4 和本節，而且 VM 掛掉首頁就跟著斷（見下）。靜態站單獨開放前要通過 `docs/runbook/launch-checklist.md` 的哪幾項，**本節沒有決定**；投稿系統開放前，`cloudflared.yml` 不放它的名稱。
+
+**兩個網域、兩個 server**（`deploy/hub/nginx-hub.conf`）。靜態站那個只讀檔案：不轉發、不帶 cookie。投稿系統的登入 cookie 是 `__Host-`，只綁 `app.caimander.com`、不設 `Domain`。管理介面不經 Tunnel。nginx 不認得的名稱一律 404。
+
+**更新：VM 自己抓，沒有任何東西往裡推。** 不為 GitHub 開埠、webhook 或自架 runner（公開 repo 的自架 runner 會執行 pull request 的程式）。`hub-site.timer` 每十分鐘用 `hub-site` 這個使用者跑更新程式；它只能寫 `/var/www/caimander` 和自己的狀態目錄，讀不到 web、worker、appender 的資料、設定與金鑰。它把 `main` 的最新 commit 抓進 unit 私有 `/tmp` 裡**每輪新建**的資料夾（建置也在那裡做；之後把成品複製到其他版本旁邊、檢查、改名；`/tmp` 要放得下一份原始碼和最多 100 MB 的成品），向 GitHub API 查 `.github/workflows/hub.yml` 對**這個 commit id、在 main 上的 push 執行**，只有「已完成且成功」才往下做。查不到、沒有執行、失敗、還沒跑完：什麼都不改。通過就建到 `releases/<commit>`（超過 100 MB 拒絕），先記下 commit，再用一次改名把 `current` 切過去。保留最近五版。檔案來自 `git archive`，會照 commit 自己的 `.gitattributes`；CI 是用 checkout 建置，commit 若這樣寫，兩邊可能不同。子模組不抓。
+
+**通知。** 更新程式只用成功或失敗結束：連續兩輪沒讓網站跟上（不管原因），或 CI 一小時還沒跑完，才算失敗。失敗時由 `hub-site-notify.service`（另一個使用者 `hub-notify`；更新程式讀不到指令與憑證）發一則通知，六小時內最多一則；送不出去，下次失敗再試。
+
+**信任到哪裡為止。** 能合進 `main` 的人就能發佈，也能改 `hub.yml` 讓 CI 必過：**CI 是品質關，不是安全關**；安全靠 `main` 的保護，和每個動到 `.github/` 的改動都有人看。建置會執行那個 commit 自己的程式。它碰不到 app 的資料，也不會留下以後還會執行的程式，但在它那一輪裡可以把 `current` 指到自己的檔案、改保留的舊版、或把更新的 commit 扣住。**壞 commit 到過 VM 之後：** 修好 `main`；到 Cloudflare 後台清 `caimander.com` 的快取（邊緣可能把壞頁留最多 4 小時）；`sudo systemctl stop hub-site.timer`；清掉 `/var/lib/hub-site/*` 和 `/var/www/caimander/*`；`sudo systemctl start hub-site.service`，看過頁面再開 timer。再確認 unit 與 `/usr/local/bin` 沒被改（屬於 root，更新程式寫不到）。
+
+- **發佈之後要等擁有者放行（已定案、還沒做）：** commit 要擁有者用手機放行才發佈（卡 `site-approve`）；做完並審過之前，靜態站不開放。
+- **第一次手動做：** 先確認 `/etc/resolv.conf` 指的不是 `127.0.0.53`（這個 unit 連不到本機的解析器；用 `deploy/hub/resolv.conf.example`）。然後： 程式是一份屬於 root 的 repo 副本，放在 `/opt/hub`（`sudo git clone https://github.com/klyvechen/caimander /opt/hub`；由操作者用 `git pull` 更新，更新程式不會改它）。`useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin hub-site`，`hub-notify` 同樣建；`install -d -o hub-site -g hub-site -m 0755 /var/www/caimander`；裝 `git`；把 `deploy/hub/hub-site` 和 `hub-site-notify` 裝到 `/usr/local/bin`（0755，root）；填 `/etc/hub/site.env` 與 `site-notify.env`（`deploy/hub/env.example`）；複製三個 unit；`systemctl start hub-site.service`、看 `journalctl -u hub-site`，再 `systemctl enable --now hub-site.timer`。CI workflow 要先放進 repo（`docs/runbook/github-settings.zh-TW.md`），否則永遠不會發佈。
+- **退回上一版，一個指令：** `sudo -u hub-site /usr/local/bin/hub-site rollback`，任何目錄都能跑（它在 unit 沙盒外執行，所以 `/opt/hub` 和啟動檔必須只有 root 能寫）。退掉的那個 commit 會被扣住，timer 不會再放回去；main 有新 commit 照常更新（在 main 上修正或 revert）。然後到 Cloudflare 後台清 `caimander.com` 的快取：邊緣可能把壞頁留最多 4 小時。
+
+**VM 或 Tunnel 掛掉時，首頁會跟著斷。** Cloudflare 邊緣快取能緩一下短暫中斷，但不是保證：沒有規則的話 HTML 不快取、快取隨時可能被丟掉、各地節點各自一份，而且 Cloudflare 文件沒有承諾 Tunnel 斷線時會給舊副本（Always Online 列的是 520 到 527，不含 Tunnel 的 530）。
+- **快取規則 1**（Cloudflare 後台，由擁有者設）：當 `http.host eq "caimander.com"`：可快取；Edge TTL 忽略來源標頭、4 小時；Browser TTL 依來源（伺服器給 5 分鐘）。
+- **快取規則 2：** 當 `http.host eq "app.caimander.com"`：略過快取。任何快取規則都不得套到投稿系統。
+- **更新後舊頁最多留多久：** 邊緣最多 4 小時，加瀏覽器 5 分鐘。VM 上沒有 Cloudflare token、不清快取；擁有者可在後台手動清。
+- 後台要關掉，「沒有 cookie、沒有第三方腳本」才成立：Web Analytics 自動插入腳本、Email Address Obfuscation、Rocket Loader、Bot Fight Mode。
+- **主站歡迎 AI 爬蟲，投稿系統不歡迎。** 後台針對 `caimander.com`：「封鎖 AI 機器人」與代管 `robots.txt` **都關**（網站自己的 `robots.txt` 由建置產出）；`app.caimander.com` 維持封鎖。新網域的預設值要當場看，不要假設。某個開關只能整個網域一起時：關掉它，另用一條只比對 `http.host eq "app.caimander.com"` 的自訂規則擋 app 的 AI 爬蟲。
+- **`www.caimander.com`：** 一筆經 Cloudflare 代理的 DNS 紀錄，加一條轉址到 `https://caimander.com`（保留路徑）的規則。不放進 Tunnel，也不設萬用紀錄。
