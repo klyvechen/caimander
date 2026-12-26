@@ -369,6 +369,12 @@ class CalculationTest(Case):
             self.assertNotIn('"headline": "%s' % mark, page)                  # the title says it already
         self.assertIn("): Calculation. Token arithmetic", self.page(out, "llms.txt"))
 
+    def test_a_calculation_with_placeholder_numbers_still_says_so_in_its_headline(self):
+        out = self.build(dict(self.real(), sample=True))
+        for rel, start in (("articles/decision-placement/index.html", "Placeholder numbers. A calculation"),
+                           ("zh/articles/decision-placement/index.html", "示意數字. 試算：")):
+            self.assertIn('"headline": "%s' % start, self.page(out, rel))
+
     def test_an_article_without_a_kind_is_still_an_experiment_and_a_wrong_kind_is_refused(self):
         page = self.page(self.build(sample()), "articles/%s/index.html" % sample()["id"])
         self.assertIn("Small sample", page)
