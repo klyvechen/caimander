@@ -332,16 +332,17 @@ sudo /etc/hub-host/host-guard.sh status
 
 1. 保險（排不上就不測）：
    `sudo systemd-run --unit=hub-guard-test-restore --on-active=10min /usr/sbin/nft -f /etc/hub-host/nftables-host.nft`
-2. 記下時間（`date '+%F %T'`，以下是 `<開始時間>`）。`sudo systemctl stop libvirtd.service`，socket 留著（systemctl 會提醒仍可被喚起，正常）。`systemctl is-active libvirtd.service libvirtd.socket`：service 不是 active、socket 是 active。順便看 `ip link show virbr-hub` 與 `pgrep -a dnsmasq`（還在不在只記錄）。
+2. **停之前**先記 `systemctl show libvirtd.service -p ExecMainStartTimestampMonotonic`（以下是 `<主程式啟動值>`）。`sudo systemctl stop libvirtd.service`，socket 留著（systemctl 會提醒仍可被喚起，正常）。`systemctl is-active libvirtd.service libvirtd.socket`：service 不是 active、socket 是 active。順便看 `ip link show virbr-hub` 與 `pgrep -a dnsmasq`（還在不在只記錄）。
 3. `sudo nft delete table inet hub_vm_guard`；`sudo /etc/hub-host/host-guard.sh status` 是 `not loaded`。`hub-host-guard` 仍顯示 active，正是要測的情況。
-4. 經 socket 喚起：先再確認表不在，然後 `sudo timeout 30 virsh list; echo $?`。
-5. **先** `sudo systemctl reset-failed libvirtd.service`（否則下一步可能只是「啟動次數達上限」，測不到要測的東西）。再確認表不在，然後 `sudo systemctl start libvirtd.service; echo $?`。
+4. 經 socket 喚起：記下時間（`date '+%F %T'`，`<步驟 4 時間>`），再確認表不在，然後 `sudo timeout 30 virsh list; echo $?`。這一步沒有人下 start，journal 卻有啟動嘗試，就證明走的是 socket。
+5. **先** `sudo systemctl reset-failed libvirtd.service`（否則 `start` 會直接被啟動次數上限拒絕，連啟動前檢查都不會跑）。另記一次時間（`<步驟 5 時間>`），再確認表不在，然後 `sudo systemctl start libvirtd.service; echo $?`。
 
-步驟 4、5 **各自**要三項都成立才算擋住：結束碼非 0（步驟 4 逾時也算）；`systemctl is-active libvirtd.service` 不是 active；`pgrep -x libvirtd` 沒有東西。
-證據三樣都要對，任一樣對不上＝沒過（**以 journal 為準**）：
-- `sudo journalctl -u libvirtd.service --since '<開始時間>'`：看得到 nft 說找不到那張表（ExecStartPre 失敗），而且沒有 libvirtd 自己的啟動訊息。
-- `systemctl show libvirtd.service -p Result`：不是 `success`（`exit-code` 或 `start-limit-hit` 都可以：它失敗後會自動重試，很快撞到啟動次數上限）。
-- `systemctl show libvirtd.socket -p Result`：不是 `success`（有被觸發到失敗的紀錄；觸發次數上限的字樣依版本不同）。
+步驟 4、5 **各自**要下面全部成立才算擋住，任一項不符＝沒過：
+- (a) 指令結束碼非 0（步驟 4 逾時也算）；`systemctl is-active libvirtd.service` 不是 active；`pgrep -x libvirtd` 沒有東西。
+- (b) `sudo journalctl -u libvirtd.service --since '<這一步自己的時間>'`：看得到 ExecStartPre 的 nft 說找不到那張表，而且沒有 libvirtd 自己的啟動訊息。
+- (c) 主程式一次都沒啟動過：`systemctl show libvirtd.service -p ExecMainStartTimestampMonotonic` **不大於** `<主程式啟動值>`（相同或 0 都算沒啟動過；失敗的啟動會不會把它歸零未測，所以不要求必須相同）。
+
+`systemctl show libvirtd.service -p Result` 與 `systemctl show libvirtd.socket -p Result` 只記錄，不當條件（重試到次數上限時停在哪一種看時機）。
 
 6. 收尾，**不管停在哪一步都跑**：
    ```sh

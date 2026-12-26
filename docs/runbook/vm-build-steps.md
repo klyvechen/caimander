@@ -353,23 +353,26 @@ Take the picture to compare with first: `sudo <REPO_DIR>/deploy/hub/host-snapsho
 
 1. The safety net (if it cannot be scheduled, do not test):
    `sudo systemd-run --unit=hub-guard-test-restore --on-active=10min /usr/sbin/nft -f /etc/hub-host/nftables-host.nft`
-2. Note the time (`date '+%F %T'`, below `<START_TIME>`). `sudo systemctl stop libvirtd.service`, leaving the sockets (systemctl warns that they can
-   still wake it: expected). `systemctl is-active libvirtd.service libvirtd.socket`: the service is not active, the socket is. Look at
-   `ip link show virbr-hub` and `pgrep -a dnsmasq` (only note whether they stay).
+2. **Before stopping** note `systemctl show libvirtd.service -p ExecMainStartTimestampMonotonic` (below `<MAIN_START>`).
+   `sudo systemctl stop libvirtd.service`, leaving the sockets (systemctl warns that they can still wake it: expected).
+   `systemctl is-active libvirtd.service libvirtd.socket`: the service is not active, the socket is. Look at `ip link show virbr-hub` and
+   `pgrep -a dnsmasq` (only note whether they stay).
 3. `sudo nft delete table inet hub_vm_guard`; `sudo /etc/hub-host/host-guard.sh status` says `not loaded`. `hub-host-guard` still shows active, which is
    the case under test.
-4. Woken through the socket: check once more that the table is gone, then `sudo timeout 30 virsh list; echo $?`.
-5. **First** `sudo systemctl reset-failed libvirtd.service` (else the next step may only hit the start limit and test nothing). Check again that the
-   table is gone, then `sudo systemctl start libvirtd.service; echo $?`.
+4. Woken through the socket: note the time (`date '+%F %T'`, `<TIME_OF_STEP_4>`), check once more that the table is gone, then
+   `sudo timeout 30 virsh list; echo $?`. Nobody typed a start in this step: a start attempt in the journal proves it came through the socket.
+5. **First** `sudo systemctl reset-failed libvirtd.service` (else `start` is refused by the start limit and the check before the start does not even run).
+   Note the time again (`<TIME_OF_STEP_5>`), check that the table is gone, then `sudo systemctl start libvirtd.service; echo $?`.
 
-Steps 4 and 5 count as held back **each** only when all three hold: the exit code is not 0 (a time-out of step 4 counts); `systemctl is-active
-libvirtd.service` is not active; `pgrep -x libvirtd` prints nothing.
-All three pieces of evidence must fit; one that does not means failed (**the journal decides**):
-- `sudo journalctl -u libvirtd.service --since '<START_TIME>'`: nft says it cannot find that table (ExecStartPre failed), and there is no start message
-  of libvirtd itself.
-- `systemctl show libvirtd.service -p Result`: not `success` (`exit-code` and `start-limit-hit` both count: it retries by itself after failing and soon
-  hits the start limit).
-- `systemctl show libvirtd.socket -p Result`: not `success` (it was triggered into failure; the word for the trigger limit differs between versions).
+Steps 4 and 5 count as held back **each** only when all of the following hold; one that does not means failed:
+- (a) the exit code is not 0 (a time-out of step 4 counts); `systemctl is-active libvirtd.service` is not active; `pgrep -x libvirtd` prints nothing.
+- (b) `sudo journalctl -u libvirtd.service --since '<THE_TIME_OF_THIS_STEP>'`: the nft of ExecStartPre says it cannot find that table, and there is no
+  start message of libvirtd itself.
+- (c) the main program never started: `systemctl show libvirtd.service -p ExecMainStartTimestampMonotonic` is **not larger** than `<MAIN_START>` (equal
+  or 0 both mean it never started; whether a failed start resets it to zero is untested, so equality is not asked for).
+
+`systemctl show libvirtd.service -p Result` and `systemctl show libvirtd.socket -p Result` are only noted, they decide nothing (which one a retry up to
+the limit ends in depends on timing).
 
 6. Closing, **run it wherever you stopped**:
    ```sh
