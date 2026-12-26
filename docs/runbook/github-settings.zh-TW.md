@@ -15,5 +15,7 @@
 9. 讓 `main` 不能被改寫或刪除：**Settings → Rules → Rulesets → New ruleset → New branch ruleset**。名稱隨意（例如 `main`），**Enforcement status** 選 `Active`；**Target branches → Add target → Include default branch**；規則只勾 **Restrict deletions** 和 **Block force pushes**（通常預設就勾著），**不要勾 Require a pull request**（只有一個人時會把自己擋住）；按 **Create**。
    選錯了：同一頁點進那個 ruleset，改勾選後按 **Save changes**；或在頁面右上的選單刪掉它再重建。
 10. 開私下回報漏洞：**Settings → Advanced Security**（或 **Code security**）→ **Private vulnerability reporting** → **Enable**。再到 **Security** 分頁確認 `SECURITY.md` 看得到。用**沒登入的瀏覽器或另一個帳號**打開 Security 分頁，要看得到「Report a vulnerability」按鈕。
+11. 禁止任何人建立名為 `main` 的**標籤**（和分支同名的標籤會讓「main」指到別的東西）：**Settings → Rules → Rulesets → New ruleset → New tag ruleset**。名稱例如 `no-main-tag`；**Enforcement status** 選 `Active`；**Target tags → Add target → Include by pattern**，填 `main`（完整比對，不加 `*`；畫面要求完整參照時填 `refs/tags/main`）；規則勾 **Restrict creations** 和 **Restrict updates**；按 **Create**。一般版本標籤（例如 `v0.1.0`）不受影響。
+    選錯了：同一頁點進那個 ruleset 改好按 **Save changes**，或用頁面右上的選單刪掉再重建。
 
 之後合併 pull request 前，「Files changed」裡有 `.github/` 的要特別看：那個 pull request 可以改掉檢查它的 workflow。
