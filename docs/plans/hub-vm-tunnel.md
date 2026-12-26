@@ -159,37 +159,57 @@ commit.**
   `hub-site-waiting.service` (user `hub-notify`) then tells the owner: once, again after a day (`HUB_REMIND_HOURS`), again at the next run when sending
   failed.
 - **Approving:** the owner connects from the phone as `hub-approve`. That user can run one command (`deploy/hub/00-hub.conf`), no shell, no forwarding.
-  The screen is made on the VM: the commit id, its title (marked as the committer's words, cut and without control characters), the changed files against
-  what is live, a warning when `.github/`, `caimander/`, `hub_service/`, `deploy/` or the templates changed, the CI result, what is live and a GitHub
-  compare link. Typing the first 8 characters records the approval of that one full commit; closing records nothing. It is checked again at that moment
-  (still on main, CI a success). The record (`/var/lib/hub-approve/records/approvals`) is written by `hub-approve` alone.
+  The screen is made on the VM from GitHub's answers alone (it asks for the branch `refs/heads/main` by that name and compares commit ids with commit
+  ids, so a tag called `main` answers for nothing): the commit id, its title (marked as the committer's words, cut and without control characters), the
+  changed files (every non-ASCII character of a name escaped), the CI result and compare links. The baseline is **the last commit you approved**, from
+  `hub-approve`'s own record; what the site says is live is shown as a report that a published build can change, and when it does not fit, or the last
+  approval failed or is not processed yet, the changes are counted against the approval before as well. **Everything that is not plain content is warned
+  about** (site pages, styles and pictures without `.js`, `.svg` or `site/templates/`; text and data of `articles/` and `workflows/`; `docs/` text and
+  pictures; top-level `*.md`, `LICENSE`, `design/faq.json`), and a list that GitHub cut is warned about too. The first publication says it is the first
+  and links the commit. A newer commit whose CI run has not passed is named. Typing the first 8 characters records the approval of that one full commit;
+  closing records nothing. It is checked again at that moment (still on main, CI a success). The record (`/var/lib/hub-approve/records/approvals`) is
+  written by `hub-approve` alone; the repository's name is written into the program, so it must be the same as in `/etc/hub/site.env`.
 - **Publishing:** the path unit `hub-site-approved.path` (or the timer) starts the updater: it checks again that main holds the approved commit (an
   ancestor or the tip; if GitHub cannot say, nothing happens) and that its CI run succeeded, fetches **that commit by its id** into a folder made new for
-  the run in the unit's private `/tmp`, builds it, and switches the `current` link. What was pushed after the approval is not looked at. A commit that is no
+  the run in the unit's private `/tmp`, builds it, and switches the `current` link; every new approval is built again, also of the commit the site says it shows. What was pushed after the approval is not looked at. A commit that is no
   longer on main, fails CI or does not build (a release over 100 MB, a link in it) keeps the old pages, sends the failure message, and is not tried again
   until it is approved again. The files come from `git archive`, which follows the commit's own `.gitattributes`; submodules are not fetched. Nothing is
   built before the approval, so there are no prepared files that a build could change in the meantime.
-- **Going back:** the same screen offers the commit approved before and says that it goes back. There is no other way; on the VM an administrator can run
-  `sudo -u hub-approve /usr/local/bin/hub-approve`. Then purge the cache of `caimander.com` in the Cloudflare dashboard: the edge may keep the newer page
-  for up to 4 hours.
+- **Going back:** the same screen offers the last three approved commits and says when that goes back. There is no other way; on the VM an administrator
+  can run `sudo -u hub-approve /usr/local/bin/hub-approve`. Then purge the cache of `caimander.com` in the Cloudflare dashboard: the edge may keep the
+  newer page for up to 4 hours.
+- **Taking the site down without GitHub** (going back needs GitHub to answer and the CI record to exist): as `hub-operator` on the VM
+  `sudo systemctl stop cloudflared`, then purge Cloudflare's cache. **The app goes offline with the site.** Back: `sudo systemctl start cloudflared`.
 
-**The messages.** The updater ends in failure when an approval was refused or could not be built (at once), after two runs in a row that could not do
-their work, or when a run of CI stays unfinished for an hour. `hub-site-notify.service` (user `hub-notify`; the updater cannot read the command or its
-credential) then sends one message, at most once in six hours.
+**The messages.** An approved commit that was not published is said once for that approval, whatever else was sent, and again at the next run if sending
+failed (`hub-site-waiting`). A waiting commit is said once, again after `HUB_REMIND_HOURS` (24), and not sooner than `HUB_MIN_MINUTES` (60) after the
+message about another one. The updater itself ends in failure for a refused or unbuildable approval, after two runs in a row that could not do their
+work, or a run of CI unfinished for an hour; `hub-site-notify` then sends one message, at most once in six hours.
 
-**What it protects against, and what not.** It stops an accidental publication and what an agent does with ordinary accounts. **It does not stop** someone
-with root on the host (an account in the `docker` group there equals root and reaches the VM's disk), with the phone and its unlock, or signed in to the
-Cloudflare or domain dashboard (the site can be pointed elsewhere). It rests on this: the Mac has neither that key nor the VM's sudo password. Whoever
-can merge into `main` can still change `hub.yml` so that CI passes; the approval screen says when `.github/` changed. The build runs the approved commit's
-code as `hub-site`: it cannot reach the app's data or write an approval, but it can change the site's own files. **After a bad commit was published:**
-approve the earlier commit; purge Cloudflare's cache; if the commit was hostile, also stop the timer and the path unit, remove `/var/lib/hub-site/*` and
-`/var/www/caimander/*`, start them again, and approve.
+**GitHub's limit** without a sign-in is 60 requests an hour for the whole address of the home network, everything behind it included. The updater uses
+at most about 2 per run (12 an hour), one approval screen about 10. When limited, the old pages stay and the screen says to try again in N minutes.
+
+**What it protects against, and what not.** **Nothing is published unless you confirm it yourself; how good that confirmation is depends on your reading
+the screen and the compare link.** An agent can still push to `main`, make CI pass and make a commit look harmless. It does not stop someone with root on
+the host (an account in the `docker` group there equals root and reaches the VM's disk), with the phone and its unlock, or signed in to the Cloudflare or
+domain dashboard. It rests on this: the Mac has neither that key nor the VM's sudo password; GitHub's answers are all the screen knows. Whoever can merge
+into `main` can change `hub.yml` so that CI passes; the screen warns when `.github/` changed. The build runs the approved commit's code as `hub-site`: it
+cannot reach the app's data or write an approval, but it can change the site's own files and leave things that make later builds fail. **After a bad
+commit was published:** approve an earlier commit; purge Cloudflare's cache; if it was hostile or the builds keep failing, on the VM stop the timer and
+the path unit, remove `/var/lib/hub-site/*` and `/var/www/caimander/*`, start them again, and approve. A record that names a commit GitHub does not know
+is never settled (it says `ci_unknown`); the next approval replaces it.
 
 - **The program in `/opt/hub` is pinned to a reviewed commit**, never `git pull` (that would make the newest main into server code, the approval tool
   included). First install: `sudo git clone https://github.com/klyvechen/caimander /opt/hub && sudo git -C /opt/hub checkout --detach <SHA>`. Update, by
   the user: `sudo git -C /opt/hub fetch origin`, look at `https://github.com/klyvechen/caimander/compare/<SHA_NOW>...<SHA>`, then
   `sudo git -C /opt/hub checkout --detach <SHA>`. Check: `sudo git -C /opt/hub rev-parse HEAD` shows `<SHA>` and `sudo git -C /opt/hub status --porcelain`
   prints nothing. Back: `checkout --detach <SHA_NOW>`.
+- **The units and the scripts in `/usr/local/bin` are copies.** After `/opt/hub` moves to another commit, install again the ones that changed and write
+  the commit down; `sh /opt/hub/deploy/hub/installed-check.sh` (it only reads) prints the commit and every copy that differs.
+- **A VM built before the site** (the build of sections 1 to 9) has no `hub-approve`: install `00-hub.conf` again with the phone's tailnet address. Do not
+  lock `hub-operator` out: keep the present connection open, `sudo cp /etc/ssh/sshd_config.d/00-hub.conf /root/00-hub.conf.bak`, install, `sudo sshd -t`,
+  `sudo systemctl reload ssh`, and **log in as `hub-operator` from a new connection before closing the old one**; if that fails, copy the backup back and
+  reload. The last way in is `virsh console` on the host.
 - **First time, by hand:** check that `/etc/resolv.conf` does not name `127.0.0.53` (use `deploy/hub/resolv.conf.example`). `/opt/hub` as above.
   `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin hub-site`, the same for `hub-notify`;
   `useradd --system --user-group --shell /bin/sh --home-dir /var/lib/hub-approve --create-home hub-approve && passwd -l hub-approve`, the home and

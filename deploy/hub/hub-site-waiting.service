@@ -8,6 +8,7 @@ Group=hub-notify
 # root reads it, so hub-site (and the code it builds) sees neither the command nor its credential
 EnvironmentFile=/etc/hub/site-notify.env
 StateDirectory=hub-site-waiting
+StateDirectoryMode=0700
 ExecStart=/usr/local/bin/hub-site-waiting $HUB_NOTIFY
 ProtectSystem=strict
 PrivateTmp=true

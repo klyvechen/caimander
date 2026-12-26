@@ -14,9 +14,30 @@ from caimander.i18n import t
 
 from . import site_update
 
-RECORD = site_update.APPROVALS
+# written here and nowhere read from the environment: this is the one way to write the record of approvals
+ROOT, STATE, REPO, RECORD = "/var/www/caimander", "/var/lib/hub-site", "klyvechen/caimander", site_update.APPROVALS
 MAX_FILES = 40                                    # shown; the link has the rest
-WATCHED = (".github/", "caimander/", "hub_service/", "deploy/", "site/templates/")
+EARLIER = 3                                       # approved commits offered to go back to
+PAGE = (".html", ".css", ".png", ".jpg", ".jpeg", ".webp", ".ico")
+CONTENT = (".json", ".md", ".png", ".jpg", ".jpeg", ".webp")
+
+
+def plain(name):
+    """Whether a change to this file is content only. **Everything else is warned about**, so a new kind of file is warned about until
+    somebody adds it here with a reason:
+    - site/ pages, styles and pictures: shown, never run (the CSP allows no inline script; .js and .svg can carry script and are not
+      listed); not site/templates/, from which every generated page is made;
+    - articles/ and workflows/ text, data and pictures: the builder escapes what it takes from them;
+    - docs/ text and pictures, the *.md files and LICENSE at the top: not published, not run;
+    - design/faq.json: the questions of the FAQ, escaped by the builder."""
+    ext = os.path.splitext(name)[1]
+    if name.startswith("site/"):
+        return not name.startswith("site/templates/") and ext in PAGE
+    if name.startswith(("articles/", "workflows/")):
+        return ext in CONTENT
+    if name.startswith("docs/"):
+        return ext in (".md", ".png", ".jpg")
+    return name == "design/faq.json" or name == "LICENSE" or ("/" not in name and ext == ".md")
 
 
 def clean(text, limit=80):
@@ -26,62 +47,111 @@ def clean(text, limit=80):
     return line[:limit].strip()
 
 
-def describe(repo, live, sha, get):
-    """The lines about what publishing `sha` changes against `live`."""
-    if not live:
-        return []
-    found = site_update.compare(repo, live, sha, get)
+def shown(name, limit=100):
+    """A file name: everything outside ASCII as an escape (nothing can reorder or imitate), a long one with its two ends."""
+    text = str(name).encode("unicode_escape").decode("ascii")
+    return text if len(text) <= limit else text[:limit // 2] + "..." + text[-(limit // 2):]
+
+
+def changes(repo, base, sha, get):
+    """(found, names, cut): GitHub's comparison, every old and new file name, and whether its list was cut; None when it cannot be had."""
+    found = site_update.compare(repo, base, sha, get)
     if found is None:
-        return [t("approve.unknown_diff")]
-    lines = []
-    if found["status"] == "behind":
-        lines.append(t("approve.rollback"))
-    elif found["status"] == "diverged":
-        lines.append(t("approve.diverged"))
+        return None
     files = [f for f in found.get("files", []) if isinstance(f, dict)]
     names = [str(f.get("filename", "")) for f in files] + [str(f["previous_filename"]) for f in files if f.get("previous_filename")]
-    touched = sorted({w for w in WATCHED for n in names if n.startswith(w)})
-    if touched:
-        lines.append(t("approve.watch", what=", ".join(touched)))
-    lines.append(t("approve.files", n=len(files)))
-    lines += ["  " + clean(n, 100) for n in names[:MAX_FILES]]
-    if len(names) > MAX_FILES or len(files) >= 300:           # GitHub lists 300 at most
-        lines.append(t("approve.more"))
-    lines.append(t("approve.link", url="https://github.com/%s/compare/%s...%s" % (repo, live, sha)))
-    return lines
+    return found, names, len(files) >= 300                   # GitHub lists 300 at most
 
 
-def main(root=None, state=None, repo=None, record=RECORD, get=site_update.fetch_json, read=None, say=print):
-    i18n.set_lang(os.environ.get("CAIMANDER_LANG") if os.environ.get("CAIMANDER_LANG") in i18n.LANGS else "zh-Hant")
-    root = root or os.environ.get("SITE_ROOT", "/var/www/caimander")
-    state = state or os.environ.get("SITE_STATE", "/var/lib/hub-site")
-    repo = repo or os.environ.get("SITE_REPO", "klyvechen/caimander")
-    live = site_update.current(root)
-    live = live if live and site_update.SHA.fullmatch(live) else None
+def describe(repo, bases, sha, get):
+    """The lines about what publishing `sha` changes. `bases`: the last approved commit, and the one before when what the site
+    reports does not fit it; the warning is made over all of them."""
+    if not bases:
+        return [t("approve.first"), t("approve.link", url="https://github.com/%s/commit/%s" % (repo, sha))]
+    lines, watched, cut, links = [], [], False, []
+    for i, base in enumerate(bases):
+        links.append(t("approve.link", url="https://github.com/%s/compare/%s...%s" % (repo, base, sha)))
+        had = changes(repo, base, sha, get)
+        if had is None:
+            lines.append(t("approve.unknown_diff"))
+            continue
+        found, names, was_cut = had
+        cut = cut or was_cut
+        watched += [n for n in names if not plain(n) and n not in watched]
+        if i == 0:
+            if found["status"] == "behind":
+                lines.append(t("approve.rollback"))
+            elif found["status"] == "diverged":
+                lines.append(t("approve.diverged"))
+            lines.append(t("approve.files", n=len(found.get("files", []))))
+            lines += ["  " + shown(n) for n in names[:MAX_FILES]]
+            if len(names) > MAX_FILES or was_cut:
+                lines.append(t("approve.more"))
+    if watched or cut:
+        lines.append(t("approve.watch", what=", ".join(shown(n, 60) for n in watched[:8]) or "?"))
+        if len(watched) > 8:
+            lines.append(t("approve.watch_more", n=len(watched) - 8))
+        if cut:
+            lines.append(t("approve.cut"))
+    return lines + links
+
+
+def main(root=ROOT, state=STATE, repo=REPO, record=RECORD, get=site_update.fetch_json, read=None, say=print):
+    lang = os.environ.get("CAIMANDER_LANG")
+    i18n.set_lang(lang if lang in i18n.LANGS else "zh-Hant")
+    try:
+        return screen(root, state, repo, record, get, read, say)
+    except site_update.RateLimited as error:
+        say(t("approve.limited", minutes=error.args[0]))
+        return 1
+
+
+def screen(root, state, repo, record, get, read, say):
+    reported = site_update.current(root)
+    reported = reported if reported and site_update.SHA.fullmatch(reported) else None
     known = site_update.approvals(record)
+    approved = []                                             # distinct commits, the latest first
+    for entry in reversed(known):
+        if entry["sha"] not in approved:
+            approved.append(entry["sha"])
     say(t("approve.title"))
-    say(t("approve.live", sha=live) if live else t("approve.none_live"))
+    say(t("approve.base", sha=approved[0]) if approved else t("approve.none_base"))
+    say(t("approve.live", sha=reported) if reported else t("approve.none_live"))
     done = site_update._load(state, "done", {})
-    if known and isinstance(done, dict) and done.get("approval") == "%s@%s" % (known[-1]["sha"], known[-1]["at"]) \
-            and done.get("result") != "updated":
+    done = done if isinstance(done, dict) else {}
+    odd = bool(approved) and reported != approved[0]
+    if known and done.get("approval") != "%s@%s" % (known[-1]["sha"], known[-1]["at"]):
+        say(t("approve.unprocessed", sha=known[-1]["sha"][:8]))
+        odd = True
+    elif known and done.get("result") != "updated":
         say(t("approve.failed_before", sha=known[-1]["sha"][:8], result=clean(done.get("result"), 30)))
+        odd = True
+    if odd:
+        say(t("approve.odd"))
+    bases = approved[:2] if odd else approved[:1]
     offered = []
     newest = site_update.tip(repo, get)
-    if newest and newest["sha"] != live and site_update.verdict(repo, newest["sha"], get) == "passed":
-        offered.append(newest["sha"])
+    if newest is None:
+        say(t("approve.no_answer"))
+    elif not approved or newest != approved[0] or newest != reported:
+        result = site_update.verdict(repo, newest, get)
+        if result == "passed" and (not approved or newest != approved[0]):
+            offered.append(newest)
+            say("")
+            say(t("approve.new", sha=newest))
+            say(t("approve.wrote", title=clean(site_update.title(repo, newest, get))))
+            say(t("approve.ci", result=result))
+            for line in describe(repo, bases, newest, get):
+                say(line)
+        elif result != "passed":
+            say(t("approve.not_passed", sha=newest[:8], result=result))
+    for sha in approved[:EARLIER]:
+        offered.append(sha)
         say("")
-        say(t("approve.new", sha=newest["sha"]))
-        say(t("approve.wrote", title=clean(newest["title"])))
-        say(t("approve.ci", result="success"))
-        for line in describe(repo, live, newest["sha"], get):
-            say(line)
-    previous = next((a["sha"] for a in reversed(known) if a["sha"] != live and a["sha"] not in offered), None)
-    if previous:
-        offered.append(previous)
-        say("")
-        say(t("approve.previous", sha=previous))
-        for line in describe(repo, live, previous, get):
-            say(line)
+        say(t("approve.again" if sha == reported else "approve.previous", sha=sha))
+        if sha != approved[0]:
+            for line in describe(repo, approved[:1], sha, get):
+                say(line)
     if not offered:
         say(t("approve.nothing"))
         return 0
@@ -90,7 +160,7 @@ def main(root=None, state=None, repo=None, record=RECORD, get=site_update.fetch_
         typed = (read or input)(t("approve.ask")).strip().lower()
     except (EOFError, KeyboardInterrupt, UnicodeError):
         typed = ""
-    chosen = [sha for sha in offered if typed == sha[:8]]
+    chosen = sorted({sha for sha in offered if typed == sha[:8]})
     if len(chosen) != 1:
         say(t("approve.no"))
         return 1
@@ -99,7 +169,7 @@ def main(root=None, state=None, repo=None, record=RECORD, get=site_update.fetch_
     if site_update.on_main(repo, sha, get) is not True or site_update.verdict(repo, sha, get) != "passed":
         say(t("approve.recheck"))
         return 1
-    line = json.dumps({"sha": sha, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}) + "\n"
+    line = json.dumps({"sha": sha, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}) + "\n"
     fd = os.open(record, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
         os.fchmod(fd, 0o644)                      # hub-site reads it; only this user writes it

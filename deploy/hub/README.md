@@ -29,7 +29,8 @@ machine; every unit starts there (`WorkingDirectory=/opt/hub`), and a command ty
 `sudo git -C /opt/hub fetch origin`, look at `https://github.com/klyvechen/caimander/compare/<SHA_NOW>...<SHA>`, then
 `sudo git -C /opt/hub checkout --detach <SHA>` and restart the services in the order of the runbook (section 1). Check with
 `sudo git -C /opt/hub rev-parse HEAD` and `sudo git -C /opt/hub status --porcelain` (nothing). Back: `checkout --detach <SHA_NOW>`. This is server code,
-a different thing from approving what the site publishes. **Not tested** on a host.
+a different thing from approving what the site publishes. The units and the scripts in `/usr/local/bin` are copies: install the changed ones again
+and write the commit down; `sh deploy/hub/installed-check.sh` (read only) lists what differs. **Not tested** on a host.
 
 The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
 Nothing in these files was loaded by a program in the repository's tests: the checks that need Linux, systemd, nginx, nftables or the

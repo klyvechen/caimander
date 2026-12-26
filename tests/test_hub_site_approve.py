@@ -1,5 +1,6 @@
 """hub_service.site_approve: the owner sees what would be published, types the commit, and only that is recorded."""
 import os
+import re
 import subprocess
 import unittest
 
@@ -34,31 +35,97 @@ class ApproveTest(Case):
         self.assertEqual(0o644, os.stat(self.record).st_mode & 0o777)
         self.assertEqual([], self.built())                                   # approving runs nothing of the commit
 
-    def test_the_screen_shows_the_change_marks_what_can_change_the_checks_and_cleans_the_title(self):
-        first = self.commit("one")
-        self.approve(first)
-        self.update()
-        os.makedirs(os.path.join(self.source, ".github", "workflows"))
-        open(os.path.join(self.source, ".github", "workflows", "hub.yml"), "w").close()
-        self.commit("two \x1b[2Jfake‮ screen " + "x" * 200)
+    def publish(self, text, at):
+        sha = self.commit(text)
+        self.approve(sha, at)
+        self.assertEqual("updated", self.update())
+        return sha
+
+    def add(self, *names):
+        for name in names:
+            path = os.path.join(self.source, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").close()
+
+    def test_the_first_publication_says_so_and_links_the_commit(self):
+        sha = self.commit("one")
+        screen = self.run_it(None)[1]
+        self.assertIn("第一次發佈", screen)
+        self.assertIn("https://github.com/demo/demo/commit/%s" % sha, screen)
+
+    def test_everything_that_is_not_plain_content_is_warned_about(self):
+        for name in ("site/index.html", "site/zh/faq/index.html", "site/assets/site.css", "articles/x/article.json",
+                     "workflows/x/workflow.json", "docs/a.md", "README.md", "design/faq.json"):
+            self.assertTrue(site_approve.plain(name), name)
+        for name in ("string.py", "sitecustomize.py", "pyproject.toml", "site/copy.js", "site/a.svg", "site/templates/en/flow.html",
+                     ".github/workflows/hub.yml", "docs/hub-workflow.yml", "scripts/a.py", "tests/a.py", "hub/app.json",
+                     "caimander/x.py", "CODEOWNERS", ".gitattributes", "articles/x/run.py", "site/A.HTML"):
+            self.assertFalse(site_approve.plain(name), name)
+
+    def test_the_screen_shows_the_change_warns_and_cleans_what_the_committer_wrote(self):
+        first = self.publish("one", "1")
+        self.add("string.py", "site/copy.js")
+        self.commit("two \x1b[2Jfake\u202e screen " + "x" * 200)
         screen = self.run_it(None)[1]
         self.assertNotIn("\x1b", screen)
-        self.assertNotIn("‮", screen)
+        self.assertNotIn("\u202e", screen)
         self.assertNotIn("x" * 100, screen)
-        self.assertIn(".github/", screen)
-        self.assertIn(".github/workflows/hub.yml", screen)
+        self.assertIn("!!", screen)
+        for name in ("string.py", "site/copy.js"):
+            self.assertIn(name, screen)
         self.assertIn("https://github.com/demo/demo/compare/%s...%s" % (first, self.git("rev-parse", "main")), screen)
+        self.assertEqual("\\u05d0.py", site_approve.shown("\u05d0.py"))
+        self.assertTrue(site_approve.shown("a" * 300 + ".py").endswith(".py"))
 
-    def test_going_back_is_offered_and_called_going_back(self):
-        first = self.commit("one")
-        self.approve(first, "1")
-        self.update()
-        second = self.commit("two")
-        self.approve(second, "2")
-        self.update()
+    def test_a_cut_list_of_files_is_warned_about(self):
+        def get(url):
+            return {"status": "ahead", "files": [{"filename": "docs/%d.md" % n} for n in range(300)]}
+
+        lines = "\n".join(site_approve.describe("demo/demo", ["a" * 40], "b" * 40, get))
+        self.assertIn("截斷", lines)
+
+    def test_a_published_build_that_moved_the_link_can_still_be_left(self):
+        first = self.publish("one", "1")
+        self.add("site/copy.js")
+        second = self.publish("two", "2")
+        third = self.commit("three")
+        # what a process left by the second build does: point the link at the first release and fill it with its own pages
+        os.remove(os.path.join(self.root, "current"))
+        os.symlink(os.path.join("releases", first), os.path.join(self.root, "current"))
+        screen = self.run_it(None)[1]
+        self.assertIn("對不上", screen)
+        self.assertIn("compare/%s...%s" % (second, third), screen)
+        self.assertIn("compare/%s...%s" % (first, third), screen)
+        self.assertIn("site/copy.js", screen)                                 # the warning covers the longer range
         code, screen = self.run_it(first[:8])
         self.assertEqual((0, first), (code, self.recorded()[-1]))
+        self.assertIn("重新建置", screen)
+        self.assertEqual("updated", self.update())
+        self.assertEqual("one", self.page())
+
+    def test_three_earlier_commits_are_offered_going_back_is_called_that_and_the_unprocessed_is_said(self):
+        shas = [self.publish(str(n), str(n)) for n in range(5)]
+        screen = self.run_it(None)[1]
+        for sha in shas[-3:]:
+            self.assertIn(sha, screen)
+        self.assertNotIn(shas[1], screen.replace("compare/%s" % shas[1], ""))
         self.assertIn("退回", screen)
+        self.approve(shas[3], "9")
+        self.assertIn("尚未處理", self.run_it(None)[1])
+
+    def test_a_newer_commit_without_a_passed_run_and_a_limited_github_are_said(self):
+        self.publish("one", "1")
+        self.commit("two")
+        self.github.status = "in_progress"
+        self.assertIn("CI 還沒通過", self.run_it(None)[1])
+
+        def limited(url):
+            raise site_update.RateLimited(7)
+
+        self.github = limited
+        code, screen = self.run_it("x")
+        self.assertEqual(1, code)
+        self.assertIn("約 7 分鐘後", screen)
 
     def test_a_commit_whose_ci_is_not_a_success_is_not_offered_and_the_check_runs_again_at_the_end(self):
         sha = self.commit("one")
@@ -82,7 +149,11 @@ class ApproveTest(Case):
             self.assertIn(line, block)
         self.assertRegex(sshd, r"(?m)^AllowUsers .*hub-approve@")
         with open(os.path.join(ROOT, "deploy", "hub", "hub-approve")) as f:
-            self.assertNotIn("$@", f.read())                                 # nothing the client sends reaches the program
+            script = f.read()
+        self.assertNotIn("$", script)                                        # nothing the client sends, or sets, reaches the program
+        self.assertIn("cd /opt/hub && exec /usr/bin/python3 -E -s -m hub_service.site_approve", script)
+        with open(os.path.join(ROOT, "hub_service", "site_approve.py")) as f:
+            self.assertEqual(["CAIMANDER_LANG"], re.findall(r"environ(?:\.get\(|\[)\"(\w+)", f.read()))
         self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(ROOT, "deploy", "hub", "hub-approve")]).returncode)
 
 

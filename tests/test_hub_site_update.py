@@ -37,8 +37,10 @@ class GitHub:
     def __call__(self, url):
         if self.down:
             raise OSError("no network")
-        if url.endswith("/commits/main"):
-            return {"sha": self.case.git("rev-parse", "main"), "commit": {"message": self.case.git("log", "-1", "--format=%B", "main")}}
+        if url.endswith("/git/ref/heads/main"):
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.case.git("rev-parse", "refs/heads/main")}}
+        if "/git/commits/" in url:
+            return {"message": self.case.git("log", "-1", "--format=%B", url.rsplit("/", 1)[1])}
         if "/compare/" in url:
             base, head = url.rsplit("/", 1)[1].split("...")
             behind, ahead = self.case.git("rev-list", "--left-right", "--count", "%s...%s" % (head, base)).split()[::-1]
@@ -133,6 +135,39 @@ class SiteUpdateTest(Case):
         self.assertEqual("updated", self.update())
         self.assertEqual("one", self.page())
 
+    def test_every_new_approval_is_built_again_also_of_what_the_site_says_it_shows(self):
+        first = self.commit("one")
+        self.approve(first, "1")
+        self.update()
+        with open(os.path.join(self.root, "current", "index.html"), "w") as f:
+            f.write("changed by a build left behind")
+        self.approve(first, "2")
+        self.assertEqual("updated", self.update())
+        self.assertEqual(("one", ["one", "one"]), (self.page(), self.built()))
+        self.assertEqual([first], os.listdir(os.path.join(self.root, "releases")))
+
+    def test_a_tag_called_main_answers_for_nothing(self):
+        first = self.commit("one")
+        self.git("checkout", "--quiet", "-b", "other")
+        stray = self.commit("stray")
+        self.git("tag", "main")
+        self.git("checkout", "--quiet", "refs/heads/main")
+        self.assertEqual(first, site_update.tip("demo/demo", self.github))
+        self.approve(stray)                                                  # its CI run says success and branch main
+        self.assertEqual("not_on_main", self.update())
+
+    def test_the_rate_limit_is_told_apart(self):
+        self.assertEqual(11, site_update.limited(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1600"}, 1000))
+        self.assertEqual(3, site_update.limited(429, {"Retry-After": "130"}, 0))
+        self.assertEqual(0, site_update.limited(403, {"X-RateLimit-Remaining": "12"}, 0))
+        self.assertEqual(0, site_update.limited(404, {}, 0))
+
+        def limited(url):
+            raise site_update.RateLimited(5)
+
+        self.github = limited
+        self.assertEqual("rate_limited", self.update())
+
     def test_an_approval_is_checked_again_and_a_refused_one_is_not_tried_twice(self):
         first = self.commit("one")
         self.approve(first)
@@ -162,7 +197,7 @@ class SiteUpdateTest(Case):
         def cut(url):
             raise http.client.IncompleteRead(b"")
 
-        self.assertIsNone(site_update.compare("demo/demo", first, "main", cut))
+        self.assertIsNone(site_update.compare("demo/demo", first, first, cut))
         self.assertEqual("updated", self.update())
 
     def test_a_build_that_fails_holds_a_link_is_a_link_or_is_too_big_keeps_the_old_pages_and_is_not_retried(self):
@@ -229,44 +264,88 @@ class SiteUpdateTest(Case):
 
 class MessagesTest(Case):
     def send(self, script, command, **env):
-        env = dict({"PATH": "/usr/bin:/bin", "STATE_DIRECTORY": self.state, "HUB_WAITING": os.path.join(self.tmp, "waiting")}, **env)
+        env = dict({"PATH": "/usr/bin:/bin", "STATE_DIRECTORY": self.notes, "HUB_SITE_STATE": self.state}, **env)
         return subprocess.run(["sh", os.path.join(ROOT, "deploy", "hub", script), "sh", "-c", command], env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode
+
+    def setUp(self):
+        super().setUp()
+        self.notes = os.path.join(self.tmp, "notes")
+        os.mkdir(self.notes)
+        self.ok = 'echo "$0" >> %s' % os.path.join(self.tmp, "sent")
 
     def sent(self):
         try:
             with open(os.path.join(self.tmp, "sent")) as f:
-                return f.read().count("\n")
+                return f.read().splitlines()
         except FileNotFoundError:
-            return 0
+            return []
+
+    def put(self, name, text):
+        with open(os.path.join(self.state, name), "w") as f:
+            f.write(text)
+
+    def age(self, name):
+        os.utime(os.path.join(self.notes, name), (0, 0))
 
     def test_a_failure_is_sent_again_until_it_goes_then_not_for_six_hours(self):
-        ok = 'echo "$0" >> %s' % os.path.join(self.tmp, "sent")
         self.assertNotEqual(0, self.send("hub-site-notify", "exit 1"))
         for _ in range(2):
-            self.assertEqual(0, self.send("hub-site-notify", ok))
-        self.assertEqual(1, self.sent())
+            self.assertEqual(0, self.send("hub-site-notify", self.ok))
+        self.assertEqual(1, len(self.sent()))
 
-    def test_a_waiting_commit_is_said_once_again_after_the_hours_and_only_a_commit_id_is_read(self):
-        ok = 'echo "$0" >> %s' % os.path.join(self.tmp, "sent")
-        path = os.path.join(self.tmp, "waiting")
+    def test_a_waiting_commit_is_said_once_and_only_a_commit_id_is_read_never_through_a_link(self):
         for text in ("", "x" * 40, "ab; rm -rf /"):
-            with open(path, "w") as f:
-                f.write(text)
-            self.assertEqual(0, self.send("hub-site-waiting", ok))
-        self.assertEqual(0, self.sent())
-        with open(path, "w") as f:
-            f.write("a" * 40)
+            self.put("waiting", text)
+            self.assertEqual(0, self.send("hub-site-waiting", self.ok))
+        os.remove(os.path.join(self.state, "waiting"))
+        with open(os.path.join(self.tmp, "elsewhere"), "w") as f:
+            f.write("c" * 40)
+        os.symlink(os.path.join(self.tmp, "elsewhere"), os.path.join(self.state, "waiting"))
+        self.send("hub-site-waiting", self.ok)
+        self.assertEqual([], self.sent())
+        os.remove(os.path.join(self.state, "waiting"))
+        self.put("waiting", "a" * 40)
         self.assertNotEqual(0, self.send("hub-site-waiting", "exit 1"))
         for _ in range(2):
-            self.assertEqual(0, self.send("hub-site-waiting", ok))
-        self.assertEqual(1, self.sent())
-        stamp = os.path.join(self.state, "waiting-" + "a" * 40)
-        os.utime(stamp, (0, 0))
-        self.send("hub-site-waiting", ok, HUB_REMIND_HOURS="0")
-        self.assertEqual(1, self.sent())
-        self.send("hub-site-waiting", ok)
-        self.assertEqual(2, self.sent())
+            self.assertEqual(0, self.send("hub-site-waiting", self.ok))
+        self.assertEqual(1, len(self.sent()))
+        self.age("waiting-" + "a" * 40)
+        self.send("hub-site-waiting", self.ok, HUB_REMIND_HOURS="0")
+        self.assertEqual(1, len(self.sent()))
+        self.send("hub-site-waiting", self.ok)
+        self.assertEqual(2, len(self.sent()))
+
+    def test_another_waiting_commit_waits_an_hour_and_a_failed_approval_does_not_wait(self):
+        self.put("waiting", "a" * 40)
+        self.send("hub-site-waiting", self.ok)
+        self.put("waiting", "b" * 40)
+        self.send("hub-site-waiting", self.ok)
+        self.assertEqual(1, len(self.sent()))
+        self.put("failed", "d" * 40 + " 20260101")
+        for _ in range(2):
+            self.send("hub-site-waiting", self.ok)
+        self.assertEqual(2, len(self.sent()))
+        self.assertIn("not published", self.sent()[-1])
+        self.put("failed", "d" * 40 + " 20260102")                           # the next approval of it, refused again
+        self.send("hub-site-waiting", self.ok)
+        self.assertEqual(3, len(self.sent()))
+        self.age("waiting-" + "a" * 40)
+        self.send("hub-site-waiting", self.ok)
+        self.assertEqual(4, len(self.sent()))
+
+    def test_the_installed_copies_are_compared_without_writing(self):
+        units, binaries = os.path.join(self.tmp, "units"), os.path.join(self.tmp, "bin")
+        os.mkdir(units)
+        os.mkdir(binaries)
+        shutil.copy(os.path.join(ROOT, "deploy", "hub", "hub-site.service"), units)
+        with open(os.path.join(binaries, "hub-site"), "w") as f:
+            f.write("older")
+        done = subprocess.run(["sh", os.path.join(ROOT, "deploy", "hub", "installed-check.sh"), ROOT, units, binaries],
+                              stdout=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(1, done.returncode)
+        self.assertIn("DIFFERS: %s" % os.path.join(binaries, "hub-site"), done.stdout)
+        self.assertNotIn("hub-site.service", done.stdout.replace("not installed", ""))
 
 
 if __name__ == "__main__":

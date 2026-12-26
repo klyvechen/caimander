@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 WORKFLOW = "hub.yml"
@@ -28,6 +29,10 @@ APPROVALS = "/var/lib/hub-approve/records/approvals"      # written by hub-appro
 SHA = re.compile(r"[0-9a-f]{40}")
 MAX_BYTES = 100 * 1024 * 1024    # one release; the disk is shared with the app's database
 STUCK = 3600                     # seconds a run of CI may stay unfinished before the owner is told
+
+
+class RateLimited(Exception):
+    """GitHub answered that this address asked too often. args[0]: minutes until it answers again."""
 
 
 class UpdateError(Exception):
@@ -58,8 +63,28 @@ def fetch(work, source, sha):
 
 def fetch_json(url):
     request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "hub-site-update"})
-    with urllib.request.urlopen(request, timeout=30) as answer:
-        return json.loads(answer.read(4 * 1024 * 1024))
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return json.loads(answer.read(4 * 1024 * 1024))
+    except urllib.error.HTTPError as error:
+        minutes = limited(error.code, error.headers, time.time())
+        if minutes:
+            raise RateLimited(minutes) from None
+        raise
+
+
+def limited(code, headers, now):
+    """Minutes to wait when this answer is GitHub's rate limit, else 0."""
+    if code not in (403, 429):
+        return 0
+    try:
+        if headers.get("Retry-After"):
+            return int(headers["Retry-After"]) // 60 + 1
+        if headers.get("X-RateLimit-Remaining") == "0":
+            return max(int(headers.get("X-RateLimit-Reset", "0")) - int(now), 0) // 60 + 1
+    except (ValueError, TypeError):
+        return 60
+    return 60 if code == 429 else 0
 
 
 def verdict(repo, sha, get=fetch_json):
@@ -87,19 +112,32 @@ def compare(repo, base, head, get=fetch_json):
 
 
 def on_main(repo, sha, get=fetch_json):
-    """True, False, or None when GitHub could not be asked: whether main holds this commit (it is main's tip or an ancestor of it)."""
-    found = compare(repo, sha, "main", get)
+    """True, False, or None when GitHub could not be asked: whether the branch main holds this commit (its tip or an ancestor of it).
+    Ids are compared with ids: a tag called main cannot answer for the branch."""
+    head = tip(repo, get)
+    if head is None:
+        return None
+    found = compare(repo, sha, head, get)
     return None if found is None else found["status"] in ("ahead", "identical")
 
 
 def tip(repo, get=fetch_json):
-    """{"sha", "title"} of main's newest commit, or None. The title is whatever the committer wrote."""
+    """The commit id at the tip of the **branch** main (a tag of that name is not asked for), or None."""
     try:
-        answer = get("https://api.github.com/repos/%s/commits/main" % repo)
-        sha, title = answer["sha"], answer["commit"]["message"]
-        return {"sha": sha, "title": title} if SHA.fullmatch(sha) and isinstance(title, str) else None
+        answer = get("https://api.github.com/repos/%s/git/ref/heads/main" % repo)
+        sha = answer["object"]["sha"]
+        return sha if answer["ref"] == "refs/heads/main" and SHA.fullmatch(sha) else None
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
         return None
+
+
+def title(repo, sha, get=fetch_json):
+    """The commit's message: whatever the committer wrote."""
+    try:
+        message = get("https://api.github.com/repos/%s/git/commits/%s" % (repo, sha))["message"]
+        return message if isinstance(message, str) else ""
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return ""
 
 
 def approvals(path=APPROVALS):
@@ -213,8 +251,11 @@ def build(work, root, sha, repo, base):
             os.chmod(os.path.join(where, name), 0o644)
     os.chmod(staged, 0o755)
     target = os.path.join(releases, sha)
-    shutil.rmtree(target, ignore_errors=True)
+    old = os.path.join(releases, ".old-" + sha)
+    if os.path.lexists(target):                              # building what is shown now again: two renames, then the old one goes
+        os.rename(target, old)
     os.rename(staged, target)
+    shutil.rmtree(old, ignore_errors=True)
 
 
 def _publish(root, state, source, repo, base, approval, get):
@@ -227,10 +268,12 @@ def _publish(root, state, source, repo, base, approval, get):
 
     def settle(result):
         _save(state, "done", {"approval": key, "result": result})
+        if result != "updated":                              # its own message, once for this approval (hub-site-waiting)
+            with open(os.path.join(state, "failed"), "w", encoding="utf-8") as f:
+                f.write("%s %s" % (sha, re.sub(r"[^0-9]", "", approval["at"])))
         return result
 
-    if current(root) == sha:
-        return settle("updated")
+    # every new approval is built again, also of the commit the site says it shows: that link is one a build can change
     holds, said = on_main(repo, sha, get), verdict(repo, sha, get)
     if holds is None or said == "unknown":
         return "ci_unknown"
@@ -268,10 +311,9 @@ def _prune(root, state, sha):
 def _waiting(root, state, repo, approved, get):
     """Writes down the commit of main that passed CI and waits for the owner (hub-site-waiting.service reads it); removes it when none
     does. Only GitHub's answers are read: nothing of that commit is fetched."""
-    newest = tip(repo, get)
-    if newest is None:
+    sha, path = tip(repo, get), os.path.join(state, "waiting")
+    if sha is None:
         return "ci_unknown"
-    sha, path = newest["sha"], os.path.join(state, "waiting")
     said = "same"
     if sha not in (current(root), approved):
         said = verdict(repo, sha, get)
@@ -297,6 +339,8 @@ def update(root, state, source, repo, base, get=fetch_json, record=APPROVALS):
         return _waiting(root, state, repo, approval and approval["sha"], get)
     except UpdateError as error:
         return error.code
+    except RateLimited:
+        return "rate_limited"
     except (OSError, subprocess.SubprocessError, shutil.Error, UnicodeError):
         return "update_failed"
 
