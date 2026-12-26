@@ -356,6 +356,17 @@ class CalculationTest(Case):
         self.assertIn('<span class="tag-sample">Calculation</span>', listed)
         self.assertIn('<span class="tag-sample">試算</span>', self.page(out, "zh/articles/index.html"))
         self.assertIn("calculation, not an experiment", self.page(out, "articles/decision-placement/index.md"))
+        for rel in ("articles/decision-placement/index.html", "zh/articles/decision-placement/index.html",
+                    "articles/decision-placement/index.md", "zh/articles/decision-placement/index.md"):
+            page = self.page(out, rel)
+            for word in ("every run", "每一次的結果", "this experiment", "這個實驗", "Stage", "階段", "Setup", "組別", ">Model<", ">模型<",
+                         ">Roles<", ">角色<", "Code of setup", "程式碼：組"):
+                self.assertNotIn(word, page, (rel, word))
+        for rel, mark in (("articles/decision-placement/index.html", "Calculation. "), ("zh/articles/decision-placement/index.html", "試算。")):
+            page = self.page(out, rel)
+            self.assertIn('<meta name="description" content="%s' % mark, page)
+            self.assertIn('"description": "%s' % mark, page)
+        self.assertIn("): Calculation. Token arithmetic", self.page(out, "llms.txt"))
 
     def test_an_article_without_a_kind_is_still_an_experiment_and_a_wrong_kind_is_refused(self):
         page = self.page(self.build(sample()), "articles/%s/index.html" % sample()["id"])

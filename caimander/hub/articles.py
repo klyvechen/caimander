@@ -34,7 +34,8 @@ L10N = {
                calc_tag="Calculation", calc_note="Bars are calculated from the assumptions; nothing was run.", calc_value="Calculated", value="Calculated value",
                setups_title="Setups", results_toc="Results", results_title="Results by stage", findings_title="What we saw",
                limits_title="Limits of this experiment", calc_setups_title="Placements compared", calc_results_title="Results by case",
-               calc_findings_title="What the numbers say", calc_limits_title="Limits of this calculation",
+               calc_findings_title="What the numbers say", calc_limits_title="Limits of this calculation", calc_caption="{m}: calculated values", calc_stage="Case",
+               calc_setup="Way", calc_roles="Where the text is", calc_code_link="Script for way",
                corrections_toc="Corrections", corrections_title="Test corrections",
                corrections_lead="Hidden tests changed after the runs: what each one said, what it accepts now, and the reviewer's verdict."),
     "zh": dict(lang="zh-Hant", pre="zh/", alt_pre="", alt_lang="en", alt_label="English", stage="階段", mean="平均",
@@ -52,7 +53,8 @@ L10N = {
                calc_tag="試算", calc_note="長條是照假設算出來的值，沒有跑任何東西。", calc_value="算出", value="算出的值",
                setups_title="參加的組合", results_toc="各階段結果", results_title="各階段結果", findings_title="我們看到的",
                limits_title="這個實驗的限制", calc_setups_title="比較的放法", calc_results_title="各情況的結果",
-               calc_findings_title="數字說什麼", calc_limits_title="這個試算的限制",
+               calc_findings_title="數字說什麼", calc_limits_title="這個試算的限制", calc_caption="{m}：算出的值", calc_stage="情況",
+               calc_setup="放法", calc_roles="放在哪裡", calc_code_link="試算程式：放法",
                corrections_toc="測試修正", corrections_title="測試修正",
                corrections_lead="跑完之後改過的隱藏測試：原本怎麼寫、現在接受什麼，以及審查者的判定。"),
 }
@@ -183,12 +185,12 @@ def table(m, stages, groups, means, L, sample=False, pilot=0, caveat="", calc=Fa
             cells = "".join(f"<td>{e(fmt(v, m['unit']))}</td>" for v in (m["runs"][g][si] or [None] * runs))
             mean = "" if only else f'<td><b>{e(fmt(means[g][si], m["unit"]))}</b></td>'
             rows.append(f'<tr><th scope="row">{e(txt(st, L))} · {g}</th>{cells}{mean}</tr>')
-    cap = t["table_caption"].format(m=txt(m["title"], L)) + (f' ({t["concurrent"]})' if L == "en" and m.get("concurrent") else f'（{t["concurrent"]}）' if m.get("concurrent") else "")
+    cap = t["calc_caption" if calc else "table_caption"].format(m=txt(m["title"], L)) + (f' ({t["concurrent"]})' if L == "en" and m.get("concurrent") else f'（{t["concurrent"]}）' if m.get("concurrent") else "")
     if caveat:  # the limits stand beside the numbers, not only at the end of the article
         cap = caveat + (" " if L == "en" else "") + cap
     if sample:
         cap = t["sample_tag"] + ": " + cap
-    return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["stage"])} · {e(t["setup"])}</th>{head}'
+    return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["calc_stage" if calc else "stage"])} · {e(t["calc_setup" if calc else "setup"])}</th>{head}'
             f'{"" if only else "<th scope=" + chr(34) + "col" + chr(34) + ">" + e(t["mean"]) + "</th>"}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
@@ -382,18 +384,21 @@ def build_page(d, L, templates, repo, base):
         figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
                     f'{legend(d, L, only, calc)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, d["sample"], pilot, caveat, calc)}</figure>')
     agents = (lambda g: "") if calc else (lambda g: f'<td>{g["agents"]}</td>')          # nobody ran in a calculation
+    model = (lambda g: "") if calc else (lambda g: f'<td>{e(txt(g["model"], L))}</td>')
+    code_link = t["calc_code_link" if calc else "code_link"]
     grows = "".join(f'<tr><th scope="row"><span class="sw sw-{g["key"]}" aria-hidden="true"></span>{g["key"]}</th>{agents(g)}'
-                    f'<td>{e(txt(g["model"], L))}</td><td>{e(txt(g["roles"], L))}</td><td><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></td></tr>'
+                    f'{model(g)}<td>{e(txt(g["roles"], L))}</td><td><a href="{e(g["code_url"])}">{e(code_link)} {g["key"]}</a></td></tr>'
                     for g in d["groups"])
     hdr = ("<tr><th scope=\"col\">Setup</th><th scope=\"col\">Agents</th><th scope=\"col\">Model</th><th scope=\"col\">Roles</th><th scope=\"col\">Code</th></tr>" if L == "en"
            else "<tr><th scope=\"col\">組別</th><th scope=\"col\">agent 數</th><th scope=\"col\">模型</th><th scope=\"col\">角色</th><th scope=\"col\">程式碼</th></tr>")
     if calc:
-        hdr = hdr.replace('<th scope="col">Agents</th>', "").replace('<th scope="col">agent 數</th>', "")
+        hdr = ('<tr><th scope="col">%s</th><th scope="col">%s</th><th scope="col">%s</th></tr>'
+               % (t["calc_setup"], t["calc_roles"], "Code" if L == "en" else "程式碼"))
     links = (f'<li><a href="{e(d["data_url"])}">{e(t["data_link"])}</a></li>' +
              (f'<li><a href="{e(d["pilot_summary_url"])}">{e(t["pilot_summary_link"])}</a></li>' if d.get("pilot_summary_url") else "") +
-             "".join(f'<li><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></li>' for g in d["groups"]))
+             "".join(f'<li><a href="{e(g["code_url"])}">{e(code_link)} {g["key"]}</a></li>' for g in d["groups"]))
     canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
-    mark = t["sample_tag"] + ". " if d["sample"] else ""  # the same sentence in the meta description, the headline and the table captions
+    mark = (t["sample_tag"] + ". " if d["sample"] else "") + (t["calc_tag"] + (". " if L == "en" else "。") if calc else "")  # the same sentence in the meta description, the headline and the table captions
     ld = {"@context": "https://schema.org", "@type": "Article", "headline": mark + txt(d["title"], L), "description": mark + txt(d["summary"], L),
           "inLanguage": t["lang"], "datePublished": d["published"], "dateModified": d["updated"],
           "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},

@@ -80,7 +80,7 @@ def article_md(d, key, lang, prefix, base):
     if d.get("kind") == "calculation":
         lines += [_t(lang, "calc_note"), ""]
     lines += ["## " + _t(lang, "question"), _plain(d["question"], key), "", "## " + _t(lang, "task"), _plain(d["task"], key), "",
-              "## " + _t(lang, "limits")] + ["- " + x for x in d.get("limits", {}).get(key, [])]
+              "## " + _t(lang, "calc_limits" if d.get("kind") == "calculation" else "limits")] + ["- " + x for x in d.get("limits", {}).get(key, [])]
     lines += ["", "%s: %s" % (_t(lang, "page"), _url(base, prefix, "articles/%s/" % d["id"])),
               "%s: %s" % (_t(lang, "other_language"), _url(base, other, "articles/%s/" % d["id"])), ""]
     return "\n".join(lines)
@@ -97,7 +97,8 @@ def llms_txt(key, lang, prefix, base, workflows, articles):
                 for n, w in enumerate(workflows, 1)]
     if articles:
         out += ["", "## " + _t(lang, "articles")]
-        out += ["- [%s](%s): %s" % (_plain(a["title"], key), _url(base, prefix, "articles/%s/index.md" % a["id"]), _plain(a["summary"], key))
+        out += ["- [%s](%s): %s%s" % (_plain(a["title"], key), _url(base, prefix, "articles/%s/index.md" % a["id"]),
+                                      _t(lang, "calc_mark") if a.get("kind") == "calculation" else "", _plain(a["summary"], key))
                 for a in articles]
     out += ["", "## Optional", "- [%s](%s)" % (_t(lang, "full"), _url(base, prefix, "llms-full.txt")),
             "- [%s](%s)" % (_t(lang, "index_json"), _url(base, "", "workflows/index.json")), ""]

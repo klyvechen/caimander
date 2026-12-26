@@ -11,8 +11,8 @@
     "zh": "試算：「為什麼這樣寫」該放在程式碼裡，還是分開放？"
   },
   "summary": {
-    "en": "Token arithmetic for three ways to give an AI agent the decisions behind the code. No model was run. With 10 decisions per file, full text in the code adds 83% to the context; one warning line with a number adds 9%. Four ways were calculated and three are drawn: the fourth, a tool that sends the decisions just before an edit, is not a place to keep the text but a tool to install, so its numbers are given in the text.",
-    "zh": "用 token 算術比較三種放法，看怎麼把程式碼背後的決策交給 AI agent。沒有實際跑任何模型。每檔 10 條決策時，全文寫在程式碼裡讓上下文多 83%；一行警告加編號只多 9%。算了四種放法，圖上只畫三種：第四種是工具在改檔前自動送上決策，它不是「放在哪裡」，而是要另外裝的工具，數字寫在內文。"
+    "en": "Token arithmetic for three ways to give an AI agent the decisions behind the code. No model was run. With 10 decisions per file, full text in the code adds 83% compared with the code the agent reads; one warning line with a number adds 9%. Four ways were calculated and three are drawn: the fourth, a tool that sends the decisions just before an edit, is not a place to keep the text but a tool to install, so its numbers are given in the text.",
+    "zh": "用 token 算術比較三種放法，看怎麼把程式碼背後的決策交給 AI agent。沒有實際跑任何模型。每檔 10 條決策時，全文寫在程式碼裡，和讀進來的程式碼相比多 83%；一行警告加編號多 9%。算了四種放法，圖上只畫三種：第四種是工具在改檔前自動送上決策，它不是「放在哪裡」，而是要另外裝的工具，數字寫在內文。"
   },
   "question": {
     "en": "What does each placement of decision notes (ADRs) cost in tokens? Whether an agent then obeys the note is a separate question, not answered here.",
@@ -23,8 +23,8 @@
     "zh": "一個假想的 40 步寫程式任務：agent 先讀 10 個檔案，再改其中 3 個。每個要改的檔案，有一條和這次修改有關的決策。"
   },
   "measures": {
-    "en": "Extra tokens compared with the same task without any notes: in the context at the end, and sent over the whole task (everything already read is sent again on each later step; prompt caching is not counted).",
-    "zh": "和完全沒有註解的同一個任務相比，多出的 token：任務結束時的上下文，以及整個任務送出的總量（讀過的內容，後面每一步都會再送一次；沒有計入提示快取）。"
+    "en": "Extra tokens compared with the code the agent reads (10 files of 3,000 tokens) in the same task without any notes: in the context at the end, and sent over the whole task (everything already read is sent again on each later step; prompt caching is not counted).",
+    "zh": "和完全沒有註解的同一個任務裡讀進來的程式碼（10 個檔案、每檔 3,000 token）相比，多出的 token：任務結束時的上下文，以及整個任務送出的總量（讀過的內容，後面每一步都會再送一次；沒有計入提示快取）。"
   },
   "fixed": {
     "en": "The files, the steps and the texts of the decisions. Only the place of the text changes.",
@@ -102,8 +102,8 @@
       "key": "context",
       "unit": "%",
       "title": {
-        "en": "Extra context at the end of the task",
-        "zh": "任務結束時多出的上下文"
+        "en": "Extra context at the end, compared with the code read",
+        "zh": "任務結束時多出的上下文（和讀進來的程式碼相比）"
       },
       "runs": {
         "A": [
@@ -116,10 +116,10 @@
         ],
         "B": [
           [
-            1.9
+            2.1
           ],
           [
-            1.9
+            2.1
           ]
         ],
         "C": [
@@ -132,16 +132,16 @@
         ]
       },
       "note": {
-        "en": "Assumed: 10 files read, 3 edited, 3,000 tokens of code per file, 250 per full decision, 20 per warning line; B searches 30% of the time, C opens the full text 85% of the time. Source: simulate.py.",
-        "zh": "假設：讀 10 個檔案、改 3 個，每檔程式碼 3,000 token，決策全文 250，一行警告 20；B 有 30% 會去查，C 有 85% 會打開全文。來源：simulate.py。"
+        "en": "Compared with the code read. Assumed: 10 files read, 3 edited, 3,000 tokens of code per file, 250 per full decision, 20 per warning line, 400 to search the records, 50 for each lookup or injection; B searches 30% of the time, C opens the full text 85% of the time; 40 steps, the rest (which step reads and edits which file) is in simulate.py.",
+        "zh": "和讀進來的程式碼相比。假設：讀 10 個檔案、改 3 個，每檔程式碼 3,000 token，決策全文 250，一行警告 20，搜尋紀錄 400，每次查閱或送上 50；B 有 30% 會去查，C 有 85% 會打開全文；共 40 步，其餘（第幾步讀、第幾步改）見 simulate.py。"
       }
     },
     {
       "key": "sent",
       "unit": "%",
       "title": {
-        "en": "Extra tokens sent over the whole task",
-        "zh": "整個任務多送出的 token"
+        "en": "Extra tokens sent over the whole task, compared with the code read",
+        "zh": "整個任務多送出的 token（和讀進來的程式碼相比）"
       },
       "runs": {
         "A": [
@@ -154,10 +154,10 @@
         ],
         "B": [
           [
-            0.8
+            0.9
           ],
           [
-            0.8
+            0.9
           ]
         ],
         "C": [
@@ -170,39 +170,39 @@
         ]
       },
       "note": {
-        "en": "Assumed: 10 files read, 3 edited, 3,000 tokens of code per file, 250 per full decision, 20 per warning line; B searches 30% of the time, C opens the full text 85% of the time. Source: simulate.py.",
-        "zh": "假設：讀 10 個檔案、改 3 個，每檔程式碼 3,000 token，決策全文 250，一行警告 20；B 有 30% 會去查，C 有 85% 會打開全文。來源：simulate.py。"
+        "en": "Compared with the code read. Assumed: 10 files read, 3 edited, 3,000 tokens of code per file, 250 per full decision, 20 per warning line, 400 to search the records, 50 for each lookup or injection; B searches 30% of the time, C opens the full text 85% of the time; 40 steps, the rest (which step reads and edits which file) is in simulate.py.",
+        "zh": "和讀進來的程式碼相比。假設：讀 10 個檔案、改 3 個，每檔程式碼 3,000 token，決策全文 250，一行警告 20，搜尋紀錄 400，每次查閱或送上 50；B 有 30% 會去查，C 有 85% 會打開全文；共 40 步，其餘（第幾步讀、第幾步改）見 simulate.py。"
       }
     }
   ],
   "findings": {
     "en": [
-      "Full text in the code grows with every file read, also the files nobody edits: +25% context with 3 decisions per file, +83% with 10.",
+      "Compared with the code the agent reads, full text in the code grows with every file read, also the files nobody edits: +25% with 3 decisions per file, +83% with 10.",
       "One warning line with a number stays small: +4.5% and +9.2%. The warning is still in front of the agent when it reads the line.",
-      "Fully apart is the cheapest (+1.9%), but only because we assumed the agent looks 30% of the time. If it always looks, the cost is +6.5%. The price of not looking, a broken rule, is not in these numbers.",
-      "A fourth way, not in the charts: a tool puts all decisions of a file into the context just before the edit. The context at the end grows by +8.0% and +25.5%; over the whole task it sends +3.4% and +10.7% more. With 3 decisions per file that is nearly the same as one line and a number (+3.1%). Sending only the decision that matters would cost less.",
-      "Our reading: use one line and a number by default, and add the tool for risky files (payment, login, database)."
+      "By these numbers the cheapest is keeping the decisions fully apart (+2.1%), but only because we assumed the agent looks 30% of the time. If it always looks, it is +7.0%. The price of not looking, a broken rule, is not in these numbers.",
+      "A fourth way, not in the charts: a tool puts all decisions of a file into the context just before the edit. The context at the end grows by +8.0% and +25.5% compared with the code read; over the whole task it sends +3.4% and +10.7% more. With 3 decisions per file that is nearly the same as one line and a number (+3.1%). Sending only the decision that matters would cost less."
     ],
     "zh": [
-      "全文寫在程式碼裡，讀幾個檔案就付幾次，沒要改的檔案也算：每檔 3 條時上下文多 25%，10 條時多 83%。",
-      "一行警告加編號一直很小：多 4.5% 和 9.2%。agent 讀到那一行時，警告仍然在眼前。",
-      "完全分開最省（多 1.9%），但那是因為我們假設 agent 只有 30% 會去查。如果每次都查，是多 6.5%。沒去查而違反規則的代價，不在這些數字裡。",
-      "第四種放法（圖上沒畫）：工具在改檔前自動把那個檔案的決策全部送上。任務結束時上下文多 +8.0% 和 +25.5%；整個任務多送出 +3.4% 和 +10.7%。每檔 3 條時，和「一行加編號」（+3.1%）幾乎一樣。只送和這次有關的那一條會更少。",
-      "我們的解讀：平常用一行警告加編號，高風險的檔案（付款、登入、資料庫）再加上工具自動送上。"
+      "和讀進來的程式碼相比，全文寫在程式碼裡，讀幾個檔案就付幾次，沒要改的檔案也算：每檔 3 條時 +25%，10 條時 +83%。",
+      "一行警告加編號一直很小：+4.5% 和 +9.2%。agent 讀到那一行時，警告仍然在眼前。",
+      "照這些數字，最省的是完全分開（+2.1%），但那是因為我們假設 agent 只有 30% 會去查。如果每次都查，是 +7.0%。沒去查而違反規則的代價，不在這些數字裡。",
+      "第四種放法（圖上沒畫）：工具在改檔前自動把那個檔案的決策全部送上。和讀進來的程式碼相比，任務結束時的上下文 +8.0% 和 +25.5%；整個任務多送出 +3.4% 和 +10.7%。每檔 3 條時，和「一行加編號」（+3.1%）幾乎一樣。只送和這次有關的那一條會更少。"
     ]
   },
   "limits": {
     "en": [
-      "This is arithmetic, not an experiment: nothing was run, and each bar is one value worked out from the constants below.",
+      "This is arithmetic, not an experiment: nothing was run, and each bar is one value worked out from the constants in simulate.py.",
+      "The percentages are compared only with the code the agent reads (each file read in full every time). System prompt, conversation, tool output and the edits themselves are not counted, so real percentages would be lower; the order of the ways stays the same only if (a) what is not counted is the same for every way and (b) the guesses that B searches 30% of the time and C opens the text 85% of the time hold. If B always searches, fully apart is +7.0%, above one line and a number with 3 decisions per file (+4.5%): the ranking rests on that guess.",
       "How often an agent looks up or follows a note (30%, 85%) is our guess. It needs a real test.",
       "File size, note length and the number of steps are round numbers. Other projects will get other percentages; change the constants in simulate.py.",
-      "Next: a test project with 10 traps (code that looks worth optimising but must not change), run several times per placement, counting how many traps are hit."
+      "Next. On cost alone, one line and a number is far cheaper than the full text, and by these numbers keeping the decisions fully apart is cheaper still. These numbers compare only the tokens spent; they do not show which way breaks fewer rules. Using one line by default and adding the tool for risky files (payment, login, database) is our judgment, a guess and not a conclusion, not tested yet. The test: a project with 10 traps (code that looks worth optimising but must not change), run several times per placement, counting how many traps are hit."
     ],
     "zh": [
-      "這是算術，不是實驗：什麼都沒有跑，每根長條就是照下面的常數算出的一個值。",
+      "這是算術，不是實驗：什麼都沒有跑，每根長條就是照 simulate.py 裡的常數算出的一個值。",
+      "百分比只和 agent 讀進來的程式碼相比（假設每次都讀整個檔）。系統提示、對話、工具輸出和改檔的內容都沒有算，所以真實的百分比會更低；放法之間的順序要在兩個前提下才不變：(a) 沒算的內容各放法都一樣，(b) B 有 30% 會去查、C 有 85% 會打開全文這兩個猜測成立。例如每次都查時，完全分開是 +7.0%，高過每檔 3 條時一行加編號的 +4.5%，所以排序其實靠這個猜測。",
       "agent 多常去查、多常打開全文（30%、85%）是我們猜的，需要實測。",
       "檔案大小、註解長度和步數都是取整數，換一個專案比例就不同；可以改 simulate.py 裡的常數重算。",
-      "下一步：做一個埋了 10 個陷阱的測試專案（看起來該優化、其實不能動的程式碼），每種放法各跑幾次，數踩中幾個。"
+      "下一步。只看成本，一行警告加編號比全文便宜很多；照這些數字，完全分開又更省。這些數字只比較花多少 token，沒有證明哪一種比較不會違反規則。平常用一行、高風險的檔案（付款、登入、資料庫）再加工具自動送上，是我們的判斷，是猜測不是結論，還沒測過。要做的測試：一個埋了 10 個陷阱的專案（看起來該優化、其實不能動的程式碼），每種放法各跑幾次，數踩中幾個。"
     ]
   },
   "kind": "calculation"

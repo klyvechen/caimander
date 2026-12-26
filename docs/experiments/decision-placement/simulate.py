@@ -1,6 +1,8 @@
 """Where should the "why" of a piece of code live? Token arithmetic for four placements.
 
 A calculation, not an experiment: no model is called. Every constant is an assumption; change them and run again.
+**Every percentage is compared with the code the agent reads** (FILES_READ files of CODE tokens, each read in full), not with a whole
+context: system prompt, conversation, tool output and the edits are not counted.
 Standard library only: python3 simulate.py
 """
 FILES_READ, FILES_EDITED = 10, 3
@@ -20,14 +22,15 @@ def extra(placement, decisions, follow=FOLLOW, look=LOOK):
     """(tokens per file read, expected tokens per file edited) on top of the code."""
     return {
         "inline": (FULL * decisions, 0),
-        "separate": (0, look * (SEARCH + FULL)),
+        "separate": (0, look * (SEARCH + CALL + FULL)),
         "pointer": (SHORT * decisions, follow * (FULL + CALL)),
         "injected": (0, FULL * decisions + CALL),
     }[placement]
 
 
 def percent(placement, decisions, **kw):
-    """(extra context at the end, extra tokens sent over the whole task), in percent of the same task without comments."""
+    """(extra context at the end, extra tokens sent over the whole task), in percent of the code read in the same task without
+    comments: the context of the FILES_READ files, and those tokens as sent again on each later step."""
     per_read, per_edit = extra(placement, decisions, **kw)
     size = (per_read * FILES_READ + per_edit * FILES_EDITED) / (CODE * FILES_READ)
     base = sum(CODE * (TURNS - t) for t in READ_AT)
