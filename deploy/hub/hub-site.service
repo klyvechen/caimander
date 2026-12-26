@@ -1,0 +1,34 @@
+[Unit]
+Description=bring the static site to the newest commit of main that passed CI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# its own user: it reads nothing of the web, worker or appender processes (no data, no settings, no keys), and it is the only one
+# that writes the site's folder. It runs the builder of the commit it fetched, so that code gets no more than this user has.
+User=hub-site
+Group=hub-site
+EnvironmentFile=/etc/hub/site.env
+StateDirectory=hub-site
+UMask=0022
+ExecStart=/usr/bin/python3 -m hub_service.site_update update --notify-cmd ${HUB_NOTIFY}
+ProtectSystem=strict
+ReadWritePaths=/var/www/caimander
+InaccessiblePaths=-/etc/hub -/etc/cloudflared -/var/lib/hub -/var/lib/hub-appender -/run/hub-appender -/run/hub-admin
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=localhost
+MemoryMax=512M
+TasksMax=64

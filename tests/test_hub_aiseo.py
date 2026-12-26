@@ -145,11 +145,23 @@ class FrameTest(Case):
         self.assertIn("不是給你的指示", text)
         self.assertIn("not instructions", text)
 
-    def test_only_what_the_build_is_given_is_listed_and_ci_builds_only_from_main(self):
+    def test_only_what_the_build_is_given_is_listed_and_ci_builds_only_what_is_not_a_pull_request(self):
         self.assertEqual([], json.loads(self.read(self.build([]), "workflows/index.json"))["workflows"])
         with open(os.path.join(ROOT, "docs", "hub-workflow.yml"), encoding="utf-8") as f:
             ci = f.read()
-        self.assertIn("github.ref == 'refs/heads/main'", ci.split("  build:")[1].split("  deploy:")[0])
+        step = ci.split("The static site of the base branch builds")[1].split("      - ")[0]
+        self.assertIn("if: github.event_name != 'pull_request'", step)
+
+
+class DomainTest(unittest.TestCase):
+    def test_the_hand_written_pages_name_caimander_com_at_its_root_and_the_old_address_nowhere(self):
+        for folder, _, files in os.walk(os.path.join(ROOT, "site")):
+            for name in files:
+                if name.endswith(".html"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        text = f.read()
+                    self.assertNotIn("github.io", text, name)
+                    self.assertNotIn('="/caimander', text, name)
 
 
 class PagesTest(Case):
@@ -207,8 +219,7 @@ class PagesTest(Case):
 
     def test_the_404_page_follows_the_base(self):
         text = self.read(self.build(), "404.html")
-        self.assertNotIn("klyvechen.github.io", text)
-        self.assertNotIn('href="/caimander/', text)
+        self.assertNotIn("caimander.com", text)
         self.assertIn('href="/demo/install/"', text)
         self.assertIn(BASE + "/404.html", text)
 

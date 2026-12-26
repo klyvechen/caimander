@@ -106,3 +106,38 @@ so nothing there needs undoing.
 
 The go for steps 0 to 3; the purchase of the domain; the cost of the object storage and the retention; the windows (with the product manager). None of
 these is decided by the developer.
+
+## 10. The static site on the same VM (decided after section 6: no GitHub Pages)
+
+The site goes live at `https://caimander.com`, served by the VM's nginx from files; the app is `https://app.caimander.com`, through the same Tunnel.
+**So the home page now waits for the VM too**: it needs steps 0 to 4, this section, and goes down with the VM (below). Which checks of
+`docs/runbook/launch-checklist.md` the static site alone must pass before it opens is **not decided here**; until the app opens, its name is left out of
+`cloudflared.yml`.
+
+**Two names, two servers** (`deploy/hub/nginx-hub.conf`). The static server only reads files: no proxy, no cookie. The app's sign-in cookie is
+`__Host-`, so it is bound to `app.caimander.com` and has no `Domain`. The admin program is not in the Tunnel. A name nginx does not know gets 404.
+
+**Putting a new version up: the VM pulls, nothing pushes.** No port, webhook or self-hosted runner is opened for GitHub (a self-hosted runner of a public
+repository would run code from pull requests). `hub-site.timer` runs `hub_service.site_update` every ten minutes as the user `hub-site`, which can write
+`/var/www/caimander` and can read no data, setting or key of the web, worker or appender processes. It fetches the tip of `main` (so the commit is on main),
+asks GitHub's API for the **push run on main** of `.github/workflows/hub.yml` with that very commit id, and goes on only when the run is completed and
+successful. No answer, no run, a failed or unfinished run: nothing changes. It then builds the commit into `releases/<commit>` and renames the `current`
+link onto it in one step. A failure leaves the old pages and runs the notify command (once per commit and reason, on the second look; a run still in
+progress is not reported). The last five releases are kept.
+
+- **First time, by hand:** `useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hub-site`,
+  `install -d -o hub-site -g hub-site -m 0755 /var/www/caimander`, install `git`, fill `/etc/hub/site.env` (`deploy/hub/env.example`), copy the two units,
+  `systemctl start hub-site.service`, look at `journalctl -u hub-site`, then `systemctl enable --now hub-site.timer`. The CI workflow must be in the repository
+  (`docs/runbook/github-settings.zh-TW.md`), or nothing is ever published.
+- **Back one version, one command:** `sudo -u hub-site python3 -m hub_service.site_update rollback`. The commit left behind is held, so the timer does not
+  put it back; the next commit of main goes out as usual (fix or revert on main).
+
+**When the VM or the Tunnel is down, the home page goes down with it.** A cache at Cloudflare's edge softens a short outage but is no promise: HTML is not
+cached without a rule, a cached copy may be dropped at any time, each edge location has its own, and Cloudflare's documents do not promise a stale copy
+when a Tunnel is down (Always Online lists errors 520 to 527, not the Tunnel's 530).
+- **Cache rule 1** (Cloudflare dashboard, by the owner): when `http.host eq "caimander.com"`: eligible for cache; edge TTL: ignore the origin's header, 4
+  hours; browser TTL: respect the origin (the server sends 5 minutes).
+- **Cache rule 2:** when `http.host eq "app.caimander.com"`: bypass cache. No caching rule may match the app.
+- **How long an old page can stay after an update:** up to 4 hours at the edge, plus 5 minutes in a browser. The VM holds no Cloudflare token and purges
+  nothing; the owner can purge by hand in the dashboard.
+- Off in the dashboard, so that "no cookies, no scripts" stays true: Web Analytics' automatic script, Email Address Obfuscation, Rocket Loader, Bot Fight Mode.

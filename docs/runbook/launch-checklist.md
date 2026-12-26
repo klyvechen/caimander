@@ -63,6 +63,11 @@ Order: A to E can be done as the host is built; F (the drills) and G (the real-a
 | E3 | Privacy notice: the operator's details (point 1), the named hosting and backup providers with their countries (5) and the breach route (10) are filled in; **a qualified reader has read it for the law that applies** (ADR section 13, items 7 and 8); the page no longer says it is a draft. | The notice at `/privacy` after the change; the reader's note in the host's notes. |
 | E4 | A security contact exists and is on the notice and in `SECURITY.md`. | Send it a test message; a person answers. |
 
+| E5 | **The two names are apart.** | `curl -sI https://caimander.com/` shows no `Set-Cookie`; a request to the VM's proxy with an unknown `Host` gets 404. |
+| E6 | **The updater publishes only what passed CI, and goes back.** | `journalctl -u hub-site` shows `updated`, then `same`; with the CI run of a test commit failing, the pages stay and the notify message arrives; `rollback` shows the earlier pages and the next run says `held`. `sudo -u hub-site cat /var/lib/hub/hub.db /etc/hub/web.env` is refused. |
+| E7 | **What happens to the home page with the VM off, measured.** | Open the home page, stop the VM, open it again at once and after an hour, from two places. Write down what was seen; the plan (section 10) promises nothing. |
+| E8 | The cache rules match `caimander.com` only. | The answer of `app.caimander.com` has `cf-cache-status: BYPASS` or `DYNAMIC`. |
+
 ## F. Drills (each written up in `drills.md`, with its date and result; named DR1 to DR7 so that they are not mixed up with the rows of this page or with the manual test's F1 to F5)
 
 DR1 restore from backup (on the restore machine, with the approvals check) · DR2 rotate each secret, and the rotation list does **not** hold `HUB_ID_HASH_KEY` · DR3 revoke the App's key, replace it, list the
@@ -112,5 +117,5 @@ is installed), gunicorn, the tailnet or libvirt on Linux. **Each line is to be c
 ## H. Signing
 
 The owner reads this page with every line ticked and the drills written up, and writes the date the hub opened. Only then does the Tunnel serve
-`hub.example.org` and `HUB_HOST`'s public side exist. **The answers to the open questions of ADR 0002 section 13 are the owner's and are not
+`app.caimander.com` and `HUB_HOST`'s public side exist. **The answers to the open questions of ADR 0002 section 13 are the owner's and are not
 written in this repository by the developer**; the lines above that depend on them (E3 and the host names) wait for those answers.

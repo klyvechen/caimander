@@ -64,3 +64,20 @@ Cloudflare Tunnel 與 tailnet：這個規模不收費。網域：年費。物件
 ## 9. 仍由擁有者決定的事
 
 步驟 0 到 3 的開工許可；網域的購買；物件儲存的費用與保留期；維護時段（與 pm 談）。這些都不是開發者決定的。
+
+## 10. 靜態站放在同一台 VM（第 6 節之後的決定：不用 GitHub Pages）
+
+網站上線在 `https://caimander.com`，由 VM 的 nginx 提供檔案；投稿系統是 `https://app.caimander.com`，走同一條 Tunnel。**所以首頁上線現在也要等 VM**：需要步驟 0 到 4 和本節，而且 VM 掛掉首頁就跟著斷（見下）。靜態站單獨開放前要通過 `docs/runbook/launch-checklist.md` 的哪幾項，**本節沒有決定**；投稿系統開放前，`cloudflared.yml` 不放它的名稱。
+
+**兩個網域、兩個 server**（`deploy/hub/nginx-hub.conf`）。靜態站那個只讀檔案：不轉發、不帶 cookie。投稿系統的登入 cookie 是 `__Host-`，只綁 `app.caimander.com`、不設 `Domain`。管理介面不經 Tunnel。nginx 不認得的名稱一律 404。
+
+**更新：VM 自己抓，沒有任何東西往裡推。** 不為 GitHub 開埠、webhook 或自架 runner（公開 repo 的自架 runner 會執行 pull request 的程式）。`hub-site.timer` 每十分鐘用 `hub-site` 這個使用者跑 `hub_service.site_update`；它只能寫 `/var/www/caimander`，讀不到 web、worker、appender 的資料、設定與金鑰。它抓 `main` 的最新 commit（所以一定在 main 上），向 GitHub API 查 `.github/workflows/hub.yml` 對**這個 commit id、在 main 上的 push 執行**，只有「已完成且成功」才往下做。查不到、沒有執行、失敗、還沒跑完：什麼都不改。通過就建到 `releases/<commit>`，再用一次改名把 `current` 連結切過去。失敗保留舊版並執行通知指令（同一個 commit 同一個原因只通知一次，第二次看到才發；還在跑的不通知）。保留最近五版。
+
+- **第一次手動做：** `useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hub-site`、`install -d -o hub-site -g hub-site -m 0755 /var/www/caimander`、裝 `git`、填 `/etc/hub/site.env`（`deploy/hub/env.example`）、複製兩個 unit、`systemctl start hub-site.service`、看 `journalctl -u hub-site`，再 `systemctl enable --now hub-site.timer`。CI workflow 要先放進 repo（`docs/runbook/github-settings.zh-TW.md`），否則永遠不會發布。
+- **退回上一版，一個指令：** `sudo -u hub-site python3 -m hub_service.site_update rollback`。退掉的那個 commit 會被扣住，timer 不會再放回去；main 有新 commit 照常更新（在 main 上修正或 revert）。
+
+**VM 或 Tunnel 掛掉時，首頁會跟著斷。** Cloudflare 邊緣快取能緩一下短暫中斷，但不是保證：沒有規則的話 HTML 不快取、快取隨時可能被丟掉、各地節點各自一份，而且 Cloudflare 文件沒有承諾 Tunnel 斷線時會給舊副本（Always Online 列的是 520 到 527，不含 Tunnel 的 530）。
+- **快取規則 1**（Cloudflare 後台，由擁有者設）：當 `http.host eq "caimander.com"`：可快取；Edge TTL 忽略來源標頭、4 小時；Browser TTL 依來源（伺服器給 5 分鐘）。
+- **快取規則 2：** 當 `http.host eq "app.caimander.com"`：略過快取。任何快取規則都不得套到投稿系統。
+- **更新後舊頁最多留多久：** 邊緣最多 4 小時，加瀏覽器 5 分鐘。VM 上沒有 Cloudflare token、不清快取；擁有者可在後台手動清。
+- 後台要關掉，「沒有 cookie、沒有腳本」才成立：Web Analytics 自動插入腳本、Email Address Obfuscation、Rocket Loader、Bot Fight Mode。

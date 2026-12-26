@@ -191,16 +191,15 @@ def sitemap(out, base, dated, skip=()):
 
 def _follow_base(source, path, base):
     """site/templates/404.html to <out>/404.html. The page cannot use relative links (it is served from any depth): its address and
-    its /caimander/ paths are written for one site, so they are made again for this base. No such template: no 404 page."""
+    its root-relative paths are written for caimander.com, so they are made again for this base. No such template: no 404 page."""
     try:
         with open(source, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         return
     root = re.sub(r"^https://[^/]+", "", base)
-    text = text.replace("https://klyvechen.github.io/caimander", base)
-    text = re.sub(r'(href|src)="/caimander/', lambda m: '%s="%s/' % (m.group(1), root), text)
-    text = text.replace('href="/caimander"', 'href="%s/"' % root)
+    text = text.replace("https://caimander.com", base)
+    text = re.sub(r'(href|src)="/(?!/)', lambda m: '%s="%s/' % (m.group(1), root), text)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
 

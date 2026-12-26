@@ -1,6 +1,6 @@
 # caimander hub site (site/)
 
-Static pages for GitHub Pages, in the board's visual world (DESIGN.md: shell teal band, lobby ground, hairlines, system sans; the calling orange only on the sample waiting card). No scripts, cookies, trackers, embeds or outside fonts.
+Static pages for `caimander.com`, in the board's visual world (DESIGN.md: shell teal band, lobby ground, hairlines, system sans; the calling orange only on the sample waiting card). No scripts, cookies, trackers, embeds or outside fonts.
 
 ## Files
 
@@ -11,7 +11,7 @@ Static pages for GitHub Pages, in the board's visual world (DESIGN.md: shell tea
 | `site/templates/en/*.html`, `site/templates/zh/*.html` | uiux; filled by the hub-format generator |
 | `site/workflows/`, `site/zh/workflows/`, `site/sitemap.xml` | generator only (rebuilt every time) |
 
-Links are relative (`${root}`), so the pages work under `/caimander/` and from a local folder. `404.html` uses `/caimander/` because Pages serves it at any depth.
+Links are relative (`${root}`), so the pages work under any path and from a local folder. `404.html` uses root paths (`/assets/...`) because the server gives it at any depth.
 
 ## Template fields
 
@@ -34,13 +34,12 @@ Command and prompt blocks (`pre.cmd`) wrap instead of scrolling, so nothing is c
 ## Detector findings judged false positives
 
 - **Low contrast, white or `shell-ink` text on `#eef1f0`:** the text sits on the shell teal band (`.band`, `.close`); the detector resolves the page ground instead. Screenshots at 1440 and 390 show it on teal.
-- **Black `h1` and skip link outside DESIGN.md colours:** same cause; they inherit white from the band. On `404.html` the detector also cannot follow the `/caimander/` stylesheet path that Pages serves.
+- **Black `h1` and skip link outside DESIGN.md colours:** same cause; they inherit white from the band. On `404.html` the detector also cannot follow the root-relative stylesheet path.
 - **Monospace not in DESIGN.md:** resolved; DESIGN.md now declares the hub's code font (`site-code`).
 - **Primary action not in the first viewport (1440×900):** the check picks the closing band's Install button lower on the page; the hero's Install button sits around y 575.
 
 ## Not decided here
 
-- Pages serves only `/` or `/docs` from a branch; publishing `site/` needs a Pages workflow (Actions). Turning Pages on is the user's job.
 
 ## Impeccable audit (2026-12-19, after 2fb2f70)
 

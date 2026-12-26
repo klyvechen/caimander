@@ -961,7 +961,7 @@ class DeployFilesTest(unittest.TestCase):
         env, nginx = read("hub", "env.example"), read("hub", "nginx-hub.conf")
         header = re.search(r"HUB_PROXY_HEADER=(\S+)", env).group(1)
         self.assertIn("proxy_set_header %s " % header, nginx)
-        self.assertEqual(["127.0.0.1:8080"], re.findall(r"listen (\S+);", nginx))           # no 8081, no other local port
+        self.assertEqual({"127.0.0.1:8080"}, set(re.findall(r"listen (\S+?)(?: default_server)?;", nginx)))   # no 8081, no other local port
         identity = re.search(r"HUB_ADMIN_HEADER=(\S+)", env).group(1)
         self.assertEqual("Tailscale-User-Login", identity)
         self.assertIn('proxy_set_header %s "";' % identity, nginx)                         # the public side removes any copy ...
@@ -975,6 +975,32 @@ class DeployFilesTest(unittest.TestCase):
         self.assertIn("/run/hub-web.sock", units()["hub-web.socket"])
         self.assertNotIn("8081", read("hub", "cloudflared.yml") + nginx)
         self.assertIn("Manage this Tunnel from THIS FILE only", read("hub", "cloudflared.yml"))
+
+    def test_each_name_has_its_own_server_the_static_one_has_no_way_to_the_app_and_an_unknown_name_gets_404(self):
+        nginx = re.sub(r"(?m)#.*", "", read("hub", "nginx-hub.conf"))
+        servers = {re.search(r"server_name ([^;]+);", block).group(1): block for block in re.split(r"(?m)^server \{", nginx)[1:]}
+        self.assertEqual(["_", "app.caimander.com 127.0.0.1", "caimander.com"], sorted(servers))
+        self.assertIn("default_server", servers["_"])
+        self.assertIn("return 404;", servers["_"])
+        self.assertEqual(1, nginx.count("default_server"))
+        static = servers["caimander.com"]
+        for word in ("proxy_pass", "hub-web", "Set-Cookie", "fastcgi"):
+            self.assertNotIn(word, static, word)
+        self.assertIn("root /var/www/caimander/current;", static)
+        tunnel = read("hub", "cloudflared.yml")
+        self.assertEqual(["caimander.com", "app.caimander.com"], re.findall(r"hostname: (\S+)", tunnel))        # the admin name is not one
+        self.assertTrue(tunnel.rstrip().endswith("service: http_status:404"))
+        for name, text in units().items():
+            if "/var/www" in text:
+                self.assertEqual("hub-site.service", name)                                   # nothing else can write the site
+
+    def test_the_site_updater_is_its_own_user_and_sees_nothing_of_the_app(self):
+        unit, timer = units()["hub-site.service"], units()["hub-site.timer"]
+        self.assertRegex(unit, r"(?m)^User=hub-site$")
+        self.assertNotIn("SupplementaryGroups", unit)
+        for path in ("/etc/hub", "/var/lib/hub", "/var/lib/hub-appender", "/run/hub-appender", "/run/hub-admin", "/etc/cloudflared"):
+            self.assertRegex(unit, r"(?m)^InaccessiblePaths=.*-%s( |$)" % re.escape(path))
+        self.assertIn("OnCalendar=", timer)
 
     def test_the_vm_firewall_is_only_for_the_vm_replaces_only_its_own_table_and_has_no_way_into_the_tailnet(self):
         rules = read("hub", "nftables-vm.conf")
