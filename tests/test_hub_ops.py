@@ -1168,6 +1168,39 @@ class DeployFilesTest(unittest.TestCase):
             done = subprocess.run(["sshd", "-G", "-f", os.path.join(HUB, "00-hub.conf")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
             self.assertEqual(0, done.returncode, done.stderr)                               # the Match block parses
 
+    def test_the_restore_machines_services_are_limited_like_the_hubs_and_keep_what_they_need(self):
+        for name in ("hub-record-check.service", "hub-restore-check.service"):
+            unit = read("restore", name)
+            for line in ("UMask=0077", "ProtectSystem=strict", "NoNewPrivileges=true", "ProtectHome=true", "PrivateDevices=true", "PrivateTmp=true",
+                         "ProtectKernelTunables=true", "ProtectKernelModules=true", "ProtectKernelLogs=true", "ProtectControlGroups=true",
+                         "ProtectClock=true", "ProtectHostname=true", "ProtectProc=invisible", "RestrictSUIDSGID=true", "RestrictNamespaces=true",
+                         "RestrictRealtime=true", "LockPersonality=true", "SystemCallArchitectures=native", "SystemCallFilter=@system-service",
+                         "CapabilityBoundingSet=", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", "TasksMax=128", "RuntimeDirectoryMode=0700",
+                         "OnFailure=hub-restore-notify@%n.service"):
+                self.assertIn("\n%s\n" % line, unit, (name, line))
+            code = re.sub(r"(?m)^#.*", "", unit)
+            self.assertNotIn("IPAddressDeny", code)                  # the record is read from a tailnet address
+            self.assertNotIn("PrivateNetwork", code)                 # ssh and the fetch go out
+            self.assertNotIn("DynamicUser", code)                    # the key files belong to hub-restore
+
+    def test_the_message_of_a_failed_check_has_the_plain_limits_only_and_no_failure_handler_of_its_own(self):
+        unit = read("restore", "hub-restore-notify@.service")
+        code = re.sub(r"(?m)^#.*", "", unit)
+        self.assertNotIn("OnFailure", code)
+        self.assertIn("User=hub-restore", code)
+        self.assertIn("EnvironmentFile=/etc/hub-restore/restore.env", code)
+        self.assertNotIn("SystemCallFilter", code)
+        self.assertIn('exec $$HUB_NOTIFY "the unit %i failed', code)
+
+    def test_every_placeholder_address_of_the_sshd_file_is_handled_in_both_runbooks(self):
+        addresses = sorted(set(re.findall(r"100\.64\.0\.\d+", read("hub", "00-hub.conf"))))
+        self.assertIn("100.64.0.40", addresses)
+        for name in ("vm-build-steps.md", "vm-build-steps.zh-TW.md"):
+            with open(os.path.join(ROOT, "docs", "runbook", name), encoding="utf-8") as f:
+                text = f.read()
+            for address in addresses:
+                self.assertIn(address.replace(".", "\\."), text, (name, address))
+
     def test_the_restore_trial_is_not_on_the_hubs_vm_and_cleans_up_after_itself(self):
         self.assertEqual([], [n for n in os.listdir(HUB) if "restore" in n])
         everything = "".join(units().values()) + read("hub", "env.example")

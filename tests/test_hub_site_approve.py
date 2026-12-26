@@ -174,6 +174,48 @@ class ApproveTest(Case):
         code = site_approve.main(self.root, self.state, "demo/demo", self.record, self.github, read, answers.append)
         self.assertEqual((1, []), (code, self.recorded()))
 
+    def requests_of_a_worst_case_screen(self):
+        """Four approvals on branches that went apart (every comparison is asked both ways), a newer commit, and a report that
+        does not fit; then one is approved. Returns how often GitHub was asked."""
+        shas = [self.publish("base", "1")]
+        for n in (2, 3, 4):
+            self.git("checkout", "--quiet", "-b", "side%d" % n, shas[0])
+            sha = self.commit("side%d" % n)
+            self.git("checkout", "--quiet", "main")
+            self.git("merge", "--quiet", "--no-ff", "-X", "theirs", "-m", "take side%d" % n, "side%d" % n)
+            self.approve(sha, str(n))
+            shas.append(sha)
+        self.commit("newest")
+        link = os.path.join(self.root, "current")                  # the report fits no approval: two bases
+        os.remove(link)
+        os.symlink("releases/" + "a" * 40, link)
+        asked, real, typed = [], self.github, []
+
+        def counted(url):
+            asked.append(url)
+            if "/compare/" in url and not typed:                 # the worst answer for the screen: every pair went apart
+                return {"status": "diverged", "files": []}
+            return real(url)
+
+        def read(prompt):
+            typed.append(prompt)
+            return shas[1][:8]
+
+        self.assertEqual(0, site_approve.main(self.root, self.state, "demo/demo", self.record, counted, read, lambda line: None))
+        dealt = len(asked)
+        self.github = counted
+        del asked[:]
+        self.update()                                            # the run that deals with that approval
+        return dealt, len(asked)
+
+    def test_the_plan_states_the_number_of_requests_a_screen_can_take(self):
+        screen, run = self.requests_of_a_worst_case_screen()
+        for name, words in (("hub-vm-tunnel.md", "at most %d requests"), ("hub-vm-tunnel.zh-TW.md", "最多 %d 次")):
+            with open(os.path.join(ROOT, "docs", "plans", name), encoding="utf-8") as f:
+                text = f.read()
+            for number in (screen, run):
+                self.assertIn(words % number, text, (name, screen, run))
+
     def test_the_ssh_user_can_run_this_and_nothing_else(self):
         with open(os.path.join(ROOT, "deploy", "hub", "00-hub.conf")) as f:
             sshd = f.read()

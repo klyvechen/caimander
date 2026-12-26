@@ -190,7 +190,8 @@ message about another one. The updater itself ends in failure for a refused or u
 work, or a run of CI unfinished for an hour; `hub-site-notify` then sends one message, at most once in six hours.
 
 **GitHub's limit** without a sign-in is 60 requests an hour for the whole address of the home network, everything behind it included. The updater uses
-at most about 2 per run (12 an hour), one approval screen about 10. When limited, the old pages stay and the screen says to try again in N minutes.
+2 per run in the usual case (12 an hour) and at most 3 requests in the run that deals with an approval; one approval screen takes
+at most 18 requests (every comparison asked both ways, against two baselines; counted by a test). An hour with one screen stays at about 30. When limited, the old pages stay and the screen says to try again in N minutes.
 
 **What it protects against, and what not.** **Nothing is published unless you confirm it yourself; how good that confirmation is depends on your reading
 the screen and the compare link.** An agent can still push to `main`, make CI pass and make a commit look harmless. It does not stop someone with root on
@@ -200,7 +201,8 @@ into `main` can change `hub.yml` so that CI passes; the screen warns when `.gith
 cannot reach the app's data or write an approval, but it can change the site's own files and leave things that make later builds fail. **After a bad
 commit was published:** approve an earlier commit; purge Cloudflare's cache; if it was hostile or the builds keep failing, on the VM stop the timer and
 the path unit, remove `/var/lib/hub-site/*` and `/var/www/caimander/*`, start them again, and approve. A record that names a commit GitHub does not know
-is never settled (it says `ci_unknown`); the next approval replaces it.
+is never settled (it says `ci_unknown`); the next approval replaces it. While it lies there every run takes 3 requests (18 an hour, not 12; with one
+approval screen about 36, still under 60).
 
 - **The program in `/opt/hub` is pinned to a reviewed commit**, never `git pull` (that would make the newest main into server code, the approval tool
   included). First install: `sudo git clone https://github.com/klyvechen/caimander /opt/hub && sudo git -C /opt/hub checkout --detach <SHA>`. Update, by

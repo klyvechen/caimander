@@ -27,6 +27,7 @@ fail() {
 
 [ -n "${HUB_NOTIFY:-}" ] || fail "HUB_NOTIFY is not set in restore.env"
 [ -n "${HUB_RECORD_FETCH:-}" ] || fail "HUB_RECORD_FETCH is not set in restore.env"
+[ -n "${HUB_RECORD_HEARTBEAT:-}" ] || fail "HUB_RECORD_HEARTBEAT is not set in restore.env (a check that stops running shows only as a missing ping)"
 [ -n "${HUB_RECORD_LOCAL_FETCH:-}" ] || echo "warning: HUB_RECORD_LOCAL_FETCH is not set: only gaps and overlaps are found, not a forged batch after the end" >&2
 
 look() {
@@ -47,8 +48,6 @@ if ! look; then
     sleep "${HUB_RECORD_RETRY_SECONDS:-240}"
     look || fail "the far side and the appender's file do not agree, or the batches do not join up (neither is trusted: see the runbook, section 7)"
 fi
-if [ -n "${HUB_RECORD_HEARTBEAT:-}" ]; then
-    # shellcheck disable=SC2086
-    $HUB_RECORD_HEARTBEAT || echo "the heartbeat could not be sent" >&2
-fi
+# shellcheck disable=SC2086
+$HUB_RECORD_HEARTBEAT || echo "the heartbeat could not be sent" >&2
 echo "record check passed"

@@ -1,0 +1,14 @@
+[Unit]
+Description=tell the owner that %i failed (RESTORE MACHINE)
+# no OnFailure here: a message that cannot be sent must not start another
+
+[Service]
+Type=oneshot
+User=hub-restore
+EnvironmentFile=/etc/hub-restore/restore.env
+# only the plain limits, not the new ones of the two checks: what stops them must not stop the message too
+ProtectSystem=strict
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ExecStart=/bin/sh -c 'exec $$HUB_NOTIFY "the unit %i failed: look at journalctl -u %i"'

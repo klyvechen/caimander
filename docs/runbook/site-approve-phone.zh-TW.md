@@ -6,13 +6,24 @@
 
 - 手機裝 Tailscale、登入同一個帳號；在後台記下手機的 tailnet 位址（`<PHONE_ADDR>`）。
 - 一個 SSH App，條件：**金鑰在手機的安全晶片裡產生、不能匯出**（iPhone 是 Secure Enclave，Android 是硬體支援的 Keystore），支援 `ecdsa-sha2-nistp256`，使用前要用指紋或臉解鎖。只能「匯入」金鑰、或金鑰存在雲端同步裡的 App 不行。
-  （哪個 App 符合，請 pm 查證後推薦；這裡不憑印象指名。）
+  建議 **Termius** 的「biometric keys」（金鑰在手機的安全硬體裡產生，每次簽章要指紋或臉）。以下是 2026-12-26 查公開資料的結果，**全部沒在手機上試過**：
+  - **不能複製、不會同步**：只有 iPhone 查到官方原文（2020 年：「SEP keys don't synchronize as regular keys as they are not copyable」）。**Android 查不到**（官方頁讀不到）。
+  - **免費版含不含 biometric keys**：官方目前寫「免費版含」的那句在 Windows 頁；iPhone／Android 目前的方案**查不到**。**跳出付費畫面就停，由你決定。**
+  - **不註冊帳號、用免費版**：同步是付費版功能（Windows 頁寫的），免費版只存本機、登出就刪。已經有付費帳號的話，把 VM 主機放進不同步的本機 vault，或登出後使用。有沒有單獨的同步開關：**查不到**。
+  - **金鑰型別**：官方頁沒寫。以匯出的公鑰為準，開頭**必須是 `ecdsa-sha2-nistp256`，不是就停**。
+  - **當場檢查兩項**：連兩次，**每一次**都要跳指紋或臉（有一次沒跳就不算）；App 若有登入帳號，在另一台裝置登入同一個帳號，那把金鑰**不該出現**。
+  - **只用 biometric 金鑰**；一般金鑰存在 App 裡或會同步，不可用。放行要打字，確認能在終端機輸入。
+- 不付費的替代：
+  - Android：**Termux＋tergent**（開源，金鑰在硬體 Keystore；設定較難，要指紋還得另外設定）。
+  - iPhone：**Secure ShellFish**（支援 Secure Enclave，可免費試用；這項功能是否免費**查不到**）。
+  - 付費備選（iPhone）：Prompt 3。
+- **都不行時**：不放行就維持舊版，沒有危險。VM 的管理者也能以 `hub-operator` 登入後 `sudo -u hub-approve /usr/local/bin/hub-approve` 放行，但那把鑰匙若在 Mac 上，就**失去「只有手機能放行」的意義**。
 
 ## 設定一次
 
 1. 在 App 裡建立新金鑰，選 Secure Enclave／硬體金鑰、`ECDSA P-256`、使用時要生物辨識。不要開雲端同步或備份。
 2. 複製它的**公鑰**（`ecdsa-sha2-nistp256 AAAA...` 一整行），傳給在 VM 上設定的人。公鑰給人看沒關係；私鑰拿不出來也不要嘗試。
-3. 設定的人把這一行寫進 VM 的 `/var/lib/hub-approve/.ssh/authorized_keys`（root 擁有），前面加 `restrict,pty,from="<PHONE_ADDR>" `。
+3. 設定的人把這一行寫進 VM 的 `/var/lib/hub-approve/.ssh/authorized_keys`（root 擁有），前面加 `restrict,pty,from="<PHONE_ADDR>" `。**`00-hub.conf` 的 `AllowUsers` 也要填同一個位址**（`hub-approve@<PHONE_ADDR>`），換檔照 VM 計畫第 10 節的安全步驟：留著現有連線、`sshd -t`、reload 後用新連線確認 `hub-operator` 進得去才關舊的。
 4. App 新增主機：位址是 VM 的 tailnet 位址、使用者 `hub-approve`、用剛才的金鑰。
 5. 第一次連線會問主機指紋：和設定的人從 VM 上讀到的指紋**一字一字核對**再接受。
 
