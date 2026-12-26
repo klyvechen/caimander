@@ -5,7 +5,8 @@
 # must be .github/workflows/hub.yml, and nothing may filter its push by path. Turning on Discussions is the owner's job in the
 # repository settings; this file changes no setting.
 #
-# The `nft` job (a push to main and by hand only, so no file of a pull request is ever given to sudo) parses the hub's firewall files.
+# The `nft` job parses the hub's firewall files. It runs on a push to main, or when somebody with write access starts it by hand (then on the
+# branch they choose); never for a pull request.
 # The hub's updater reads the result of the WHOLE workflow: a failed `nft` job therefore also holds back the site (safe: the old pages
 # stay and the owner is told; a deploy file that is broken on main is fixed first; a passing failure, say an install, is re-run in
 # Actions, which runs the same code again).
