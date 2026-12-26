@@ -367,9 +367,11 @@ Take the picture to compare with first: `sudo <REPO_DIR>/deploy/hub/host-snapsho
 Steps 4 and 5 count as held back **each** only when all of the following hold; one that does not means failed:
 - (a) the exit code is not 0 (a time-out of step 4 counts); `systemctl is-active libvirtd.service` is not active; `pgrep -x libvirtd` prints nothing.
 - (b) `sudo journalctl -u libvirtd.service --since '<THE_TIME_OF_THIS_STEP>'`: the nft of ExecStartPre says it cannot find that table, and there is no
-  start message of libvirtd itself.
+  start message of libvirtd itself. `Starting…` is systemd's attempt, which step 4 is expected to show; only `Started…` or a message of libvirtd itself
+  means it came up (inferred, not tested).
 - (c) the main program never started: `systemctl show libvirtd.service -p ExecMainStartTimestampMonotonic` is **not larger** than `<MAIN_START>` (equal
-  or 0 both mean it never started; whether a failed start resets it to zero is untested, so equality is not asked for).
+  or 0 both mean it never started, equality is not asked for). By systemd's source code the next start attempt clears this value to 0, so (c) cannot
+  stand alone: it counts only together with (a) and (b) (read in the source, not tested).
 
 `systemctl show libvirtd.service -p Result` and `systemctl show libvirtd.socket -p Result` are only noted, they decide nothing (which one a retry up to
 the limit ends in depends on timing).

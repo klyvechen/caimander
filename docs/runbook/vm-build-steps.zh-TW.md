@@ -339,8 +339,8 @@ sudo /etc/hub-host/host-guard.sh status
 
 步驟 4、5 **各自**要下面全部成立才算擋住，任一項不符＝沒過：
 - (a) 指令結束碼非 0（步驟 4 逾時也算）；`systemctl is-active libvirtd.service` 不是 active；`pgrep -x libvirtd` 沒有東西。
-- (b) `sudo journalctl -u libvirtd.service --since '<這一步自己的時間>'`：看得到 ExecStartPre 的 nft 說找不到那張表，而且沒有 libvirtd 自己的啟動訊息。
-- (c) 主程式一次都沒啟動過：`systemctl show libvirtd.service -p ExecMainStartTimestampMonotonic` **不大於** `<主程式啟動值>`（相同或 0 都算沒啟動過；失敗的啟動會不會把它歸零未測，所以不要求必須相同）。
+- (b) `sudo journalctl -u libvirtd.service --since '<這一步自己的時間>'`：看得到 ExecStartPre 的 nft 說找不到那張表，而且沒有 libvirtd 自己的啟動訊息。「Starting…」是 systemd 的嘗試，步驟 4 本來就該有；「Started…」或 libvirtd 自己的訊息才算起來過（推論，沒實測）。
+- (c) 主程式一次都沒啟動過：`systemctl show libvirtd.service -p ExecMainStartTimestampMonotonic` **不大於** `<主程式啟動值>`（相同或 0 都算沒啟動過，不要求必須相同）。依 systemd 原始碼，下一次啟動嘗試會把這個值清成 0，所以 (c) 不能單獨成立，必須和 (a)(b) 同時成立（查過原始碼，沒實測）。
 
 `systemctl show libvirtd.service -p Result` 與 `systemctl show libvirtd.socket -p Result` 只記錄，不當條件（重試到次數上限時停在哪一種看時機）。
 
