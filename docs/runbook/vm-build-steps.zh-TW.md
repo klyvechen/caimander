@@ -37,7 +37,7 @@ English: `vm-build-steps.md`。
 | `<LAN_HOST>`、`<CONTAINER_ADDR>`、`<TAILNET_ADDR>`、`<OTHER_RESOLVER>` 與各自的 `<埠>` | 連線測試的目標：區網一台機器、容器網段一個位址、一個 tailnet 位址、清單外的 DNS 伺服器（`<OTHER_RESOLVER>` 填公網位址）；挑確定有開的埠 |
 | `<FILLED_DIR>` | 主機上放填好的檔的資料夾（不在 repo 裡） |
 | `<PHONE_ADDR>` | 放行用手機的 tailnet 位址（還沒設手機就不填） |
-| `<DOWNLOAD_HOST>` | 下載 Tailscale 套件用的那台 Linux（和 VM 同架構 amd64） |
+| `<DOWNLOAD_HOST>` | 下載 Tailscale 套件用的那台 Linux（和 VM 同架構） |
 | `<MIRROR_HOST>` | `nftables-vm.conf` 的 `mirror` 裡那台套件鏡像的名稱 |
 | `<HEALTHCHECK>` | 現有服務的健康檢查指令（一個或多個），成功時 exit 0 |
 | `<GPU_CHECK>` | 確認顯示卡與驅動正常的指令（主機有顯示卡才需要） |
@@ -660,7 +660,7 @@ sudo virsh autostart hub && sudo virsh start hub
 
 apt 來源在 VM 裡是停用的，所以它不會自己更新。**每月**和位址清單一起做，**Tailscale 發安全公告時立刻做**（訂閱公告）。**更新前先確認 `sudo virsh console hub` 登得進去，而且只在使用者碰得到主機的時候做**：更新會重啟 `tailscaled`，SSH 會斷一下。上線前要實際做過一次（上線清單 E15）。
 
-在一台本來就有 Tailscale 官方套件來源、**和 VM 同架構（amd64）**的 Linux 機器上（apt 會照簽章驗）：
+在一台本來就有 Tailscale 官方套件來源、**和 VM 同架構**（兩邊 `dpkg --print-architecture` 相同）的 Linux 機器上（apt 會照簽章驗）。這台和使用者的裝置**每次都用新的空資料夾，做完刪掉**，不然下個月 `tailscale_*.deb` 會同時抓到新舊兩個：
 
 ```sh
 sudo apt-get update

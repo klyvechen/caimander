@@ -33,7 +33,7 @@ checked alone.
 | `<LAN_HOST>`, `<CONTAINER_ADDR>`, `<TAILNET_ADDR>`, `<OTHER_RESOLVER>`, each with its `<PORT>` | the targets of the connection test: a machine of the home network, an address of a container network, a tailnet address, a DNS server that is not the listed one (`<OTHER_RESOLVER>` is a public address); pick ports that are known to be open |
 | `<FILLED_DIR>` | the folder on the host with the filled-in files (not in the repository) |
 | `<PHONE_ADDR>` | the tailnet address of the phone that approves (leave it out while there is none) |
-| `<DOWNLOAD_HOST>` | the Linux machine the Tailscale package is downloaded on (same architecture as the VM, amd64) |
+| `<DOWNLOAD_HOST>` | the Linux machine the Tailscale package is downloaded on (same architecture as the VM) |
 | `<MIRROR_HOST>` | the name of the package mirror listed as `mirror` in `nftables-vm.conf` |
 | `<HEALTHCHECK>` | the existing services' health checks (one or more), exit 0 when healthy |
 | `<GPU_CHECK>` | a command that shows the graphics card and its driver are fine (only when the host has one) |
@@ -732,7 +732,8 @@ Its apt source is off in the VM, so it does not update by itself. Do it **every 
 Tailscale** (subscribe to them). **First see that `sudo virsh console hub` logs in, and do it only while the user can get to the host**: the update
 restarts `tailscaled` and SSH drops for a moment. It must have been done once before the launch (launch checklist E15).
 
-On a Linux machine that already has Tailscale's official package source and has **the VM's architecture (amd64)** (apt checks the signature):
+On a Linux machine that already has Tailscale's official package source and has **the VM's architecture** (`dpkg --print-architecture` is the same on both; apt checks the signature).
+There and on the user's device, **take a new, empty folder each time and delete it afterwards**, or next month `tailscale_*.deb` matches the old file too:
 
 ```sh
 sudo apt-get update
