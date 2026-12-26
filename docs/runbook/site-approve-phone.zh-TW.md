@@ -6,13 +6,17 @@
 
 - 手機裝 Tailscale、登入同一個帳號；在後台記下手機的 tailnet 位址（`<PHONE_ADDR>`）。
 - 一個 SSH App，條件：**金鑰在手機的安全晶片裡產生、不能匯出**（iPhone 是 Secure Enclave，Android 是硬體支援的 Keystore），支援 `ecdsa-sha2-nistp256`，使用前要用指紋或臉解鎖。只能「匯入」金鑰、或金鑰存在雲端同步裡的 App 不行。
-  建議 **Termius**（iPhone、Android 都有「biometric keys」：私鑰在 Secure Enclave／Android Keystore 裡產生，App 自己也複製不了、不會同步，每次簽章要指紋或臉）。這是 2026-12-26 查公開資料的結果，**沒有在手機上試過**：
-  - 有第三方文章說 biometric keys 要付費，官方上架說明寫免費版就有；以 App 裡實際看到的為準，**要付費就先停下來問**。
-  - 匯出的公鑰開頭**必須是 `ecdsa-sha2-nistp256`**，不是就停（金鑰型別沒有官方文件確認）。
-  - **只用 biometric 金鑰**；一般金鑰存在 App 裡或會同步，不可用。
-  - 主機清單若同步到雲端，裡面只有 VM 的 tailnet 位址和使用者名、沒有私鑰，仍建議不開同步。
-  - 放行要打字，確認 App 能在終端機輸入。是否一定要註冊帳號、按鈕名稱，以畫面為準。
-  - iPhone 的備選：Prompt 3（支援 Secure Enclave，付費）。
+  建議 **Termius** 的「biometric keys」（金鑰在手機的安全硬體裡產生，每次簽章要指紋或臉）。以下是 2026-12-26 查公開資料的結果，**全部沒在手機上試過**：
+  - **不能複製、不會同步**：只有 iPhone 查到官方原文（2020 年：「SEP keys don't synchronize as regular keys as they are not copyable」）。**Android 查不到**（官方頁讀不到）。
+  - **免費版含不含 biometric keys**：官方目前寫「免費版含」的那句在 Windows 頁；iPhone／Android 目前的方案**查不到**。**跳出付費畫面就停，由你決定。**
+  - **不註冊帳號、用免費版**：同步是付費版功能（Windows 頁寫的），免費版只存本機、登出就刪。已經有付費帳號的話，把 VM 主機放進不同步的本機 vault，或登出後使用。有沒有單獨的同步開關：**查不到**。
+  - **金鑰型別**：官方頁沒寫。以匯出的公鑰為準，開頭**必須是 `ecdsa-sha2-nistp256`，不是就停**。
+  - **只用 biometric 金鑰**；一般金鑰存在 App 裡或會同步，不可用。放行要打字，確認能在終端機輸入。
+- 不付費的替代：
+  - Android：**Termux＋tergent**（開源，金鑰在硬體 Keystore；設定較難，要指紋還得另外設定）。
+  - iPhone：**Secure ShellFish**（支援 Secure Enclave，可免費試用；這項功能是否免費**查不到**）。
+  - 付費備選（iPhone）：Prompt 3。
+- **都不行時**：不放行就維持舊版，沒有危險。VM 的管理者也能以 `hub-operator` 登入後 `sudo -u hub-approve /usr/local/bin/hub-approve` 放行，但那把鑰匙若在 Mac 上，就**失去「只有手機能放行」的意義**。
 
 ## 設定一次
 
