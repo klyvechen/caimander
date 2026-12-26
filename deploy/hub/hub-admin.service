@@ -13,6 +13,8 @@ EnvironmentFile=/etc/hub/admin.env
 RuntimeDirectory=hub-admin
 RuntimeDirectoryMode=0750
 UMask=0007
+# the program: a copy of the repository that root owns (deploy/hub/README.md)
+WorkingDirectory=/opt/hub
 ExecStart=/usr/bin/python3 -m hub_service.admin
 ProtectSystem=strict
 ReadWritePaths=/var/lib/hub

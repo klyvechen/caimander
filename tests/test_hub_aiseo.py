@@ -3,6 +3,7 @@ import copy
 import json
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 
@@ -153,15 +154,31 @@ class FrameTest(Case):
         self.assertIn("if: github.event_name != 'pull_request'", step)
 
 
+def hand_written():
+    """The files of site/ that are in the repository: a build left in the folder is not what is checked here."""
+    try:
+        done = subprocess.run(["git", "-C", ROOT, "ls-files", "site"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+        if done.returncode == 0 and done.stdout:
+            return done.stdout.splitlines()
+    except OSError:
+        pass
+    made = ("workflows", "articles", "404.html")                  # without git: everything but what a build makes
+    return [os.path.relpath(os.path.join(folder, name), ROOT) for folder, _, files in os.walk(os.path.join(ROOT, "site"))
+            for name in files if not set(os.path.relpath(os.path.join(folder, name), os.path.join(ROOT, "site")).split(os.sep)) & set(made)
+            or "templates" in folder]
+
+
 class DomainTest(unittest.TestCase):
     def test_the_hand_written_pages_name_caimander_com_at_its_root_and_the_old_address_nowhere(self):
-        for folder, _, files in os.walk(os.path.join(ROOT, "site")):
-            for name in files:
-                if name.endswith(".html"):
-                    with open(os.path.join(folder, name), encoding="utf-8") as f:
-                        text = f.read()
-                    self.assertNotIn("github.io", text, name)
-                    self.assertNotIn('="/caimander', text, name)
+        checked = 0
+        for name in hand_written():
+            if name.endswith(".html"):
+                checked += 1
+                with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertNotIn("github.io", text, name)
+                self.assertNotIn('="/caimander', text, name)
+        self.assertGreater(checked, 10)
 
 
 class PagesTest(Case):

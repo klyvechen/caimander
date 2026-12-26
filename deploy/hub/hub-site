@@ -1,5 +1,10 @@
 #!/bin/sh
 # /usr/local/bin/hub-site: the static site's updater, run from the installed copy of the repository whatever folder the caller is in.
 # /opt/hub belongs to root: hub-site cannot write the code it starts from.
-#   sudo -u hub-site /usr/local/bin/hub-site update|rollback
+#   systemctl start hub-site.service                        update: only through the unit, whose end also ends whatever the build left running
+#   sudo -u hub-site /usr/local/bin/hub-site rollback       back one release
+if [ "${1:-}" = update ] && [ -z "${HUB_SITE_UNIT:-}" ]; then
+    echo "run update with: systemctl start hub-site.service" >&2
+    exit 2
+fi
 cd "${HUB_CODE:-/opt/hub}" && exec /usr/bin/python3 -m hub_service.site_update "$@"

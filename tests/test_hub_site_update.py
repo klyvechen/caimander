@@ -160,6 +160,33 @@ class SiteUpdateTest(unittest.TestCase):
             self.assertEqual("leftover_release", self.update())
         self.assertEqual("two", self.page())
 
+    def test_a_leftover_that_is_a_file_or_a_read_only_folder_goes(self):
+        self.commit("one")
+        self.update()
+        releases = os.path.join(self.root, "releases")
+        open(os.path.join(releases, ".new-file"), "w").close()
+        os.mkdir(os.path.join(releases, ".new-folder"))
+        open(os.path.join(releases, ".new-folder", "page"), "w").close()
+        os.chmod(os.path.join(releases, ".new-folder"), 0o500)
+        self.commit("two")
+        self.assertEqual("updated", self.update())
+        self.assertEqual([], [n for n in os.listdir(releases) if n.startswith(".")])
+
+    def test_a_history_or_held_that_is_not_a_list_counts_as_empty(self):
+        for name in ("history", "held"):
+            with open(os.path.join(self.state, name), "w") as f:
+                f.write('{"a": 1}')
+        self.commit("one")
+        self.assertEqual("updated", self.update())
+        with self.assertRaises(site_update.UpdateError):
+            site_update.rollback(self.root, self.state)
+
+    def test_the_starter_refuses_update_outside_its_unit(self):
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        done = subprocess.run(["sh", os.path.join(repo, "deploy", "hub", "hub-site"), "update"], env={"PATH": "/usr/bin:/bin", "HUB_CODE": repo},
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual((2, True), (done.returncode, "systemctl start hub-site.service" in done.stderr))
+
     def test_a_count_the_builder_wrote_cannot_silence_the_message(self):
         for text in ('{"count": -999999, "since": 0}', '{"count": 0, "since": 99999999999}', '{"count": "x"}', "7", "[1]"):
             with open(os.path.join(self.state, "behind"), "w") as f:
