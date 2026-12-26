@@ -1,0 +1,28 @@
+[Unit]
+Description=tell the owner that a new version of the site waits for approval
+
+[Service]
+Type=oneshot
+User=hub-notify
+Group=hub-notify
+# root reads it, so hub-site (and the code it builds) sees neither the command nor its credential
+EnvironmentFile=/etc/hub/site-notify.env
+StateDirectory=hub-site-waiting
+ExecStart=/usr/local/bin/hub-site-waiting $HUB_NOTIFY
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=localhost
+MemoryMax=128M
+TasksMax=32

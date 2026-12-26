@@ -1,17 +1,20 @@
-"""The VM brings the static site to the newest commit of main that passed CI (docs/plans/hub-vm-tunnel.md section 10).
+"""The VM publishes the commit of the static site that the owner approved, and tells the owner when a newer one is waiting
+(docs/plans/hub-vm-tunnel.md section 10).
 
-    hub-site update      # the timer (deploy/hub/hub-site runs this module from the installed copy)
-    hub-site rollback    # back to the release before this one
+    hub-site update      # the timer and the approval's path unit (deploy/hub/hub-site runs this module from the installed copy)
 
-The VM only pulls: nothing on GitHub can reach it. Each release is its own folder under <root>/releases, and <root>/current is a link
-that is replaced in one step. Git's copy and the build live in a folder made new for each run (the unit's private /tmp): nothing that
-git reads settings from, and nothing that is run, is kept between runs. The state folder holds data only. Anything that cannot be confirmed leaves the site as it is. This program only says so with its exit
-code: the message is sent by hub-site-notify.service, as another user, which the builder cannot read."""
+The VM only pulls: nothing on GitHub can reach it. **No code of a commit runs before the owner has approved that very commit**
+(hub_service.site_approve, another user, who alone can write the record of approvals): until then this program only asks GitHub which
+commit is the tip of main. An approved commit is fetched by its id into a folder made new for the run (the unit's private /tmp),
+built there, and switched in by replacing one link. Earlier releases are not kept as a way back: going back is approving the earlier
+commit again. Anything that cannot be confirmed leaves the site as it is. This program only says so with its exit code: the
+messages are sent by other units, as another user, which the builder cannot read."""
 import argparse
 import fcntl
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,7 +23,9 @@ import time
 import urllib.request
 
 WORKFLOW = "hub.yml"
-KEEP = 5
+KEEP = 5                          # releases kept on the disk
+APPROVALS = "/var/lib/hub-approve/records/approvals"      # written by hub-approve alone, read here
+SHA = re.compile(r"[0-9a-f]{40}")
 MAX_BYTES = 100 * 1024 * 1024    # one release; the disk is shared with the app's database
 STUCK = 3600                     # seconds a run of CI may stay unfinished before the owner is told
 
@@ -42,12 +47,13 @@ def _git(repo, *args):
     return done.stdout.strip()
 
 
-def latest(work, source):
-    """The commit at the tip of main, fetched into the run's own folder: being main's tip is what puts it on main."""
+def fetch(work, source, sha):
+    """The approved commit and nothing else, into the run's own folder."""
     repo = os.path.join(work, "repo.git")
     _git(repo, "init", "--quiet", "--bare")
-    _git(repo, "fetch", "--quiet", "--no-tags", "--depth=1", source, "refs/heads/main")
-    return _git(repo, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+    _git(repo, "fetch", "--quiet", "--no-tags", "--depth=1", source, sha)
+    if _git(repo, "rev-parse", "--verify", "FETCH_HEAD^{commit}") != sha:
+        raise UpdateError("fetch_failed")
 
 
 def fetch_json(url):
@@ -71,18 +77,54 @@ def verdict(repo, sha, get=fetch_json):
         return "unknown"
 
 
+def compare(repo, base, head, get=fetch_json):
+    """GitHub's comparison of two commits: {"status": ahead|behind|identical|diverged, "files": [...], ...}; None when it cannot be had."""
+    try:
+        answer = get("https://api.github.com/repos/%s/compare/%s...%s" % (repo, base, head))
+        return answer if answer["status"] in ("ahead", "behind", "identical", "diverged") else None
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return None
+
+
+def on_main(repo, sha, get=fetch_json):
+    """True, False, or None when GitHub could not be asked: whether main holds this commit (it is main's tip or an ancestor of it)."""
+    found = compare(repo, sha, "main", get)
+    return None if found is None else found["status"] in ("ahead", "identical")
+
+
+def tip(repo, get=fetch_json):
+    """{"sha", "title"} of main's newest commit, or None. The title is whatever the committer wrote."""
+    try:
+        answer = get("https://api.github.com/repos/%s/commits/main" % repo)
+        sha, title = answer["sha"], answer["commit"]["message"]
+        return {"sha": sha, "title": title} if SHA.fullmatch(sha) and isinstance(title, str) else None
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return None
+
+
+def approvals(path=APPROVALS):
+    """The approvals, oldest first: [{"sha", "at"}]. A line that is not one is skipped."""
+    out = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    entry = json.loads(line)
+                    if SHA.fullmatch(entry["sha"]) and isinstance(entry["at"], str):
+                        out.append({"sha": entry["sha"], "at": entry["at"]})
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except FileNotFoundError:
+        pass
+    return out
+
+
 def _load(state, name, empty):
     try:
         with open(os.path.join(state, name), encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return empty
-
-
-def _names(state, name):
-    """history and held: a list of commit ids; anything else that lies there counts as none."""
-    value = _load(state, name, [])
-    return [s for s in value if isinstance(s, str)] if isinstance(value, list) else []
 
 
 def _save(state, name, value):
@@ -175,43 +217,94 @@ def build(work, root, sha, repo, base):
     os.rename(staged, target)
 
 
-def update(root, state, source, repo, base, get=fetch_json):
-    """What happened: same, held, pending, updated, or the code of the problem (the site is unchanged then)."""
-    work = None
+def _publish(root, state, source, repo, base, approval, get):
+    """Puts the approved commit on the site. An approval is dealt with once: done, or refused for good; what cannot be told yet
+    (GitHub does not answer, the fetch failed) is tried again at the next run."""
+    sha, key = approval["sha"], "%s@%s" % (approval["sha"], approval["at"])
+    done = _load(state, "done", {})
+    if isinstance(done, dict) and done.get("approval") == key:
+        return "same"
+
+    def settle(result):
+        _save(state, "done", {"approval": key, "result": result})
+        return result
+
+    if current(root) == sha:
+        return settle("updated")
+    holds, said = on_main(repo, sha, get), verdict(repo, sha, get)
+    if holds is None or said == "unknown":
+        return "ci_unknown"
+    if not holds:
+        return settle("not_on_main")
+    if said != "passed":
+        return settle("refused_ci")
+    work = tempfile.mkdtemp(prefix="hub-site-")
     try:
-        work = tempfile.mkdtemp(prefix="hub-site-")
-        sha = latest(work, source)
-        if sha in _names(state, "held"):
-            return "held"
-        if current(root) == sha:
-            return "same"
-        said = verdict(repo, sha, get)
-        if said == "pending":
-            return said
-        if said != "passed":
-            return {"failed": "ci_failed", "none": "ci_no_run", "unknown": "ci_unknown"}[said]
-        build(work, root, sha, repo, base)
-        history = [s for s in _names(state, "history") if s != sha] + [sha]
-        # written down before the switch: stopped in between, a rollback still holds this commit and lands on the one that is shown
-        _save(state, "history", history[-KEEP:])
+        fetch(work, source, sha)
+        try:
+            build(work, root, sha, repo, base)
+        except UpdateError as error:
+            if error.code != "build_failed":
+                raise
+            return settle("build_failed")                       # the old pages stay; only a new approval tries again
         _switch(root, sha)
-        for name in os.listdir(os.path.join(root, "releases")):
-            if name not in history[-KEEP:]:
-                shutil.rmtree(os.path.join(root, "releases", name), ignore_errors=True)
-        return "updated"
+        result = settle("updated")
+        _prune(root, state, sha)
+        return result
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _prune(root, state, sha):
+    history = _load(state, "history", [])
+    history = [s for s in history if isinstance(s, str) and s != sha] if isinstance(history, list) else []
+    history = (history + [sha])[-KEEP:]
+    _save(state, "history", history)
+    for name in os.listdir(os.path.join(root, "releases")):
+        if name not in history:
+            shutil.rmtree(os.path.join(root, "releases", name), ignore_errors=True)
+
+
+def _waiting(root, state, repo, approved, get):
+    """Writes down the commit of main that passed CI and waits for the owner (hub-site-waiting.service reads it); removes it when none
+    does. Only GitHub's answers are read: nothing of that commit is fetched."""
+    newest = tip(repo, get)
+    if newest is None:
+        return "ci_unknown"
+    sha, path = newest["sha"], os.path.join(state, "waiting")
+    said = "same"
+    if sha not in (current(root), approved):
+        said = verdict(repo, sha, get)
+        if said == "passed":
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                f.write(sha)
+            os.replace(path + ".tmp", path)
+            return "waiting"
+    if os.path.lexists(path):
+        os.remove(path)
+    return {"same": "same", "pending": "pending", "failed": "ci_failed", "none": "ci_no_run", "unknown": "ci_unknown"}[said]
+
+
+def update(root, state, source, repo, base, get=fetch_json, record=APPROVALS):
+    """What happened: same, updated, waiting, pending, or the code of the problem (the site is unchanged then)."""
+    try:
+        known = approvals(record)
+        approval = known[-1] if known else None
+        if approval:
+            said = _publish(root, state, source, repo, base, approval, get)
+            if said != "same":
+                return said
+        return _waiting(root, state, repo, approval and approval["sha"], get)
     except UpdateError as error:
         return error.code
-    except (OSError, subprocess.SubprocessError, shutil.Error):
+    except (OSError, subprocess.SubprocessError, shutil.Error, UnicodeError):
         return "update_failed"
-    finally:
-        if work:
-            shutil.rmtree(work, ignore_errors=True)
 
 
 def behind(state, said, now):
     """Whether the owner should hear of it: two runs in a row without being up to date, whatever the reasons; a run of CI that is
     only unfinished after an hour."""
-    if said in ("same", "updated", "held"):
+    if said in ("same", "updated", "waiting"):
         _save(state, "behind", {})
         return False
     last = _load(state, "behind", {})
@@ -224,22 +317,13 @@ def behind(state, said, now):
     return now - since >= STUCK if said == "pending" else count >= 2
 
 
-def rollback(root, state):
-    """Back one release. The commit left behind is held: the timer does not put it back; a newer commit of main goes out as usual."""
-    history = _names(state, "history")
-    if len(history) < 2 or not os.path.isdir(os.path.join(root, "releases", history[-2])):
-        raise UpdateError("nothing_to_go_back_to")
-    bad = history.pop()
-    _save(state, "held", _names(state, "held") + [bad])
-    _switch(root, history[-1])
-    _save(state, "history", history)
-    return history[-1]
+REFUSED = ("not_on_main", "refused_ci", "build_failed")            # an approval that will not be tried again: said at once
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="hub-site")
-    parser.add_argument("command", choices=("update", "rollback"))
-    args = parser.parse_args(argv)
+    parser.add_argument("command", choices=("update",))
+    parser.parse_args(argv)
     root = os.environ.get("SITE_ROOT", "/var/www/caimander")
     state = os.environ.get("SITE_STATE", "/var/lib/hub-site")
     repo = os.environ.get("SITE_REPO", "klyvechen/caimander")
@@ -247,11 +331,8 @@ def main(argv=None):
     try:
         with open(os.path.join(state, "lock"), "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if args.command == "rollback":
-                print("the site is now %s" % rollback(root, state))
-                return 0
             said = update(root, state, "https://github.com/%s.git" % repo, repo, base)
-            tell = behind(state, said, time.time())
+            tell = behind(state, said, time.time()) or said in REFUSED
     except (UpdateError, OSError) as error:
         print(getattr(error, "code", "state_unreadable"), file=sys.stderr)
         return 1

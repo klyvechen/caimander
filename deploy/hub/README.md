@@ -19,14 +19,17 @@ by itself and nothing is public until the launch checklist is complete (plan rul
 | `hub-host-guard.service`, `resolv.conf.example` | the host unit that loads the guard table at boot, before libvirt starts the VM (not through the host's `nftables.service`); the VM's resolver file |
 | `nftables-host.nft`, `host-guard.sh`, `libvirt-network.xml` | **only for the host**: its own table that names the VM's bridge in every rule and flushes nothing; `host-guard.sh apply` schedules its own undo and `confirm` keeps the guard; `host-snapshot.sh` records the host before and after installing libvirt; `host-guard.sh undo` deletes that table; the libvirt network without a resolver of its own |
 | `net-render.py`, `vm-reach.sh` (run in the VM: one target that must time out), `apt-plan.py`, `hub-vm-forward.sh` + `.service`, `libvirtd-after-guard.conf` | **only for the host**: the VM's address range filled in and checked; the package lists for install and removal read from apt's simulation; the two `DOCKER-USER` rules when the host's FORWARD policy is DROP; libvirtd does not start without the guard |
-| `hub-site.service` + `.timer` | every ten minutes: the newest commit of main that passed CI is built into a new folder and switched in by one rename, from its own user (`hub-site`); `sudo -u hub-site /usr/local/bin/hub-site rollback` goes back; `hub-site` (the starter) and `hub-site-notify` + `.service` (the message, another user) belong to it (plan section 10) |
+| `hub-site.service` + `.timer`, `hub-site-approved.path`, `hub-approve`, `hub-site-waiting` and `hub-site-notify` (+ units) | the static site: only the commit the owner approved from the phone is built and switched in (`hub-site`), the ssh user `hub-approve` records the approval, `hub-notify` sends the messages (plan section 10) |
 | `cloudflared.yml` | the Tunnel of this hub alone: the public names only (the app's is commented out until it opens) |
 
-**Where the program lives.** `/opt/hub` is a copy of this repository that root owns (`sudo git clone https://github.com/klyvechen/caimander /opt/hub`),
-on the VM and on the restore machine; every unit starts there (`WorkingDirectory=/opt/hub`), and a command typed by hand is run from there
-(`cd /opt/hub && sudo -u <user> python3 -m hub_service.ops ...`). To update: `sudo git -C /opt/hub pull --ff-only`, then restart the services in the
-order of the runbook (section 1); the static site's updater and the timers take the new code at their next run. No service user can write it.
-**Not tested** on a host.
+**Where the program lives.** `/opt/hub` is a copy of this repository that root owns, **pinned to a reviewed commit**, on the VM and on the restore
+machine; every unit starts there (`WorkingDirectory=/opt/hub`), and a command typed by hand is run from there
+(`cd /opt/hub && sudo -u <user> python3 -m hub_service.ops ...`). Never `git pull` there. First install:
+`sudo git clone https://github.com/klyvechen/caimander /opt/hub && sudo git -C /opt/hub checkout --detach <SHA>`. Update, by the user:
+`sudo git -C /opt/hub fetch origin`, look at `https://github.com/klyvechen/caimander/compare/<SHA_NOW>...<SHA>`, then
+`sudo git -C /opt/hub checkout --detach <SHA>` and restart the services in the order of the runbook (section 1). Check with
+`sudo git -C /opt/hub rev-parse HEAD` and `sudo git -C /opt/hub status --porcelain` (nothing). Back: `checkout --detach <SHA_NOW>`. This is server code,
+a different thing from approving what the site publishes. **Not tested** on a host.
 
 The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
 Nothing in these files was loaded by a program in the repository's tests: the checks that need Linux, systemd, nginx, nftables or the

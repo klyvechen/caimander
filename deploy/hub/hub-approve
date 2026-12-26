@@ -1,0 +1,4 @@
+#!/bin/sh
+# /usr/local/bin/hub-approve: the one command of the ssh user hub-approve (deploy/hub/00-hub.conf): shows what waits and records the
+# owner's approval. Run from the installed copy, which only root can write.
+cd "${HUB_CODE:-/opt/hub}" && exec /usr/bin/python3 -m hub_service.site_approve

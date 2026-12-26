@@ -7,7 +7,7 @@
 2. 回 repo 首頁，確認分支是 `main`，按 **Add file → Create new file**。
 3. 檔名欄輸入 `.github/workflows/hub.yml`（打 `/` 會自動變成資料夾）。
 4. 內容欄貼上剛才複製的全部，按 **Commit changes…**，選「Commit directly to the main branch」。
-   **沒有這一步，VM 永遠不會更新網站**：它只發佈這個 workflow 在 main 上 push 執行成功的 commit。
+   **沒有這一步，沒有任何版本可以放行**：放行畫面只列這個 workflow 在 main 上 push 執行成功的 commit。
 5. 到 **Actions** 分頁，等最新那個 `hub` 執行變成綠色。**變紅就停，告訴 pm**（紅的時候 VM 不會發佈任何東西，沒有危險）。
 6. **Settings → Actions → General → Fork pull request workflows from outside collaborators** 選「Require approval for all outside collaborators」（找不到同名選項就選最嚴的那個）。
 7. **Settings → General → Features** 勾 **Discussions**（工作流程頁面的連結指到那裡）。

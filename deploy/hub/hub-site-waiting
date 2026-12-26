@@ -1,0 +1,19 @@
+#!/bin/sh
+# /usr/local/bin/hub-site-waiting <notify command...>: tells the owner that a commit waits for approval: once, then again every
+# HUB_REMIND_HOURS (24; 0 = never again). The time is written only when the command succeeded, so a message that could not be sent is
+# tried again at the next run. The file it reads is written by hub-site: only a commit id is taken from it.
+set -eu
+file=${HUB_WAITING:-/var/lib/hub-site/waiting}
+[ -f "$file" ] || exit 0
+sha=$(head -c 40 "$file")
+case $sha in *[!0-9a-f]*) exit 0 ;; esac
+[ ${#sha} -eq 40 ] || exit 0
+stamp="${STATE_DIRECTORY:?}/waiting-$sha"
+hours=${HUB_REMIND_HOURS:-24}
+if [ -e "$stamp" ]; then
+    [ "$hours" -gt 0 ] || exit 0
+    [ -z "$(find "$stamp" -mmin -$((hours * 60)))" ] || exit 0
+fi
+"$@" "a new version of the site waits for your approval: $(printf %.8s "$sha")"
+find "$STATE_DIRECTORY" -name 'waiting-*' -delete
+touch "$stamp"

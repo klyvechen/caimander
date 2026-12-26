@@ -150,36 +150,56 @@ The site goes live at `https://caimander.com`, served by the VM's nginx from fil
 **Two names, two servers** (`deploy/hub/nginx-hub.conf`). The static server only reads files: no proxy, no cookie. The app's sign-in cookie is
 `__Host-`, so it is bound to `app.caimander.com` and has no `Domain`. The admin program is not in the Tunnel. A name nginx does not know gets 404.
 
-**Putting a new version up: the VM pulls, nothing pushes.** No port, webhook or self-hosted runner is opened for GitHub (a self-hosted runner of a public
-repository would run code from pull requests). `hub-site.timer` runs the updater every ten minutes as the user `hub-site`, which can write
-`/var/www/caimander` and its own state and can read no data, setting or key of the web, worker or appender processes. It fetches the tip of `main` into a
-folder made new for each run in the unit's private `/tmp` (the build happens there too; the release is then copied beside the others, checked and renamed; `/tmp` must hold a whole checkout and a release of up to 100 MB), asks GitHub's API for the **push run on main** of `.github/workflows/hub.yml` with that very commit id, and goes on only
-when the run is completed and successful. No answer, no run, a failed or unfinished run: nothing changes. It then builds the commit into
-`releases/<commit>` (a release over 100 MB is refused), writes the commit down and renames the `current` link onto it. The last five releases are kept.
-The files come from `git archive`, which follows the commit's own `.gitattributes`; CI builds from a checkout, so the two could differ if the commit
-says so. Submodules are not fetched.
+**Putting a new version up: the owner approves it, the VM pulls, nothing pushes.** No port, webhook or self-hosted runner is opened for GitHub (a
+self-hosted runner of a public repository would run code from pull requests). **No code of a commit runs on the VM before the owner approved that very
+commit.**
+- `hub-site.timer` runs the updater every ten minutes as the user `hub-site`, which writes `/var/www/caimander` and its own state and can read no data,
+  setting or key of the web, worker or appender processes. Without a new approval it only asks GitHub for the tip of `main` and whether the **push run on
+  main** of `.github/workflows/hub.yml` for that commit succeeded; if so and it is not what is live, it writes the commit id down as waiting.
+  `hub-site-waiting.service` (user `hub-notify`) then tells the owner: once, again after a day (`HUB_REMIND_HOURS`), again at the next run when sending
+  failed.
+- **Approving:** the owner connects from the phone as `hub-approve`. That user can run one command (`deploy/hub/00-hub.conf`), no shell, no forwarding.
+  The screen is made on the VM: the commit id, its title (marked as the committer's words, cut and without control characters), the changed files against
+  what is live, a warning when `.github/`, `caimander/`, `hub_service/`, `deploy/` or the templates changed, the CI result, what is live and a GitHub
+  compare link. Typing the first 8 characters records the approval of that one full commit; closing records nothing. It is checked again at that moment
+  (still on main, CI a success). The record (`/var/lib/hub-approve/records/approvals`) is written by `hub-approve` alone.
+- **Publishing:** the path unit `hub-site-approved.path` (or the timer) starts the updater: it checks again that main holds the approved commit (an
+  ancestor or the tip; if GitHub cannot say, nothing happens) and that its CI run succeeded, fetches **that commit by its id** into a folder made new for
+  the run in the unit's private `/tmp`, builds it, and switches the `current` link. What was pushed after the approval is not looked at. A commit that is no
+  longer on main, fails CI or does not build (a release over 100 MB, a link in it) keeps the old pages, sends the failure message, and is not tried again
+  until it is approved again. The files come from `git archive`, which follows the commit's own `.gitattributes`; submodules are not fetched. Nothing is
+  built before the approval, so there are no prepared files that a build could change in the meantime.
+- **Going back:** the same screen offers the commit approved before and says that it goes back. There is no other way; on the VM an administrator can run
+  `sudo -u hub-approve /usr/local/bin/hub-approve`. Then purge the cache of `caimander.com` in the Cloudflare dashboard: the edge may keep the newer page
+  for up to 4 hours.
 
-**The message.** The updater only ends in success or failure: failure after two runs in a row that did not bring the site up to date, whatever the
-reasons, or a run of CI unfinished for an hour. `hub-site-notify.service` (its own user, `hub-notify`; the updater cannot read the command or its
-credential) then sends one message, at most once in six hours, and again at the next failure if sending did not work.
+**The messages.** The updater ends in failure when an approval was refused or could not be built (at once), after two runs in a row that could not do
+their work, or when a run of CI stays unfinished for an hour. `hub-site-notify.service` (user `hub-notify`; the updater cannot read the command or its
+credential) then sends one message, at most once in six hours.
 
-**Where the trust ends.** Whoever can merge into `main` can publish, and can change `hub.yml` so that CI passes: **CI is a gate for quality, not for
-safety**; safety is the protection of `main` and reading every change to `.github/`. The build runs the commit's own code. It cannot reach the app's
-data and leaves no code behind for later runs, but within its own run it can point `current` at its own files, change the kept releases, or hold newer
-commits back. **After a bad commit reached the VM:** fix `main`; purge the cache of `caimander.com` in the Cloudflare dashboard (the edge may keep a bad page for up to 4 hours); `sudo systemctl stop hub-site.timer`; remove `/var/lib/hub-site/*` and
-`/var/www/caimander/*`; `sudo systemctl start hub-site.service`, look at the pages, start the timer again. Then check the units and `/usr/local/bin`
-have not changed (root owns them; the updater cannot write them).
+**What it protects against, and what not.** It stops an accidental publication and what an agent does with ordinary accounts. **It does not stop** someone
+with root on the host (an account in the `docker` group there equals root and reaches the VM's disk), with the phone and its unlock, or signed in to the
+Cloudflare or domain dashboard (the site can be pointed elsewhere). It rests on this: the Mac has neither that key nor the VM's sudo password. Whoever
+can merge into `main` can still change `hub.yml` so that CI passes; the approval screen says when `.github/` changed. The build runs the approved commit's
+code as `hub-site`: it cannot reach the app's data or write an approval, but it can change the site's own files. **After a bad commit was published:**
+approve the earlier commit; purge Cloudflare's cache; if the commit was hostile, also stop the timer and the path unit, remove `/var/lib/hub-site/*` and
+`/var/www/caimander/*`, start them again, and approve.
 
-- **Publishing will wait for the owner (decided, not built):** a commit goes out only after the owner approves it from their phone (card `site-approve`); the static site does not open before that is built and reviewed.
-- **First time, by hand:** first check that `/etc/resolv.conf` does not name `127.0.0.53` (the unit cannot reach a local resolver; use `deploy/hub/resolv.conf.example`). Then: the program is a copy of the repository that root owns, at `/opt/hub` (`sudo git clone https://github.com/klyvechen/caimander
-  /opt/hub`; updated by the operator with `git pull`, never by the updater). `useradd --system --user-group --no-create-home --home-dir /nonexistent
-  --shell /usr/sbin/nologin hub-site`, the same for `hub-notify`; `install -d -o hub-site -g hub-site -m 0755 /var/www/caimander`; install `git`; install
-  `deploy/hub/hub-site` and `hub-site-notify` into `/usr/local/bin` (0755, root); fill `/etc/hub/site.env` and `site-notify.env`
-  (`deploy/hub/env.example`); copy the three units; `systemctl start hub-site.service`, look at `journalctl -u hub-site`, then
-  `systemctl enable --now hub-site.timer`. The CI workflow must be in the repository (`docs/runbook/github-settings.zh-TW.md`), or nothing is ever published.
-- **Back one version, one command:** `sudo -u hub-site /usr/local/bin/hub-site rollback`, from any folder (it runs outside the unit's sandbox, so
-  `/opt/hub` and the starter must stay writable by root alone). The commit left behind is held, so the timer does not put it back; the next commit of
-  main goes out as usual (fix or revert on main). Then purge the cache of `caimander.com` in the Cloudflare dashboard: the edge may keep the bad page for up to 4 hours.
+- **The program in `/opt/hub` is pinned to a reviewed commit**, never `git pull` (that would make the newest main into server code, the approval tool
+  included). First install: `sudo git clone https://github.com/klyvechen/caimander /opt/hub && sudo git -C /opt/hub checkout --detach <SHA>`. Update, by
+  the user: `sudo git -C /opt/hub fetch origin`, look at `https://github.com/klyvechen/caimander/compare/<SHA_NOW>...<SHA>`, then
+  `sudo git -C /opt/hub checkout --detach <SHA>`. Check: `sudo git -C /opt/hub rev-parse HEAD` shows `<SHA>` and `sudo git -C /opt/hub status --porcelain`
+  prints nothing. Back: `checkout --detach <SHA_NOW>`.
+- **First time, by hand:** check that `/etc/resolv.conf` does not name `127.0.0.53` (use `deploy/hub/resolv.conf.example`). `/opt/hub` as above.
+  `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin hub-site`, the same for `hub-notify`;
+  `useradd --system --user-group --shell /bin/sh --home-dir /var/lib/hub-approve --create-home hub-approve && passwd -l hub-approve`, the home and
+  `.ssh/authorized_keys` owned by root and not writable by the user; `install -d -o hub-approve -g hub-approve -m 0755 /var/lib/hub-approve/records`;
+  `install -d -o hub-site -g hub-site -m 0755 /var/www/caimander`; install `git`; install `deploy/hub/hub-site`, `hub-approve`, `hub-site-notify` and
+  `hub-site-waiting` into `/usr/local/bin` (0755, root); fill `/etc/hub/site.env` and `site-notify.env` (`deploy/hub/env.example`); copy the units and
+  `00-hub.conf`; `systemctl enable --now hub-site.timer hub-site-waiting.timer hub-site-approved.path`. The CI workflow must be in the repository
+  (`docs/runbook/github-settings.zh-TW.md`).
+- **The phone is lost:** on the VM remove its line from `/var/lib/hub-approve/.ssh/authorized_keys` (and the phone from the tailnet); make a new key on the
+  new phone and add its line. Nothing gets published meanwhile.
 
 **When the VM or the Tunnel is down, the home page goes down with it.** A cache at Cloudflare's edge softens a short outage but is no promise: HTML is not
 cached without a rule, a cached copy may be dropped at any time, each edge location has its own, and Cloudflare's documents do not promise a stale copy
