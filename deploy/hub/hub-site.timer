@@ -1,5 +1,5 @@
 [Unit]
-Description=look for a new commit of main every ten minutes
+Description=every ten minutes: publish an approval not yet dealt with, note a commit that waits
 
 [Timer]
 OnCalendar=*:0/10

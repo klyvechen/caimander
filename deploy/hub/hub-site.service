@@ -1,5 +1,5 @@
 [Unit]
-Description=bring the static site to the newest commit of main that passed CI
+Description=publish the commit of the static site that the owner approved
 After=network-online.target
 Wants=network-online.target
 # the updater only ends in failure; who sends the message and with what credential is the other unit's, which this user cannot read
@@ -8,7 +8,8 @@ OnFailure=hub-site-notify.service
 [Service]
 Type=oneshot
 # its own user: it reads nothing of the web, worker or appender processes (no data, no settings, no keys), and it is the only one
-# that writes the site's folder. It runs the builder of the commit it fetched, so that code gets no more than this user has.
+# that writes the site's folder. It runs the builder of an approved commit only, and that code gets no more than this user has.
+# /var/lib/hub-approve (the approvals) is read-only here: ProtectSystem=strict, and it belongs to hub-approve.
 User=hub-site
 Group=hub-site
 EnvironmentFile=/etc/hub/site.env
