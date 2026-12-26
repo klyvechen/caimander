@@ -121,6 +121,9 @@ day, within seven days (runbook section 5).
   kernel, stops it. Base system packages may be upgraded with it: name resolution may drop briefly and the boot image may be rebuilt, so both are checked
   before and after, and a rebuilt boot image is checked to be complete before any reboot is considered.
 
+The restore machine's two checks send a heartbeat when they pass (daily the record check, monthly the restore trial: each its own check at the
+dead-man's-switch service), so a check that stops running is noticed.
+
 ## 7. Cost and effort
 
 Cloudflare Tunnel and the tailnet: no charge at this size. The domain: a yearly fee. The object storage: a few cents a month for a database of this

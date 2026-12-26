@@ -4,6 +4,7 @@ Description=tell the owner that %i failed (RESTORE MACHINE)
 
 [Service]
 Type=oneshot
+TimeoutStartSec=60
 User=hub-restore
 EnvironmentFile=/etc/hub-restore/restore.env
 # only the plain limits, not the new ones of the two checks: what stops them must not stop the message too

@@ -9,6 +9,8 @@ OnFailure=hub-restore-notify@%n.service
 # folder is the unit's own runtime directory: it is removed when the run ends, so a restored database (with whatever people were deleted
 # after the backup) does not stay on disk until next month.
 Type=oneshot
+# a hung fetch or decryption ends as a failure (and its message) instead of running for ever
+TimeoutStartSec=2h
 User=hub-restore
 EnvironmentFile=/etc/hub-restore/restore.env
 RuntimeDirectory=hub-restore

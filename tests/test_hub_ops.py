@@ -1191,6 +1191,8 @@ class DeployFilesTest(unittest.TestCase):
         self.assertIn("EnvironmentFile=/etc/hub-restore/restore.env", code)
         self.assertNotIn("SystemCallFilter", code)
         self.assertIn('exec $$HUB_NOTIFY "the unit %i failed', code)
+        for name, limit in (("hub-record-check.service", "30min"), ("hub-restore-check.service", "2h"), ("hub-restore-notify@.service", "60")):
+            self.assertRegex(read("restore", name), r"(?m)^TimeoutStartSec=%s$" % limit, name)
 
     def test_every_placeholder_address_of_the_sshd_file_is_handled_in_both_runbooks(self):
         addresses = sorted(set(re.findall(r"100\.64\.0\.\d+", read("hub", "00-hub.conf"))))
@@ -1212,6 +1214,9 @@ class DeployFilesTest(unittest.TestCase):
         self.assertEqual(0, subprocess.run(["sh", "-n", os.path.join(RESTORE, "hub-restore-check.sh")]).returncode)
         # every command of the script that can fail ends in `fail` (the notify), the fetch included
         self.assertRegex(script, r'\$HUB_RESTORE_FETCH "\$work/in" \|\| fail')
+        self.assertLess(script.index('[ -n "${HUB_RESTORE_HEARTBEAT:-}" ] || fail'), script.index('$HUB_RESTORE_FETCH "$work/in"'))
+        self.assertGreater(script.index("$HUB_RESTORE_HEARTBEAT ||"), script.index("ops approvals"))          # only after everything passed
+        self.assertRegex(read("restore", "restore.env.example"), r"(?m)^HUB_RESTORE_HEARTBEAT=")
         self.assertIn("ops restore", script)
         self.assertIn("ops approvals", script)
         self.assertIn("ops record-verify", script)                                          # the record is joined and checked before it is used

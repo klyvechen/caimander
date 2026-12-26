@@ -175,7 +175,7 @@ happened, and a worker that starts too early would open a second pull request.
 9. Run `python3 -m hub_service.ops check <public url> --proxy-header "$HUB_PROXY_HEADER" ...` (section 6 items) and write the time and the backup's name
    in the host's notes.
 
-**Trial form (monthly)**: steps 1, 2 and 6, on the restore machine, by `deploy/restore/hub-restore-check.service`. It restores the newest backup into
+**Trial form (monthly)**: steps 1, 2 and 6, on the restore machine, by `deploy/restore/hub-restore-check.service` (a passed trial sends `HUB_RESTORE_HEARTBEAT`; the service expects one a month). It restores the newest backup into
 a runtime folder that is removed when the run ends, compares the counts, checks the approvals against the record, and sends the notify message
 on **any** failure, a failed fetch included. It does not start the web process; starting it on a scratch copy and asking `/api/health` is done by
 hand once a quarter (drill DR1 does it).

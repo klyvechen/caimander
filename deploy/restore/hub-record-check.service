@@ -6,6 +6,8 @@ OnFailure=hub-restore-notify@%n.service
 [Service]
 # Same machine and same read credential as the monthly restore trial. See hub-record-check.sh.
 Type=oneshot
+# a hung fetch or decryption ends as a failure (and its message) instead of running for ever
+TimeoutStartSec=30min
 User=hub-restore
 EnvironmentFile=/etc/hub-restore/restore.env
 RuntimeDirectory=hub-record-check

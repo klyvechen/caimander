@@ -37,6 +37,7 @@ English: `vm-build-steps.md`。
 | `<LAN_HOST>`、`<CONTAINER_ADDR>`、`<TAILNET_ADDR>`、`<OTHER_RESOLVER>` 與各自的 `<埠>` | 連線測試的目標：區網一台機器、容器網段一個位址、一個 tailnet 位址、清單外的 DNS 伺服器（`<OTHER_RESOLVER>` 填公網位址）；挑確定有開的埠 |
 | `<FILLED_DIR>` | 主機上放填好的檔的資料夾（不在 repo 裡） |
 | `<PHONE_ADDR>` | 放行用手機的 tailnet 位址（還沒設手機就不填） |
+| `<DOWNLOAD_HOST>` | 下載 Tailscale 套件用的那台 Linux（和 VM 同架構 amd64） |
 | `<MIRROR_HOST>` | `nftables-vm.conf` 的 `mirror` 裡那台套件鏡像的名稱 |
 | `<HEALTHCHECK>` | 現有服務的健康檢查指令（一個或多個），成功時 exit 0 |
 | `<GPU_CHECK>` | 確認顯示卡與驅動正常的指令（主機有顯示卡才需要） |
@@ -540,6 +541,8 @@ tailscale ip -4
 ```
 登入網址由**使用者本人**打開核准。（不加 `--accept-dns=false` 會改掉 `resolv.conf`。）
 
+**下面指令區塊裡拿掉 `hub-approve@…` 的那一行：已經設好放行手機的話不要跑它**，改用 `sudo sed -i 's/100\.64\.0\.40/<PHONE_ADDR>/' 00-hub.conf`。
+
 ```sh
 tailscale ip -4
 sudo sed -i 's/100\.64\.0\.10/<VM_TAILNET_ADDR>/; s/100\.64\.0\.20/<OPERATOR_TAILNET_ADDR>/; s/100\.64\.0\.30/<RESTORE_TAILNET_ADDR>/' 00-hub.conf
@@ -552,7 +555,7 @@ sudo systemctl enable ssh.service && sudo systemctl restart ssh.service
 sudo ss -tlnp | grep ':22 '
 tailscale status
 ```
-（先確認 `tailscale ip -4` 有位址，再動 sshd：沒有位址 sshd 會起不來。沒有還原機時先拿掉 `AllowUsers` 的 `hub-recordread@...`。`hub-approve@100.64.0.40` 是放行用的手機：**還沒設手機**就像上面那行整個拿掉；**已經有手機**改用 `sudo sed -i 's/100\.64\.0\.40/<PHONE_ADDR>/' 00-hub.conf`，不要拿掉。）
+（先確認 `tailscale ip -4` 有位址，再動 sshd：沒有位址 sshd 會起不來。沒有還原機時先拿掉 `AllowUsers` 的 `hub-recordread@...`。`hub-approve@100.64.0.40` 是放行用的手機，見指令區塊前面那句。）
 預期：22 埠只在 `<VM_TAILNET_ADDR>`；使用者從自己的裝置 SSH 成功。失敗的救法：主機 `sudo virsh console hub`。
 **再重開 VM 一次**（`sudo reboot`），重開後使用者仍能 SSH、`ss` 結果相同、`tailscale status` 正常。結果記進上線清單 A5。
 
@@ -657,23 +660,27 @@ sudo virsh autostart hub && sudo virsh start hub
 
 apt 來源在 VM 裡是停用的，所以它不會自己更新。**每月**和位址清單一起做，**Tailscale 發安全公告時立刻做**（訂閱公告）。**更新前先確認 `sudo virsh console hub` 登得進去，而且只在使用者碰得到主機的時候做**：更新會重啟 `tailscaled`，SSH 會斷一下。上線前要實際做過一次（上線清單 E15）。
 
-在一台本來就有 Tailscale 官方套件來源的 Linux 機器上（apt 會照簽章驗）：
+在一台本來就有 Tailscale 官方套件來源、**和 VM 同架構（amd64）**的 Linux 機器上（apt 會照簽章驗）：
 
 ```sh
 sudo apt-get update
 apt-get download tailscale
+sha256sum tailscale_*.deb
 ```
-從使用者的裝置傳進 VM：
+使用者的裝置上，先從那台 Linux 拿過來、比雜湊，再傳進 VM：
 
 ```sh
+scp <DOWNLOAD_HOST>:'tailscale_*.deb' .
+shasum -a 256 tailscale_*.deb
 scp tailscale_*.deb hub-operator@<VM_TAILNET_ADDR>:
 ```
-VM 裡：
+安裝那一行**在主控台上打**（`sudo virsh console hub`），不要在走 Tailscale 的 SSH 裡打：安裝中途 SSH 會斷。
 
 ```sh
+sha256sum tailscale_*.deb
 sudo apt-get install ./tailscale_*.deb
 tailscale version
 rm tailscale_*.deb
 ```
-預期：版本是新的那個、重新 SSH 得進。進不去：主控台上看 `systemctl status tailscaled`。每月的例行檢查加一行比對 `tailscale version`。
+預期：版本是新的那個、重新 SSH 得進。雜湊任何一步和下載那台不同：刪掉，停。安裝中斷或進不去：主控台上 `sudo dpkg --configure -a`，再看 `systemctl status tailscaled`。每月的例行檢查加一行比對 `tailscale version`。
 
