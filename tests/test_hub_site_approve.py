@@ -77,12 +77,45 @@ class ApproveTest(Case):
         self.assertEqual("\\u05d0.py", site_approve.shown("\u05d0.py"))
         self.assertTrue(site_approve.shown("a" * 300 + ".py").endswith(".py"))
 
-    def test_a_cut_list_of_files_is_warned_about(self):
-        def get(url):
-            return {"status": "ahead", "files": [{"filename": "docs/%d.md" % n} for n in range(300)]}
+    def test_a_cut_or_missing_list_of_files_is_warned_about(self):
+        first = self.publish("one", "1")
+        self.add(*["docs/%03d.md" % n for n in range(300)])
+        second = self.commit("many")
+        self.assertIn("清單不完整", self.run_it(None)[1])
+        real = self.github
 
-        lines = "\n".join(site_approve.describe("demo/demo", ["a" * 40], "b" * 40, get))
-        self.assertIn("截斷", lines)
+        def no_compare(url):
+            if "/compare/%s...%s" % (first, second) in url:
+                raise OSError("no")
+            return real(url)
+
+        self.github = no_compare
+        self.assertIn("清單不完整", self.run_it(None)[1])
+
+    def test_going_back_lists_what_it_takes_away_and_warns(self):
+        first = self.publish("one", "1")
+        self.add("hub_service/new.py")
+        second = self.publish("two", "2")
+        screen = self.run_it(None)[1]
+        back = screen[screen.index("放行過、可以退回" if "放行過、可以退回" in screen else first):]
+        self.assertIn("退回會拿掉這些改動", back)
+        self.assertIn("hub_service/new.py", back)
+        self.assertIn("!!", back)
+        self.assertIn("compare/%s...%s" % (first, second), back)
+
+    def test_commits_that_went_apart_are_listed_both_ways(self):
+        self.commit("one")
+        self.git("checkout", "--quiet", "-b", "other")
+        self.add("scripts/gone.py")
+        side = self.commit("side")
+        self.git("checkout", "--quiet", "main")
+        self.add("articles/a/b.md")
+        tip = self.commit("forward")
+        lines = "\n".join(site_approve.describe("demo/demo", [side], tip, self.github))
+        self.assertIn("articles/a/b.md", lines)
+        self.assertIn("scripts/gone.py", lines)
+        self.assertIn("compare/%s...%s" % (tip, side), lines)
+        self.assertIn("!!", lines)
 
     def test_a_published_build_that_moved_the_link_can_still_be_left(self):
         first = self.publish("one", "1")

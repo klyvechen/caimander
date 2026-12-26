@@ -63,37 +63,53 @@ def changes(repo, base, sha, get):
     return found, names, len(files) >= 300                   # GitHub lists 300 at most
 
 
+def listed(found, header):
+    """The lines of one direction of a comparison: (lines, names to warn about, whether the list is incomplete)."""
+    if found is None:
+        return [t("approve.unknown_diff")], [], True
+    _, names, cut = found
+    lines = [t(header, n=len(names))] + ["  " + shown(n) for n in names[:MAX_FILES]]
+    if len(names) > MAX_FILES or cut:
+        lines.append(t("approve.more"))
+    return lines, [n for n in names if not plain(n)], cut
+
+
 def describe(repo, bases, sha, get):
-    """The lines about what publishing `sha` changes. `bases`: the last approved commit, and the one before when what the site
-    reports does not fit it; the warning is made over all of them."""
+    """The lines about what publishing `sha` changes against each of `bases` (the last approved commit, and the one before when what
+    the site reports does not fit it). GitHub compares from the common ancestor: it lists only what the second commit adds. So a way
+    back is asked the other way round (what it takes away), and two commits that went apart are asked both ways. The warning is made
+    over everything listed; a list that is missing or cut warns by itself."""
     if not bases:
         return [t("approve.first"), t("approve.link", url="https://github.com/%s/commit/%s" % (repo, sha))]
-    lines, watched, cut, links = [], [], False, []
-    for i, base in enumerate(bases):
-        links.append(t("approve.link", url="https://github.com/%s/compare/%s...%s" % (repo, base, sha)))
-        had = changes(repo, base, sha, get)
-        if had is None:
-            lines.append(t("approve.unknown_diff"))
-            continue
-        found, names, was_cut = had
-        cut = cut or was_cut
-        watched += [n for n in names if not plain(n) and n not in watched]
-        if i == 0:
-            if found["status"] == "behind":
-                lines.append(t("approve.rollback"))
-            elif found["status"] == "diverged":
+
+    def link(a, b):
+        return t("approve.link", url="https://github.com/%s/compare/%s...%s" % (repo, a, b))
+
+    lines, watched, incomplete = [], [], False
+    for base in bases:
+        forward = changes(repo, base, sha, get)
+        status = forward[0]["status"] if forward else None
+        parts = []                                            # (comparison, header, link)
+        if status == "behind":
+            lines.append(t("approve.rollback"))
+            parts.append((changes(repo, sha, base, get), "approve.removes", link(sha, base)))
+        else:
+            parts.append((forward, "approve.files", link(base, sha)))
+            if status == "diverged":
                 lines.append(t("approve.diverged"))
-            lines.append(t("approve.files", n=len(found.get("files", []))))
-            lines += ["  " + shown(n) for n in names[:MAX_FILES]]
-            if len(names) > MAX_FILES or was_cut:
-                lines.append(t("approve.more"))
-    if watched or cut:
+                parts.append((changes(repo, sha, base, get), "approve.removes", link(sha, base)))
+        for found, header, url in parts:
+            more, names, cut = listed(found, header)
+            lines += more + [url]
+            watched += [n for n in names if n not in watched]
+            incomplete = incomplete or cut
+    if watched or incomplete:
         lines.append(t("approve.watch", what=", ".join(shown(n, 60) for n in watched[:8]) or "?"))
         if len(watched) > 8:
             lines.append(t("approve.watch_more", n=len(watched) - 8))
-        if cut:
+        if incomplete:
             lines.append(t("approve.cut"))
-    return lines + links
+    return lines
 
 
 def main(root=ROOT, state=STATE, repo=REPO, record=RECORD, get=site_update.fetch_json, read=None, say=print):
@@ -149,8 +165,9 @@ def screen(root, state, repo, record, get, read, say):
         offered.append(sha)
         say("")
         say(t("approve.again" if sha == reported else "approve.previous", sha=sha))
-        if sha != approved[0]:
-            for line in describe(repo, approved[:1], sha, get):
+        others = [base for base in bases if base != sha]
+        if others:
+            for line in describe(repo, others, sha, get):
                 say(line)
     if not offered:
         say(t("approve.nothing"))

@@ -45,7 +45,7 @@ class GitHub:
             base, head = url.rsplit("/", 1)[1].split("...")
             behind, ahead = self.case.git("rev-list", "--left-right", "--count", "%s...%s" % (head, base)).split()[::-1]
             status = "identical" if (behind, ahead) == ("0", "0") else "behind" if ahead == "0" else "ahead" if behind == "0" else "diverged"
-            names = self.case.git("diff", "--name-only", base, head).splitlines()
+            names = self.case.git("diff", "--name-only", "%s...%s" % (base, head)).splitlines()     # from the common ancestor
             return {"status": status, "files": [{"filename": n} for n in names]}
         sha = url.rsplit("head_sha=", 1)[1]
         return {"workflow_runs": [{"id": 1, "head_sha": sha, "head_branch": "main", "event": "push",
@@ -144,7 +144,38 @@ class SiteUpdateTest(Case):
         self.approve(first, "2")
         self.assertEqual("updated", self.update())
         self.assertEqual(("one", ["one", "one"]), (self.page(), self.built()))
-        self.assertEqual([first], os.listdir(os.path.join(self.root, "releases")))
+        self.assertEqual(2, len(os.listdir(os.path.join(self.root, "releases"))))     # a new folder each time
+        self.assertEqual(first, site_update.current(self.root))
+
+    def test_building_the_same_commit_again_never_leaves_the_link_without_its_folder(self):
+        first = self.commit("one")
+        self.approve(first, "1")
+        self.update()
+        seen = []
+
+        def watched(real):
+            def call(*args):
+                real(*args)
+                seen.append(os.path.isfile(os.path.join(self.root, "current", "index.html")))
+            return call
+
+        with unittest.mock.patch.object(site_update.os, "rename", watched(os.rename)), \
+                unittest.mock.patch.object(site_update.os, "replace", watched(os.replace)):
+            for at in ("2", "2"):
+                self.approve(first, at)
+                os.remove(os.path.join(self.state, "done"))
+                self.assertEqual("updated", self.update())
+        self.assertGreater(len(seen), 3)
+        self.assertNotIn(False, seen)
+
+    def test_a_link_to_something_that_is_not_a_release_reports_nothing(self):
+        os.makedirs(os.path.join(self.root, "releases"))
+        for target in ("releases/" + "a" * 40 + "-x", "/etc", "releases/" + "a" * 39):
+            link = os.path.join(self.root, "current")
+            if os.path.lexists(link):
+                os.remove(link)
+            os.symlink(target, link)
+            self.assertIsNone(site_update.current(self.root), target)
 
     def test_a_tag_called_main_answers_for_nothing(self):
         first = self.commit("one")
@@ -161,6 +192,7 @@ class SiteUpdateTest(Case):
         self.assertEqual(3, site_update.limited(429, {"Retry-After": "130"}, 0))
         self.assertEqual(0, site_update.limited(403, {"X-RateLimit-Remaining": "12"}, 0))
         self.assertEqual(0, site_update.limited(404, {}, 0))
+        self.assertEqual((60, 0), (site_update.limited(429, None, 0), site_update.limited(403, None, 0)))
 
         def limited(url):
             raise site_update.RateLimited(5)

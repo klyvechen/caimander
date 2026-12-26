@@ -27,6 +27,7 @@ WORKFLOW = "hub.yml"
 KEEP = 5                          # releases kept on the disk
 APPROVALS = "/var/lib/hub-approve/records/approvals"      # written by hub-approve alone, read here
 SHA = re.compile(r"[0-9a-f]{40}")
+RELEASE = re.compile(r"([0-9a-f]{40})(-[0-9]{1,40})?")     # releases/<commit>-<digits of the approval's time>
 MAX_BYTES = 100 * 1024 * 1024    # one release; the disk is shared with the app's database
 STUCK = 3600                     # seconds a run of CI may stay unfinished before the owner is told
 
@@ -77,6 +78,8 @@ def limited(code, headers, now):
     """Minutes to wait when this answer is GitHub's rate limit, else 0."""
     if code not in (403, 429):
         return 0
+    if headers is None:
+        return 60 if code == 429 else 0
     try:
         if headers.get("Retry-After"):
             return int(headers["Retry-After"]) // 60 + 1
@@ -173,18 +176,20 @@ def _save(state, name, value):
 
 
 def current(root):
+    """The commit `current` says it shows; None for a link that is not to a release."""
     try:
-        return os.path.basename(os.readlink(os.path.join(root, "current")))
+        found = RELEASE.fullmatch(os.path.basename(os.readlink(os.path.join(root, "current"))))
     except OSError:
         return None
+    return found.group(1) if found else None
 
 
-def _switch(root, sha):
+def _switch(root, name):
     """One rename: a request sees the old release or the new one, never a mix of the two links."""
     link = os.path.join(root, "current.new")
     if os.path.lexists(link):
         os.remove(link)
-    os.symlink(os.path.join("releases", sha), link)
+    os.symlink(os.path.join("releases", name), link)
     os.replace(link, os.path.join(root, "current"))
 
 
@@ -222,8 +227,8 @@ def _remove_leftovers(releases):
                 raise UpdateError("leftover_release")
 
 
-def build(work, root, sha, repo, base):
-    """releases/<sha>, made by the commit's own builder. That code gets no environment of ours (no notify command, no keys)."""
+def build(work, root, sha, release, repo, base):
+    """releases/<release>, a folder that does not exist yet, made by the commit's own builder. That code gets no environment of ours (no notify command, no keys)."""
     releases = os.path.join(root, "releases")
     os.makedirs(releases, exist_ok=True)
     _remove_leftovers(releases)
@@ -250,12 +255,10 @@ def build(work, root, sha, repo, base):
         for name in files:
             os.chmod(os.path.join(where, name), 0o644)
     os.chmod(staged, 0o755)
-    target = os.path.join(releases, sha)
-    old = os.path.join(releases, ".old-" + sha)
-    if os.path.lexists(target):                              # building what is shown now again: two renames, then the old one goes
-        os.rename(target, old)
-    os.rename(staged, target)
-    shutil.rmtree(old, ignore_errors=True)
+    while os.path.lexists(os.path.join(releases, release)):  # never over a folder that may be the one shown now
+        release += "0"
+    os.rename(staged, os.path.join(releases, release))
+    return release
 
 
 def _publish(root, state, source, repo, base, approval, get):
@@ -285,23 +288,23 @@ def _publish(root, state, source, repo, base, approval, get):
     try:
         fetch(work, source, sha)
         try:
-            build(work, root, sha, repo, base)
+            name = build(work, root, sha, "%s-%s" % (sha, re.sub(r"[^0-9]", "", approval["at"])[:30] or "0"), repo, base)
         except UpdateError as error:
             if error.code != "build_failed":
                 raise
             return settle("build_failed")                       # the old pages stay; only a new approval tries again
-        _switch(root, sha)
+        _switch(root, name)
         result = settle("updated")
-        _prune(root, state, sha)
+        _prune(root, state, name)
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _prune(root, state, sha):
+def _prune(root, state, latest):
     history = _load(state, "history", [])
-    history = [s for s in history if isinstance(s, str) and s != sha] if isinstance(history, list) else []
-    history = (history + [sha])[-KEEP:]
+    history = [s for s in history if isinstance(s, str) and s != latest] if isinstance(history, list) else []
+    history = (history + [latest])[-KEEP:]
     _save(state, "history", history)
     for name in os.listdir(os.path.join(root, "releases")):
         if name not in history:

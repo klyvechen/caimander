@@ -164,8 +164,11 @@ commit.**
   changed files (every non-ASCII character of a name escaped), the CI result and compare links. The baseline is **the last commit you approved**, from
   `hub-approve`'s own record; what the site says is live is shown as a report that a published build can change, and when it does not fit, or the last
   approval failed or is not processed yet, the changes are counted against the approval before as well. **Everything that is not plain content is warned
-  about** (site pages, styles and pictures without `.js`, `.svg` or `site/templates/`; text and data of `articles/` and `workflows/`; `docs/` text and
-  pictures; top-level `*.md`, `LICENSE`, `design/faq.json`), and a list that GitHub cut is warned about too. The first publication says it is the first
+  about**. A way back is asked the other way round (GitHub lists only what a newer side adds) and lists what it takes away; commits that went apart
+  are listed both ways. What a former approval listed is not listed again. **No warning does not mean harmless**: a page can send people elsewhere, so
+  look at the changes anyway. (Plain content is: site pages, styles and pictures without `.js`, `.svg` or `site/templates/`; text and data of `articles/` and `workflows/`; `docs/` text and
+  pictures; top-level `*.md`, `LICENSE`, `design/faq.json`), and a list that GitHub cut or did not give is warned about too. A release folder is made anew for every approval, so building the shown commit again has no
+  moment without pages. The first publication says it is the first
   and links the commit. A newer commit whose CI run has not passed is named. Typing the first 8 characters records the approval of that one full commit;
   closing records nothing. It is checked again at that moment (still on main, CI a success). The record (`/var/lib/hub-approve/records/approvals`) is
   written by `hub-approve` alone; the repository's name is written into the program, so it must be the same as in `/etc/hub/site.env`.
