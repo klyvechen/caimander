@@ -332,9 +332,6 @@ class RefusedTest(Case):
             site.build([], os.path.join(self.tmp, "o"), tpl, REPO, BASE, articles.load(os.path.join(self.tmp, "articles")))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CalculationTest(Case):
     def real(self):
@@ -347,6 +344,10 @@ class CalculationTest(Case):
                                  ("zh/articles/decision-placement/index.html", "這是試算，不是實驗：", "樣本很小")):
             page = self.page(out, rel)
             self.assertEqual(2, page.count(said), rel)
+            for title in (("Placements compared", "Results by case", "What the numbers say") if rel.startswith("articles") else ("比較的放法", "各情況的結果", "數字說什麼")):
+                self.assertIn(">%s</h2>" % title, page, (rel, title))
+            for former in ("Setups<", "Results by stage", "What we saw", "參加的組合", "各階段結果", "我們看到的"):
+                self.assertNotIn(former, page, (rel, former))
             self.assertNotIn(never, page, rel)
             self.assertNotRegex(page, r"\bn ?[=＝] ?\d", rel)
             for word in ('class="run', 'id="corrections"', "#corrections", "Hidden tests", "0 agents", "0 個 agent", ">Agents</th>", "agent 數"):
@@ -388,3 +389,7 @@ class CalculationTest(Case):
             joined = " ".join(placement_text)
             for n in (3, 10):
                 self.assertIn("+%s%%" % simulate.percent("injected", n)[1], joined)
+
+
+if __name__ == "__main__":
+    unittest.main()

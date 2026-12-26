@@ -32,8 +32,10 @@ L10N = {
                c_verdict="Fable verdict and reason", c_check="Experimenter's check", c_none="No hidden test was changed.",
                c_notdone="What Fable did not do or check", pilot_summary_link="Numbers and test names (pilot-summary.json)",
                calc_tag="Calculation", calc_note="Bars are calculated from the assumptions; nothing was run.", calc_value="Calculated", value="Calculated value",
-               findings_title="What we saw", calc_findings_title="What the numbers say", limits_title="Limits of this experiment",
-               calc_limits_title="Limits of this calculation", corrections_toc="Corrections", corrections_title="Test corrections",
+               setups_title="Setups", results_toc="Results", results_title="Results by stage", findings_title="What we saw",
+               limits_title="Limits of this experiment", calc_setups_title="Placements compared", calc_results_title="Results by case",
+               calc_findings_title="What the numbers say", calc_limits_title="Limits of this calculation",
+               corrections_toc="Corrections", corrections_title="Test corrections",
                corrections_lead="Hidden tests changed after the runs: what each one said, what it accepts now, and the reviewer's verdict."),
     "zh": dict(lang="zh-Hant", pre="zh/", alt_pre="", alt_lang="en", alt_label="English", stage="階段", mean="平均",
                run="第", setup="組別", agents="個 agent", agent="個 agent", sample_tag="示意數字",
@@ -48,9 +50,11 @@ L10N = {
                c_verdict="Fable 判定與理由", c_check="實驗者對照", c_none="沒有修改任何隱藏測試。",
                c_notdone="Fable 沒做、沒驗的", pilot_summary_link="數字與測試名稱（pilot-summary.json）",
                calc_tag="試算", calc_note="長條是照假設算出來的值，沒有跑任何東西。", calc_value="算出", value="算出的值",
-               findings_title="看到什麼", calc_findings_title="數字說什麼", limits_title="這個實驗的限制",
-               calc_limits_title="這個試算的限制", corrections_toc="修正", corrections_title="測試修正",
-               corrections_lead="跑完之後改過的隱藏測試：原本怎麼寫、現在接受什麼、審查者的判定。"),
+               setups_title="參加的組合", results_toc="各階段結果", results_title="各階段結果", findings_title="我們看到的",
+               limits_title="這個實驗的限制", calc_setups_title="比較的放法", calc_results_title="各情況的結果",
+               calc_findings_title="數字說什麼", calc_limits_title="這個試算的限制",
+               corrections_toc="測試修正", corrections_title="測試修正",
+               corrections_lead="跑完之後改過的隱藏測試：原本怎麼寫、現在接受什麼，以及審查者的判定。"),
 }
 
 e = html.escape
@@ -240,7 +244,7 @@ NOTE = {("experiment", "en"): "<b>Small sample.</b> A few runs of one task: read
 NAMES = {"article": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
                      "updated", "author", "author_url", "sample_html", "question", "task", "measures", "fixed", "groups_html",
                      "charts_html", "findings_html", "limits_html", "links_html", "discuss_url", "note_html", "corrections_nav_html",
-                     "corrections_block_html", "findings_title", "limits_title"},
+                     "corrections_block_html", "setups_title", "results_toc", "results_title", "findings_title", "limits_title"},
          "articles": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "items_html", "jsonld"},
          "article-item": {"href", "title", "summary", "published", "sample_html"}}
 SAMPLE = {"en": '<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>',
@@ -406,8 +410,9 @@ def build_page(d, L, templates, repo, base):
         note_html='<p class="note warn">%s</p>' % NOTE[(d.get("kind", "experiment"), L)],
         corrections_nav_html="" if calc else '<li><a href="#corrections">%s</a></li>' % t["corrections_toc"],
         corrections_block_html="" if calc else '<h2 id="corrections">%s</h2>\n<p>%s</p>\n%s' % (
-            t["corrections_title"], e(t["corrections_lead"]) if L == "zh" else t["corrections_lead"], corrections(d, L)),
-        findings_title=t["calc_findings_title" if calc else "findings_title"], limits_title=t["calc_limits_title" if calc else "limits_title"],
+            t["corrections_title"], t["corrections_lead"], corrections(d, L)),
+        results_toc=t["calc_results_title" if calc and L == "zh" else "results_toc"],
+        **{k: t[("calc_" if calc else "") + k] for k in ("setups_title", "results_title", "findings_title", "limits_title")},
         findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]),
         limits_html="".join(f"<li>{e(x)}</li>" for x in d.get("limits", {}).get(L, [])), links_html=links,
         discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))

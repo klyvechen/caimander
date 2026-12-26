@@ -1,8 +1,8 @@
 {
   "id": "decision-placement",
   "sample": false,
-  "published": "2026-12-23",
-  "updated": "2026-12-27",
+  "published": "2026-12-26",
+  "updated": "2026-12-26",
   "author": "caimander maintainers",
   "author_url": "https://github.com/klyvechen/caimander",
   "data_url": "https://github.com/klyvechen/caimander/tree/main/docs/experiments/decision-placement",
