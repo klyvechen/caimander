@@ -1,15 +1,15 @@
 <!-- The VM's own libvirt network: NAT, its own bridge, and NO resolver of libvirt's: with `dns enable='no'` the network's dnsmasq does not
      answer DNS, so the VM cannot ask the host (and through it the home network's resolver) for names. The VM is given the one resolver
-     directly (the DHCP option, or a fixed setting in the VM). Placeholders: the bridge name and the addresses. `virsh net-define`,
+     directly (the DHCP option, or a fixed setting in the VM). __HUB_NET__ is filled in by net-render.py, which refuses a range that overlaps one the host has. `virsh net-define`,
      `virsh net-autostart`, `virsh net-start`. -->
 <network>
   <name>hub</name>
   <forward mode='nat'/>
   <bridge name='virbr-hub' stp='on' delay='0'/>
   <dns enable='no'/>
-  <ip address='192.0.2.1' netmask='255.255.255.0'>
+  <ip address='__HUB_NET__.1' netmask='255.255.255.0'>
     <dhcp>
-      <range start='192.0.2.10' end='192.0.2.20'/>
+      <range start='__HUB_NET__.10' end='__HUB_NET__.20'/>
     </dhcp>
   </ip>
 </network>

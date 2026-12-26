@@ -1,0 +1,16 @@
+[Unit]
+Description=let the hub VM's bridge through DOCKER-USER on the HOST (kept across a reboot)
+# ONLY FOR THE HOST. Install into /usr/local/lib/systemd/system/ (not /etc/systemd/system/, where `systemctl mask` could not cover it).
+After=docker.service hub-host-guard.service
+Requires=hub-host-guard.service
+Wants=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/hub-host/hub-vm-forward.sh add
+ExecStop=/etc/hub-host/hub-vm-forward.sh remove
+
+[Install]
+WantedBy=multi-user.target

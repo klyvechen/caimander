@@ -1,50 +1,44 @@
-# Tailscale 後台：hub VM 的 tag 與存取規則（使用者本人操作）
+# Tailscale 後台：讓 hub VM 加入前的規則修改（使用者本人操作）
 
-建 VM 之前做完。目的（`docs/plans/hub-vm-tunnel.zh-TW.md` 第 4 節）：只有你的裝置能連 VM，而且只到 22 與 443 埠；VM **不能主動連任何** tailnet 裝置。
-`<OWNER>` 是你的 Tailscale 登入帳號。填好的內容只留在後台，不要放進 repo。
+建 VM 之前做完。**人不在家時不要改規則**，回家那天再做。
+目的：VM **不能主動連任何** tailnet 裝置。這一版是最小改動：只改「誰可以當來源」，不改任何人能連到哪裡。
+填好的內容只留在後台，不要放進 repo。
 
-1. 打開 Tailscale 後台的 **Access controls** 頁面。
-2. **先把整份規則複製起來，存到自己的電腦。** 出問題時整份貼回去就是退回。
-3. 看一下 **Machines** 頁面：除了自己名下的裝置，有沒有已經掛 tag 的機器、subnet router、exit node。記下來，第 5 步要用。
-4. 在 `tagOwners` 加兩個 tag（沒有這個區塊就新增）：
+1. 打開後台的 **Access controls**。
+2. **先把整份規則複製起來存到自己電腦。** 整份貼回去就是退回。改規則不會把你鎖在後台網頁外面。
+3. 看 **Machines** 頁面，記下現有的**每一個 tag**，以及有沒有 subnet router、exit node、別人分享進來的裝置。
+4. 在 `tagOwners` 加（沒有這個區塊就新增）：
 
 ```json
 "tagOwners": {
   "tag:hub-vm": ["autogroup:admin"],
-  "tag:hub-restore": ["autogroup:admin"],
 },
 ```
 
-5. **拿掉「全部都能連全部」那條規則**（`"src": ["*"]` 配 `"dst": ["*"]` 或 `["*:*"]`）。它留著的話，VM 能連你所有裝置，下面的限制等於沒有。換成（新版後台用 `grants`）：
-
-```json
-"grants": [
-  // 你自己的裝置之間照舊
-  {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
-  // 只有你能連 VM，只到 SSH 與管理介面
-  {"src": ["<OWNER>"], "dst": ["tag:hub-vm"], "ip": ["tcp:22", "tcp:443"]},
-  // 還原機（有了再加）只能到 SSH
-  {"src": ["tag:hub-restore"], "dst": ["tag:hub-vm"], "ip": ["tcp:22"]},
-],
-```
-
-   - 第 3 步記下的東西要各加一條，否則會連不到：其他 tag 的機器（`dst` 寫那個 tag）、subnet router 後面的網段（`dst` 寫那個 CIDR）、exit node（`dst` 寫 `autogroup:internet`）。
-   - 你的 tailnet 裡有分享給別人或其他成員的裝置，先停下來問 pm。
-   - **任何一條的 `src` 都不能包含 `tag:hub-vm`**（`*` 也算包含）。
-   - 檔案用的是舊版 `acls` 的話，同樣意思的寫法是 `{"action": "accept", "src": [...], "dst": ["autogroup:self:*"]}`、`"dst": ["tag:hub-vm:22,443"]`。
-
-6. 如果有 `"ssh"` 區塊，確認裡面沒有任何一條的目的地會包含 `tag:hub-vm`（VM 不開 Tailscale SSH）。
-7. 加上測試，讓後台以後幫你把關（`<OTHER_ADDR>` 是你任一台現有裝置的 tailnet 位址）：
+5. **先寫 tests，再改規則。** 把你現在在用的**每一條**連線寫進 `accept`（包括掛 tag 的機器主動連別人的那種）。漏一條，存檔時就會被擋下：
 
 ```json
 "tests": [
-  {"src": "<OWNER>", "accept": ["tag:hub-vm:22", "tag:hub-vm:443"]},
-  {"src": "tag:hub-vm", "deny": ["<OTHER_ADDR>:22", "<OTHER_ADDR>:443"]},
+  {"src": "<你的帳號>", "accept": ["<在用的目的裝置位址>:<埠>"]},
+  {"src": "tag:<現有的 tag>", "accept": ["<它要連的位址>:<埠>"]},
+  {"src": "tag:hub-vm", "deny": ["<任一現有裝置位址>:22"]},
 ],
 ```
 
-8. 按 **Save**。預期：存檔成功。測試不過時不會存檔，照錯誤訊息改，不要把測試刪掉。
-9. 確認平常在用的 tailnet 連線都還通（手機、電腦互連、你有在用的服務）。有東西不通：回第 2 步貼回原本的整份，告訴 pm 是哪一個。
-10. VM 建好、它執行 `tailscale up` 時印出的網址由你打開核准。之後在 **Machines** 頁面確認這台有 `tag:hub-vm`、沒有開 SSH。
+6. 找到來源是 `"*"` 的那條規則（`"src": ["*"]`）。**只改它的來源**，目的地原封不動：
+
+```json
+"src": ["autogroup:member", "tag:<現有的每個 tag 各列一個>"]
+```
+
+   - **不要列 `tag:hub-vm`**，任何一條的來源都不可以包含它（`*` 也算包含）。
+   - `autogroup:member` 不含別人分享進來的使用者。有分享裝置給別人、或有 subnet router／exit node 在用，先停下來問 pm。
+   - 其他規則裡若還有 `"*"` 當來源，同樣處理。
+7. `"ssh"` 區塊若有任何一條的目的地會包含 `tag:hub-vm`，拿掉它（VM 不開 Tailscale SSH）。
+8. **Save**。預期：成功。`tests` 不過就存不進去，照訊息改，不要刪 tests。（掛某個 tag 的裝置目前不存在時，它的 test 可能也會失敗。）
+9. 實際確認平常在用的連線都通。有東西不通：整份貼回，告訴 pm 是哪一個。
+10. VM 執行 `tailscale up` 時印出的網址由你打開核准。之後在 **Machines** 確認有 `tag:hub-vm`、沒開 SSH。
 
 不需要產生 auth key。
+
+**代價**：這個版本不限制「誰能連 VM」：其他 tag 的機器和你的裝置都能連到 VM 的任何埠，靠 VM 自己的防火牆（只開 22）與 sshd 的 `AllowUsers` 擋。建好後要實測（上線清單 A5）。之後確認沒問題，可以再收緊成只有你能連 22／443。

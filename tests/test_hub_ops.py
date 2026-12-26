@@ -938,7 +938,7 @@ class DeployFilesTest(unittest.TestCase):
         common = ("ProtectSystem=strict", "PrivateTmp=true", "NoNewPrivileges=true", "ProtectHome=true", "PrivateDevices=true", "ProtectKernelTunables=true",
                   "ProtectKernelModules=true", "CapabilityBoundingSet=", "MemoryMax=", "TasksMax=", "RestrictAddressFamilies=")
         for name, text in units().items():
-            if name.endswith(".service") and name != "hub-host-guard.service":                # the host's one-shot loader needs the host's own rights
+            if name.endswith(".service") and name not in ("hub-host-guard.service", "hub-vm-forward.service"):    # the host's one-shot rule loaders need the host's own rights
                 for line in common:
                     self.assertIn(line + "" if line.endswith("=") else line, text, (name, line))
         for name in ("hub-appender.service", "hub-admin.service"):
@@ -1002,7 +1002,7 @@ class DeployFilesTest(unittest.TestCase):
             self.assertTrue(line.startswith("iifname $vm_if "), line)                       # every rule names the VM's bridge in its first words
         self.assertRegex(rules, r"hook forward priority -\d+")                              # ahead of Docker's own chains, so a drop here is first
         self.assertIn("iifname $vm_if udp sport 68 udp dport 67 accept", rules)
-        self.assertRegex(rules, r"(?m)^\s*iifname \$vm_if drop\s*(#.*)?$")                   # the host's own addresses and libvirt's resolver
+        self.assertRegex(rules, r"(?m)^\s*iifname \$vm_if counter drop\s*(#.*)?$")                   # the host's own addresses and libvirt's resolver
         # the undo deletes our table; nothing in the script loads a saved whole-system file back
         self.assertIn("nft delete table inet hub_vm_guard", script)
         for word in ("iptables-restore", "nft flush", 'nft -f "$backups', "restore"):
@@ -1016,7 +1016,8 @@ class DeployFilesTest(unittest.TestCase):
             out = os.path.join(tmp, "before")
             done = subprocess.run(["sh", script, out], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self.assertEqual(0, done.returncode, done.stderr)
-            for name in ("links", "sysctl", "nft", "iptables", "listening", "containers", "libvirt-networks"):
+            for name in ("links", "sysctl", "nft", "iptables", "listening", "containers", "container-starts", "libvirt-networks", "groups",
+                         "enabled-units", "kernel", "boot-files", "boot-entries"):
                 self.assertTrue(os.path.exists(os.path.join(out, name)), name)
             self.assertEqual(1, subprocess.run(["sh", script, out], stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode)
         code = re.sub(r"(?m)^\s*#.*", "", read("hub", "host-snapshot.sh"))

@@ -57,7 +57,9 @@ Docker and libvirt both write firewall rules, and each can undo the other's. So:
   (`deploy/hub/host-snapshot.sh`: bridges, the `ip_forward` and `br_netfilter` settings, nft and iptables rules, listening ports, containers) and
   compared; libvirt's `default` network is never started and never set to autostart. Only the hub's own network is used.
 - **The guard is undone by itself unless confirmed.** `host-guard.sh apply` first schedules an undo with systemd (10 minutes; it runs also when the
-  SSH session drops) and loads nothing if that fails; `host-guard.sh confirm` cancels it. `hub-host-guard.service` is enabled only after `confirm`.
+  SSH session drops) and loads nothing if that fails; `host-guard.sh confirm` cancels it. `hub-host-guard.service` is enabled only after `confirm`, and libvirtd requires it
+  and looks for its table before it starts (`deploy/hub/libvirtd-after-guard.conf`; that socket activation is held back too is **not tested**). Every
+  drop rule counts, so the host's guard is tested alone, before the VM loads its own firewall.
 - **Stop, undo and report** when an existing service's health check fails, the remote connection has dropped, or a reboot or the BIOS would be needed.
   Nothing is forced from anywhere but on site. The line-by-line commands are in `docs/runbook/vm-build-steps.zh-TW.md` (Chinese); the tailnet's tags
   and rules, done by the user, are in `docs/runbook/tailnet-acl.zh-TW.md`.
@@ -88,13 +90,11 @@ home resolver, and a lookup of a neighbour's name, fail.
 
 1. **Gates.** Steps 0 to 3 start only when the owner says the existing host may be worked on. Step 4 waits for the purchase of `caimander.com`.
    Opening to the public waits for step 7 and drills DR1 to DR5 to pass.
-2. **Who operates, and when.** The host is operated by the CI/CD role. The windows are agreed between the product manager of the service whose release
-   batches run on the host and the owner. **Weekdays 01:00 to 03:00, finished by 02:45**, to stay clear of the host's daily backup, clean-up and
-   off-machine backup. The guard is applied by 02:30 at the latest, so that its automatic undo falls before 02:45. A reboot outside the window is
-   reported to that product manager. A graphics-driver upgrade that needs a reboot is **scheduled in the same window**, never on its own.
-   **Before anything on the host is touched (installing libvirt counts):** the user is present; the second remote path to the host has been tried that
-   day and works; the day's earlier release batch has finished; the existing services have been backed up by hand once and the backup is there; a
-   pending reboot or a driver version mismatch has been dealt with, or the user has accepted it in so many words.
+2. **Who operates, and when.** The host is operated by the CI/CD role. The build is done in the daytime, over two days, with the owner on site; **the
+   times are in the one table at the top of `docs/runbook/vm-build-steps.zh-TW.md`**. The product manager of the services on the host has that day's
+   release batches paused. An unplanned reboot is reported to them at once. **Before anything on the host is touched (installing libvirt counts):** the
+   owner is present and the existing services have been backed up by hand once. A second remote path is not needed to start, but it must have been tried
+   and work **before the owner leaves**; if it does not, the VM is shut down, its autostart removed and the guard undone.
 3. **The off-machine record and the backup.** Cloud object storage (Cloudflare R2 or Backblaze B2), with a key that can **only add**, and **object lock
    turned on** so an object cannot be deleted or overwritten until its retention ends. The **read and restore key is held only by the owner**, in the
    owner's password manager, never on the hub's VM. **The cost needs the owner's agreement.** If the owner does not agree, the fallback is
@@ -102,9 +102,11 @@ home resolver, and a lookup of a neighbour's name, fail.
 4. **VM technology.** KVM with libvirt (qemu). The VM is set to start with the host (`virsh autostart`). Before step 1, `kvm-ok` (or the equivalent)
    must say the host can run KVM, and the result is written in the checklist.
 
-**Order, decided after a read-only look at the host (nothing on the host is touched before its turn):** the user is at the machine → in the BIOS,
-hardware virtualisation is turned on and power-on after a power loss is set → reboot, and check the existing services and the graphics card →
-try the second remote path → in a window of weekdays 01:00 to 03:00, install libvirt and build the VM.
+**Order (nothing on the host is touched before its turn; each reboot checks one kind of change, so that a host that does not come up says why, and
+base packages have no reliable way back):** day one: in the BIOS, hardware virtualisation and power-on after a power loss → **first reboot** → check;
+then only the base packages the libvirt installation would upgrade → **second reboot** → check. Day two: install libvirt (nothing may need upgrading by
+then), build the VM → **third reboot** → acceptance. If the third reboot cannot be done in time, what libvirt added is masked and left for another
+day, within seven days (runbook section 5).
 
 **Conditions on the build:**
 - **Gate:** hardware virtualisation is on (`/dev/kvm` exists). If not, stop.

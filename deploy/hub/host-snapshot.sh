@@ -31,4 +31,10 @@ take unhealthy sh -c 'docker ps --filter health=unhealthy --format "{{.Names}}"'
 take docker-networks sh -c 'docker network ls --format "{{.Name}} {{.Driver}}" | sort'
 take libvirt-networks virsh net-list --all
 take packages sh -c 'dpkg-query -W -f "\${Package} \${Version}\n" | sort'
+take container-starts sh -c 'docker ps -q | xargs -r docker inspect -f "{{.Name}} {{.State.StartedAt}}" | sort'
+take groups sh -c 'getent group libvirt kvm || true'
+take enabled-units sh -c 'systemctl list-unit-files --state=enabled --no-legend | awk "{print \$1}" | sort'
+take kernel uname -r
+take boot-files sh -c 'ls -1 /boot | sort'
+take boot-entries sh -c 'grep -E "^[[:space:]]*(menuentry|submenu) " /boot/grub/grub.cfg | cut -d"\x27" -f2'
 echo "written: $out"
