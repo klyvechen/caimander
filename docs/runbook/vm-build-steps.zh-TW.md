@@ -35,6 +35,8 @@ English: `vm-build-steps.md`。
 | `<REPO_DIR>` | 主機上 repo 副本的資料夾 |
 | `<OUTBOUND_CHECK>` | 證明現有服務的容器能主動連外的指令 |
 | `<LAN_HOST>`、`<CONTAINER_ADDR>`、`<TAILNET_ADDR>`、`<OTHER_RESOLVER>` 與各自的 `<埠>` | 連線測試的目標：區網一台機器、容器網段一個位址、一個 tailnet 位址、清單外的 DNS 伺服器（`<OTHER_RESOLVER>` 填公網位址）；挑確定有開的埠 |
+| `<FILLED_DIR>` | 主機上放填好的檔的資料夾（不在 repo 裡） |
+| `<MIRROR_HOST>` | `nftables-vm.conf` 的 `mirror` 裡那台套件鏡像的名稱 |
 | `<HEALTHCHECK>` | 現有服務的健康檢查指令（一個或多個），成功時 exit 0 |
 | `<GPU_CHECK>` | 確認顯示卡與驅動正常的指令（主機有顯示卡才需要） |
 | `<DNS_TEST_NAME>` | 主機平常查得到的一個公網名稱 |
@@ -160,6 +162,7 @@ getent hosts <DNS_TEST_NAME>
 - [ ] `ls /usr/sbin/policy-rc.d` 不存在（存在又沒有 `# hub-build` 標記：是別人的，停）。
 - [ ] **重做 A.2 的模擬，`upgrades` 清單必須是空的**（隔天可能又有新版本）。不是空的：停。
 - [ ] 目前沒有部署或測試正在起停容器。
+- [ ] `sudo git -C <REPO_DIR> rev-parse HEAD` 是審過的那個 commit，`sudo git -C <REPO_DIR> status --porcelain` 沒有輸出。
 - [ ] tailnet 的規則在第一天已照 `tailnet-acl.zh-TW.md` 改好（A.3）。
 
 備用遠端路徑不是開工前提（使用者全程在場），但**使用者離開現場前必須實測通過**；不通過就 VM 關機、取消自動啟動（和第 5 節一樣）。**防火牆不 undo、保留啟用**（條件：已 `confirm` 且 `status` 看得到表）。
@@ -436,11 +439,13 @@ systemd-cgls /machine.slice
 
 3.6 **[sudo]** **主機防火牆單獨驗**（VM 剛開機、VM 自己的防火牆還沒套）。這段 VM 沒有自己的防護：**不裝任何 hub 程式、不放任何金鑰，一口氣做完**。
 
-先把腳本放進 VM，另開一個主機的終端機看 counter：
+`<FILLED_DIR>/nftables-vm.conf` 是先在主機上把 `define` 全部填好的副本。把腳本和之後要用的檔一次放進 VM（沒有任何金鑰），核對雜湊，另開一個主機的終端機看 counter：
 
 ```sh
-sudo scp -i /root/hub-snap/build-key <REPO_DIR>/deploy/hub/vm-reach.sh hub-operator@<VM_ADDR>:
+sha256sum <REPO_DIR>/deploy/hub/vm-reach.sh <FILLED_DIR>/nftables-vm.conf <REPO_DIR>/deploy/hub/00-hub.conf <REPO_DIR>/deploy/hub/ssh-after-tailnet.conf
+sudo scp -i /root/hub-snap/build-key <REPO_DIR>/deploy/hub/vm-reach.sh <FILLED_DIR>/nftables-vm.conf <REPO_DIR>/deploy/hub/00-hub.conf <REPO_DIR>/deploy/hub/ssh-after-tailnet.conf hub-operator@<VM_ADDR>:
 sudo ssh -i /root/hub-snap/build-key hub-operator@<VM_ADDR>          # 建置連線
+sha256sum vm-reach.sh nftables-vm.conf 00-hub.conf ssh-after-tailnet.conf
 ```
 
 目標，**一次一個**（主機自己用 `<HUB_NET>.1` 的 22 埠）：
@@ -487,14 +492,27 @@ sudo passwd hub-operator        # 使用者現場自己輸入；不寫進任何�
 ```
 另開主機終端機：`sudo virsh console hub`，用那個密碼登入成功，然後 `exit` 登出、`Ctrl+]` 離開主控台。登不進去：停，不要套防火牆。
 
-再套 VM 自己的防火牆（`define` 全部填好；**這個檔絕不可在主機上載入**；Tailscale 套件庫的位址要列在 `mirror`）：
+套防火牆**之前**先裝好 Tailscale 的套件（照官方套件庫步驟；這裡只裝，不 `up`），然後停用它的 apt 來源（套上防火牆後連不到它，`apt-get update` 會因此失敗）：
+
+```sh
+tailscale version
+sudo mv /etc/apt/sources.list.d/tailscale.list /etc/apt/sources.list.d/tailscale.list.disabled
+```
+（來源檔的名稱依記憶；不是這個就找 `grep -rl tailscale /etc/apt/sources.list.d/`。因此 VM 裡的 Tailscale 不會自動更新：上線前要定好更新方式，見上線清單。）
+
+再套 VM 自己的防火牆（`nftables-vm.conf` 是 3.6 放進來、`define` 已填好的那份；**這個檔絕不可在主機上載入**）：
 
 ```sh
 hostname    # 必須是 VM
 command -v nft || { sudo apt-get update && sudo apt-get -y install nftables; }
 sudo nft -c -f nftables-vm.conf && sudo install -m 0644 nftables-vm.conf /etc/nftables.conf && sudo systemctl enable --now nftables
 ```
-再照 3.6 的表跑一次 `vm-reach.sh`（每個都 `OK`；這時擋的是 VM 自己的防火牆，主機的 counter 不會增加）。然後：
+再照 3.6 的表跑一次 `vm-reach.sh`（每個都 `OK`；這時擋的是 VM 自己的防火牆，主機的 counter 不會增加）。允許的目標要連得到：
+
+```sh
+timeout 10 bash -c '</dev/tcp/<MIRROR_HOST>/443' && echo OUT-OK
+```
+然後：
 
 ```sh
 sudo apt-get update && sudo apt-get -y upgrade && sudo apt-get -y install unattended-upgrades
@@ -509,7 +527,7 @@ getent passwd hub-web hub-worker hub-appender hub-admin hub-backup hub-ship hub-
 ```
 預期：自動更新的試跑沒有連線錯誤；七個使用者都在，除 `hub-recordread`（`/bin/sh`）外 shell 是 `nologin`。
 
-3.9 VM 裡：tailnet 與 sshd（只支援 `ssh.service`）。Tailscale 照官方套件庫步驟安裝後：
+3.9 VM 裡：tailnet 與 sshd（只支援 `ssh.service`）。套件已在 3.8 裝好，這裡只 `up`：
 
 ```sh
 sudo tailscale up --advertise-tags=tag:hub-vm --ssh=false --accept-dns=false
@@ -568,7 +586,7 @@ sudo systemctl revert machine.slice
 | c | 網路 | `sudo virsh net-list --all`：`default` inactive、autostart no；`hub` active、autostart yes |
 | d | VM 自己起來 | `sudo virsh list --all` running、`sudo virsh dominfo hub` autostart enable；使用者裝置 SSH 得進；VM 裡 `uptime -s` 是剛才 |
 | e | VM 連不出不該連的 | VM 裡照 3.6 的表跑 `vm-reach.sh`（含閘道與容器網段）：只有逾時算擋住，全部 `OK`（這時只要求逾時：counter 證據只在 3.6 成立，那時 VM 自己的防火牆還沒套） |
-| f | VM 連外規則還在 | 允許的連得到（3.7）、不允許的連不到（例：任一沒列在清單的公網埠）；有裝 `hub-vm-forward` 的話 `sudo /etc/hub-host/hub-vm-forward.sh status` 兩條都 `present`（證明是重開後自己回來的） |
+| f | VM 連外規則還在 | 允許的連得到（`nftables-vm.conf` 列的目標，例如 `<MIRROR_HOST>` 443；不要用清單外的名稱測）、不允許的連不到（例：任一沒列在清單的公網埠）；有裝 `hub-vm-forward` 的話 `sudo /etc/hub-host/hub-vm-forward.sh status` 兩條都 `present`（證明是重開後自己回來的） |
 | g | 備用遠端路徑 | 用手機行動網路實連一次；離開現場前再測一次 |
 | h | 現有服務對外 | `<OUTBOUND_CHECK>` 成功、正式網址回 200、對外連線容器都 Up |
 

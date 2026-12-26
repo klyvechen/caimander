@@ -31,6 +31,8 @@ checked alone.
 | `<REPO_DIR>` | the folder of the repository's copy on the host |
 | `<OUTBOUND_CHECK>` | a command that shows the existing services' containers can connect out |
 | `<LAN_HOST>`, `<CONTAINER_ADDR>`, `<TAILNET_ADDR>`, `<OTHER_RESOLVER>`, each with its `<PORT>` | the targets of the connection test: a machine of the home network, an address of a container network, a tailnet address, a DNS server that is not the listed one (`<OTHER_RESOLVER>` is a public address); pick ports that are known to be open |
+| `<FILLED_DIR>` | the folder on the host with the filled-in files (not in the repository) |
+| `<MIRROR_HOST>` | the name of the package mirror listed as `mirror` in `nftables-vm.conf` |
 | `<HEALTHCHECK>` | the existing services' health checks (one or more), exit 0 when healthy |
 | `<GPU_CHECK>` | a command that shows the graphics card and its driver are fine (only when the host has one) |
 | `<DNS_TEST_NAME>` | a public name the host normally resolves |
@@ -158,6 +160,7 @@ After the second reboot (or once it is clear none is needed) passed, do `tailnet
 - [ ] `ls /usr/sbin/policy-rc.d` does not exist (there and without the `# hub-build` mark: somebody else's, stop).
 - [ ] **Simulate as in A.2 again: the `upgrades` list must be empty** (there may be new versions overnight). Not empty: stop.
 - [ ] No deployment or test is starting or stopping containers.
+- [ ] `sudo git -C <REPO_DIR> rev-parse HEAD` is the reviewed commit and `sudo git -C <REPO_DIR> status --porcelain` prints nothing.
 - [ ] The tailnet's rules were changed on day one after `tailnet-acl.md` (A.3).
 
 A second remote path is not needed to start (the user is on site), but it **must have been tried and work before the user leaves**; if it does not, the
@@ -479,11 +482,13 @@ alone does not compare with another slice.) Back: `sudo systemctl revert machine
 3.6 **[sudo]** **The host's guard is tested alone** (the VM just started, its own firewall not yet loaded). The VM has no protection of its own now:
 **install no hub program, put no key on it, and do this in one go.**
 
-Put the script into the VM and open a second terminal on the host for the counters:
+`<FILLED_DIR>/nftables-vm.conf` is a copy with every `define` filled in on the host beforehand. Put the script and the files used later into the VM at once (no key among them), compare their hashes, and open a second terminal on the host for the counters:
 
 ```sh
-sudo scp -i /root/hub-snap/build-key <REPO_DIR>/deploy/hub/vm-reach.sh hub-operator@<VM_ADDR>:
+sha256sum <REPO_DIR>/deploy/hub/vm-reach.sh <FILLED_DIR>/nftables-vm.conf <REPO_DIR>/deploy/hub/00-hub.conf <REPO_DIR>/deploy/hub/ssh-after-tailnet.conf
+sudo scp -i /root/hub-snap/build-key <REPO_DIR>/deploy/hub/vm-reach.sh <FILLED_DIR>/nftables-vm.conf <REPO_DIR>/deploy/hub/00-hub.conf <REPO_DIR>/deploy/hub/ssh-after-tailnet.conf hub-operator@<VM_ADDR>:
 sudo ssh -i /root/hub-snap/build-key hub-operator@<VM_ADDR>          # the build connection
+sha256sum vm-reach.sh nftables-vm.conf 00-hub.conf ssh-after-tailnet.conf
 ```
 
 The targets, **one at a time** (the host itself is `<HUB_NET>.1`, port 22):
@@ -537,15 +542,29 @@ sudo passwd hub-operator        # the user types it in person; it goes into no f
 In a second host terminal: `sudo virsh console hub`, log in with that password, then `exit` and `Ctrl+]` to leave the console. Cannot log in: stop, do not
 load the firewall.
 
-Then the VM's own firewall (every `define` filled in; **never load this file on the host**; the address of Tailscale's package repository belongs in
-`mirror`):
+**Before** the firewall, install Tailscale's package (by its official repository's steps; install only, no `up`), then switch its apt source off (it
+cannot be reached behind the firewall, and `apt-get update` would fail on it):
+
+```sh
+tailscale version
+sudo mv /etc/apt/sources.list.d/tailscale.list /etc/apt/sources.list.d/tailscale.list.disabled
+```
+(The source file's name is from memory; if it is another, find it with `grep -rl tailscale /etc/apt/sources.list.d/`. Tailscale in the VM therefore does
+not update by itself: how it is updated is to be settled before the launch, see the launch checklist.)
+
+Then the VM's own firewall (`nftables-vm.conf` is the one put there in 3.6 with every `define` filled in; **never load this file on the host**):
 
 ```sh
 hostname    # must be the VM
 command -v nft || { sudo apt-get update && sudo apt-get -y install nftables; }
 sudo nft -c -f nftables-vm.conf && sudo install -m 0644 nftables-vm.conf /etc/nftables.conf && sudo systemctl enable --now nftables
 ```
-Run `vm-reach.sh` again over the table of 3.6 (every one `OK`; now the VM's own firewall blocks, the host's counters do not move). Then:
+Run `vm-reach.sh` again over the table of 3.6 (every one `OK`; now the VM's own firewall blocks, the host's counters do not move). What is allowed must connect:
+
+```sh
+timeout 10 bash -c '</dev/tcp/<MIRROR_HOST>/443' && echo OUT-OK
+```
+Then:
 
 ```sh
 sudo apt-get update && sudo apt-get -y upgrade && sudo apt-get -y install unattended-upgrades
@@ -560,7 +579,7 @@ getent passwd hub-web hub-worker hub-appender hub-admin hub-backup hub-ship hub-
 ```
 Expect: the dry run of the automatic updates has no connection error; all seven users are there, and all but `hub-recordread` (`/bin/sh`) have `nologin`.
 
-3.9 In the VM: tailnet and sshd (`ssh.service` only). After installing Tailscale from its official repository:
+3.9 In the VM: tailnet and sshd (`ssh.service` only). The package was installed in 3.8; only `up` here:
 
 ```sh
 sudo tailscale up --advertise-tags=tag:hub-vm --ssh=false --accept-dns=false
@@ -623,7 +642,7 @@ existing services' production and test addresses answer 200; the outbound contai
 | c | networks | `sudo virsh net-list --all`: `default` inactive, autostart no; `hub` active, autostart yes |
 | d | the VM came up by itself | `sudo virsh list --all` running, `sudo virsh dominfo hub` autostart enable; the user's device gets in by SSH; `uptime -s` in the VM is just now |
 | e | the VM cannot reach what it must not | in the VM `vm-reach.sh` over the table of 3.6 (the gateway and container networks included): only a time-out counts, all `OK` (only the time-out is asked here: the counters prove something in 3.6 alone, before the VM's own firewall was loaded) |
-| f | the VM's way out is still there | what is allowed connects (3.7), what is not does not (e.g. a public port not in any list); with `hub-vm-forward` installed, `sudo /etc/hub-host/hub-vm-forward.sh status` shows both `present` (it came back by itself) |
+| f | the VM's way out is still there | what is allowed connects (a target listed in `nftables-vm.conf`, e.g. `<MIRROR_HOST>` 443; do not test with a name outside the lists), what is not does not (e.g. a public port not in any list); with `hub-vm-forward` installed, `sudo /etc/hub-host/hub-vm-forward.sh status` shows both `present` (it came back by itself) |
 | g | the second remote path | one real connection over a phone's mobile network; once more before leaving |
 | h | the existing services go out | `<OUTBOUND_CHECK>` succeeds, production addresses answer 200, the outbound containers are Up |
 
