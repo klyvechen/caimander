@@ -307,7 +307,7 @@ class WorkflowFileTest(unittest.TestCase):
         with open(os.path.join(here, "docs", "hub-workflow.yml"), encoding="utf-8") as f:
             self.text = f.read()
         self.check_job = self.text[self.text.index("\n  check:\n"):self.text.index("\n  pr-code:\n")]
-        self.untrusted_job = self.text[self.text.index("\n  pr-code:\n"):]
+        self.untrusted_job = self.text[self.text.index("\n  pr-code:\n"):self.text.index("\n  nft:\n")]
 
     def test_the_trigger_is_pull_request_never_pull_request_target(self):
         self.assertIn("pull_request:", self.text)

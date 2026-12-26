@@ -5,6 +5,12 @@
 # must be .github/workflows/hub.yml, and nothing may filter its push by path. Turning on Discussions is the owner's job in the
 # repository settings; this file changes no setting.
 #
+# The `nft` job parses the hub's firewall files. It runs on a push to main, or when somebody with write access starts it by hand (then on the
+# branch they choose); never for a pull request.
+# The hub's updater reads the result of the WHOLE workflow: a failed `nft` job therefore also holds back the site (safe: the old pages
+# stay and the owner is told; a deploy file that is broken on main is fixed first; a passing failure, say an install, is re-run in
+# Actions, which runs the same code again).
+#
 # The check job runs the base branch's code only. A pull request is taken as data: its commits are fetched, and only the
 # workflow files it changed are written out (`hub pr-extract`) and checked; nothing of its tree is checked out or run.
 #
@@ -100,3 +106,35 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 -m unittest discover -s tests -t .
+
+  nft:
+    name: the hub's firewall files parse (nft -c) - nothing is loaded
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04          # not latest: the VM's release
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - name: nftables
+        run: |
+          command -v nft || (sudo apt-get update && sudo apt-get install -y nftables)
+          sudo nft --version
+      - name: The files as they are in the repository
+        run: |
+          sudo nft -c -f deploy/hub/nftables-host.nft
+          sudo nft -c -f deploy/hub/nftables-vm.conf
+      - name: The VM's file with long lists over several lines
+        run: |
+          python3 scripts/nft_sample.py deploy/hub/nftables-vm.conf "${RUNNER_TEMP}/filled.conf"
+          sudo nft -c -f "${RUNNER_TEMP}/filled.conf"
+      - name: What nft says when two ranges of one rule overlap (printed only)
+        continue-on-error: true
+        run: |
+          python3 scripts/nft_sample.py deploy/hub/nftables-vm.conf "${RUNNER_TEMP}/overlap.conf" --overlap
+          sudo nft -c -f "${RUNNER_TEMP}/overlap.conf" && echo "accepted"
+      - name: systemd-analyze verify of the units (printed only)
+        continue-on-error: true
+        run: systemd-analyze verify deploy/hub/*.service deploy/hub/*.socket deploy/hub/*.timer
