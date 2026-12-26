@@ -1168,6 +1168,20 @@ class DeployFilesTest(unittest.TestCase):
             done = subprocess.run(["sshd", "-G", "-f", os.path.join(HUB, "00-hub.conf")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
             self.assertEqual(0, done.returncode, done.stderr)                               # the Match block parses
 
+    def test_the_restore_machines_services_are_limited_like_the_hubs_and_keep_what_they_need(self):
+        for name in ("hub-record-check.service", "hub-restore-check.service"):
+            unit = read("restore", name)
+            for line in ("UMask=0077", "ProtectSystem=strict", "NoNewPrivileges=true", "ProtectHome=true", "PrivateDevices=true", "PrivateTmp=true",
+                         "ProtectKernelTunables=true", "ProtectKernelModules=true", "ProtectKernelLogs=true", "ProtectControlGroups=true",
+                         "ProtectClock=true", "ProtectHostname=true", "ProtectProc=invisible", "RestrictSUIDSGID=true", "RestrictNamespaces=true",
+                         "RestrictRealtime=true", "LockPersonality=true", "SystemCallArchitectures=native", "SystemCallFilter=@system-service",
+                         "CapabilityBoundingSet=", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", "TasksMax=64", "RuntimeDirectoryMode=0700"):
+                self.assertIn("\n%s\n" % line, unit, (name, line))
+            code = re.sub(r"(?m)^#.*", "", unit)
+            self.assertNotIn("IPAddressDeny", code)                  # the record is read from a tailnet address
+            self.assertNotIn("PrivateNetwork", code)                 # ssh and the fetch go out
+            self.assertNotIn("DynamicUser", code)                    # the key files belong to hub-restore
+
     def test_the_restore_trial_is_not_on_the_hubs_vm_and_cleans_up_after_itself(self):
         self.assertEqual([], [n for n in os.listdir(HUB) if "restore" in n])
         everything = "".join(units().values()) + read("hub", "env.example")
