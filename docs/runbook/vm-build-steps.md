@@ -30,7 +30,7 @@ checked alone.
 |---|---|
 | `<REPO_DIR>` | the folder of the repository's copy on the host |
 | `<OUTBOUND_CHECK>` | a command that shows the existing services' containers can connect out |
-| `<LAN_HOST>`, `<CONTAINER_ADDR>`, `<TAILNET_ADDR>`, `<OTHER_RESOLVER>`, each with its `<PORT>` | the targets of the connection test: a machine of the home network, an address of a container network, a tailnet address, a DNS server that is not the listed one; pick ports that are known to be open |
+| `<LAN_HOST>`, `<CONTAINER_ADDR>`, `<TAILNET_ADDR>`, `<OTHER_RESOLVER>`, each with its `<PORT>` | the targets of the connection test: a machine of the home network, an address of a container network, a tailnet address, a DNS server that is not the listed one (`<OTHER_RESOLVER>` is a public address); pick ports that are known to be open |
 | `<HEALTHCHECK>` | the existing services' health checks (one or more), exit 0 when healthy |
 | `<GPU_CHECK>` | a command that shows the graphics card and its driver are fine (only when the host has one) |
 | `<DNS_TEST_NAME>` | a public name the host normally resolves |
@@ -301,7 +301,9 @@ sudo sed -i 's/198\.51\.100\.53/<RESOLVER>/' /etc/hub-host/nftables-host.nft
 sudo nft -c -f /etc/hub-host/nftables-host.nft
 systemctl is-enabled hub-host-guard.service
 ```
-Fill `lan` and `containers` of `nftables-host.nft` with the real ranges (it blocks without that, but the connection test relies on their own counters).
+Fill `lan` and `containers` of `nftables-host.nft` with the real ranges (a range outside the private ones must be filled in, or it is not blocked).
+If a container range lies inside the home network's rule, put it into `containers` **and narrow `lan` so that it does not cover it**; else the counter
+goes up on `lan` and the container item of 3.6 fails for nothing.
 Expect: `nft -c` prints nothing (an error: stop); the last line is `not-found` or `disabled` (`enabled`: stop).
 
 2.3 **[sudo]** Apply and confirm (apply early enough that the 10-minute undo falls before the stop time):
@@ -362,16 +364,18 @@ Take the picture to compare with first: `sudo <REPO_DIR>/deploy/hub/host-snapsho
 
 Steps 4 and 5 count as held back **each** only when all three hold: the exit code is not 0 (a time-out of step 4 counts); `systemctl is-active
 libvirtd.service` is not active; `pgrep -x libvirtd` prints nothing.
-All three pieces of evidence must fit; one that does not means failed:
+All three pieces of evidence must fit; one that does not means failed (**the journal decides**):
 - `sudo journalctl -u libvirtd.service --since '<START_TIME>'`: nft says it cannot find that table (ExecStartPre failed), and there is no start message
   of libvirtd itself.
-- `systemctl show libvirtd.service -p Result`: the failure of the check before the start, not the start limit.
-- `systemctl show libvirtd.socket -p Result`: records that it was triggered into failure.
+- `systemctl show libvirtd.service -p Result`: not `success` (`exit-code` and `start-limit-hit` both count: it retries by itself after failing and soon
+  hits the start limit).
+- `systemctl show libvirtd.socket -p Result`: not `success` (it was triggered into failure; the word for the trigger limit differs between versions).
 
 6. Closing, **run it wherever you stopped**:
    ```sh
    sudo nft -f /etc/hub-host/nftables-host.nft
    sudo /etc/hub-host/host-guard.sh status     # the table is there
+   sudo systemctl stop libvirtd.service                                              # stop first: its own retry may have started it once the table was back, and the sockets then fail
    sudo systemctl reset-failed libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
    sudo systemctl start libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket     # sockets first
    sudo systemctl start libvirtd.service                                             # the service after
@@ -392,6 +396,8 @@ A guard unit that fails to load at boot results in no table, which this test cov
 
 **Rollback of section 2** (the order is fixed: with the drop-in installed, once the table is gone libvirtd does not start and `virsh` cannot be used, so
 what needs `virsh` comes first):
+
+With `hub-vm-forward` installed, remove it first as the rollback in 3.7 says.
 
 1. With a VM: `sudo virsh shutdown hub`, go on **only when `sudo virsh list --all` shows `shut off`**; `sudo virsh autostart --disable hub`.
 2. `sudo rm /etc/systemd/system/libvirtd.service.d/after-guard.conf && sudo systemctl daemon-reload`
@@ -608,10 +614,10 @@ existing services' production and test addresses answer 200; the outbound contai
 | | Item | How |
 |---|---|---|
 | a | the guard's table is there | `sudo nft list table inet hub_vm_guard`: a forward and an input chain, every rule names the VM's bridge |
-| b | the guard came up first | `systemctl show hub-host-guard -p ActiveState -p Result` (active, success); `systemctl show libvirtd -p Requires -p After` both hold it; in `systemctl show hub-host-guard libvirtd -p ActiveEnterTimestampMonotonic` the guard's number is smaller (the displayed time is to the second only and cannot tell which came first) |
+| b | the guard came up first | `systemctl show hub-host-guard -p ActiveState -p Result` (active, success); `systemctl show libvirtd -p Requires -p After` both hold it; the guard's `ActiveEnterTimestampMonotonic` (`systemctl show hub-host-guard -p ActiveEnterTimestampMonotonic`) must be earlier (smaller) than libvirtd's `InactiveExitTimestampMonotonic` (`systemctl show libvirtd -p InactiveExitTimestampMonotonic`); the displayed time is to the second only and cannot tell which came first |
 | c | networks | `sudo virsh net-list --all`: `default` inactive, autostart no; `hub` active, autostart yes |
 | d | the VM came up by itself | `sudo virsh list --all` running, `sudo virsh dominfo hub` autostart enable; the user's device gets in by SSH; `uptime -s` in the VM is just now |
-| e | the VM cannot reach what it must not | in the VM `vm-reach.sh` over the table of 3.6 (the gateway and container networks included): only a time-out counts, all `OK` |
+| e | the VM cannot reach what it must not | in the VM `vm-reach.sh` over the table of 3.6 (the gateway and container networks included): only a time-out counts, all `OK` (only the time-out is asked here: the counters prove something in 3.6 alone, before the VM's own firewall was loaded) |
 | f | the VM's way out is still there | what is allowed connects (3.7), what is not does not (e.g. a public port not in any list); with `hub-vm-forward` installed, `sudo /etc/hub-host/hub-vm-forward.sh status` shows both `present` (it came back by itself) |
 | g | the second remote path | one real connection over a phone's mobile network; once more before leaving |
 | h | the existing services go out | `<OUTBOUND_CHECK>` succeeds, production addresses answer 200, the outbound containers are Up |

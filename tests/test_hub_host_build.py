@@ -36,6 +36,7 @@ class HostBuildTest(unittest.TestCase):
         plan = self.put("plan", PLAN)
         self.assertEqual(["demo-new", "demo-lib"], self.apt("new", plan)[1].split())
         self.assertEqual(["demo-base"], self.apt("upgrades", plan)[1].split())
+        self.assertEqual("", self.apt("upgrades", self.put("fresh", "Inst demo-new (1 demo)\n"))[1])   # nothing, not an empty line
 
     def test_an_install_plan_that_removes_or_touches_engine_kernel_or_driver_stops(self):
         self.assertEqual(0, self.apt("check-install", self.put("ok", PLAN))[0])

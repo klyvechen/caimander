@@ -13,8 +13,8 @@ English: `vm-build-steps.md`。
 | | 做什麼 | 時段與截止 |
 |---|---|---|
 | 第一天 | A 節：BIOS、第一次重開、基礎套件升級、第二次重開 | 10:00–14:00。13:30 之後不開始新的重開或升級；13:45 停手 |
-| 第二天 | 開工前提（第 0 節） | 09:00 開始，**09:30 前做完** |
-| 第二天 | 第 1 到 3 節與第三次重開 | 第 1 節（裝 libvirt）**最晚 09:45 開始**，剩不到 5.25 小時就不做；第三次重開**最晚 13:00**；**15:00 收工** |
+| 第二天 | 開工前提（第 0 節） | 09:00 開始。開工前提 09:30 做完，裝 libvirt 最晚 09:45 開始，中間 15 分鐘是緩衝；09:45 還沒開始，當天就不裝。 |
+| 第二天 | 第 1 到 3 節與第三次重開 | 第三次重開**最晚 13:00**；**15:00 收工** |
 
 撤回用的自動計時（防火牆 10 分鐘）另計，套用時間要讓它落在當天停手時間之前。
 
@@ -34,7 +34,7 @@ English: `vm-build-steps.md`。
 |---|---|
 | `<REPO_DIR>` | 主機上 repo 副本的資料夾 |
 | `<OUTBOUND_CHECK>` | 證明現有服務的容器能主動連外的指令 |
-| `<LAN_HOST>`、`<CONTAINER_ADDR>`、`<TAILNET_ADDR>`、`<OTHER_RESOLVER>` 與各自的 `<埠>` | 連線測試的目標：區網一台機器、容器網段一個位址、一個 tailnet 位址、清單外的 DNS 伺服器；挑確定有開的埠 |
+| `<LAN_HOST>`、`<CONTAINER_ADDR>`、`<TAILNET_ADDR>`、`<OTHER_RESOLVER>` 與各自的 `<埠>` | 連線測試的目標：區網一台機器、容器網段一個位址、一個 tailnet 位址、清單外的 DNS 伺服器（`<OTHER_RESOLVER>` 填公網位址）；挑確定有開的埠 |
 | `<HEALTHCHECK>` | 現有服務的健康檢查指令（一個或多個），成功時 exit 0 |
 | `<GPU_CHECK>` | 確認顯示卡與驅動正常的指令（主機有顯示卡才需要） |
 | `<DNS_TEST_NAME>` | 主機平常查得到的一個公網名稱 |
@@ -289,7 +289,7 @@ sudo sed -i 's/198\.51\.100\.53/<RESOLVER>/' /etc/hub-host/nftables-host.nft
 sudo nft -c -f /etc/hub-host/nftables-host.nft
 systemctl is-enabled hub-host-guard.service
 ```
-`nftables-host.nft` 的 `lan` 與 `containers` 填成實際網段（不填也擋得住，但連線測試要靠各自的 counter）。
+`nftables-host.nft` 的 `lan` 與 `containers` 填成實際網段（實際網段不在私有範圍時一定要填，否則擋不住）。容器網段若落在區網那條的範圍內，要填進 `containers`，**而且 `lan` 要縮小到不蓋住它**；否則 counter 記在 `lan`，3.6 容器那一項會白停。
 預期：`nft -c` 沒有輸出（有錯：停）；最後一行 `not-found` 或 `disabled`（`enabled`：停）。
 
 2.3 **[sudo]** 套用、確認（套用時間讓 10 分鐘撤回落在停手時間之前）：
@@ -338,15 +338,16 @@ sudo /etc/hub-host/host-guard.sh status
 5. **先** `sudo systemctl reset-failed libvirtd.service`（否則下一步可能只是「啟動次數達上限」，測不到要測的東西）。再確認表不在，然後 `sudo systemctl start libvirtd.service; echo $?`。
 
 步驟 4、5 **各自**要三項都成立才算擋住：結束碼非 0（步驟 4 逾時也算）；`systemctl is-active libvirtd.service` 不是 active；`pgrep -x libvirtd` 沒有東西。
-證據三樣都要對，任一樣對不上＝沒過：
+證據三樣都要對，任一樣對不上＝沒過（**以 journal 為準**）：
 - `sudo journalctl -u libvirtd.service --since '<開始時間>'`：看得到 nft 說找不到那張表（ExecStartPre 失敗），而且沒有 libvirtd 自己的啟動訊息。
-- `systemctl show libvirtd.service -p Result`：是啟動前檢查失敗那一類，不是啟動次數上限。
-- `systemctl show libvirtd.socket -p Result`：有被觸發到失敗的紀錄。
+- `systemctl show libvirtd.service -p Result`：不是 `success`（`exit-code` 或 `start-limit-hit` 都可以：它失敗後會自動重試，很快撞到啟動次數上限）。
+- `systemctl show libvirtd.socket -p Result`：不是 `success`（有被觸發到失敗的紀錄；觸發次數上限的字樣依版本不同）。
 
 6. 收尾，**不管停在哪一步都跑**：
    ```sh
    sudo nft -f /etc/hub-host/nftables-host.nft
    sudo /etc/hub-host/host-guard.sh status     # 看得到表
+   sudo systemctl stop libvirtd.service                                              # 先停：自動重試可能在表載回後已把它拉起，socket 會啟不動
    sudo systemctl reset-failed libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
    sudo systemctl start libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket     # 先 socket
    sudo systemctl start libvirtd.service                                             # 後 service
@@ -361,6 +362,8 @@ sudo /etc/hub-host/host-guard.sh status
 （最後一次複查若改判這個測法不安全：當天不裝 libvirt，第二天整段不做。）
 
 **第 2 節的退回**（順序固定：裝了 drop-in 之後，表一被拿掉 libvirtd 就起不來、`virsh` 也不能用，所以要 `virsh` 的事先做完）：
+
+有裝 `hub-vm-forward` 的話，先照 3.7 的退回移除。
 
 1. 有 VM 的話：`sudo virsh shutdown hub`，`sudo virsh list --all` **看到 `shut off` 才往下**；`sudo virsh autostart --disable hub`。
 2. `sudo rm /etc/systemd/system/libvirtd.service.d/after-guard.conf && sudo systemctl daemon-reload`
@@ -560,10 +563,10 @@ sudo systemctl revert machine.slice
 | | 項目 | 怎麼看 |
 |---|---|---|
 | a | 防火牆表在 | `sudo nft list table inet hub_vm_guard`：有 forward 與 input 兩條鏈，規則都帶 VM 橋接名 |
-| b | 守門先起來 | `systemctl show hub-host-guard -p ActiveState -p Result`（active、success）；`systemctl show libvirtd -p Requires -p After` 都含它；`systemctl show hub-host-guard libvirtd -p ActiveEnterTimestampMonotonic` 守門的數字較小（顯示時間只到秒，分不出先後） |
+| b | 守門先起來 | `systemctl show hub-host-guard -p ActiveState -p Result`（active、success）；`systemctl show libvirtd -p Requires -p After` 都含它；守門單元的 `ActiveEnterTimestampMonotonic`（`systemctl show hub-host-guard -p ActiveEnterTimestampMonotonic`）必須早於（小於）libvirtd 的 `InactiveExitTimestampMonotonic`（`systemctl show libvirtd -p InactiveExitTimestampMonotonic`）；顯示時間只到秒，分不出先後 |
 | c | 網路 | `sudo virsh net-list --all`：`default` inactive、autostart no；`hub` active、autostart yes |
 | d | VM 自己起來 | `sudo virsh list --all` running、`sudo virsh dominfo hub` autostart enable；使用者裝置 SSH 得進；VM 裡 `uptime -s` 是剛才 |
-| e | VM 連不出不該連的 | VM 裡照 3.6 的表跑 `vm-reach.sh`（含閘道與容器網段）：只有逾時算擋住，全部 `OK` |
+| e | VM 連不出不該連的 | VM 裡照 3.6 的表跑 `vm-reach.sh`（含閘道與容器網段）：只有逾時算擋住，全部 `OK`（這時只要求逾時：counter 證據只在 3.6 成立，那時 VM 自己的防火牆還沒套） |
 | f | VM 連外規則還在 | 允許的連得到（3.7）、不允許的連不到（例：任一沒列在清單的公網埠）；有裝 `hub-vm-forward` 的話 `sudo /etc/hub-host/hub-vm-forward.sh status` 兩條都 `present`（證明是重開後自己回來的） |
 | g | 備用遠端路徑 | 用手機行動網路實連一次；離開現場前再測一次 |
 | h | 現有服務對外 | `<OUTBOUND_CHECK>` 成功、正式網址回 200、對外連線容器都 Up |

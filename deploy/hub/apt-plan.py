@@ -38,7 +38,8 @@ def main(command, path, new_file=None):
         return "STOP: empty plan " + path
     new, upgraded, removed = parse(text)
     if command in ("new", "upgrades"):
-        print("\n".join(new if command == "new" else upgraded))
+        for name in new if command == "new" else upgraded:
+            print(name)
         return None
     if command == "check-install":
         bad = removed + [n for n in new + upgraded if re.search(ENGINE_KERNEL_DRIVER, n)]
