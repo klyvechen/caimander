@@ -399,7 +399,7 @@ def build_page(d, L, templates, repo, base):
              "".join(f'<li><a href="{e(g["code_url"])}">{e(code_link)} {g["key"]}</a></li>' for g in d["groups"]))
     canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
     mark = (t["sample_tag"] + ". " if d["sample"] else "") + (t["calc_tag"] + (". " if L == "en" else "。") if calc else "")  # the same sentence in the meta description, the headline and the table captions
-    ld = {"@context": "https://schema.org", "@type": "Article", "headline": mark + txt(d["title"], L), "description": mark + txt(d["summary"], L),
+    ld = {"@context": "https://schema.org", "@type": "Article", "headline": ("" if calc and t["calc_tag"].lower() in txt(d["title"], L).lower() else mark) + txt(d["title"], L), "description": mark + txt(d["summary"], L),
           "inLanguage": t["lang"], "datePublished": d["published"], "dateModified": d["updated"],
           "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},
           "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}

@@ -11,8 +11,8 @@
     "zh": "試算：「為什麼這樣寫」該放在程式碼裡，還是分開放？"
   },
   "summary": {
-    "en": "Token arithmetic for three ways to give an AI agent the decisions behind the code. No model was run. With 10 decisions per file, full text in the code adds 83% compared with the code the agent reads; one warning line with a number adds 9%. Four ways were calculated and three are drawn: the fourth, a tool that sends the decisions just before an edit, is not a place to keep the text but a tool to install, so its numbers are given in the text.",
-    "zh": "用 token 算術比較三種放法，看怎麼把程式碼背後的決策交給 AI agent。沒有實際跑任何模型。每檔 10 條決策時，全文寫在程式碼裡，和讀進來的程式碼相比多 83%；一行警告加編號多 9%。算了四種放法，圖上只畫三種：第四種是工具在改檔前自動送上決策，它不是「放在哪裡」，而是要另外裝的工具，數字寫在內文。"
+    "en": "Token arithmetic for three ways to give an AI agent the decisions behind the code. No model was run. With 10 decisions per file, full text in the code adds 83% compared with the code the agent reads; one warning line with a number adds 9%; keeping it fully apart adds 2%, but only if the agent looks it up 30% of the time, as we assumed. Four ways were calculated and three are drawn: the fourth, a tool that sends the decisions just before an edit, is not a place to keep the text but a tool to install, so its numbers are given in the text.",
+    "zh": "用 token 算術比較三種放法，看怎麼把程式碼背後的決策交給 AI agent。沒有實際跑任何模型。每檔 10 條決策時，全文寫在程式碼裡，和讀進來的程式碼相比多 83%；一行警告加編號多 9%；完全分開多 2%，但前提是假設 agent 只有 30% 會去查。算了四種放法，圖上只畫三種：第四種是工具在改檔前自動送上決策，它不是「放在哪裡」，而是要另外裝的工具，數字寫在內文。"
   },
   "question": {
     "en": "What does each placement of decision notes (ADRs) cost in tokens? Whether an agent then obeys the note is a separate question, not answered here.",

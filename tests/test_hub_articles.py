@@ -366,6 +366,7 @@ class CalculationTest(Case):
             page = self.page(out, rel)
             self.assertIn('<meta name="description" content="%s' % mark, page)
             self.assertIn('"description": "%s' % mark, page)
+            self.assertNotIn('"headline": "%s' % mark, page)                  # the title says it already
         self.assertIn("): Calculation. Token arithmetic", self.page(out, "llms.txt"))
 
     def test_an_article_without_a_kind_is_still_an_experiment_and_a_wrong_kind_is_refused(self):
@@ -396,6 +397,9 @@ class CalculationTest(Case):
         for text in texts:
             for number in re.findall(r"(\d+(?:\.\d+)?)%", text):
                 self.assertIn(float(number), known, (number, text))
+        for text in data["summary"].values():                                # all three placements, not only the two dearer ones
+            for placement in placements.values():
+                self.assertIn("%d%%" % round(simulate.percent(placement, 10)[0]), text)
         for placement_text in (self.real()["findings"]["en"], self.real()["findings"]["zh"]):
             joined = " ".join(placement_text)
             for n in (3, 10):
