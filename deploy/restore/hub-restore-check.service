@@ -1,5 +1,7 @@
 [Unit]
 Description=monthly restore trial of the newest hub backup (runs on the RESTORE MACHINE, never on the hub's VM)
+# the script tells the owner what it found; this tells that the unit failed at all (before the script, killed, refused)
+OnFailure=hub-restore-notify@%n.service
 
 [Service]
 # The hub's VM holds only the public half of the backup key and no credential that can read the backups. This unit therefore belongs on a
@@ -39,5 +41,5 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-TasksMax=64
+TasksMax=128
 MemoryMax=1G

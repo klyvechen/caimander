@@ -201,7 +201,8 @@ into `main` can change `hub.yml` so that CI passes; the screen warns when `.gith
 cannot reach the app's data or write an approval, but it can change the site's own files and leave things that make later builds fail. **After a bad
 commit was published:** approve an earlier commit; purge Cloudflare's cache; if it was hostile or the builds keep failing, on the VM stop the timer and
 the path unit, remove `/var/lib/hub-site/*` and `/var/www/caimander/*`, start them again, and approve. A record that names a commit GitHub does not know
-is never settled (it says `ci_unknown`); the next approval replaces it.
+is never settled (it says `ci_unknown`); the next approval replaces it. While it lies there every run takes 3 requests (18 an hour, not 12; with one
+approval screen about 36, still under 60).
 
 - **The program in `/opt/hub` is pinned to a reviewed commit**, never `git pull` (that would make the newest main into server code, the approval tool
   included). First install: `sudo git clone https://github.com/klyvechen/caimander /opt/hub && sudo git -C /opt/hub checkout --detach <SHA>`. Update, by

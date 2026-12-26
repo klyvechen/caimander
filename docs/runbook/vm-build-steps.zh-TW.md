@@ -36,6 +36,7 @@ English: `vm-build-steps.md`。
 | `<OUTBOUND_CHECK>` | 證明現有服務的容器能主動連外的指令 |
 | `<LAN_HOST>`、`<CONTAINER_ADDR>`、`<TAILNET_ADDR>`、`<OTHER_RESOLVER>` 與各自的 `<埠>` | 連線測試的目標：區網一台機器、容器網段一個位址、一個 tailnet 位址、清單外的 DNS 伺服器（`<OTHER_RESOLVER>` 填公網位址）；挑確定有開的埠 |
 | `<FILLED_DIR>` | 主機上放填好的檔的資料夾（不在 repo 裡） |
+| `<PHONE_ADDR>` | 放行用手機的 tailnet 位址（還沒設手機就不填） |
 | `<MIRROR_HOST>` | `nftables-vm.conf` 的 `mirror` 裡那台套件鏡像的名稱 |
 | `<HEALTHCHECK>` | 現有服務的健康檢查指令（一個或多個），成功時 exit 0 |
 | `<GPU_CHECK>` | 確認顯示卡與驅動正常的指令（主機有顯示卡才需要） |
@@ -80,6 +81,7 @@ English: `vm-build-steps.md`。
 - `hub-vm-forward` 在重開、容器引擎重啟或停掉再啟動後的行為。
 - `mask` 對各單元是否有效；套件自動更新遇到被 mask 的單元會怎樣。
 - apt 模擬輸出的格式（`apt-plan.py` 靠它）。
+- 套上 VM 防火牆時建置連線是否卡住（3.8：預期會；之後在主控台做）。
 - `host-guard.sh confirm` 和撤回同時發生的極短空隙：所以 `confirm` 之後**一定要看 `status` 有表**。
 - libvirt 用 nft 還是 iptables 寫規則、容器引擎的 FORWARD 政策會不會擋 VM（3.6 實測）。
 
@@ -442,10 +444,10 @@ systemd-cgls /machine.slice
 `<FILLED_DIR>/nftables-vm.conf` 是先在主機上把 `define` 全部填好的副本。把腳本和之後要用的檔一次放進 VM（沒有任何金鑰），核對雜湊，另開一個主機的終端機看 counter：
 
 ```sh
-sha256sum <REPO_DIR>/deploy/hub/vm-reach.sh <FILLED_DIR>/nftables-vm.conf <REPO_DIR>/deploy/hub/00-hub.conf <REPO_DIR>/deploy/hub/ssh-after-tailnet.conf
+sudo sha256sum <REPO_DIR>/deploy/hub/vm-reach.sh <FILLED_DIR>/nftables-vm.conf <REPO_DIR>/deploy/hub/00-hub.conf <REPO_DIR>/deploy/hub/ssh-after-tailnet.conf
 sudo scp -i /root/hub-snap/build-key <REPO_DIR>/deploy/hub/vm-reach.sh <FILLED_DIR>/nftables-vm.conf <REPO_DIR>/deploy/hub/00-hub.conf <REPO_DIR>/deploy/hub/ssh-after-tailnet.conf hub-operator@<VM_ADDR>:
 sudo ssh -i /root/hub-snap/build-key hub-operator@<VM_ADDR>          # 建置連線
-sha256sum vm-reach.sh nftables-vm.conf 00-hub.conf ssh-after-tailnet.conf
+sha256sum vm-reach.sh nftables-vm.conf 00-hub.conf ssh-after-tailnet.conf    # VM 裡（建置連線上）
 ```
 
 目標，**一次一個**（主機自己用 `<HUB_NET>.1` 的 22 埠）：
@@ -483,34 +485,37 @@ sudo /etc/hub-host/hub-vm-forward.sh status
 ```
 預期：兩條 `present`，VM 再試 `OUT-OK`。退回：`sudo systemctl disable --now hub-vm-forward.service && sudo rm /usr/local/lib/systemd/system/hub-vm-forward.service && sudo systemctl daemon-reload`。
 
-3.8 VM 裡。**從這一步到 3.9 使用者 SSH 成功之前，不要關掉建置連線。**
+3.8 VM 裡。**哪裡執行：套防火牆以前用建置連線；從套防火牆那一行起，到 3.9 使用者 SSH 成功為止，一律在 `virsh console` 上做。**
 
 先設主控台密碼，**實際從主控台登入一次**，之後才套防火牆（建置連線一斷又沒密碼，VM 就進不去了）：
 
 ```sh
-sudo passwd hub-operator        # 使用者現場自己輸入；不寫進任何檔案、指令列或記錄
+sudo passwd hub-operator        # VM 裡（建置連線上）；使用者現場自己輸入；不寫進任何檔案、指令列或記錄
 ```
 另開主機終端機：`sudo virsh console hub`，用那個密碼登入成功，然後 `exit` 登出、`Ctrl+]` 離開主控台。登不進去：停，不要套防火牆。
 
-套防火牆**之前**先裝好 Tailscale 的套件（照官方套件庫步驟；這裡只裝，不 `up`），然後停用它的 apt 來源（套上防火牆後連不到它，`apt-get update` 會因此失敗）：
+（建置連線上）套防火牆**之前**先裝好 Tailscale 的套件：用官方「手動加套件庫」的步驟，**不要用一行下載就執行的安裝腳本**；這裡只裝，不 `up`。然後停用它的 apt 來源（套上防火牆後連不到它，`apt-get update` 會因此失敗），並確認停用後 `apt-get update` 沒有錯誤：
 
 ```sh
 tailscale version
 sudo mv /etc/apt/sources.list.d/tailscale.list /etc/apt/sources.list.d/tailscale.list.disabled
+sudo apt-get update
 ```
 （來源檔的名稱依記憶；不是這個就找 `grep -rl tailscale /etc/apt/sources.list.d/`。因此 VM 裡的 Tailscale 不會自動更新：上線前要定好更新方式，見上線清單。）
 
-再套 VM 自己的防火牆（`nftables-vm.conf` 是 3.6 放進來、`define` 已填好的那份；**這個檔絕不可在主機上載入**）：
+再套 VM 自己的防火牆（`nftables-vm.conf` 是 3.6 放進來、`define` 已填好的那份；**這個檔絕不可在主機上載入**）。
+
+**現在換到主控台**：主機上 `sudo virsh console hub`，用剛才的密碼登入，下面的指令都在主控台上打。**套上的那一刻建置連線預期會卡住，這不是停手條件**（VM 之前沒有連線追蹤，舊連線的封包會被當成新連線丟掉；沒卡住也沒關係）。
 
 ```sh
 hostname    # 必須是 VM
 command -v nft || { sudo apt-get update && sudo apt-get -y install nftables; }
 sudo nft -c -f nftables-vm.conf && sudo install -m 0644 nftables-vm.conf /etc/nftables.conf && sudo systemctl enable --now nftables
 ```
-再照 3.6 的表跑一次 `vm-reach.sh`（每個都 `OK`；這時擋的是 VM 自己的防火牆，主機的 counter 不會增加）。允許的目標要連得到：
+再照 3.6 的表跑一次 `vm-reach.sh`（每個都 `OK`；這時擋的是 VM 自己的防火牆，主機的 counter 不會增加）。允許的目標要連得到（埠以 apt 來源實際寫的為準，一般是 80；**主要證據是緊接著的 `apt-get update` 成功**）：
 
 ```sh
-timeout 10 bash -c '</dev/tcp/<MIRROR_HOST>/443' && echo OUT-OK
+timeout 10 bash -c '</dev/tcp/<MIRROR_HOST>/80' && echo OUT-OK
 ```
 然後：
 
@@ -527,7 +532,7 @@ getent passwd hub-web hub-worker hub-appender hub-admin hub-backup hub-ship hub-
 ```
 預期：自動更新的試跑沒有連線錯誤；七個使用者都在，除 `hub-recordread`（`/bin/sh`）外 shell 是 `nologin`。
 
-3.9 VM 裡：tailnet 與 sshd（只支援 `ssh.service`）。套件已在 3.8 裝好，這裡只 `up`：
+3.9 VM 裡：tailnet 與 sshd（只支援 `ssh.service`）。套件已在 3.8 裝好，這裡只 `up`。**這一步整段在主控台上做**（登入網址照著抄到瀏覽器）：
 
 ```sh
 sudo tailscale up --advertise-tags=tag:hub-vm --ssh=false --accept-dns=false
@@ -536,7 +541,9 @@ tailscale ip -4
 登入網址由**使用者本人**打開核准。（不加 `--accept-dns=false` 會改掉 `resolv.conf`。）
 
 ```sh
+tailscale ip -4
 sudo sed -i 's/100\.64\.0\.10/<VM_TAILNET_ADDR>/; s/100\.64\.0\.20/<OPERATOR_TAILNET_ADDR>/; s/100\.64\.0\.30/<RESTORE_TAILNET_ADDR>/' 00-hub.conf
+sudo sed -i 's/ hub-approve@100\.64\.0\.40//' 00-hub.conf
 sudo install -m 0644 00-hub.conf /etc/ssh/sshd_config.d/00-hub.conf
 sudo install -d /etc/systemd/system/ssh.service.d && sudo install -m 0644 ssh-after-tailnet.conf /etc/systemd/system/ssh.service.d/
 sudo sshd -t && sudo systemctl daemon-reload
@@ -545,11 +552,11 @@ sudo systemctl enable ssh.service && sudo systemctl restart ssh.service
 sudo ss -tlnp | grep ':22 '
 tailscale status
 ```
-（沒有還原機時先拿掉 `AllowUsers` 的 `hub-recordread@...`。）
+（先確認 `tailscale ip -4` 有位址，再動 sshd：沒有位址 sshd 會起不來。沒有還原機時先拿掉 `AllowUsers` 的 `hub-recordread@...`。`hub-approve@100.64.0.40` 是放行用的手機：**還沒設手機**就像上面那行整個拿掉；**已經有手機**改用 `sudo sed -i 's/100\.64\.0\.40/<PHONE_ADDR>/' 00-hub.conf`，不要拿掉。）
 預期：22 埠只在 `<VM_TAILNET_ADDR>`；使用者從自己的裝置 SSH 成功。失敗的救法：主機 `sudo virsh console hub`。
 **再重開 VM 一次**（`sudo reboot`），重開後使用者仍能 SSH、`ss` 結果相同、`tailscale status` 正常。結果記進上線清單 A5。
 
-3.10 收尾（「VM 裡」的指令從**使用者自己裝置**的 SSH 連線執行：3.9 重開後建置連線那條路已經沒了）：
+3.10 收尾（「VM 裡」的指令從**使用者自己裝置**的 SSH 連線執行：套上防火牆後建置連線就沒了）：
 
 ```sh
 # VM 裡
@@ -586,7 +593,7 @@ sudo systemctl revert machine.slice
 | c | 網路 | `sudo virsh net-list --all`：`default` inactive、autostart no；`hub` active、autostart yes |
 | d | VM 自己起來 | `sudo virsh list --all` running、`sudo virsh dominfo hub` autostart enable；使用者裝置 SSH 得進；VM 裡 `uptime -s` 是剛才 |
 | e | VM 連不出不該連的 | VM 裡照 3.6 的表跑 `vm-reach.sh`（含閘道與容器網段）：只有逾時算擋住，全部 `OK`（這時只要求逾時：counter 證據只在 3.6 成立，那時 VM 自己的防火牆還沒套） |
-| f | VM 連外規則還在 | 允許的連得到（`nftables-vm.conf` 列的目標，例如 `<MIRROR_HOST>` 443；不要用清單外的名稱測）、不允許的連不到（例：任一沒列在清單的公網埠）；有裝 `hub-vm-forward` 的話 `sudo /etc/hub-host/hub-vm-forward.sh status` 兩條都 `present`（證明是重開後自己回來的） |
+| f | VM 連外規則還在 | 允許的連得到（`nftables-vm.conf` 列的目標，例如 `<MIRROR_HOST>` 80（以 apt 來源實際寫的埠為準）；不要用清單外的名稱測）、不允許的連不到（例：任一沒列在清單的公網埠）；有裝 `hub-vm-forward` 的話 `sudo /etc/hub-host/hub-vm-forward.sh status` 兩條都 `present`（證明是重開後自己回來的） |
 | g | 備用遠端路徑 | 用手機行動網路實連一次；離開現場前再測一次 |
 | h | 現有服務對外 | `<OUTBOUND_CHECK>` 成功、正式網址回 200、對外連線容器都 Up |
 
@@ -645,3 +652,28 @@ sudo systemctl enable --now hub-vm-forward.service      # 當初有裝的話（�
 sudo virsh autostart hub && sudo virsh start hub
 ```
 全部好了**一定要重開**，跑第 4 節全部項目。
+
+## 6. 之後：更新 VM 裡的 Tailscale（VM 防火牆一行都不動）
+
+apt 來源在 VM 裡是停用的，所以它不會自己更新。**每月**和位址清單一起做，**Tailscale 發安全公告時立刻做**（訂閱公告）。**更新前先確認 `sudo virsh console hub` 登得進去，而且只在使用者碰得到主機的時候做**：更新會重啟 `tailscaled`，SSH 會斷一下。上線前要實際做過一次（上線清單 E15）。
+
+在一台本來就有 Tailscale 官方套件來源的 Linux 機器上（apt 會照簽章驗）：
+
+```sh
+sudo apt-get update
+apt-get download tailscale
+```
+從使用者的裝置傳進 VM：
+
+```sh
+scp tailscale_*.deb hub-operator@<VM_TAILNET_ADDR>:
+```
+VM 裡：
+
+```sh
+sudo apt-get install ./tailscale_*.deb
+tailscale version
+rm tailscale_*.deb
+```
+預期：版本是新的那個、重新 SSH 得進。進不去：主控台上看 `systemctl status tailscaled`。每月的例行檢查加一行比對 `tailscale version`。
+

@@ -32,6 +32,7 @@ machine; every unit starts there (`WorkingDirectory=/opt/hub`), and a command ty
 a different thing from approving what the site publishes. The units and the scripts in `/usr/local/bin` are copies: install the changed ones again
 and write the commit down; `sh deploy/hub/installed-check.sh` (read only) lists what differs. **Not tested** on a host.
 
-The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
+The monthly restore trial and the daily record check are in `../restore/` (their two services, their timers and `hub-restore-notify@.service`, which tells the
+owner when one of them fails; install all of them into the restore machine's `/etc/systemd/system/`, then `systemctl daemon-reload`): it belongs on a separate machine that holds the read credential, not on the hub's VM.
 Nothing in these files was loaded by a program in the repository's tests: the checks that need Linux, systemd, nginx, nftables or the
 tailnet are listed in `docs/runbook/launch-checklist.md` under "To check on the host".
