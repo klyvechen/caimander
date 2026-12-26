@@ -4,7 +4,8 @@
     hub-site rollback    # back to the release before this one
 
 The VM only pulls: nothing on GitHub can reach it. Each release is its own folder under <root>/releases, and <root>/current is a link
-that is replaced in one step. Anything that cannot be confirmed leaves the site as it is. This program only says so with its exit
+that is replaced in one step. Git's copy and the build live in a folder made new for each run (the unit's private /tmp): nothing that
+git reads settings from, and nothing that is run, is kept between runs. The state folder holds data only. Anything that cannot be confirmed leaves the site as it is. This program only says so with its exit
 code: the message is sent by hub-site-notify.service, as another user, which the builder cannot read."""
 import argparse
 import fcntl
@@ -14,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -31,25 +33,21 @@ class UpdateError(Exception):
         return self.args[0]
 
 
-def _git(state, *args):
-    done = subprocess.run(["git", "--git-dir", os.path.join(state, "repo.git")] + list(args), stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, universal_newlines=True, timeout=300,
+def _git(repo, *args):
+    done = subprocess.run(["git", "--git-dir", repo] + list(args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          universal_newlines=True, timeout=300,
                           env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1"})
     if done.returncode != 0:
         raise UpdateError("fetch_failed")
     return done.stdout.strip()
 
 
-def latest(state, source):
-    """The commit at the tip of main, fetched: being main's tip is what puts it on main."""
-    # made new every time: the builder of an earlier commit ran as this user and could have left commands in its config or hooks
-    repo = os.path.join(state, "repo.git")
-    if os.path.islink(repo):
-        os.remove(repo)
-    shutil.rmtree(repo, ignore_errors=True)
-    _git(state, "init", "--quiet", "--bare")
-    _git(state, "fetch", "--quiet", "--no-tags", "--depth=1", source, "refs/heads/main")
-    return _git(state, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+def latest(work, source):
+    """The commit at the tip of main, fetched into the run's own folder: being main's tip is what puts it on main."""
+    repo = os.path.join(work, "repo.git")
+    _git(repo, "init", "--quiet", "--bare")
+    _git(repo, "fetch", "--quiet", "--no-tags", "--depth=1", source, "refs/heads/main")
+    return _git(repo, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
 
 
 def fetch_json(url):
@@ -104,14 +102,42 @@ def _switch(root, sha):
     os.replace(link, os.path.join(root, "current"))
 
 
-def build(state, root, sha, repo, base):
+def _check(folder):
+    """No link anywhere (the web server would follow it to any file it can read), the two pages every site has, and not too big."""
+    if os.path.islink(folder) or not all(os.path.isfile(os.path.join(folder, name)) for name in ("index.html", "404.html")):
+        raise UpdateError("build_failed")
+    size = 0
+    for where, folders, files in os.walk(folder):
+        for name in folders + files:
+            path = os.path.join(where, name)
+            if os.path.islink(path):
+                raise UpdateError("build_failed")
+            size += os.path.getsize(path) if os.path.isfile(path) else 0
+    if size > MAX_BYTES:
+        raise UpdateError("build_failed")
+
+
+def _remove_leftovers(releases):
+    """Half-copied releases of a run that was stopped. What cannot be removed stops the update, loudly."""
+    for name in os.listdir(releases):
+        if name.startswith("."):
+            path = os.path.join(releases, name)
+            for where, folders, _ in os.walk(path):
+                for folder in folders:
+                    if not os.path.islink(os.path.join(where, folder)):
+                        os.chmod(os.path.join(where, folder), 0o755)
+            shutil.rmtree(path, ignore_errors=True)
+            if os.path.lexists(path):
+                raise UpdateError("leftover_release")
+
+
+def build(work, root, sha, repo, base):
     """releases/<sha>, made by the commit's own builder. That code gets no environment of ours (no notify command, no keys)."""
-    work = os.path.join(root, ".build")
-    shutil.rmtree(work, ignore_errors=True)
-    os.makedirs(work)
-    tar = os.path.join(work, "source.tar")
-    _git(state, "archive", "--format=tar", "-o", tar, sha)
-    source = os.path.join(work, "source")
+    releases = os.path.join(root, "releases")
+    os.makedirs(releases, exist_ok=True)
+    _remove_leftovers(releases)
+    tar, source = os.path.join(work, "source.tar"), os.path.join(work, "source")
+    _git(os.path.join(work, "repo.git"), "archive", "--format=tar", "-o", tar, sha)
     os.mkdir(source)
     env = {"PATH": "/usr/bin:/bin", "HOME": work, "LANG": "C.UTF-8"}
     for command in (["tar", "-xf", tar, "-C", source],
@@ -122,31 +148,28 @@ def build(state, root, sha, repo, base):
     if os.path.islink(made):
         raise UpdateError("build_failed")
     shutil.rmtree(os.path.join(made, "templates"), ignore_errors=True)
-    if not all(os.path.isfile(os.path.join(made, name)) for name in ("index.html", "404.html")):
-        raise UpdateError("build_failed")
-    size = 0
-    for folder, folders, files in os.walk(made):
-        for name in folders + files:
-            path = os.path.join(folder, name)
-            if os.path.islink(path):                     # the web server would follow it to any file it can read
-                raise UpdateError("build_failed")
-            os.chmod(path, 0o755 if os.path.isdir(path) else 0o644)
-            size += os.path.getsize(path) if os.path.isfile(path) else 0
-    if size > MAX_BYTES:
-        raise UpdateError("build_failed")
-    os.chmod(made, 0o755)
-    releases = os.path.join(root, "releases")
-    os.makedirs(releases, exist_ok=True)
+    _check(made)
+    # /tmp and the site are different file systems: copy beside the releases first, look again, then one rename
+    staged = os.path.join(releases, ".new-" + sha)
+    shutil.copytree(made, staged, symlinks=True)
+    _check(staged)
+    for where, folders, files in os.walk(staged):
+        for name in folders:
+            os.chmod(os.path.join(where, name), 0o755)
+        for name in files:
+            os.chmod(os.path.join(where, name), 0o644)
+    os.chmod(staged, 0o755)
     target = os.path.join(releases, sha)
     shutil.rmtree(target, ignore_errors=True)
-    os.rename(made, target)
-    shutil.rmtree(work, ignore_errors=True)
+    os.rename(staged, target)
 
 
 def update(root, state, source, repo, base, get=fetch_json):
     """What happened: same, held, pending, updated, or the code of the problem (the site is unchanged then)."""
+    work = None
     try:
-        sha = latest(state, source)
+        work = tempfile.mkdtemp(prefix="hub-site-")
+        sha = latest(work, source)
         if sha in _load(state, "held", []):
             return "held"
         if current(root) == sha:
@@ -156,7 +179,7 @@ def update(root, state, source, repo, base, get=fetch_json):
             return said
         if said != "passed":
             return {"failed": "ci_failed", "none": "ci_no_run", "unknown": "ci_unknown"}[said]
-        build(state, root, sha, repo, base)
+        build(work, root, sha, repo, base)
         history = [s for s in _load(state, "history", []) if s != sha] + [sha]
         # written down before the switch: stopped in between, a rollback still holds this commit and lands on the one that is shown
         _save(state, "history", history[-KEEP:])
@@ -167,8 +190,11 @@ def update(root, state, source, repo, base, get=fetch_json):
         return "updated"
     except UpdateError as error:
         return error.code
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, shutil.Error):
         return "update_failed"
+    finally:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def behind(state, said, now):
@@ -178,7 +204,11 @@ def behind(state, said, now):
         _save(state, "behind", {})
         return False
     last = _load(state, "behind", {})
-    count, since = last.get("count", 0) + 1, last.get("since", now)
+    # the builder runs as this user and can write this file: a value that could not have been written here counts as the first run
+    count, since = (last.get("count"), last.get("since")) if isinstance(last, dict) else (None, None)
+    if not (type(count) is int and count >= 0 and type(since) in (int, float) and 0 <= since <= now):
+        count, since = 0, now
+    count += 1
     _save(state, "behind", {"count": count, "since": since})
     return now - since >= STUCK if said == "pending" else count >= 2
 

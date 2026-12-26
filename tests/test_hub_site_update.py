@@ -129,14 +129,43 @@ class SiteUpdateTest(unittest.TestCase):
             self.assertEqual("build_failed", self.update())
         self.assertEqual("one", self.page())
 
-    def test_what_an_earlier_build_left_in_the_repository_is_gone_at_the_next_run(self):
+    def test_nothing_git_reads_is_kept_between_runs_whatever_lies_in_the_state_folder(self):
         self.commit("one")
         self.update()
-        with open(os.path.join(self.state, "repo.git", "config"), "a") as f:
-            f.write('[url "/nowhere"]\n\tinsteadOf = %s\n' % self.source)
+        trap = os.path.join(self.state, "repo.git")
+        self.assertFalse(os.path.exists(trap))
+        for n, make in enumerate((lambda: open(trap, "w").write("gitdir: /nowhere\n"), lambda: os.mkdir(trap, 0o500)), 2):
+            make()
+            self.commit(str(n))
+            self.assertEqual("updated", self.update())
+            self.assertEqual(str(n), self.page())
+            if os.path.isdir(trap):
+                os.rmdir(trap)
+            else:
+                os.remove(trap)
+
+    def test_a_half_copied_release_is_removed_and_one_that_cannot_be_stops_the_update(self):
+        self.commit("one")
+        self.update()
+        left = os.path.join(self.root, "releases", ".new-demo", "locked")
+        os.makedirs(left)
+        open(os.path.join(left, "page"), "w").close()
+        os.chmod(left, 0o500)
         self.commit("two")
         self.assertEqual("updated", self.update())
+        self.assertFalse(os.path.exists(os.path.dirname(left)))
+        os.mkdir(os.path.join(self.root, "releases", ".new-demo"))
+        self.commit("three")
+        with unittest.mock.patch.object(site_update.shutil, "rmtree"):
+            self.assertEqual("leftover_release", self.update())
         self.assertEqual("two", self.page())
+
+    def test_a_count_the_builder_wrote_cannot_silence_the_message(self):
+        for text in ('{"count": -999999, "since": 0}', '{"count": 0, "since": 99999999999}', '{"count": "x"}', "7", "[1]"):
+            with open(os.path.join(self.state, "behind"), "w") as f:
+                f.write(text)
+            self.assertFalse(site_update.behind(self.state, "ci_failed", 100), text)
+            self.assertTrue(site_update.behind(self.state, "ci_failed", 101), text)
 
     def test_stopped_between_writing_down_and_switching_a_rollback_holds_the_new_commit(self):
         self.commit("one")

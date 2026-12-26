@@ -120,7 +120,7 @@ The site goes live at `https://caimander.com`, served by the VM's nginx from fil
 **Putting a new version up: the VM pulls, nothing pushes.** No port, webhook or self-hosted runner is opened for GitHub (a self-hosted runner of a public
 repository would run code from pull requests). `hub-site.timer` runs the updater every ten minutes as the user `hub-site`, which can write
 `/var/www/caimander` and its own state and can read no data, setting or key of the web, worker or appender processes. It fetches the tip of `main` into a
-repository made new each time, asks GitHub's API for the **push run on main** of `.github/workflows/hub.yml` with that very commit id, and goes on only
+folder made new for each run in the unit's private `/tmp` (the build happens there too; the release is then copied beside the others, checked and renamed; `/tmp` must hold a whole checkout and a release of up to 100 MB), asks GitHub's API for the **push run on main** of `.github/workflows/hub.yml` with that very commit id, and goes on only
 when the run is completed and successful. No answer, no run, a failed or unfinished run: nothing changes. It then builds the commit into
 `releases/<commit>` (a release over 100 MB is refused), writes the commit down and renames the `current` link onto it. The last five releases are kept.
 The files come from `git archive`, which follows the commit's own `.gitattributes`; CI builds from a checkout, so the two could differ if the commit
@@ -133,11 +133,12 @@ credential) then sends one message, at most once in six hours, and again at the 
 **Where the trust ends.** Whoever can merge into `main` can publish, and can change `hub.yml` so that CI passes: **CI is a gate for quality, not for
 safety**; safety is the protection of `main` and reading every change to `.github/`. The build runs the commit's own code. It cannot reach the app's
 data and leaves no code behind for later runs, but within its own run it can point `current` at its own files, change the kept releases, or hold newer
-commits back. **After a bad commit reached the VM:** fix `main`; `sudo systemctl stop hub-site.timer`; remove `/var/lib/hub-site/*` and
+commits back. **After a bad commit reached the VM:** fix `main`; purge the cache of `caimander.com` in the Cloudflare dashboard (the edge may keep a bad page for up to 4 hours); `sudo systemctl stop hub-site.timer`; remove `/var/lib/hub-site/*` and
 `/var/www/caimander/*`; `sudo systemctl start hub-site.service`, look at the pages, start the timer again. Then check the units and `/usr/local/bin`
 have not changed (root owns them; the updater cannot write them).
 
-- **First time, by hand:** the program is a copy of the repository that root owns, at `/opt/hub` (`sudo git clone https://github.com/klyvechen/caimander
+- **Publishing will wait for the owner (decided, not built):** a commit goes out only after the owner approves it from their phone (card `site-approve`); the static site does not open before that is built and reviewed.
+- **First time, by hand:** first check that `/etc/resolv.conf` does not name `127.0.0.53` (the unit cannot reach a local resolver; use `deploy/hub/resolv.conf.example`). Then: the program is a copy of the repository that root owns, at `/opt/hub` (`sudo git clone https://github.com/klyvechen/caimander
   /opt/hub`; updated by the operator with `git pull`, never by the updater). `useradd --system --user-group --no-create-home --home-dir /nonexistent
   --shell /usr/sbin/nologin hub-site`, the same for `hub-notify`; `install -d -o hub-site -g hub-site -m 0755 /var/www/caimander`; install `git`; install
   `deploy/hub/hub-site` and `hub-site-notify` into `/usr/local/bin` (0755, root); fill `/etc/hub/site.env` and `site-notify.env`
@@ -145,7 +146,7 @@ have not changed (root owns them; the updater cannot write them).
   `systemctl enable --now hub-site.timer`. The CI workflow must be in the repository (`docs/runbook/github-settings.zh-TW.md`), or nothing is ever published.
 - **Back one version, one command:** `sudo -u hub-site /usr/local/bin/hub-site rollback`, from any folder (it runs outside the unit's sandbox, so
   `/opt/hub` and the starter must stay writable by root alone). The commit left behind is held, so the timer does not put it back; the next commit of
-  main goes out as usual (fix or revert on main).
+  main goes out as usual (fix or revert on main). Then purge the cache of `caimander.com` in the Cloudflare dashboard: the edge may keep the bad page for up to 4 hours.
 
 **When the VM or the Tunnel is down, the home page goes down with it.** A cache at Cloudflare's edge softens a short outage but is no promise: HTML is not
 cached without a rule, a cached copy may be dropped at any time, each edge location has its own, and Cloudflare's documents do not promise a stale copy

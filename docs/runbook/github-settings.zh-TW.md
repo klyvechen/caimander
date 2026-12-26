@@ -8,9 +8,12 @@
 3. 檔名欄輸入 `.github/workflows/hub.yml`（打 `/` 會自動變成資料夾）。
 4. 內容欄貼上剛才複製的全部，按 **Commit changes…**，選「Commit directly to the main branch」。
    **沒有這一步，VM 永遠不會更新網站**：它只發佈這個 workflow 在 main 上 push 執行成功的 commit。
-5. 到 **Actions** 分頁，等最新那個 `hub` 執行變成綠色。
-6. **Settings → Actions → General → Fork pull request workflows from outside collaborators** 選「Require approval for all outside collaborators」。
+5. 到 **Actions** 分頁，等最新那個 `hub` 執行變成綠色。**變紅就停，告訴 pm**（紅的時候 VM 不會發佈任何東西，沒有危險）。
+6. **Settings → Actions → General → Fork pull request workflows from outside collaborators** 選「Require approval for all outside collaborators」（找不到同名選項就選最嚴的那個）。
 7. **Settings → General → Features** 勾 **Discussions**（工作流程頁面的連結指到那裡）。
-8. **Settings → Pages**：如果開著，**要關掉**（頁面的網址已經改成 caimander.com，舊的 Pages 會指向還打不開的網域）。以前設過 `HUB_PAGES` 變數的話也刪掉。
+8. **Settings → Pages**：**確認它是關的**（開著就關掉）。以前設過 `HUB_PAGES` 變數的話刪掉。
+9. 讓 `main` 不能被改寫或刪除：**Settings → Rules → Rulesets → New ruleset → New branch ruleset**。名稱隨意（例如 `main`），**Enforcement status** 選 `Active`；**Target branches → Add target → Include default branch**；規則只勾 **Restrict deletions** 和 **Block force pushes**（通常預設就勾著），**不要勾 Require a pull request**（只有一個人時會把自己擋住）；按 **Create**。
+   選錯了：同一頁點進那個 ruleset，改勾選後按 **Save changes**；或在頁面右上的選單刪掉它再重建。
+10. 開私下回報漏洞：**Settings → Advanced Security**（或 **Code security**）→ **Private vulnerability reporting** → **Enable**。再到 **Security** 分頁確認 `SECURITY.md` 看得到。
 
 之後合併 pull request 前，「Files changed」裡有 `.github/` 的要特別看：那個 pull request 可以改掉檢查它的 workflow。
