@@ -913,7 +913,7 @@ class DeployFilesTest(unittest.TestCase):
 
     def test_the_settings_in_the_example_are_known_to_the_service_or_the_spec(self):
         spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
-        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh") + read("restore", "hub-record-check.sh") + read("restore", "fetch-local-record.sh")
+        text = spec + open(ops.__file__).read() + "".join(units().values()) + read("restore", "hub-restore-check.sh") + read("hub", "ship-put.sh") + read("restore", "hub-record-check.sh") + read("restore", "fetch-local-record.sh") + read("hub", "hub-site-waiting")
         for name in set(re.findall(r"HUB_[A-Z_]+", read("hub", "env.example") + read("restore", "restore.env.example"))):
             self.assertIn(name, text, name)
 
@@ -1005,6 +1005,9 @@ class DeployFilesTest(unittest.TestCase):
         for name in ("hub-record-check.service", "hub-restore-check.service"):
             self.assertRegex(read("restore", name), r"(?m)^WorkingDirectory=/opt/hub$", name)
         self.assertIn("HUB_SITE_UNIT=1", units()["hub-site.service"])
+        self.assertIn("PathChanged=/var/lib/hub-approve/records/approvals", read("hub", "hub-site-approved.path"))
+        for name in ("hub-site-waiting.service", "hub-site-notify.service"):
+            self.assertRegex(units()[name], r"(?m)^User=hub-notify$")
 
     def test_the_site_updater_is_its_own_user_and_sees_nothing_of_the_app(self):
         unit, timer = units()["hub-site.service"], units()["hub-site.timer"]
@@ -1158,7 +1161,7 @@ class DeployFilesTest(unittest.TestCase):
         checklist = open(os.path.join(ROOT, "docs", "runbook", "launch-checklist.md"), encoding="utf-8").read()
         for need in ("Tailscale SSH is off", "no_batches", "`-L` to a Unix socket", "sshd -T -C user=hub-recordread", "user=hub-operator", "hub-recordread` is in `hub-ship`"):
             self.assertIn(need, checklist, need)
-        self.assertEqual(1, len(re.findall(r"(?m)^Match ", sshd)))
+        self.assertEqual(["Match User hub-recordread", "Match User hub-approve"], re.findall(r"(?m)^Match .*$", sshd))
         for name in ("hub-vm-tunnel.md", "hub-vm-tunnel.zh-TW.md"):
             self.assertIn("hub-recordread", open(os.path.join(ROOT, "docs", "plans", name), encoding="utf-8").read(), name)   # the tailnet rule is in the plan
         if shutil.which("sshd"):

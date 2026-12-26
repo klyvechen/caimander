@@ -1,0 +1,9 @@
+[Unit]
+Description=publish as soon as the owner approved (the timer would do it within ten minutes anyway)
+
+[Path]
+PathChanged=/var/lib/hub-approve/records/approvals
+Unit=hub-site.service
+
+[Install]
+WantedBy=multi-user.target

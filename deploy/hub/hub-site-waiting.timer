@@ -1,0 +1,9 @@
+[Unit]
+Description=look every ten minutes whether a version of the site waits for the owner
+
+[Timer]
+OnCalendar=*:5/10
+Persistent=true
+
+[Install]
+WantedBy=timers.target

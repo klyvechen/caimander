@@ -1,0 +1,41 @@
+#!/bin/sh
+# /usr/local/bin/hub-site-waiting <notify command...>: two messages to the owner.
+# - an approved commit was not published: once for that approval, at once, whatever other messages were sent;
+# - a commit waits for approval: once, then again every HUB_REMIND_HOURS (24; 0 = never again), and never sooner than
+#   HUB_MIN_MINUTES (60) after the message about another one.
+# A stamp is written only when the command succeeded, so a message that could not be sent is tried again at the next run. The two
+# files it reads are written by hub-site: only commit ids and digits are taken from them, and a link is not followed.
+set -eu
+dir=${HUB_SITE_STATE:-/var/lib/hub-site}
+: "${STATE_DIRECTORY:?}"
+
+id_of() {   # the first 40 characters of a plain file when they are a commit id
+    [ -f "$1" ] && [ ! -L "$1" ] || return 1
+    sha=$(head -c 40 "$1")
+    case $sha in *[!0-9a-f]*) return 1 ;; esac
+    [ ${#sha} -eq 40 ]
+}
+
+if id_of "$dir/failed"; then
+    when=$(head -c 80 "$dir/failed" | tail -c +41 | tr -cd 0-9)
+    stamp="$STATE_DIRECTORY/failed-$sha-$when"
+    if [ ! -e "$stamp" ]; then
+        if "$@" "the version you approved was not published, the old pages stay: $(printf %.8s "$sha")"; then
+            find "$STATE_DIRECTORY" -name 'failed-*' -delete
+            touch "$stamp"
+        fi
+    fi
+fi
+
+id_of "$dir/waiting" || exit 0
+stamp="$STATE_DIRECTORY/waiting-$sha"
+hours=${HUB_REMIND_HOURS:-24}
+if [ -e "$stamp" ]; then
+    [ "$hours" -gt 0 ] || exit 0
+    [ -z "$(find "$stamp" -mmin -$((hours * 60)))" ] || exit 0
+else
+    [ -z "$(find "$STATE_DIRECTORY" -name 'waiting-*' -mmin -"${HUB_MIN_MINUTES:-60}")" ] || exit 0
+fi
+"$@" "a new version of the site waits for your approval: $(printf %.8s "$sha")"
+find "$STATE_DIRECTORY" -name 'waiting-*' -delete
+touch "$stamp"
