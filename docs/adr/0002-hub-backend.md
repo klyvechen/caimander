@@ -25,7 +25,7 @@
 ## 2. Principles
 
 1. **Git is the public record; the database is the workspace.** What the world can read and cite lives in the repository (`workflows/<id>/workflow.json`) and in the static pages built from it. The database holds what is in progress (drafts, queue, reasons, likes) and what must not be public (sessions, account ids).
-2. **The static site stays static, and stays free of cookies and scripts.** The pages (workflows, articles, `llms.txt`) are built by `caimander hub build` and served as files. **Changed since:** they are served at `caimander.com` by the hub's own VM, which builds them from the commit of main that passed CI (not by GitHub Pages; `docs/plans/hub-vm-tunnel.md` section 10), so **the home page going live now waits for the VM too**. Everything interactive lives on a separate address served by the backend (section 4). If the backend is down, readers lose nothing but the forms.
+2. **The static site stays static, and stays free of cookies and third-party scripts** (changed: one small script of its own, for copy buttons; the pages work without it). The pages (workflows, articles, `llms.txt`) are built by `caimander hub build` and served as files. **Changed since:** they are served at `caimander.com` by the hub's own VM, which builds them from the commit of main that passed CI (not by GitHub Pages; `docs/plans/hub-vm-tunnel.md` section 10), so **the home page going live now waits for the VM too**. Everything interactive lives on a separate address served by the backend (section 4). If the backend is down, readers lose nothing but the forms.
 3. **The same scan runs on the way in.** The check of SPEC section 15 (`hub check`, the scan for dangerous intent) runs when the API receives a submission, and again at approval. A submission that fails is returned to its contributor with the same one-line messages the CLI prints (a place and a rule, never a piece of the text).
 4. **Submitted text is data, always.** The backend never executes it and never reads it as a command. Wherever it is shown to a maintainer or copied for an AI, it is framed like SPEC 15.7.
 5. **Least data.** Section 9 lists the only fields stored.
@@ -71,14 +71,14 @@ contributor --(form or API)--> backend: size limits, hub check, rate limit
 
 | Part | What it does |
 |---|---|
-| Static site | Built by CI from git, as today, at `hub.example.org`. No cookies, no scripts, no calls to the backend. It links to the app address for sign-in, submitting, search and likes. |
+| Static site | Built by CI from git, as today, at `hub.example.org`. No cookies, no third-party scripts, no calls to the backend. It links to the app address for sign-in, submitting, search and likes. |
 | App (web process) | At `app.hub.example.org` (a separate address). It serves its own pages and the JSON API: sign-in, submissions, queue, likes, favourites, search, account page. It has no GitHub key. |
 | Database | One SQLite file (WAL). Users, sessions, submissions, reviews, likes, favourites; a search index over published workflows. |
 | Worker | A separate process under a separate system user, the only one that can read the GitHub App's private key. It takes approved submissions from the database, opens pull requests, and polls GitHub for their state. It makes outgoing calls only. |
 | GitHub App and bot account | The bot account owns the fork; the App is installed on it and on this repository, writes the file to the fork and opens the cross-repository pull request; read access to pull requests for the status poll. |
 | GitHub OAuth app | Sign-in only. A different registration from the App, with different secrets. |
 
-**Why two addresses.** The static site has no cookie and no script, and keeps saying so. The sign-in cookie is set by the app address only (host-only, no `Domain`). This also keeps a bug in the app away from the pages that AI crawlers and readers see.
+**Why two addresses.** The static site has no cookie and no third-party script, and keeps saying so. The sign-in cookie is set by the app address only (host-only, no `Domain`). This also keeps a bug in the app away from the pages that AI crawlers and readers see.
 
 **Likes.** The app counts them; the static pages show no like counts in this version (a count would need either a script or a rebuild per like). If the user wants counts on static pages later, the build may read a public `likes.json` the app publishes once an hour. Reading it at build time changes SPEC 15's rule that the build uses no network (see section 13, item 12). Likes are never used to rank or sort anything (section 8).
 

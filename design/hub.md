@@ -1,6 +1,6 @@
 # caimander hub site (site/)
 
-Static pages for `caimander.com`, in the board's visual world (DESIGN.md: shell teal band, lobby ground, hairlines, system sans; the calling orange only on the sample waiting card). No scripts, cookies, trackers, embeds or outside fonts.
+Static pages for `caimander.com`, in the board's visual world (DESIGN.md: shell teal band, lobby ground, hairlines, system sans; the calling orange only on the sample waiting card). No third-party scripts (only a small file of its own, for copy buttons), no cookies, trackers, embeds or outside fonts.
 
 ## Files
 

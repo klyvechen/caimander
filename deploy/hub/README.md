@@ -18,8 +18,8 @@ by itself and nothing is public until the launch checklist is complete (plan rul
 | `nftables-vm.conf` | **only for the VM**: nothing in, out only to the listed services (resolver, time, mirror, Tailscale, Cloudflare, GitHub, record and backup, heartbeat), no private range, host or tailnet node; replaces only its own table |
 | `hub-host-guard.service`, `resolv.conf.example` | the host unit that loads the guard table at boot, before libvirt starts the VM (not through the host's `nftables.service`); the VM's resolver file |
 | `nftables-host.nft`, `host-guard.sh`, `libvirt-network.xml` | **only for the host**: its own table that names the VM's bridge in every rule and flushes nothing; `host-guard.sh undo` deletes that table; the libvirt network without a resolver of its own |
-| `hub-site.service` + `.timer` | every ten minutes: the newest commit of main that passed CI is built into a new folder and switched in by one rename, from its own user (`hub-site`); `python3 -m hub_service.site_update rollback` goes back (plan section 10) |
-| `cloudflared.yml` | the Tunnel of this hub alone: the two public names, nothing else |
+| `hub-site.service` + `.timer` | every ten minutes: the newest commit of main that passed CI is built into a new folder and switched in by one rename, from its own user (`hub-site`); `sudo -u hub-site /usr/local/bin/hub-site rollback` goes back; `hub-site` (the starter) and `hub-site-notify` + `.service` (the message, another user) belong to it (plan section 10) |
+| `cloudflared.yml` | the Tunnel of this hub alone: the public names only (the app's is commented out until it opens) |
 
 The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
 Nothing in these files was loaded by a program in the repository's tests: the checks that need Linux, systemd, nginx, nftables or the

@@ -67,6 +67,9 @@ Order: A to E can be done as the host is built; F (the drills) and G (the real-a
 | E6 | **The updater publishes only what passed CI, and goes back.** | `journalctl -u hub-site` shows `updated`, then `same`; with the CI run of a test commit failing, the pages stay and the notify message arrives; `rollback` shows the earlier pages and the next run says `held`. `sudo -u hub-site cat /var/lib/hub/hub.db /etc/hub/web.env` is refused. |
 | E7 | **What happens to the home page with the VM off, measured.** | Open the home page, stop the VM, open it again at once and after an hour, from two places. Write down what was seen; the plan (section 10) promises nothing. |
 | E8 | The cache rules match `caimander.com` only. | The answer of `app.caimander.com` has `cf-cache-status: BYPASS` or `DYNAMIC`. |
+| E9 | AI crawlers reach the site. | Fetch `/` and `/llms.txt` with the User-Agent of common AI crawlers: 200. `/robots.txt` is byte for byte what the build writes. **A User-Agent test is not the real crawler**: look at the dashboard's records as well. |
+| E10 | A page that was missing is not cached as missing for hours. | Ask for a path that does not exist yet twice, note `cf-cache-status` and how long the 404 stays after the page appears. |
+| E11 | The updater's limits hold on the VM. | `sudo -u hub-site /usr/local/bin/hub-site rollback` works from another folder; `/opt/hub` and `/usr/local/bin/hub-site` cannot be written by `hub-site`; a `current` link pointed at `/etc` by `hub-site` is refused by nginx; **not tested until done on an isolated machine or the VM**. |
 
 ## F. Drills (each written up in `drills.md`, with its date and result; named DR1 to DR7 so that they are not mixed up with the rows of this page or with the manual test's F1 to F5)
 
@@ -119,3 +122,14 @@ is installed), gunicorn, the tailnet or libvirt on Linux. **Each line is to be c
 The owner reads this page with every line ticked and the drills written up, and writes the date the hub opened. Only then does the Tunnel serve
 `app.caimander.com` and `HUB_HOST`'s public side exist. **The answers to the open questions of ADR 0002 section 13 are the owner's and are not
 written in this repository by the developer**; the lines above that depend on them (E3 and the host names) wait for those answers.
+
+## I. Opening the static site alone (before the app)
+
+`https://caimander.com` may open before the app. `cloudflared.yml` then lists **`caimander.com` only, never the app's name**.
+
+- **Required:** A1, A2, A3 (only the users the static site uses: `hub-site`, `hub-notify`), A5, A6, A7, A8, B1, B2, B5, B6, B7, E1, E5, E6, E7, E9, E10, E11; under "To check on the
+  host" the lines about systemd, nginx, nftables and reboots; H, signed by the owner.
+- **B2 for this stage** is read with `curl -sI https://caimander.com/` (`Strict-Transport-Security` there): `ops check` asks for the app's pages.
+- **Not required yet:** A4, B3, B4, C, D, E3, E4, E8, G.
+- **Drills:** only the static-site part of DR6.
+

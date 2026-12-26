@@ -987,8 +987,12 @@ class DeployFilesTest(unittest.TestCase):
         for word in ("proxy_pass", "hub-web", "Set-Cookie", "fastcgi"):
             self.assertNotIn(word, static, word)
         self.assertIn("root /var/www/caimander/current;", static)
+        self.assertIn("disable_symlinks if_not_owner;", static)
+        self.assertIn("script-src 'self';", static)
+        for word in ("unsafe-", "connect-src"):
+            self.assertNotIn(word, static, word)
         tunnel = read("hub", "cloudflared.yml")
-        self.assertEqual(["caimander.com", "app.caimander.com"], re.findall(r"hostname: (\S+)", tunnel))        # the admin name is not one
+        self.assertEqual(["caimander.com"], re.findall(r"(?m)^\s*- hostname: (\S+)", tunnel))        # the app's is commented out; the admin name is never one
         self.assertTrue(tunnel.rstrip().endswith("service: http_status:404"))
         for name, text in units().items():
             if "/var/www" in text:
@@ -998,7 +1002,14 @@ class DeployFilesTest(unittest.TestCase):
         unit, timer = units()["hub-site.service"], units()["hub-site.timer"]
         self.assertRegex(unit, r"(?m)^User=hub-site$")
         self.assertNotIn("SupplementaryGroups", unit)
-        for path in ("/etc/hub", "/var/lib/hub", "/var/lib/hub-appender", "/run/hub-appender", "/run/hub-admin", "/etc/cloudflared"):
+        self.assertIn("OnFailure=hub-site-notify.service", unit)
+        self.assertNotIn("HUB_NOTIFY", unit)
+        for deny in ("localhost", "100.64.0.0/10", "10.0.0.0/8", "192.168.0.0/16"):
+            self.assertRegex(unit, r"(?m)^IPAddressDeny=.*%s" % re.escape(deny))
+        notify = units()["hub-site-notify.service"]
+        self.assertRegex(notify, r"(?m)^User=hub-notify$")
+        self.assertIn("EnvironmentFile=/etc/hub/site-notify.env", notify)
+        for path in ("/run/tailscale", "/etc/hub", "/var/lib/hub", "/var/lib/hub-appender", "/run/hub-appender", "/run/hub-admin", "/etc/cloudflared"):
             self.assertRegex(unit, r"(?m)^InaccessiblePaths=.*-%s( |$)" % re.escape(path))
         self.assertIn("OnCalendar=", timer)
 
