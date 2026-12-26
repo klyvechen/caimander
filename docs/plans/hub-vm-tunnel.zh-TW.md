@@ -99,3 +99,4 @@ Cloudflare Tunnel 與 tailnet：這個規模不收費。網域：年費。物件
 - 後台要關掉，「沒有 cookie、沒有第三方腳本」才成立：Web Analytics 自動插入腳本、Email Address Obfuscation、Rocket Loader、Bot Fight Mode。
 - **主站歡迎 AI 爬蟲，投稿系統不歡迎。** 後台針對 `caimander.com`：「封鎖 AI 機器人」與代管 `robots.txt` **都關**（網站自己的 `robots.txt` 由建置產出）；`app.caimander.com` 維持封鎖。新網域的預設值要當場看，不要假設。某個開關只能整個網域一起時：關掉它，另用一條只比對 `http.host eq "app.caimander.com"` 的自訂規則擋 app 的 AI 爬蟲。
 - **`www.caimander.com`：** 一筆經 Cloudflare 代理的 DNS 紀錄，加一條轉址到 `https://caimander.com`（保留路徑）的規則。不放進 Tunnel，也不設萬用紀錄。
+- **CI 結果看的是整個 workflow**，包含 `nft` 工作（兩個防火牆檔在和 VM 同版本上跑 `nft -c`）：它失敗，網站也不會更新。這個方向安全（保留舊版並通知擁有者），main 上的部署檔壞了本來就該先修；暫時性的失敗（例如裝套件）在 Actions 按重跑即可，不會換程式碼。

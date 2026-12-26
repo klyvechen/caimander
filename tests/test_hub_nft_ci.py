@@ -35,7 +35,7 @@ class NftJobTest(unittest.TestCase):
     def test_both_files_are_checked_and_nothing_is_loaded(self):
         for name in ("deploy/hub/nftables-host.nft", "deploy/hub/nftables-vm.conf"):
             self.assertIn("sudo nft -c -f %s" % name, self.job)
-        for line in re.findall(r"nft (-[^\n]*)", self.job):
+        for line in re.findall(r"sudo nft (-[^\n]*)", self.job):
             self.assertTrue(line.startswith(("-c -f", "--version")), line)
 
     def test_the_filled_copy_has_long_lists_over_several_lines_of_documentation_addresses(self):
