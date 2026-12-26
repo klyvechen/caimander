@@ -72,6 +72,7 @@ Order: A to E can be done as the host is built; F (the drills) and G (the real-a
 | E11 | The updater's limits hold on the VM. | `/opt/hub` and `/usr/local/bin/hub-site` cannot be written by `hub-site`; `hub-site update` typed by hand is refused; a `current` link pointed at `/etc` by `hub-site` is refused by nginx; **not tested until done on an isolated machine or the VM**. |
 | E12 | `main` cannot be rewritten. | A ruleset of `main` blocks force pushes and deletion (`docs/runbook/github-settings.zh-TW.md`); a force push is refused. |
 | E13 | **The approval cannot be got round by what runs on the Mac, and only by the listed means.** | (a) An unapproved commit whose builder is hostile does not go live. (b) Approve A, push B before the updater runs: A goes live or the old pages stay, never B. (c) From the phone: `ssh hub-approve@<VM> 'id'` shows the screen, not `id`; `sftp` and `-L` are refused. (d) The Mac holds no copy of the phone's key and no sudo password of the VM; the steps for a lost phone were walked through. The limits are those of the plan section 10 (root on the host and the Cloudflare account are not stopped). |
+| E14 | **Read in full before it is installed** on the VM or the restore machine: the hub units changed to start from `/opt/hub`, `deploy/hub/hub-site` (with `hub-approve`, `00-hub.conf` and the site's units) and the two services of `deploy/restore`. | The reviewer's (fable's) answer names the commit that is installed; nothing later is installed without the same. |
 
 ## F. Drills (each written up in `drills.md`, with its date and result; named DR1 to DR7 so that they are not mixed up with the rows of this page or with the manual test's F1 to F5)
 
@@ -129,7 +130,7 @@ written in this repository by the developer**; the lines above that depend on th
 
 `https://caimander.com` may open before the app. `cloudflared.yml` then lists **`caimander.com` only, never the app's name**.
 
-- **Required:** A1, A2, A3 (only the users the static site uses: `hub-site`, `hub-notify`), A5, A6, A7, A8, B1, B2, B5, B6, B7, E1, E2, E4, E5, E6, E7, E9, E10, E11, E12, E13; under "To check on the
+- **Required:** A1, A2, A3 (only the users the static site uses: `hub-site`, `hub-notify`), A5, A6, A7, A8, B1, B2, B5, B6, B7, E1, E2, E4, E5, E6, E7, E9, E10, E11, E12, E13, E14; under "To check on the
   host" the lines about systemd, nginx, nftables and reboots; H, signed by the owner.
 - **B2 for this stage** is read with `curl -sI https://caimander.com/` (`Strict-Transport-Security` there): `ops check` asks for the app's pages.
 - **E4 for this stage:** GitHub's private vulnerability reporting turned on, plus `SECURITY.md`; a mailbox is not needed yet.
