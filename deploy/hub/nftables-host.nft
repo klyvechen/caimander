@@ -15,7 +15,12 @@
 
 define vm_if    = "virbr-hub"
 define resolver = 198.51.100.53
-define private  = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8 }
+# one rule and one counter per kind of target, so that each one is proved by itself. Put the home network's and the container networks'
+# real ranges in `lan` and `containers` (they may well be others than these two).
+define lan        = { 192.168.0.0/16 }
+define containers = { 172.16.0.0/12 }
+define tailnet    = { 100.64.0.0/10 }
+define private    = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8 }
 
 table inet hub_vm_guard { }
 delete table inet hub_vm_guard
@@ -27,7 +32,10 @@ table inet hub_vm_guard {
         iifname $vm_if meta nfproto ipv6 counter drop
         iifname $vm_if ip daddr $resolver udp dport 53 accept     # the one resolver
         iifname $vm_if ip daddr $resolver tcp dport 53 accept
-        iifname $vm_if ip daddr $private counter drop                     # the home network, other VMs, the containers' networks, every tailnet node
+        iifname $vm_if ip daddr $tailnet counter drop             # every tailnet node
+        iifname $vm_if ip daddr $lan counter drop                 # the home network
+        iifname $vm_if ip daddr $containers counter drop          # the containers' networks
+        iifname $vm_if ip daddr $private counter drop             # every other private range (other VMs among them)
         iifname $vm_if tcp dport { 53, 853 } counter drop
         iifname $vm_if udp dport { 53, 853 } counter drop                 # any other resolver or DNS-over-TLS
     }
@@ -37,6 +45,7 @@ table inet hub_vm_guard {
         type filter hook input priority -10; policy accept;
         iifname $vm_if ct state established,related accept
         iifname $vm_if udp sport 68 udp dport 67 accept           # DHCP
+        iifname $vm_if tcp dport 22 counter drop                  # the host's SSH: its own counter, background packets move the next one
         iifname $vm_if counter drop
     }
 }

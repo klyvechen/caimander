@@ -23,7 +23,8 @@ def main(prefix, out):
     have = []
     for args in (["ip", "-4", "route"], ["ip", "-4", "addr"]):
         text = subprocess.run(args, check=True, stdout=subprocess.PIPE, universal_newlines=True).stdout
-        have += re.findall(r"(?<![\d.])(\d+\.\d+\.\d+\.\d+/\d+)", text)
+        # an address without a mask (a route to one machine) counts too
+        have += re.findall(r"(?<![\d./])(\d+\.\d+\.\d+\.\d+(?:/\d+)?)(?![\d./])", text)
     for found in have:
         if net.overlaps(ipaddress.ip_network(found, strict=False)):
             return "overlaps %s, which the host already has" % found

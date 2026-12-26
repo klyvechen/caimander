@@ -33,7 +33,7 @@ Docker 和 libvirt 都會寫防火牆規則，彼此可能蓋掉對方。所以�
 - **VM 連主機本身是另一條鏈。** 轉送規則看不到去主機自己位址（它的 SSH、它的服務）的封包。主機檔對 VM 橋接介面有一條 input 鏈：只回應位址租約，其餘丟棄。`deploy/hub/libvirt-network.xml` 設 `dns enable='no'`：否則 libvirt 自己的 resolver 會回答 VM，並經主機問到家裡的 resolver。
 - **任何防火牆變更之前**，`deploy/hub/host-guard.sh apply` 會存 `nft list ruleset` 與 `iptables-save` 的帶日期檔（**只供閱讀**），用 `nft -c` 檢查，再載入。**復原是 `host-guard.sh undo`：只刪我們自己的表，其他不動。** 絕不把舊的整份快照載回去：容器每次發佈都會重建、換位址與規則，整份載回會把現在的蓋掉。變更在兩次發佈批次之間做，先經主機上服務的 pm 與 CI/CD 角色同意，復原先在安靜時段試過一次。
 - **安裝 libvirt 是獨立一步。** 它會裝套件與服務、加自己的防火牆鏈或表，虛擬網路一啟動還會開 `ip_forward`、建橋接、起 dnsmasq；這些 `host-guard.sh undo` 都退不掉。裝之前和之後記下主機狀態（`deploy/hub/host-snapshot.sh`：橋接、`ip_forward` 與 `br_netfilter` 設定、nft 與 iptables 規則、監聽埠、容器）並比對；libvirt 的 `default` 網路不得啟動，也不得 autostart，只用 hub 自己的網路。
-- **防火牆沒確認就自己撤回。** `host-guard.sh apply` 先用 systemd 排好撤回（10 分鐘；SSH 斷線也照樣執行），排不上就什麼都不載入；`host-guard.sh confirm` 才取消。`hub-host-guard.service` 要在 `confirm` 之後才能 enable；libvirtd 要求它、啟動前還會看表在不在（`deploy/hub/libvirtd-after-guard.conf`；經 socket 喚起也擋得住這一點**未測**）。每條丟棄規則都有 counter，所以在 VM 套自己的防火牆之前，先單獨驗主機防火牆。
+- **防火牆沒確認就自己撤回。** `host-guard.sh apply` 先用 systemd 排好撤回（10 分鐘；SSH 斷線也照樣執行），排不上就什麼都不載入；`host-guard.sh confirm` 才取消。`hub-host-guard.service` 要在 `confirm` 之後才能 enable；libvirtd 要求它、啟動前還會看表在不在（`deploy/hub/libvirtd-after-guard.conf`；表不在時起不來、含 socket 喚起，**建置當天在主機上、還沒有 VM 時必驗；沒過或沒測就不建 VM**）。每條丟棄規則都有 counter，所以在 VM 套自己的防火牆之前，先單獨驗主機防火牆。
 - **停手條件：撤回、停止、回報。** 現有服務健康檢查失敗、遠端連線斷過、需要重開主機或進 BIOS。不在現場以外硬修。逐行指令在 `docs/runbook/vm-build-steps.zh-TW.md`；tailnet 的 tag 與規則由使用者本人照 `docs/runbook/tailnet-acl.zh-TW.md` 設定。
 - **步驟 1 到 3 每一步之後都檢查現有服務的健康**（各自的健康檢查，以及看一次有什麼在聽）；任何一步讓其中一個不健康，就在下一步開始前用 `host-guard.sh undo` 還原。
 
@@ -52,11 +52,11 @@ VM **只問一個 resolver**（寫在 `nftables-vm.conf`；其他 53 埠或 DNS-
 ## 6. 審查的決定（ceo，2026-12-20）
 
 1. **開工條件。** 步驟 0 到 3 等擁有者說可以動現有主機才開始。步驟 4 等買好 `caimander.com`。對外開放等步驟 7 與演練 DR1 到 DR5 都通過。
-2. **誰操作、何時。** 主機由 CI/CD 角色操作。建置在白天分兩天做、擁有者在場；**時間只寫在 `docs/runbook/vm-build-steps.zh-TW.md` 開頭的表**。當天的上線批次由主機上服務的 pm 請人暫停。計畫外的重開立刻通知那位 pm。**動主機之前（安裝 libvirt 也算）：** 擁有者在現場、現有服務已手動備份一次。備用遠端路徑不是開工前提，但**擁有者離開現場前必須實測通過**；不通過就 VM 關機、取消自動啟動、防火牆 undo。
+2. **誰操作、何時。** 主機由 CI/CD 角色操作。建置在白天分兩天做、擁有者在場；**時間只寫在 `docs/runbook/vm-build-steps.zh-TW.md` 開頭的表**。當天的上線批次由主機上服務的 pm 請人暫停。計畫外的重開立刻通知那位 pm。**動主機之前（安裝 libvirt 也算）：** 擁有者在現場、現有服務已手動備份一次。備用遠端路徑不是開工前提，但**擁有者離開現場前必須實測通過**；不通過就 VM 關機、取消自動啟動；防火牆保留。
 3. **站外紀錄與備份。** 雲端物件儲存（Cloudflare R2 或 Backblaze B2），金鑰**只能新增**，並**開啟 object lock**，保留期間內物件不能被刪除或覆寫。**讀取與還原金鑰只由擁有者保管**，放在擁有者的密碼管理器，絕不放在 hub 的 VM 上。**費用要擁有者同意。** 不同意的備案：擁有者的另一台機器當紀錄目標，加**離線備份**。
 4. **VM 技術。** KVM 搭配 libvirt（qemu）。VM 設為隨主機啟動（`virsh autostart`）。步驟 1 之前，`kvm-ok`（或同等指令）必須顯示主機能跑 KVM，結果寫進清單。
 
-**整體順序（輪到之前主機一律不動；每次重開只驗一種變動，開不起來才知道是誰造成；基礎套件沒有可靠的降版方法）：** 第一天：BIOS 開硬體虛擬化與斷電自動開機 → **第一次重開** → 驗；再只升級安裝 libvirt 會帶升級的基礎套件 → **第二次重開** → 驗。第二天：裝 libvirt（此時不得還有要升級的套件）、建 VM → **第三次重開** → 驗收。第三次重開來不及做時，libvirt 帶來的東西全部 mask，7 天內改天做（手冊第 5 節）。
+**整體順序（輪到之前主機一律不動；每次重開只驗一種變動，開不起來才知道是誰造成；基礎套件沒有可靠的降版方法）：** 第一天：BIOS 開硬體虛擬化與斷電自動開機 → **第一次重開** → 驗；再只升級安裝 libvirt 會帶升級的基礎套件 → **第二次重開** → 驗 → 使用者改 tailnet 規則（當天沒做完，第二天不裝 libvirt）。第二天：裝 libvirt（此時不得還有要升級的套件）、建 VM → **第三次重開** → 驗收。第三次重開來不及做時，libvirt 帶來的東西全部 mask，7 天內改天做（手冊第 5 節）。
 
 **建置條件：**
 - **擋關：** 硬體虛擬化已開（有 `/dev/kvm`）。沒有就停。

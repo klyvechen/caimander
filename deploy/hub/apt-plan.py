@@ -4,12 +4,15 @@
     apt-plan.py new PLAN            the packages the plan installs that were not there (never the upgraded ones)
     apt-plan.py upgrades PLAN       the packages the plan upgrades
     apt-plan.py check-install PLAN  fails on a removal, or a change to the container engine, the kernel or a graphics driver
-    apt-plan.py check-remove PLAN NEW_FILE   fails when the plan removes anything that is not in NEW_FILE, or a base package"""
+    apt-plan.py check-remove PLAN NEW_FILE   fails when the plan removes anything that is not in NEW_FILE, or a base package.
+A `Purg` line counts as a removal. An empty (or unreadable) PLAN or NEW_FILE stops: it must never pass quietly."""
 import re
 import sys
 
 ENGINE_KERNEL_DRIVER = r"^(docker|containerd|runc|linux-(image|headers|modules)|.*nvidia|.*amdgpu|xserver-xorg-video|firmware-)"
-BASE = ENGINE_KERNEL_DRIVER + r"|^(systemd|udev|libsystemd|libudev|libc6$|openssh)"
+# exact names: `systemd-container` and the like are new with libvirt and must be removable again
+BASE = (ENGINE_KERNEL_DRIVER + r"|^(systemd|systemd-(sysv|resolved|timesyncd|oomd|dev)|libpam-systemd|udev|libc6)$"
+        r"|^(libsystemd|libudev|openssh)")
 
 
 def parse(text):
@@ -17,9 +20,9 @@ def parse(text):
     new, upgraded, removed = [], [], []
     for line in text.splitlines():
         words = line.split()
-        if len(words) < 2 or words[0] not in ("Inst", "Remv"):
+        if len(words) < 2 or words[0] not in ("Inst", "Remv", "Purg"):
             continue
-        if words[0] == "Remv":
+        if words[0] != "Inst":
             removed.append(words[1])
         elif len(words) > 2 and words[2].startswith("["):
             upgraded.append(words[1])
@@ -30,7 +33,10 @@ def parse(text):
 
 def main(command, path, new_file=None):
     with open(path, encoding="utf-8") as f:
-        new, upgraded, removed = parse(f.read())
+        text = f.read()
+    if not text.strip():
+        return "STOP: empty plan " + path
+    new, upgraded, removed = parse(text)
     if command in ("new", "upgrades"):
         print("\n".join(new if command == "new" else upgraded))
         return None
@@ -39,7 +45,9 @@ def main(command, path, new_file=None):
     else:
         with open(new_file, encoding="utf-8") as f:
             ours = set(f.read().split())
-        bad = [n for n in removed if n not in ours or re.search(BASE, n)] + new + upgraded
+        if not ours:
+            return "STOP: empty list " + new_file
+        bad = [n for n in removed if n not in ours or re.search(BASE, n.split(":")[0])] + new + upgraded
     return "STOP: " + " ".join(bad) if bad else None
 
 

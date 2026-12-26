@@ -1,5 +1,6 @@
 """The small programs of the VM build on the host: the list of packages to take back, the VM's address range, the forward rules."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,7 +44,13 @@ class HostBuildTest(unittest.TestCase):
             self.assertEqual((1, True), (code, "STOP" in said), line)
 
     def test_a_removal_takes_only_what_was_new_and_never_a_base_package(self):
-        new = self.put("new", "demo-new\ndemo-lib\nudev\n")
+        new = self.put("new", "demo-new\ndemo-lib\ndemo-foreign:i386\nudev\nsystemd\nsystemd-container\n")
+        self.assertEqual(0, self.apt("check-remove", self.put("container", "Remv systemd-container [1]\nRemv demo-foreign:i386 [1]\n"), new)[0])
+        self.assertEqual(1, self.apt("check-remove", self.put("systemd", "Remv systemd [1]\n"), new)[0])
+        self.assertEqual(1, self.apt("check-remove", self.put("purge", "Purg demo-base [1]\n"), new)[0])
+        self.assertEqual(1, self.apt("check-remove", self.put("ok2", "Remv demo-new [1]\n"), self.put("nothing", ""))[0])
+        for command in ("new", "upgrades", "check-install"):
+            self.assertEqual(1, self.apt(command, self.put("empty", ""))[0], command)
         self.assertEqual(0, self.apt("check-remove", self.put("ok", "Remv demo-new [1.0]\nRemv demo-lib [2.0]\n"), new)[0])
         for name in ("demo-base", "udev"):
             self.assertEqual(1, self.apt("check-remove", self.put("bad", "Remv %s [1.0]\n" % name), new)[0], name)
@@ -62,6 +69,10 @@ class HostBuildTest(unittest.TestCase):
             return subprocess.run([sys.executable, os.path.join(HUB, "net-render.py"), prefix, out], env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode
 
+        single = self.fake("ip", 'case "$*" in "-4 route") echo "10.9.8.7 dev demo1" ;; esac')
+        self.assertEqual(1, subprocess.run([sys.executable, os.path.join(HUB, "net-render.py"), "10.9.8", out], env=single,
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode)
+        env = self.fake("ip", 'case "$*" in "-4 route") echo "10.20.0.0/16 dev demo0" ;; *) echo "inet 192.0.2.5/24 eth0" ;; esac')
         for prefix in ("10.20.5", "192.168.9", "172.20.0", "100.64.0", "10.1", "x.y.z"):
             self.assertEqual(1, render(prefix), prefix)
             self.assertFalse(os.path.exists(out))
@@ -71,6 +82,17 @@ class HostBuildTest(unittest.TestCase):
         self.assertNotIn("__HUB_NET__.", text)
         for address in ("10.99.7.1", "10.99.7.10", "10.99.7.20"):
             self.assertIn("'%s'" % address, text)
+
+    def test_only_a_time_out_counts_as_cut_off(self):
+        def reach(code):
+            env = self.fake("timeout", "exit %d" % code)
+            done = subprocess.run(["bash", os.path.join(HUB, "vm-reach.sh"), "10.0.0.1", "22"], env=env, stdout=subprocess.PIPE,
+                                  universal_newlines=True)
+            return done.returncode, done.stdout.split()[0]
+
+        self.assertEqual((0, "OK"), reach(124))
+        for code in (0, 1, 127):
+            self.assertEqual((1, "FAIL"), reach(code), code)
 
     def test_the_forward_rules_are_added_once_and_removed_entirely(self):
         env = self.fake("iptables", 'op=$1; shift; key=$(echo "$*" | tr -c "a-zA-Z0-9" _)\n'
@@ -97,7 +119,7 @@ class HostFilesTest(unittest.TestCase):
 
     def test_every_drop_of_the_guard_is_counted(self):
         drops = [line for line in self.read("nftables-host.nft").splitlines() if line.strip().startswith("iifname") and " drop" in line]
-        self.assertEqual(5, len(drops))
+        self.assertEqual(9, len(drops))
         for line in drops:
             self.assertIn("counter drop", line)
 
@@ -110,8 +132,28 @@ class HostFilesTest(unittest.TestCase):
         unit = self.read("hub-vm-forward.service")
         self.assertIn("Requires=hub-host-guard.service", unit)
         self.assertIn("RemainAfterExit=yes", unit)
+        self.assertIn("WantedBy=multi-user.target docker.service", unit)
         self.assertIn('define vm_if    = "virbr-hub"', self.read("nftables-host.nft"))
         self.assertIn("bridge=virbr-hub", self.read("hub-vm-forward.sh"))
+
+
+class RunbookLanguagesTest(unittest.TestCase):
+    def commands(self, name):
+        """The command lines of a runbook, without comments and with every placeholder blanked (their names are translated)."""
+        with open(os.path.join(os.path.dirname(os.path.dirname(HUB)), "docs", "runbook", name), encoding="utf-8") as f:
+            text = f.read()
+        out = []
+        for block in re.findall(r"(?ms)^ *```(?:sh|yaml|json)\n(.*?)^ *```", text):
+            for line in block.splitlines():
+                line = re.sub(r"<[^<>\s][^<>]*>", "<>", re.sub(r"(^|\s+)# .*$", "", line)).strip()
+                if line:
+                    out.append(line)
+        return out
+
+    def test_the_english_runbook_has_the_same_commands_in_the_same_order(self):
+        english, chinese = self.commands("vm-build-steps.md"), self.commands("vm-build-steps.zh-TW.md")
+        self.assertGreater(len(chinese), 100)
+        self.assertEqual(chinese, english)
 
 
 if __name__ == "__main__":

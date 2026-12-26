@@ -13,4 +13,6 @@ ExecStart=/etc/hub-host/hub-vm-forward.sh add
 ExecStop=/etc/hub-host/hub-vm-forward.sh remove
 
 [Install]
-WantedBy=multi-user.target
+# docker.service too: PartOf passes on stop and restart only, a docker that is stopped and started again would leave the VM cut off
+# (wanting this unit cannot make docker fail to start). Not tested.
+WantedBy=multi-user.target docker.service

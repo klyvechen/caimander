@@ -58,7 +58,8 @@ Docker and libvirt both write firewall rules, and each can undo the other's. So:
   compared; libvirt's `default` network is never started and never set to autostart. Only the hub's own network is used.
 - **The guard is undone by itself unless confirmed.** `host-guard.sh apply` first schedules an undo with systemd (10 minutes; it runs also when the
   SSH session drops) and loads nothing if that fails; `host-guard.sh confirm` cancels it. `hub-host-guard.service` is enabled only after `confirm`, and libvirtd requires it
-  and looks for its table before it starts (`deploy/hub/libvirtd-after-guard.conf`; that socket activation is held back too is **not tested**). Every
+  and looks for its table before it starts (`deploy/hub/libvirtd-after-guard.conf`; that it then cannot be started, socket activation included, **is
+  tested on the host on the build day, before any VM exists: failed or untested, no VM is built**). Every
   drop rule counts, so the host's guard is tested alone, before the VM loads its own firewall.
 - **Stop, undo and report** when an existing service's health check fails, the remote connection has dropped, or a reboot or the BIOS would be needed.
   Nothing is forced from anywhere but on site. The line-by-line commands are in `docs/runbook/vm-build-steps.zh-TW.md` (Chinese); the tailnet's tags
@@ -94,7 +95,7 @@ home resolver, and a lookup of a neighbour's name, fail.
    times are in the one table at the top of `docs/runbook/vm-build-steps.zh-TW.md`**. The product manager of the services on the host has that day's
    release batches paused. An unplanned reboot is reported to them at once. **Before anything on the host is touched (installing libvirt counts):** the
    owner is present and the existing services have been backed up by hand once. A second remote path is not needed to start, but it must have been tried
-   and work **before the owner leaves**; if it does not, the VM is shut down, its autostart removed and the guard undone.
+   and work **before the owner leaves**; if it does not, the VM is shut down and its autostart removed; the guard stays.
 3. **The off-machine record and the backup.** Cloud object storage (Cloudflare R2 or Backblaze B2), with a key that can **only add**, and **object lock
    turned on** so an object cannot be deleted or overwritten until its retention ends. The **read and restore key is held only by the owner**, in the
    owner's password manager, never on the hub's VM. **The cost needs the owner's agreement.** If the owner does not agree, the fallback is
@@ -104,7 +105,8 @@ home resolver, and a lookup of a neighbour's name, fail.
 
 **Order (nothing on the host is touched before its turn; each reboot checks one kind of change, so that a host that does not come up says why, and
 base packages have no reliable way back):** day one: in the BIOS, hardware virtualisation and power-on after a power loss → **first reboot** → check;
-then only the base packages the libvirt installation would upgrade → **second reboot** → check. Day two: install libvirt (nothing may need upgrading by
+then only the base packages the libvirt installation would upgrade → **second reboot** → check → the user changes the tailnet's
+rules (not done that day: no libvirt on day two). Day two: install libvirt (nothing may need upgrading by
 then), build the VM → **third reboot** → acceptance. If the third reboot cannot be done in time, what libvirt added is masked and left for another
 day, within seven days (runbook section 5).
 
