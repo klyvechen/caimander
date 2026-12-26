@@ -79,7 +79,7 @@ class SiteUpdateTest(unittest.TestCase):
     def test_nothing_to_go_back_to(self):
         self.commit("one")
         self.update()
-        with self.assertRaises(site_update.OpsError):
+        with self.assertRaises(site_update.UpdateError):
             site_update.rollback(self.root, self.state)
 
     def test_anything_unsure_keeps_the_old_pages_and_tells_once(self):

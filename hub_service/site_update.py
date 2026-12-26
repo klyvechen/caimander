@@ -15,17 +15,23 @@ import subprocess
 import sys
 import urllib.request
 
-from .ops import OpsError, _notify
-
 WORKFLOW = "hub.yml"
 KEEP = 5
+
+
+class UpdateError(Exception):
+    """args[0] is a short code."""
+
+    @property
+    def code(self):
+        return self.args[0]
 
 
 def _git(state, *args):
     done = subprocess.run(["git", "--git-dir", os.path.join(state, "repo.git")] + list(args), stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, universal_newlines=True, timeout=300)
     if done.returncode != 0:
-        raise OpsError("fetch_failed")
+        raise UpdateError("fetch_failed")
     return done.stdout.strip()
 
 
@@ -102,16 +108,16 @@ def build(state, root, sha, repo, base):
     for command in (["tar", "-xf", tar, "-C", source],
                     [sys.executable, "-m", "caimander", "hub", "build", "--repo", repo, "--base-url", base, "--out", "site"]):
         if subprocess.run(command, cwd=source, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600).returncode != 0:
-            raise OpsError("build_failed")
+            raise UpdateError("build_failed")
     made = os.path.join(source, "site")
     shutil.rmtree(os.path.join(made, "templates"), ignore_errors=True)
     if not all(os.path.isfile(os.path.join(made, name)) for name in ("index.html", "404.html")):
-        raise OpsError("build_failed")
+        raise UpdateError("build_failed")
     for folder, folders, files in os.walk(made):
         for name in folders + files:
             path = os.path.join(folder, name)
             if os.path.islink(path):                     # the web server would follow it to any file it can read
-                raise OpsError("build_failed")
+                raise UpdateError("build_failed")
             os.chmod(path, 0o755 if os.path.isdir(path) else 0o644)
     os.chmod(made, 0o755)
     releases = os.path.join(root, "releases")
@@ -128,7 +134,10 @@ def _problem(state, notify, sha, code):
     count = last.get("count", 0) + 1 if (last.get("sha"), last.get("code")) == (sha, code) else 1
     _save(state, "problem", {"sha": sha, "code": code, "count": count})
     if count == 2 and notify:
-        _notify(notify, "the site was not updated, the old pages stay: %s %s" % (code, sha[:12]))
+        told = subprocess.run(list(notify) + ["the site was not updated, the old pages stay: %s %s" % (code, sha[:12])],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        if told.returncode != 0:
+            print("notify_failed", file=sys.stderr)
 
 
 def update(root, state, source, repo, base, notify=None, get=fetch_json):
@@ -144,7 +153,7 @@ def update(root, state, source, repo, base, notify=None, get=fetch_json):
         if said == "pending":
             return said
         if said != "passed":
-            raise OpsError({"failed": "ci_failed", "none": "ci_no_run", "unknown": "ci_unknown"}[said])
+            raise UpdateError({"failed": "ci_failed", "none": "ci_no_run", "unknown": "ci_unknown"}[said])
         build(state, root, sha, repo, base)
         history = [s for s in _load(state, "history", []) if s != sha] + [sha]
         _switch(root, sha)
@@ -154,8 +163,8 @@ def update(root, state, source, repo, base, notify=None, get=fetch_json):
                 shutil.rmtree(os.path.join(root, "releases", name), ignore_errors=True)
         _save(state, "problem", {})
         return "updated"
-    except (OpsError, OSError, subprocess.SubprocessError) as error:
-        code = error.code if isinstance(error, OpsError) else "update_failed"
+    except (UpdateError, OSError, subprocess.SubprocessError) as error:
+        code = error.code if isinstance(error, UpdateError) else "update_failed"
         _problem(state, notify, sha, code)
         return code
 
@@ -164,7 +173,7 @@ def rollback(root, state):
     """Back one release. The commit left behind is held: the timer does not put it back; a newer commit of main goes out as usual."""
     history = _load(state, "history", [])
     if len(history) < 2 or not os.path.isdir(os.path.join(root, "releases", history[-2])):
-        raise OpsError("nothing_to_go_back_to")
+        raise UpdateError("nothing_to_go_back_to")
     bad = history.pop()
     _save(state, "held", _load(state, "held", []) + [bad])
     _switch(root, history[-1])
@@ -188,7 +197,7 @@ def main(argv=None):
                 print("the site is now %s" % rollback(root, state))
                 return 0
             said = update(root, state, "https://github.com/%s.git" % repo, repo, base, args.notify_cmd)
-    except (OpsError, OSError) as error:
+    except (UpdateError, OSError) as error:
         print(getattr(error, "code", "state_unreadable"), file=sys.stderr)
         return 1
     print(said)
