@@ -245,7 +245,7 @@ Threats first, then what is done. The attacker we design against: an anonymous v
 | Audit entries (actor id, action, target id, time) | accountability | 2 years; the actor of a deleted account is shown as "deleted user" |
 | Rate-limit counters (keyed hash of the address, count) | abuse control | 24 hours |
 
-**Not stored**: the email address (not requested), the name or avatar from GitHub, the access token, IP addresses in clear, passwords, the text of anything but submissions and reasons, tracking identifiers. The static site has no cookies and no script; the app sets one session cookie (plus a short-lived sign-in handle) and uses no analytics and no third-party script.
+**Not stored**: the email address (not requested), the name or avatar from GitHub, the access token, IP addresses in clear, passwords, the text of anything but submissions and reasons, tracking identifiers. The static site has no cookies and no third-party script; the app sets one session cookie (plus a short-lived sign-in handle) and uses no analytics and no third-party script.
 
 **Pseudonymised is not anonymous.** A keyed hash of an address or a numeric id can still point to a person for someone who holds the key. The notice calls these pseudonymised data, and the key is kept with the other secrets.
 

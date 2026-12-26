@@ -155,7 +155,7 @@ when a Tunnel is down (Always Online lists errors 520 to 527, not the Tunnel's 5
 - **Cache rule 2:** when `http.host eq "app.caimander.com"`: bypass cache. No caching rule may match the app.
 - **How long an old page can stay after an update:** up to 4 hours at the edge, plus 5 minutes in a browser. The VM holds no Cloudflare token and purges
   nothing; the owner can purge by hand in the dashboard.
-- Off in the dashboard, so that "no cookies, no scripts" stays true: Web Analytics' automatic script, Email Address Obfuscation, Rocket Loader, Bot Fight Mode.
+- Off in the dashboard, so that "no cookies, no third-party scripts" stays true: Web Analytics' automatic script, Email Address Obfuscation, Rocket Loader, Bot Fight Mode.
 - **AI crawlers are welcome on the site and not on the app.** In the dashboard, for `caimander.com`: "block AI bots" and the managed `robots.txt` are
   **off** (the site's own `robots.txt` comes from the build); for `app.caimander.com` AI bots stay blocked. Look at the values a new domain starts with,
   do not assume them. If a switch works only for the whole domain: turn it off and block AI crawlers on the app with a custom rule that matches

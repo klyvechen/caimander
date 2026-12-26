@@ -84,6 +84,6 @@ Cloudflare Tunnel 與 tailnet：這個規模不收費。網域：年費。物件
 - **快取規則 1**（Cloudflare 後台，由擁有者設）：當 `http.host eq "caimander.com"`：可快取；Edge TTL 忽略來源標頭、4 小時；Browser TTL 依來源（伺服器給 5 分鐘）。
 - **快取規則 2：** 當 `http.host eq "app.caimander.com"`：略過快取。任何快取規則都不得套到投稿系統。
 - **更新後舊頁最多留多久：** 邊緣最多 4 小時，加瀏覽器 5 分鐘。VM 上沒有 Cloudflare token、不清快取；擁有者可在後台手動清。
-- 後台要關掉，「沒有 cookie、沒有腳本」才成立：Web Analytics 自動插入腳本、Email Address Obfuscation、Rocket Loader、Bot Fight Mode。
+- 後台要關掉，「沒有 cookie、沒有第三方腳本」才成立：Web Analytics 自動插入腳本、Email Address Obfuscation、Rocket Loader、Bot Fight Mode。
 - **主站歡迎 AI 爬蟲，投稿系統不歡迎。** 後台針對 `caimander.com`：「封鎖 AI 機器人」與代管 `robots.txt` **都關**（網站自己的 `robots.txt` 由建置產出）；`app.caimander.com` 維持封鎖。新網域的預設值要當場看，不要假設。某個開關只能整個網域一起時：關掉它，另用一條只比對 `http.host eq "app.caimander.com"` 的自訂規則擋 app 的 AI 爬蟲。
 - **`www.caimander.com`：** 一筆經 Cloudflare 代理的 DNS 紀錄，加一條轉址到 `https://caimander.com`（保留路徑）的規則。不放進 Tunnel，也不設萬用紀錄。
