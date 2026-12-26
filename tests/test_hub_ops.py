@@ -998,6 +998,14 @@ class DeployFilesTest(unittest.TestCase):
             if "/var/www" in text:
                 self.assertEqual("hub-site.service", name)                                   # nothing else can write the site
 
+    def test_every_program_starts_from_the_root_owned_copy(self):
+        for name, text in units().items():
+            if name.endswith(".service") and re.search(r"ExecStart=.*(python3 -m hub_service|gunicorn)", text):
+                self.assertRegex(text, r"(?m)^WorkingDirectory=/opt/hub$", name)
+        for name in ("hub-record-check.service", "hub-restore-check.service"):
+            self.assertRegex(read("restore", name), r"(?m)^WorkingDirectory=/opt/hub$", name)
+        self.assertIn("HUB_SITE_UNIT=1", units()["hub-site.service"])
+
     def test_the_site_updater_is_its_own_user_and_sees_nothing_of_the_app(self):
         unit, timer = units()["hub-site.service"], units()["hub-site.timer"]
         self.assertRegex(unit, r"(?m)^User=hub-site$")

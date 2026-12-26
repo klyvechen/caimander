@@ -10,6 +10,8 @@ User=hub-ship
 Group=hub-ship
 EnvironmentFile=/etc/hub/ship.env
 StateDirectory=hub-ship
+# the program: a copy of the repository that root owns (deploy/hub/README.md)
+WorkingDirectory=/opt/hub
 ExecStart=/usr/bin/python3 -m hub_service.ops ship /var/lib/hub-appender/record.log --state /var/lib/hub-ship/state.json --put-cmd ${HUB_SHIP_PUT} --notify-cmd ${HUB_NOTIFY} --heartbeat-cmd ${HUB_SHIP_HEARTBEAT}
 ProtectSystem=strict
 ReadOnlyPaths=/var/lib/hub-appender

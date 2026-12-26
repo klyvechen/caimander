@@ -21,6 +21,12 @@ by itself and nothing is public until the launch checklist is complete (plan rul
 | `hub-site.service` + `.timer` | every ten minutes: the newest commit of main that passed CI is built into a new folder and switched in by one rename, from its own user (`hub-site`); `sudo -u hub-site /usr/local/bin/hub-site rollback` goes back; `hub-site` (the starter) and `hub-site-notify` + `.service` (the message, another user) belong to it (plan section 10) |
 | `cloudflared.yml` | the Tunnel of this hub alone: the public names only (the app's is commented out until it opens) |
 
+**Where the program lives.** `/opt/hub` is a copy of this repository that root owns (`sudo git clone https://github.com/klyvechen/caimander /opt/hub`),
+on the VM and on the restore machine; every unit starts there (`WorkingDirectory=/opt/hub`), and a command typed by hand is run from there
+(`cd /opt/hub && sudo -u <user> python3 -m hub_service.ops ...`). To update: `sudo git -C /opt/hub pull --ff-only`, then restart the services in the
+order of the runbook (section 1); the static site's updater and the timers take the new code at their next run. No service user can write it.
+**Not tested** on a host.
+
 The monthly restore trial is in `../restore/`: it belongs on a separate machine that holds the read credential, not on the hub's VM.
 Nothing in these files was loaded by a program in the repository's tests: the checks that need Linux, systemd, nginx, nftables or the
 tailnet are listed in `docs/runbook/launch-checklist.md` under "To check on the host".

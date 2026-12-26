@@ -12,6 +12,8 @@ UMask=0007
 # the socket comes from hub-web.socket (mode 0660, group hub-proxy, which holds the proxy's user and nobody else): gunicorn takes it as fd 3.
 # --umask is the second line of defence for any socket gunicorn makes itself. The settings are read when a worker starts: a wrong one
 # fails the unit at once (hub_service/wsgi.py).
+# the program: a copy of the repository that root owns (deploy/hub/README.md)
+WorkingDirectory=/opt/hub
 ExecStart=/usr/bin/gunicorn --bind fd://3 --umask 007 --workers 2 --threads 4 --timeout 30 --graceful-timeout 20 hub_service.wsgi:application
 ProtectSystem=strict
 ReadWritePaths=/var/lib/hub

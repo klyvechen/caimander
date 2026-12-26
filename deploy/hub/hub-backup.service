@@ -9,6 +9,8 @@ EnvironmentFile=/etc/hub/backup.env
 # `${NAME}` hands the setting to the tool as ONE argument, dashes and spaces included; the tool splits it like a shell. It refuses to run
 # without an encryption command. The heartbeat is run by the tool only after both files were delivered, so a silent failure is a missing
 # ping on the far side. /var/lib/hub is writable because SQLite's read-only connection to a database in WAL mode still touches its -shm file.
+# the program: a copy of the repository that root owns (deploy/hub/README.md)
+WorkingDirectory=/opt/hub
 ExecStart=/usr/bin/python3 -m hub_service.ops backup /var/lib/hub/hub.db --put-cmd ${HUB_BACKUP_PUT} --encrypt-cmd ${HUB_BACKUP_ENCRYPT} --heartbeat-cmd ${HUB_HEARTBEAT}
 ProtectSystem=strict
 ReadWritePaths=/var/lib/hub
