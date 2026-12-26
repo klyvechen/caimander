@@ -349,7 +349,7 @@ class CalculationTest(Case):
             self.assertEqual(2, page.count(said), rel)
             self.assertNotIn(never, page, rel)
             self.assertNotRegex(page, r"\bn ?[=＝] ?\d", rel)
-            for word in ('class="run', 'id="corrections"', "#corrections", "Hidden tests", "0 agents", "0 個 agent"):
+            for word in ('class="run', 'id="corrections"', "#corrections", "Hidden tests", "0 agents", "0 個 agent", ">Agents</th>", "agent 數"):
                 self.assertNotIn(word, page, (rel, word))
         listed = self.page(out, "articles/index.html")
         self.assertIn('<span class="tag-sample">Calculation</span>', listed)

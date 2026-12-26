@@ -377,11 +377,14 @@ def build_page(d, L, templates, repo, base):
         ctag = f' <span class="tag-concurrent">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
         figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
                     f'{legend(d, L, only, calc)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, d["sample"], pilot, caveat, calc)}</figure>')
-    grows = "".join(f'<tr><th scope="row"><span class="sw sw-{g["key"]}" aria-hidden="true"></span>{g["key"]}</th><td>{g["agents"]}</td>'
+    agents = (lambda g: "") if calc else (lambda g: f'<td>{g["agents"]}</td>')          # nobody ran in a calculation
+    grows = "".join(f'<tr><th scope="row"><span class="sw sw-{g["key"]}" aria-hidden="true"></span>{g["key"]}</th>{agents(g)}'
                     f'<td>{e(txt(g["model"], L))}</td><td>{e(txt(g["roles"], L))}</td><td><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></td></tr>'
                     for g in d["groups"])
     hdr = ("<tr><th scope=\"col\">Setup</th><th scope=\"col\">Agents</th><th scope=\"col\">Model</th><th scope=\"col\">Roles</th><th scope=\"col\">Code</th></tr>" if L == "en"
            else "<tr><th scope=\"col\">組別</th><th scope=\"col\">agent 數</th><th scope=\"col\">模型</th><th scope=\"col\">角色</th><th scope=\"col\">程式碼</th></tr>")
+    if calc:
+        hdr = hdr.replace('<th scope="col">Agents</th>', "").replace('<th scope="col">agent 數</th>', "")
     links = (f'<li><a href="{e(d["data_url"])}">{e(t["data_link"])}</a></li>' +
              (f'<li><a href="{e(d["pilot_summary_url"])}">{e(t["pilot_summary_link"])}</a></li>' if d.get("pilot_summary_url") else "") +
              "".join(f'<li><a href="{e(g["code_url"])}">{e(t["code_link"])} {g["key"]}</a></li>' for g in d["groups"]))
