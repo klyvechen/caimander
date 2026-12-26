@@ -138,4 +138,4 @@ written in this repository by the developer**; the lines above that depend on th
 - **E4 for this stage:** GitHub's private vulnerability reporting turned on, plus `SECURITY.md`; a mailbox is not needed yet.
 - **Not required yet:** A4, B3, B4, C, D, E3, E8, G.
 - **Drills:** only the static-site part of DR6.
-
+- **On the day the site opens:** set `published` and `updated` of `articles/decision-placement/article.json` to that day (they hold 2026-12-26 until then).

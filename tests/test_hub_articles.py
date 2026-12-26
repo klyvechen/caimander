@@ -1,5 +1,6 @@
 """Hub articles: articles/<id>/article.json to pages, list pages, sitemap and JSON-LD; fields are escaped or refused."""
 import copy
+import importlib.util
 import json
 import os
 import re
@@ -48,7 +49,7 @@ class Case(unittest.TestCase):
 class BuildTest(Case):
     def test_the_real_article_builds_in_both_languages_with_a_list_and_a_sitemap(self):
         arts = articles.load(os.path.join(ROOT, "articles"))
-        self.assertEqual(["roommeter"], [a["id"] for a in arts])
+        self.assertEqual(["decision-placement", "roommeter"], [a["id"] for a in arts])
         out = os.path.join(self.tmp, "site")
         site.build([], out, TEMPLATES, REPO, BASE, arts)
         for rel in ("articles/index.html", "articles/roommeter/index.html", "zh/articles/index.html",
@@ -329,6 +330,86 @@ class RefusedTest(Case):
         self.write(sample())
         with self.assertRaises(site.BuildError):
             site.build([], os.path.join(self.tmp, "o"), tpl, REPO, BASE, articles.load(os.path.join(self.tmp, "articles")))
+
+
+
+class CalculationTest(Case):
+    def real(self):
+        with open(os.path.join(ROOT, "articles", "decision-placement", "article.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_a_calculation_says_so_and_shows_no_runs(self):
+        out = self.build(self.real())
+        for rel, said, never in (("articles/decision-placement/index.html", "A calculation, not an experiment.", "Small sample"),
+                                 ("zh/articles/decision-placement/index.html", "這是試算，不是實驗：", "樣本很小")):
+            page = self.page(out, rel)
+            self.assertEqual(2, page.count(said), rel)
+            for title in (("Placements compared", "Results by case", "What the numbers say") if rel.startswith("articles") else ("比較的放法", "各情況的結果", "數字說什麼")):
+                self.assertIn(">%s</h2>" % title, page, (rel, title))
+            for former in ("Setups<", "Results by stage", "What we saw", "參加的組合", "各階段結果", "我們看到的"):
+                self.assertNotIn(former, page, (rel, former))
+            self.assertNotIn(never, page, rel)
+            self.assertNotRegex(page, r"\bn ?[=＝] ?\d", rel)
+            for word in ('class="run', 'id="corrections"', "#corrections", "Hidden tests", "0 agents", "0 個 agent", ">Agents</th>", "agent 數"):
+                self.assertNotIn(word, page, (rel, word))
+        listed = self.page(out, "articles/index.html")
+        self.assertIn('<span class="tag-sample">Calculation</span>', listed)
+        self.assertIn('<span class="tag-sample">試算</span>', self.page(out, "zh/articles/index.html"))
+        self.assertIn("calculation, not an experiment", self.page(out, "articles/decision-placement/index.md"))
+        for rel in ("articles/decision-placement/index.html", "zh/articles/decision-placement/index.html",
+                    "articles/decision-placement/index.md", "zh/articles/decision-placement/index.md"):
+            page = self.page(out, rel)
+            for word in ("every run", "每一次的結果", "this experiment", "這個實驗", "Stage", "階段", "Setup", "組別", ">Model<", ">模型<",
+                         ">Roles<", ">角色<", "Code of setup", "程式碼：組"):
+                self.assertNotIn(word, page, (rel, word))
+        for rel, mark in (("articles/decision-placement/index.html", "Calculation. "), ("zh/articles/decision-placement/index.html", "試算。")):
+            page = self.page(out, rel)
+            self.assertIn('<meta name="description" content="%s' % mark, page)
+            self.assertIn('"description": "%s' % mark, page)
+            self.assertNotIn('"headline": "%s' % mark, page)                  # the title says it already
+        self.assertIn("): Calculation. Token arithmetic", self.page(out, "llms.txt"))
+
+    def test_a_calculation_with_placeholder_numbers_still_says_so_in_its_headline(self):
+        out = self.build(dict(self.real(), sample=True))
+        for rel, start in (("articles/decision-placement/index.html", "Placeholder numbers. A calculation"),
+                           ("zh/articles/decision-placement/index.html", "示意數字. 試算：")):
+            self.assertIn('"headline": "%s' % start, self.page(out, rel))
+
+    def test_an_article_without_a_kind_is_still_an_experiment_and_a_wrong_kind_is_refused(self):
+        page = self.page(self.build(sample()), "articles/%s/index.html" % sample()["id"])
+        self.assertIn("Small sample", page)
+        self.assertIn('class="run', page)
+        for change in ({"kind": "guess"}, {"kind": "calculation", "pilot_runs": 1}):
+            with self.assertRaises(site.BuildError):
+                self.build(dict(self.real(), **change))
+
+    def test_every_number_of_the_calculation_is_what_the_script_gives(self):
+        spec = importlib.util.spec_from_file_location("simulate", os.path.join(ROOT, "docs", "experiments", "decision-placement", "simulate.py"))
+        simulate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(simulate)
+        data, placements = self.real(), {"A": "inline", "B": "separate", "C": "pointer"}
+        metrics = {m["key"]: m["runs"] for m in data["metrics"]}
+        for group, placement in placements.items():
+            for stage, decisions in enumerate((3, 10)):
+                context, sent = simulate.percent(placement, decisions)
+                self.assertEqual(([context], [sent]), (metrics["context"][group][stage], metrics["sent"][group][stage]), (group, decisions))
+        known = {v for n in (3, 10) for p in ("inline", "separate", "pointer", "injected") for v in simulate.percent(p, n)}
+        known |= {simulate.percent("separate", 10, look=1)[0], simulate.percent("pointer", 10, follow=1)[0]}
+        known |= {simulate.LOOK * 100, simulate.FOLLOW * 100}
+        known |= {round(v) for v in known}                                   # the summary rounds 83.3 and 9.2
+        texts = [t for field in ("summary",) for t in data[field].values()]
+        texts += [x for field in ("findings", "limits") for lines in data[field].values() for x in lines]
+        texts += [m["note"][key] for m in data["metrics"] for key in ("en", "zh")]
+        for text in texts:
+            for number in re.findall(r"(\d+(?:\.\d+)?)%", text):
+                self.assertIn(float(number), known, (number, text))
+        for text in data["summary"].values():                                # all three placements, not only the two dearer ones
+            for placement in placements.values():
+                self.assertIn("%d%%" % round(simulate.percent(placement, 10)[0]), text)
+        for placement_text in (self.real()["findings"]["en"], self.real()["findings"]["zh"]):
+            joined = " ".join(placement_text)
+            for n in (3, 10):
+                self.assertIn("+%s%%" % simulate.percent("injected", n)[1], joined)
 
 
 if __name__ == "__main__":

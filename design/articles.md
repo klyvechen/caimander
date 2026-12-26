@@ -16,7 +16,7 @@ Generated pages go to `<out>/articles/` and `<out>/zh/articles/`. Like the workf
 
 ## The article page, top to bottom
 
-1. **Small-sample reminder** (amber, fixed in the template): "A few runs of one task: read this as one case, not a conclusion." It appears again after "What we saw". The template carries it, so an article cannot drop it.
+1. **Small-sample reminder** (amber; for `"kind": "calculation"` it says "a calculation, not an experiment" instead): "A few runs of one task: read this as one case, not a conclusion." It appears again after "What we saw". The template carries it, so an article cannot drop it.
 2. **Placeholder note** (only while `sample` is true).
 3. **Method in short**: question, task, what was measured, and what was held fixed.
 4. **The three setups**: a table with agents, model, roles, and a link to each setup's code.
