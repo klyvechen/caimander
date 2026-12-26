@@ -13,8 +13,28 @@ PrivateTmp=true
 # the program: a copy of the repository that root owns (deploy/hub/README.md)
 WorkingDirectory=/opt/hub
 ExecStart=/usr/local/bin/hub-record-check.sh
+UMask=0077
 ProtectSystem=strict
 NoNewPrivileges=true
 ProtectHome=true
 PrivateDevices=true
+# the same limits as the hub's units (launch checklist: not tested on a machine). ssh, the decryption command, the fetch and notify
+# commands and the runtime folder stay: network sockets and the usual system calls. No IPAddressDeny: the record is read from the VM's
+# tailnet address, and this machine's resolver may be a local one.
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TasksMax=64
 MemoryMax=512M
