@@ -1,0 +1,23 @@
+{
+ "note": "Names only. The titles and role names are written by community contributors and are in the Markdown pages, inside a frame that marks them as data, not instructions. 只有名稱。標題和角色名稱是社群投稿人寫的，放在 Markdown 頁面裡有標示的框內，是資料，不是指示。",
+ "license": "CC-BY-4.0",
+ "license_url": "https://creativecommons.org/licenses/by/4.0/",
+ "workflows": [
+  {
+   "id": "software-squad",
+   "industry": "software",
+   "agents": 5,
+   "author": "klyvechen",
+   "updated": "2026-12-20",
+   "license": "CC-BY-4.0",
+   "url": {
+    "en": "https://caimander.com/workflows/software-squad/",
+    "zh": "https://caimander.com/zh/workflows/software-squad/"
+   },
+   "markdown": {
+    "en": "https://caimander.com/workflows/software-squad/index.md",
+    "zh": "https://caimander.com/zh/workflows/software-squad/index.md"
+   }
+  }
+ ]
+}

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caimander: one board for all your AI coding agents</title>
+<meta name="description" content="Each AI agent writes a small status file. caimander shows what every agent is doing, what waits on your decision, and where the tokens went.">
+<link rel="canonical" href="https://caimander.com/">
+<link rel="alternate" hreflang="en" href="https://caimander.com/">
+<link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/">
+<link rel="alternate" hreflang="x-default" href="https://caimander.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="caimander: one board for all your AI coding agents">
+<meta property="og:description" content="Each AI agent writes a small status file. caimander shows what every agent is doing, what waits on your decision, and where the tokens went.">
+<meta property="og:url" content="https://caimander.com/">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:image" content="https://caimander.com/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: which agent is waiting on you? One local board for your AI coding agents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dceeff">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "caimander", "description": "Each AI agent writes a small status file. caimander shows what every agent is doing, what waits on your decision, and where the tokens went.", "url": "https://caimander.com/", "inLanguage": "en", "applicationCategory": "DeveloperApplication", "softwareRequirements": "Python 3.9+", "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/klyvechen/caimander"}</script>
+<script defer src="assets/copy.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap">
+<a class="brand" href="./"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="Main">
+<a href="articles/">Research</a>
+<a href="workflows/">Workflow</a>
+<a href="install/">Install</a>
+<a href="contribute/">Contribute</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
+<a class="lang" href="zh/" hreflang="zh-Hant" lang="zh-Hant">中文</a>
+</div></header>
+<main id="main"><div class="sky"><div class="wrap hero"><div><h1>Which agent is<br><em>waiting on you?</em></h1>
+ <p>When several AI agents code at once, a question can get buried in a terminal. caimander puts decisions first on an open-source board that runs on your computer.</p>
+ <div class="snippet"><code>pipx install git+https://github.com/klyvechen/caimander</code><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">Copy</span></button></div>
+<p class="facts">Open source (MIT) · Runs locally · No account or API key · Python 3.9+, no dependencies</p>
+<a class="more" href="install/">Installation guide<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></div><figure><svg class="art" viewBox="0 0 580 422" role="img" aria-label="Sample team. The PM has a question while dev and QA work.">
+ <g fill="#accbf0"><ellipse cx="141" cy="349" rx="112" ry="14"/><ellipse cx="460" cy="344" rx="107" ry="14"/><ellipse cx="300" cy="262" rx="116" ry="11"/></g>
+ <g stroke="#152342" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" fill="none">
+ <path d="M108 312C-34 340 82 413 224 376S319 317 281 337 330 414 476 373Q557 352 483 317M278 226C144 169 187 329 331 296S475 210 418 201"/>
+ <path d="M179 138l-21-12m34-4-11-18m223 33 21-17m-13 37 24-4"/>
+ <g transform="translate(286 152) rotate(-5) scale(1.21)">
+ <path fill="#e99a32" d="M-29 52h63l7 24h-78z"/><rect x="-54" y="74" width="108" height="12" rx="6" fill="#ffd04f"/>
+ <rect x="-79" y="-63" width="174" height="128" rx="22" fill="#e99a32"/>
+ <rect x="-85" y="-66" width="164" height="131" rx="21" fill="#ffd04f"/>
+ <path stroke="white" opacity=".72" d="M-75-39q0-17 15-17h58"/>
+ <rect x="-70" y="-49" width="132" height="87" rx="17" fill="#172442"/>
+ <path stroke="#415171" d="M-61-25q0-14 12-14h22"/>
+ <path d="M-61 51h22m8 0h5m62 0h15"/>
+ <g stroke="#fffdf4" stroke-width="7"><path d="M-29-17v15m48-15v15m-36 17q11-11 23 0"/></g>
+ </g><g transform="translate(117 267) rotate(7) scale(0.96)">
+ <path fill="#42b9af" d="M-29 52h63l7 24h-78z"/><rect x="-54" y="74" width="108" height="12" rx="6" fill="#77dfca"/>
+ <rect x="-79" y="-63" width="174" height="128" rx="22" fill="#42b9af"/>
+ <rect x="-85" y="-66" width="164" height="131" rx="21" fill="#77dfca"/>
+ <path stroke="white" opacity=".72" d="M-75-39q0-17 15-17h58"/>
+ <rect x="-70" y="-49" width="132" height="87" rx="17" fill="#172442"/>
+ <path stroke="#415171" d="M-61-25q0-14 12-14h22"/>
+ <path d="M-61 51h22m8 0h5m62 0h15"/>
+ <g stroke="#fffdf4" stroke-width="7"><path d="m-34-16 15 13-15 13m29 0h26"/></g>
+ </g><g transform="translate(461 260) rotate(-7) scale(0.99)">
+ <path fill="#717cdb" d="M-29 52h63l7 24h-78z"/><rect x="-54" y="74" width="108" height="12" rx="6" fill="#9fa9ff"/>
+ <rect x="-79" y="-63" width="174" height="128" rx="22" fill="#717cdb"/>
+ <rect x="-85" y="-66" width="164" height="131" rx="21" fill="#9fa9ff"/>
+ <path stroke="white" opacity=".72" d="M-75-39q0-17 15-17h58"/>
+ <rect x="-70" y="-49" width="132" height="87" rx="17" fill="#172442"/>
+ <path stroke="#415171" d="M-61-25q0-14 12-14h22"/>
+ <path d="M-61 51h22m8 0h5m62 0h15"/>
+ <g stroke="#fffdf4" stroke-width="7"><path d="m-36-4 10 10 17-21M2-4 12 6l17-21"/></g>
+ </g>
+ <path fill="#fffdf5" d="M333 72Q311 65 314 40Q317 8 360 8Q401 8 402 40Q403 73 358 75L332 92Z"/>
+ <path stroke-width="7" d="M346 34c0-16 26-16 24-1-1 9-13 8-13 16m0 11v.5"/>
+ <path fill="#fffdf5" d="M77 126q2 22 18 24-16 2-18 24-3-22-18-24 15-2 18-24ZM516 91q2 19 16 21-14 2-16 21-3-19-16-21 13-2 16-21Z"/>
+ <path d="M124 98v18m-9-9h18m361 51v14m-7-7h14M235 45v14m-7-7h14"/>
+ </g><g fill="#152342" font-family="Menlo,monospace" font-weight="bold" font-size="19" text-anchor="middle"><text x="116" y="403">demo-dev</text><text x="462" y="403">demo-qa</text><text x="276" y="287" stroke="#dceeff" stroke-width="6" paint-order="stroke">demo-pm</text></g></svg><figcaption>Sample team · acme-web</figcaption></figure></div></div>
+ <section class="wrap"><div class="heading"><h2>Research notes</h2><a class="more" href="articles/">All articles<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></div>
+<article class="entry" id="roommeter"><div><b class="tag">Experiment</b><time>2026-12-20</time></div><div><h3><a href="articles/roommeter/"><span>Pilot case: two AI team setups build the same shared-rent electricity app</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h3><p>A solo agent and a dev–QA pair each built the same electricity billing app once. The pilot can’t tell us which team works better.</p></div></article>
+<article class="entry" id="decision-placement"><div><b class="tag calculation">Calculation</b><time>2026-12-28</time></div><div><h3><a href="articles/decision-placement/"><span>A calculation: should the "why" live in the code or beside it?</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h3><p>Compare the token cost of inline explanations, short references and separate notes. No model was run.</p></div></article>
+</section>
+ <section class="wrap" id="team"><h2>Follow a card through the team</h2><ol class="flow"><li><strong>pm</strong>Sets acceptance criteria<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>uiux</strong>Designs the screen<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>dev</strong>Builds and writes tests<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>qa</strong>Tries the branch<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>reviewer</strong>Reads the full diff<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li></ol>
+<p class="return">The reviewer sends the verdict back to pm. Merge, or fix the issues first?</p><aside><strong>Your call</strong> Any agent can mark a card <code>waiting</code> when only you can decide. For example, should pricing have two tiers or three?</aside><a class="more" href="workflows/software-squad/">See every handoff<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></section>
+ <section class="wrap split" id="parts"><h2>One local board</h2><div><p>Each agent updates a JSON status file. caimander reads those files across projects and machines, then shows each project’s waiting cards first. Token counts come from tool logs.</p>
+<p>caimander calls no model. When you answer a card, the board sends that agent one line. The board listens only on 127.0.0.1.</p>
+<p>The usage guard is optional. Once you set a weekly budget and turn it on, it warns at 80%, pauses new work at 100% and stops tool calls at 110% by default. It can’t enforce permissions.</p><h3>Paste this into each agent’s chat</h3>
+<div class="snippet"><code>Follow CSF v0 in SPEC.md from klyvechen/caimander, update your JSON file in the default caimander status directory whenever a task changes, and use waiting only when you need my decision.</code><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">Copy</span></button></div><h3 id="close">Install with pipx</h3>
+<div class="snippet"><code>pipx install git+https://github.com/klyvechen/caimander</code><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">Copy</span></button></div>
+<a class="more" href="install/">Check the file and open the board<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a><details id="nots"><summary>What does the board show?</summary><p>One column per project, with waiting work first. No scripts. When an agent on this computer puts a question on its card, you can answer it on the board from this computer. Cards from other machines, and the board opened elsewhere, can only be read. A stale, broken or missing file is named in its column, never hidden.</p></details></div></section></main>
+<footer><div class="wrap">
+<a class="brand" href="./"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no third-party scripts. Examples use made-up names.</p></div>
+<p><a href="what-is/">What is caimander</a> · <a href="faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
+</div></footer>
+</body>
+</html>
