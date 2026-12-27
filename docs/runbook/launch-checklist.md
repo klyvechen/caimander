@@ -174,7 +174,7 @@ from one SHA of `main`. No API token exists. The app is not part of this. The ow
 | Q3 | An unknown address answers 404. | Q1. |
 | Q4 | pages.dev says `noindex`. | `X-Robots-Tag: noindex` in what Q1 printed. |
 
-**After every publication:** Q1 against the public address. If it differs or the front page is not 200, publish the previous source SHA again
+**After every publication:** wait until Cloudflare shows that deployment (its commit) as finished, then Q1 against the public address; compared too early, the old files look like a difference. If it differs or the front page is not 200, publish the previous source SHA again
 (`--push --rollback`, the command is printed by the script) and report it.
 
 **R. After the domain is added** (only after Q1 to Q4 passed)

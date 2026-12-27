@@ -66,6 +66,16 @@ class Release(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             return site_release.release(self.repo, sha, push, rollback=rollback), out.getvalue()
 
+    def setUp(self):
+        words = mock.patch.object(site_release.precheck, "load_words", return_value=["a-private-word-of-the-test"])
+        words.start()
+        self.addCleanup(words.stop)
+
+    def test_no_push_without_the_list_of_private_words(self):
+        with mock.patch.object(site_release.precheck, "load_words", return_value=[]):
+            with self.assertRaisesRegex(SystemExit, "private words"):
+                self.release(self.first, True)
+
     def live(self, *args):
         return git(self.origin, *args)
 
@@ -159,7 +169,7 @@ class Refused(unittest.TestCase):
     def test_what_stops_the_packing(self):
         self.assertEqual("", self.found({}))
         self.assertIn("no 404.html", self.found({}, drop=("404.html",)))
-        for name in ("templates/a.html", ".nojekyll", "zh/.nojekyll", ".github/w.yml", "README.md", "functions/a.js", "_worker.js"):
+        for name in ("templates/a.html", ".nojekyll", "zh/.nojekyll", ".github/w.yml", "README.md", "functions/a.js", "_worker.js", "_routes.json", "_redirects"):
             self.assertIn("must not be uploaded", self.found({name: "x"}), name)
         self.assertIn("1001 files", self.found({"f/%d" % i: "" for i in range(999)}))
         home = "/" + "Users/demo-user/notes"                     # in two pieces: this file is scanned too

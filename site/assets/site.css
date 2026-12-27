@@ -26,6 +26,7 @@ h2 {font-size:clamp(32px,3.4vw,50px)}
 h3,.items h2 {font-size:clamp(23px,2.1vw,32px);line-height:1.24;letter-spacing:-.025em}
 html:lang(zh) :is(h1,h2,h3) {line-height:1.3;letter-spacing:0;word-break:auto-phrase}
 .phrase {white-space:nowrap}
+:is(h2,h3) > span,:is(h2,h3) > a > span {min-width:0}
 code,.cmd,.flow strong {font-family:var(--mono)}
 code {font-size:.9em}
 svg {flex-shrink:0}

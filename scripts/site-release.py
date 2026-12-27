@@ -25,7 +25,8 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import precheck  # noqa: E402  (the private-string rules of the pre-push check)
 
 MAX_FILES, MAX_FILE = 1000, 25 * 1024 * 1024        # within Cloudflare Pages' limits (25 MiB a file)
-FORBIDDEN = {"templates", ".nojekyll", ".github", "README.md", "functions", "_worker.js"}   # the last two would run code on Pages
+FORBIDDEN = {"templates", ".nojekyll", ".github", "README.md", "functions", "_worker.js", "_routes.json", "_redirects"}
+# functions and _worker.js would run code on Pages, _routes.json steers it, _redirects can send visitors elsewhere
 
 
 def problems(site, words=()):
@@ -100,6 +101,8 @@ def release(repo, sha, push=False, agent=None, rollback=False):
 
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise SystemExit("give the full 40-character commit SHA")
+    if push and not precheck.load_words():
+        raise SystemExit("no list of private words on this machine: nothing was published")
     check_main()
     old = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/remotes/origin/site-live"], cwd=repo,
                          capture_output=True, text=True).stdout.strip()

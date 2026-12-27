@@ -1,5 +1,5 @@
 # For Cloudflare Pages: scripts/site-release.py puts this file at the root of the branch site-live.
-# The same headers as the static server of deploy/hub/nginx-hub.conf; tests/test_site_pack.py merges the rules and compares.
+# The same headers as the static server of deploy/hub/nginx-hub.conf; tests/test_site_release.py merges the rules and compares.
 # Written from Cloudflare's documentation and NOT tried on a real Pages project: compare after publishing (scripts/compare_site.py).
 # Rules that match one address add up, and one header from two rules is joined with a comma: "!" first takes the earlier one away.
 /*

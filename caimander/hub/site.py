@@ -53,8 +53,9 @@ def _esc(value):
 
 
 def _heading_html(title):
-    # Keep short Chinese phrases together even without CSS auto-phrase support.
-    return re.sub(r"軟體開發小隊|開發|審查員|為什麼這樣寫|該放在|程式碼裡|還是分開放|試跑案例|兩個|隊形|做同一個|分租電費系統",
+    # Keep short Chinese phrases together even without CSS auto-phrase support. One span around it all: some headings are flex
+    # boxes, where each phrase would become a column of its own.
+    return "<span>%s</span>" % re.sub(r"軟體開發小隊|開發|審查員|為什麼這樣寫|該放在|程式碼裡|還是分開放|試跑案例|兩個|隊形|做同一個|分租電費系統",
                   r'<span class="phrase">\g<0></span>', _esc(title))
 
 

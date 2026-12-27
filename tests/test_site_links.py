@@ -42,6 +42,32 @@ class SiteLinksTest(unittest.TestCase):
         self.assertEqual(set(), missing)
 
 
+class HeadingBoxTest(unittest.TestCase):
+    """Headings of lists and the FAQ are flex boxes: a bare text or a second span beside the title becomes a column and overlaps."""
+    def test_a_heading_with_phrases_has_one_box_for_its_title(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        out = os.path.join(tmp, "site")
+        shutil.copytree(os.path.join(ROOT, "site"), out)
+        site.build([demo()], out, TEMPLATES, REPO, BASE, articles.load(os.path.join(ROOT, "articles")), faq())
+        phrase = r'<span class="phrase">[^<]*</span>'
+        box, seen = re.compile(r"<span>(?:[^<]|%s)*</span>(?:<svg.*?</svg>)?" % phrase, re.S), 0
+        for folder, _, files in os.walk(out):
+            if os.path.relpath(folder, out).split(os.sep)[0] == "templates":
+                continue
+            for name in files:
+                if not name.endswith(".html"):
+                    continue
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    text = f.read()
+                for inner in re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", text, re.S):
+                    link = re.fullmatch(r"<a [^>]*>(.*)</a>", inner, re.S)
+                    if "phrase" in inner or (link and "<svg" in inner):
+                        seen += 1
+                        self.assertIsNotNone(box.fullmatch(link.group(1) if link else inner), (name, inner[:200]))
+        self.assertGreater(seen, 15)
+
+
 class BoardIsNotReadOnlyTest(unittest.TestCase):
     """The board has one form (SPEC 13.1): no text for readers may call it read-only again."""
     WRONG = re.compile(r"read-only (kanban )?board|board is read-only|no forms|sends no prompts|唯讀的?看板|看板是唯讀|沒有表單|不送出提示詞", re.I)

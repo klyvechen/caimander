@@ -19,6 +19,7 @@
 ## 開始前
 
 - pm 回覆「可以接了」（代表 `site-live` 分支已經推上去）。沒有這個分支就不要做。
+- 你做第 1–8 步的時候，pm 會讓全隊暫停推任何分支：第 8 步改好之前，別的分支可能也會產生公開的預覽網址。
 - Cloudflare 與 GitHub 帳號都開了兩步驟驗證。
 - 之後每一段做完，順手用手機打開網址看一下首頁、安裝頁和一篇文章（手機的 Safari 我們沒有自動測過）。
 - 用手機瀏覽器開 Cloudflare 後台；畫面太窄就切「電腦版網站」。
@@ -29,7 +30,7 @@
 
 | # | 做什麼 | 看到什麼才算好 |
 |---|---|---|
-| 1 | 左側 **Workers & Pages** → **Create application** → 頁面**最下面**的 **Get started**（或 **Continue to Pages**）連結。Cloudflare 會推薦另一種「Workers」的做法，**不要用那個**。 | 出現 **Import an existing Git repository**。 |
+| 1 | 左側（手機上看不到左欄就點左上選單，或切電腦版；未查證）**Workers & Pages** → **Create application** → 頁面**最下面**的 **Get started**（或 **Continue to Pages**）連結。Cloudflare 會推薦另一種「Workers」的做法，**不要用那個**。 | 出現 **Import an existing Git repository**。 |
 | 2 | 按 **Import an existing Git repository** → **GitHub**。 | 跳到 GitHub 的安裝畫面。 |
 | 3 | 在 GitHub 選 **Only select repositories**，只勾 `caimander`。**按安裝之前先把權限那一頁截圖。** | 只有一個 repo 被選。 |
 | — | **停的條件：** 不能只選一個 repo；或要求的權限超出「讀程式碼與基本資料、寫入部署／檢查結果／PR 留言」（這份清單未查證，Cloudflare 文件沒有列出權限）。特別是出現組織管理、成員、密鑰、Actions 設定時。停下來，截圖給 pm。 | |
@@ -51,9 +52,9 @@
 | 3 | 網域的 **Security** → **Settings** → **Email Address Obfuscation** 關。 | 開關是 Off。 |
 | 4 | 網域的 **Speed** → **Settings** → **Content Optimization** → **Rocket Loader** 關。 | 開關是 Off。 |
 | 5 | 帳號的 **Web Analytics**：清單裡有 `caimander.com` 就按 **Manage Site** → **Disable**。Pages 專案的 **Metrics** 裡的 Web Analytics **不要按 Enable**（怎麼關掉已開的，未查證）。 | 沒有任何一處是啟用。 |
-| 6 | 回 pm「綁好了」。 | pm 跑完 R1–R4。 |
+| 6 | 回 pm「綁好了」。 | pm 跑完 R1–R3，再請你用手機看 R4 的四頁：中文首頁、英文首頁、安裝頁、一篇文章。 |
 
-**出問題要收回：** 先到網域的 **DNS** 刪掉指向 pages.dev 的那筆 CNAME，再到專案的 **Custom domains** 移除網域。順序不能反。pages.dev 網址仍然公開；要整個撤下，請 pm 處理。
+**出問題要收回：** 先到網域的 **DNS** 刪掉指向 pages.dev 的那筆 CNAME，再到專案的 **Custom domains** 移除網域。順序不能反。pages.dev 網址仍然公開；要整個撤下只有你能做（pm 沒有 Cloudflare 權限）：上面兩步做完後，到專案的 **Settings** 最下面刪除專案（按鈕名稱未查證）。只是想換回上一版內容，找 pm。
 
 ## 限制（請知道）
 
