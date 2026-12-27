@@ -21,23 +21,25 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="caimander: see what every AI agent is doing, and what is waiting on you.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0e3a40">
+<meta name="theme-color" content="#dceeff">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "What is caimander?", "description": "caimander is an open-source, read-only board that shows what each AI coding agent across your projects and machines is doing, which tasks are waiting for your decision, and how many tokens each task used.", "inLanguage": "en", "dateModified": "2026-12-19", "url": "https://caimander.com/what-is/", "about": {"@type": "SoftwareApplication", "name": "caimander", "softwareVersion": "0.1.0", "applicationCategory": "DeveloperApplication", "license": "https://opensource.org/licenses/MIT", "codeRepository": "https://github.com/klyvechen/caimander", "url": "https://caimander.com/", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}}</script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a><div class="band"><header class="wrap nav">
-<a class="mark" href="../"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="5" fill="#101415"/><rect x="6" y="6" width="4" height="14" rx="1" fill="#ff7a4d"/><rect x="12" y="10" width="4" height="10" rx="1" fill="#ffb79c"/><rect x="18" y="14" width="2.5" height="6" rx="1" fill="#566462"/></svg>caimander</a>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap">
+<a class="brand" href="../"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="Main">
+<a href="../articles/">Research</a>
+<a href="../workflows/">Workflow</a>
+<a href="../install/">Install</a>
+<a href="../contribute/">Contribute</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
 <a class="lang" href="../zh/what-is/" hreflang="zh-Hant" lang="zh-Hant">中文</a>
-<nav aria-label="Main"><ul>
-<li><a href="../install/">Install</a></li>
-<li><a href="../workflows/">Workflows</a></li>
-<li><a href="../articles/">Articles</a></li>
-<li><a href="../contribute/">Contribute</a></li>
-<li><a href="https://github.com/klyvechen/caimander">GitHub</a></li>
-</ul></nav>
-</header></div><main id="main"><div class="band"><div class="wrap phead"><h1>What is caimander?</h1></div></div>
+</div></header>
+<main id="main"><div class="sky"><div class="wrap intro"><h1>What is caimander?</h1></div></div>
 <div class="wrap doc">
 <article>
 <details class="mtoc"><summary>On this page</summary><ol>
@@ -51,14 +53,15 @@
 <dl class="facts"><div><dt>Licence</dt><dd>MIT (code); CC BY 4.0 (workflow content on this site)</dd></div><div><dt>Language</dt><dd>Python 3.9 or later, standard library only</dd></div><div><dt>Runs</dt><dd>On your own machine; listens on 127.0.0.1 only</dd></div><div><dt>Reads</dt><dd>Status files, plus token counts (numbers only) from Claude Code and Codex logs; other machines over ssh, read-only</dd></div><div><dt>Does not</dt><dd>Call an AI model, need an account or an API key, or assign work to agents</dd></div><div><dt>Version described</dt><dd>0.1.0, 2026-12-19</dd></div></dl>
 <h2 id="compare">How it differs from a view inside one agent's tool</h2>
 <p>An AI coding tool's own interface shows the session you are in. caimander starts from the other side: many agents at once. These are the differences, each from caimander's own documentation:</p>
-<div class="tbl"><table class="data cmp"><tbody><tr><th scope="row">Scope</th><td>One board for many agents, several projects and several machines (others read over ssh). <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.md#other-machines">source</a></td></tr><tr><th scope="row">Tools</th><td>Not tied to one AI tool: anything that can write the status file can report, so Claude Code, Codex and other agents appear side by side. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.md#quick-start">source</a></td></tr><tr><th scope="row">Your decisions</th><td>A task an agent cannot finish without you is marked <code>waiting</code> and shown first, across all agents. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#4-status-values">source</a></td></tr><tr><th scope="row">Tokens</th><td>Token use is matched to tasks (by branch name, the one <code>doing</code> task, or the commit) and to weekly project budgets. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#7-matching-token-usage-to-tasks">source</a></td></tr><tr><th scope="row">Control</th><td>The board is read-only: it does not start, stop or message agents. The optional guard is a separate hook you install yourself. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.md#usage-guard">source</a></td></tr></tbody></table></div>
+<div class="tbl" tabindex="0" role="region" aria-labelledby="compare"><table class="data cmp"><tbody><tr><th scope="row">Scope</th><td>One board for many agents, several projects and several machines (others read over ssh). <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.md#other-machines">source</a></td></tr><tr><th scope="row">Tools</th><td>Not tied to one AI tool: anything that can write the status file can report, so Claude Code, Codex and other agents appear side by side. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.md#quick-start">source</a></td></tr><tr><th scope="row">Your decisions</th><td>A task an agent cannot finish without you is marked <code>waiting</code> and shown first, across all agents. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#4-status-values">source</a></td></tr><tr><th scope="row">Tokens</th><td>Token use is matched to tasks (by branch name, the one <code>doing</code> task, or the commit) and to weekly project budgets. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#7-matching-token-usage-to-tasks">source</a></td></tr><tr><th scope="row">Control</th><td>The board is read-only: it does not start, stop or message agents. The optional guard is a separate hook you install yourself. <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.md#usage-guard">source</a></td></tr></tbody></table></div>
 <p>If you run one agent in one project, that tool's own view already shows you most of this; caimander is meant for when there are several.</p>
 <p class="more"><a href="../faq/">Questions people ask</a> · <a href="../install/">Install</a></p>
 </article>
 <nav class="toc" aria-label="On this page"><b>On this page</b><ol>
 <li><a href="#def">Definition</a></li><li><a href="#points">Three things</a></li><li><a href="#facts">Facts</a></li><li><a href="#compare">Differences</a></li></ol></nav>
 </div></main>
-<footer class="foot"><div class="wrap">
+<footer><div class="wrap">
+<a class="brand" href="../"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
 <div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no third-party scripts. Examples use made-up names.</p></div>
 <p><a href="../what-is/">What is caimander</a> · <a href="../faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
 </div></footer>

@@ -13,9 +13,8 @@ from ..files import read_regular
 from .site import ALT_LABEL, BuildError, _json, _read_template, MAX_TEMPLATE
 from .. import i18n
 
-# Checked with the dataviz palette validator (light surface): CVD and normal-vision separation pass.
-# Not the board's calling orange, which stays reserved for "waiting on you".
-COLOR = {"A": "#257de0", "B": "#00a19a", "C": "#6a4ce2"}
+# Keep the legend swatches in site/assets/site.css in sync. Letters and textures also identify groups.
+COLOR = {"A": "#1749bd", "B": "#00796f", "C": "#6942bd"}
 TEXTURE = {"A": None, "B": "hatch", "C": "dots"}
 
 L10N = {
@@ -23,7 +22,7 @@ L10N = {
                run="Run", setup="Setup", agents="agents", agent="agent", sample_tag="Placeholder numbers",
                chart_note="Bars are the mean of each setup's runs; dots are the single runs.",
                data_link="Raw data", code_link="Code of setup", group_label="Setup",
-               list_title="Articles", list_summary="Experiments and notes on running AI agent teams with caimander.",
+               list_title="Research notes", experiment_tag="Experiment", list_summary="Experiments and notes on running AI agent teams with caimander.",
                published="Published", updated="Updated", by="By", model="Model", roles="Roles",
                table_caption="{m}: every run", show_numbers="Show the numbers", na="Does not apply", concurrent="Run at the same time",
                pilot="pilot", pilot_only_note="Each setup has only its pilot run so far. Each ring is that run; there is no mean, and one run cannot rank the setups.",
@@ -42,7 +41,7 @@ L10N = {
                run="第", setup="組別", agents="個 agent", agent="個 agent", sample_tag="示意數字",
                chart_note="長條是每組各次的平均，圓點是每一次的結果。",
                data_link="原始資料", code_link="程式碼：組", group_label="組",
-               list_title="文章", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
+               list_title="研究筆記", experiment_tag="實驗", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
                published="發布", updated="更新", by="作者", model="模型", roles="角色",
                table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用", concurrent="同時執行",
                pilot="試跑", pilot_only_note="目前每組只有試跑。每個圓圈就是那一次的結果，沒有平均；只跑一次，不能拿來分高下。",
@@ -190,7 +189,7 @@ def table(m, stages, groups, means, L, sample=False, pilot=0, caveat="", calc=Fa
         cap = caveat + (" " if L == "en" else "") + cap
     if sample:
         cap = t["sample_tag"] + ": " + cap
-    return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["calc_stage" if calc else "stage"])} · {e(t["calc_setup" if calc else "setup"])}</th>{head}'
+    return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl" tabindex="0" role="region" aria-label="{e(t["show_numbers"])}"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["calc_stage" if calc else "stage"])} · {e(t["calc_setup" if calc else "setup"])}</th>{head}'
             f'{"" if only else "<th scope=" + chr(34) + "col" + chr(34) + ">" + e(t["mean"]) + "</th>"}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
@@ -412,7 +411,7 @@ def build_page(d, L, templates, repo, base):
         jsonld=_json(ld), published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
         sample_html=SAMPLE[L] if d["sample"] else "", question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
         measures=e(txt(d["measures"], L)), fixed=e(txt(d["fixed"], L)),
-        groups_html=f'<div class="tbl"><table class="data cfg"><thead>{hdr}</thead><tbody>{grows}</tbody></table></div>',
+        groups_html=f'<div class="tbl" tabindex="0" role="region" aria-labelledby="setups"><table class="data cfg"><thead>{hdr}</thead><tbody>{grows}</tbody></table></div>',
         charts_html='<ol class="stagekey">' + stagekey + "</ol>" + "".join(figs),
         note_html='<p class="note warn">%s</p>' % NOTE[(d.get("kind", "experiment"), L)],
         corrections_nav_html="" if calc else '<li><a href="#corrections">%s</a></li>' % t["corrections_toc"],
@@ -433,10 +432,16 @@ def build_list(arts, L, templates, base):
     t = L10N[L]
     prefix = dict(LANGS)[L]
     other = dict(LANGS)["zh" if L == "en" else "en"]
+
+    def labels(d):
+        sample = '<span class="tag-sample">%s</span>' % e(t["sample_tag"]) if d["sample"] else ""
+        if d.get("kind") == "calculation":
+            return sample + '<span class="tag-sample">%s</span>' % e(t["calc_tag"])
+        return sample + '<span class="tag">%s</span>' % e(t["experiment_tag"])
+
     items = "".join(templates["article-item"].substitute(
         href=d["id"] + "/", title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)), published=d["published"],
-        sample_html="".join('<span class="tag-sample">%s</span>' % e(t[key]) for key, on in
-                            (("sample_tag", d["sample"]), ("calc_tag", d.get("kind") == "calculation")) if on)) for d in arts)
+        sample_html=labels(d)) for d in arts)
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": t["list_title"],
           "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": "%s/%sarticles/%s/" % (base, prefix, d["id"])}
                               for i, d in enumerate(arts)]}

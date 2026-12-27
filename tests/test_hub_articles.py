@@ -1,5 +1,6 @@
 """Hub articles: articles/<id>/article.json to pages, list pages, sitemap and JSON-LD; fields are escaped or refused."""
 import copy
+import html
 import importlib.util
 import json
 import os
@@ -47,6 +48,15 @@ class Case(unittest.TestCase):
 
 
 class BuildTest(Case):
+    def test_home_research_links_use_the_published_titles_in_both_languages(self):
+        articles_by_id = {a["id"]: a for a in articles.load(os.path.join(ROOT, "articles"))}
+        for lang, prefix in (("en", ""), ("zh", "zh")):
+            with open(os.path.join(ROOT, "site", prefix, "index.html"), encoding="utf-8") as f:
+                links = re.findall(r'<a href="articles/([a-z0-9-]+)/">([^<]+)', f.read())
+            self.assertEqual({"decision-placement", "roommeter"}, {key for key, _ in links})
+            for key, title in links:
+                self.assertEqual(articles_by_id[key]["title"][lang], html.unescape(title))
+
     def test_the_real_article_builds_in_both_languages_with_a_list_and_a_sitemap(self):
         arts = articles.load(os.path.join(ROOT, "articles"))
         self.assertEqual(["decision-placement", "roommeter"], [a["id"] for a in arts])
@@ -256,7 +266,12 @@ class PilotAndCorrectionsTest(Case):
             for g in m["runs"]:
                 m["runs"][g] = [r[:1] if r else r for r in m["runs"][g]]
         page = self.page(self.build(data), "articles/roommeter/index.html")
-        self.assertNotIn("<path d=", page)  # no bars
+        # The site logo also uses paths. Check every metric's SVG for bars.
+        charts = re.findall(r'<svg\b[^>]*class="chart"[^>]*>.*?</svg>', page, re.S)
+        self.assertEqual(len(data["metrics"]), len(charts))
+        for chart in charts:
+            self.assertNotIn("<path", chart)
+            self.assertIn('class="ring"', chart)
         self.assertIn('class="ring"', page)
         self.assertIn("there is no mean, and one run cannot rank the setups", page)
         self.assertNotIn('<th scope="col">Mean</th>', page)

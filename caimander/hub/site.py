@@ -1,4 +1,4 @@
-"""Builds the static pages and sitemap.xml of the workflows (SPEC section 15.4). No script, no tracker, no third-party file.
+"""Builds the static pages and sitemap.xml of the workflows (SPEC section 15.4). No trackers or third-party files.
 
 The pages come from string.Template files (`${field}`). A text field is escaped here; a field whose name ends in `_html`
 is a piece this module made from escaped parts. A template that uses a field this module does not give fails the build,

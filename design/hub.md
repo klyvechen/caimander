@@ -1,15 +1,21 @@
 # caimander hub site (site/)
 
-Static pages for `caimander.com`, in the board's visual world (DESIGN.md: shell teal band, lobby ground, hairlines, system sans; the calling orange only on the sample waiting card). No third-party scripts (only a small file of its own, for copy buttons), no cookies, trackers, embeds or outside fonts.
+The website follows the approved [site design](site-codex/NOTES.md). Sky blue (#dceeff) frames the page title and footer. Navy (#152342) outlines the computer characters and sets the text on white. Blue (#1749bd) marks links and the home question, with yellow (#ffd04f) for the underline, PM, step numbers and copy buttons. Use system sans, PingFang TC or Microsoft JhengHei for Traditional Chinese, and Menlo or Consolas for commands.
+
+The home page leads with the three connected computers and a local install command. Research entries use the exact article titles. A card passes through five roles and returns to the PM. The diagram runs vertically on phones. The header links to Research, Workflow, Install, Contribute, GitHub and the other language. The footer includes What is caimander, FAQ, both licences and the format.
+
+Reading pages pair a wide text column with a sticky section index. At 940px and below, an expandable contents list precedes the text. FAQ answers stay visible, numbered and paired with their sources. Workflow pages show each role beside its responsibility, then a vertical sequence of handoffs with both endpoints. Repeat the reminder immediately before the copyable prompts.
+
+One local script enhances copy buttons on home, install and workflow detail pages. There are no cookies, trackers, embeds, third-party scripts or outside fonts. The stylesheet and script load from the same origin. Inline SVG and JSON-LD require no executable inline code.
 
 ## Files
 
 | Path | Who writes it |
 |---|---|
-| `site/index.html`, `site/install/`, `site/contribute/`, `site/zh/…` | uiux, by hand |
-| `site/assets/site.css`, `site/favicon.svg`, `site/404.html`, `site/robots.txt`, `site/.nojekyll` | uiux |
+| `site/index.html`, `site/install/`, `site/contribute/`, `site/what-is/`, `site/faq/`, `site/zh/…` | uiux, by hand |
+| `site/assets/site.css`, `site/favicon.svg`, `site/templates/404.html`, `site/assets/copy.js`, `site/.nojekyll` | uiux |
 | `site/templates/en/*.html`, `site/templates/zh/*.html` | uiux; filled by the hub-format generator |
-| `site/workflows/`, `site/zh/workflows/`, `site/sitemap.xml` | generator only (rebuilt every time) |
+| `site/workflows/`, `site/zh/workflows/`, `site/articles/`, `site/zh/articles/`, `site/sitemap.xml`, `site/404.html`, `site/robots.txt` | generator only (rebuilt every time) |
 
 Links are relative (`${root}`), so the pages work under any path and from a local folder. `404.html` uses root paths (`/assets/...`) because the server gives it at any depth.
 
@@ -18,7 +24,7 @@ Links are relative (`${root}`), so the pages work under any path and from a loca
 Templates use `string.Template.substitute`, so every field below must be supplied. Fields from the generator spec (dev), plus five this design needs:
 
 - `root`: relative path from the page to `site/`, ending in `/`.
-- `jsonld`: JSON-LD built with `json.dumps`, `<` written as `<` (HowTo on a workflow page, ItemList on the list page).
+- `jsonld`: JSON-LD built with `json.dumps`, `<` written as `\u003c` (HowTo on a workflow page, ItemList on the list page).
 - `industry_label`: the industry in the page's language.
 - Templates per language: `site/templates/<en|zh>/` first, then `site/templates/`.
 - Sitemap leaves out `site/templates/` and `404.html`.
@@ -27,26 +33,28 @@ Templates use `string.Template.substitute`, so every field below must be supplie
 
 ## SEO
 
-Every page: its own `<title>` and description, canonical, hreflang en / zh-Hant / x-default (hand-made pages), Open Graph, one `<h1>`, landmarks (`header`, `nav`, `main`, `footer`), skip link. Home has SoftwareApplication JSON-LD, install has HowTo. Every page, templates included, points `og:image` at `assets/og.png` (1200×630: shell teal, logo, the tagline; no screenshots or real data) with `twitter:card` `summary_large_image`. The image URL is absolute and names the Pages address; change it in the templates if the site moves.
+Every page: its own `<title>` and description, canonical, hreflang en / zh-Hant / x-default (hand-made pages), Open Graph, one `<h1>`, landmarks (`header`, `nav`, `main`, `footer`), skip link. Home has SoftwareApplication JSON-LD, install has HowTo. Every page, templates included, points `og:image` at `assets/og.png` (1200×630, rendered from `design/site-codex/og.html` with the wordmark, home question and three computers) with `twitter:card` `summary_large_image`. Generated pages use `${og_image}` from the build base URL. The 404 template follows that base too. Hand-written pages use the absolute production URL.
 
 Command and prompt blocks (`pre.cmd`) wrap instead of scrolling, so nothing is cut at the box edge; one click selects the whole block for copying.
 
-## Detector findings judged false positives
+## Archive of the earlier dashboard-style website
+
+The following findings, measurements and decisions describe the previous design.
+
+### Detector findings judged false positives
 
 - **Low contrast, white or `shell-ink` text on `#eef1f0`:** the text sits on the shell teal band (`.band`, `.close`); the detector resolves the page ground instead. Screenshots at 1440 and 390 show it on teal.
 - **Black `h1` and skip link outside DESIGN.md colours:** same cause; they inherit white from the band. On `404.html` the detector also cannot follow the root-relative stylesheet path.
 - **Monospace not in DESIGN.md:** resolved; DESIGN.md now declares the hub's code font (`site-code`).
 - **Primary action not in the first viewport (1440×900):** the check picks the closing band's Install button lower on the page; the hero's Install button sits around y 575.
 
-## Not decided here
 
-
-## Impeccable audit (2026-12-19, after 2fb2f70)
+### Impeccable audit (2026-12-19, after 2fb2f70)
 
 | # | Dimension | Score | Key finding |
 |---|-----------|-------|-------------|
 | 1 | Accessibility | 3 | Fixed: the closing Install band sat outside `<main>`, and the workflow reminder was an unlabelled `div` outside any landmark (now `<aside aria-label>`). Every text pair measured passes AA (lowest: `call-ink` on `call` 4.79:1; `ink-3` on the page ground 5.44:1). |
-| 2 | Performance | 4 | One 11 KB stylesheet, one SVG icon, no scripts, no web fonts. `og.png` (64 KB) is only fetched by link previews. |
+| 2 | Performance | 4 | One 11 KB stylesheet, one SVG icon, no third-party scripts, no web fonts. `og.png` (64 KB) is only fetched by link previews. |
 | 3 | Theming | 3 | Colours come from the board's tokens; a few hairline and note values are written out in the CSS (`#93b0ab`, `#e2c47a`, `#fdf6e3`), all of them DESIGN.md tokens. Light only, as DESIGN.md decides. |
 | 4 | Responsive | 3 | Checked at 1440 and 390. Nav wraps to two rows on a phone; nav and table-of-contents links are about 32–36px tall (above the 24px AA minimum, below 44px). Later fixed: the language link sits beside the logo, the four nav links share the second row on a phone, and every header link is at least 44px tall. The page contents links (desktop only) stay about 30px. |
 | 5 | Implementation integrity | 3 | Fixed: the primary button's hover used the calling peach, against The One Caller Rule; now `shell-ink`. Detector findings that remain are listed below as false positives. |
@@ -54,7 +62,7 @@ Command and prompt blocks (`pre.cmd`) wrap instead of scrolling, so nothing is c
 
 Fixed earlier in this card: a class clash (`.sec` on a button) that stretched the secondary action; role names that looked like input fields (now `site-role-tag`); command and prompt lines cut at the box edge (now wrapping); a heading scale flatter than 1.25× per step.
 
-## Impeccable critique (2026-12-19, after 1b916f0)
+### Impeccable critique (2026-12-19, after 1b916f0)
 
 Method: dual-agent (A: design review sub-agent · B: detector and rendered-evidence sub-agent)
 

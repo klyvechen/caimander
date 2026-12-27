@@ -1,0 +1,8 @@
+body{margin:0;background:#dceeff;color:#152342;font-family:system-ui,sans-serif}
+main{box-sizing:border-box;width:1200px;height:630px;padding:0 48px 0 68px;display:grid;grid-template-columns:1fr 525px;align-items:center}
+.brand{display:flex;align-items:center;gap:14px;font-size:40px;font-weight:800;letter-spacing:-1.5px}
+.brand svg{width:54px;height:52px}
+h1{font-size:70px;line-height:1.12;letter-spacing:-.045em;margin:48px 0 32px}
+em{font-style:normal;color:#1749bd;text-decoration:underline #ffd04f .08em;text-underline-offset:.09em}
+p{margin:0;font-size:30px;line-height:1.4;max-width:430px}
+.art{width:100%}

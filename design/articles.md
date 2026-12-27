@@ -1,6 +1,6 @@
 # Hub articles
 
-Card hub-articles. An "Articles" section on the hub site: a list page and an article page, in English and Traditional Chinese. The first article is the roommeter role-mix experiment. Until its runs finish, every number in `design/articles/roommeter.json` is a placeholder, and the page says so in three places: a dashed note at the top, a dashed frame round every chart, and "Placeholder numbers" written inside each chart. The marking turns off when `"sample": false`.
+Card hub-articles. A "Research" section on the hub site: a list page and an article page, in English and Traditional Chinese. The first article is the roommeter role-mix experiment. Until its runs finish, every number in `design/articles/roommeter.json` is a placeholder, and the page says so in three places: a dashed note at the top, a dashed frame round every chart, and "Placeholder numbers" written inside each chart. The marking turns off when `"sample": false`.
 
 ## Files
 
@@ -13,6 +13,10 @@ Card hub-articles. An "Articles" section on the hub site: a list page and an art
 | `caimander/hub/articles.py` | Builds the SVG charts and tables and fills the templates, from `caimander hub build`. Standard library only. |
 
 Generated pages go to `<out>/articles/` and `<out>/zh/articles/`. Like the workflow pages, they are build output and are not committed.
+
+## Reading layout
+
+The list uses the home page’s research rows with a kind label, publication date, linked title and summary. The detail page opens on sky blue with the title, summary, dates and author. The section index stays beside the reading column on wide screens and folds into a disclosure above the article on small screens. Method labels and values share a row on desktop and stack on phones. Each chart sits between a keyed legend and its caveat, caption and expandable numbers. Wide tables scroll inside keyboard-focusable regions. Test corrections pair the old and accepted assertions before the verdict and experimenter’s check.
 
 ## The article page, top to bottom
 
@@ -32,25 +36,19 @@ Article JSON-LD is `Article` with headline, description, language, datePublished
 - **No dual axis:** every measure gets its own chart, never one chart with two scales. Pass rate and total score always run 0 to 100. The others start at 0 and round up to a 1/2/2.5/5 step.
 - **Run at the same time:** a measure with `"concurrent": true` (wall-clock time) carries "Run at the same time" in its heading, inside the chart, in the table caption and in its note, which says to read it as a reference only.
 - **A measure that does not apply:** a stage given as `null` (regressions in stage 1, which has no earlier stage to break) has no bars. The chart says "Does not apply" there, and the table shows "—".
-- **Colour:** A `#257de0`, B `#00a19a`, C `#6a4ce2`, checked with the dataviz palette validator on the white chart surface. Lightness, chroma, colour-blind separation (worst ΔE 16.2) and contrast all pass. The board's calling orange stays reserved for "waiting on you" and is not used.
+- **Colour:** A uses site blue `#1749bd`, B deep teal `#00796f` and C violet `#6942bd` on white. Match SVG colours in `articles.py` to the stylesheet swatches.
 - **Not colour alone:** A is solid, B is hatched and C is dotted. Each bar has its letter under it. The legend and the setups table show the same swatches.
 - **Screen readers:** each SVG has `role="img"` and a `<title>`. Each bar has its own `<title>` (setup, stage and mean), which also gives a hover tooltip with no script. Under every chart, a closed `<details>` "Show the numbers" holds a real table with each run and the mean.
 - **Phone:** the chart scales with the column. Its text is 16px in SVG units under 600px, so it stays readable at 390 wide. Under the axis only "Stage 1/2/3" is written; the full names sit once in the stage key, so long names never collide.
 
-## Site changes made for this
+## Navigation and chart patterns
 
-- "Articles" is added to the top nav. On phones, GitHub leaves the top nav (the footer still links it), so Install, Workflows, Articles and Contribute fit in one row with 44px targets.
-- The phone `.doc` grid now uses `minmax(0, 1fr)`. Before this, a wide table could push the whole page past 390px.
+Research comes first in the header. All five navigation links stay available on phones, with the language switch beside the wordmark. Links and disclosure controls have 44px targets. The reading grid lets wide tables scroll independently. The repeating stripes on B and dots on C match the SVG textures.
 
-## Detector
-
-- **Low-contrast (6):** the same false positive as the rest of the site. Text on the teal header band is compared against the page grey.
-- **Repeating-stripes-gradient (2):** this is the legend swatch for setup B. The stripes are deliberate: they match the hatch in the chart, so B can be told apart without colour.
-
-## Not done
+## Original implementation notes (historical)
 
 - The generator builds articles: `caimander hub build` (`caimander/hub/articles.py`, which took over `render_article.py`); the pages and lists are in the sitemap.
-- The og:image address in the templates is fixed to one host; a build for another base URL should use `${root}assets/og.png` or a field.
+- The templates now take `${og_image}` from the build base URL.
 - The findings wait for the real runs.
 - In the legend, setup C reads "mixed models"; the full split (Opus 5.5 pm and uiux, Sonnet 5.5 dev and qa, Fable 5.2 reviewer) is in the setups table, so the legend stays one line on desktop.
 - The code and data links point to `experiments/roommeter/...` paths that do not exist yet.

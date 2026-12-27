@@ -342,6 +342,7 @@ components:
 
 # Design System: caimander
 
+The website has its own visual design, documented in [design/hub.md](design/hub.md) and [design/articles.md](design/articles.md).
 ## Overview
 
 **Creative North Star: "The Service-Hall Calling Display"**
