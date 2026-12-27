@@ -139,3 +139,52 @@ written in this repository by the developer**; the lines above that depend on th
 - **Not required yet:** A4, B3, B4, C, D, E3, E8, G.
 - **Drills:** only the static-site part of DR6.
 - **On the day the site opens:** set `published` and `updated` of `articles/decision-placement/article.json` to that day (they hold 2026-12-26 until then).
+
+## J. Cloudflare Pages first (the static site only, before the VM)
+
+Section I stays for the VM. This section is the other way to open `https://caimander.com`: Cloudflare Pages takes the files from the branch
+`site-live` of this repository (Git integration: production branch `site-live`, preview branches None, no build command, the root as output). The branch
+has a history of its own and holds only built static files; **a push to `main` publishes nothing**. `scripts/site-release.py` makes each commit on it
+from one SHA of `main`. No API token exists. The app is not part of this. The owner's phone steps: `pages-connect.zh-TW.md`.
+
+- **The limit of this:** an agent with write access to the repository can push `site-live`. "Publish only a SHA that fable and the CEO accepted" is an
+  agreement of how we work; **nothing technical stops another push.**
+- **A Pages project made with the Git integration cannot be changed to direct upload later** (Cloudflare's documentation). Cloudflare now points new
+  Git-connected projects to Workers Builds; this section is written for Pages.
+- **The `_headers` file and everything said here about Pages come from Cloudflare's documentation and have not been tried.**
+
+**P. Before the first publication** (connecting the project makes it public)
+
+| # | Item | Check |
+|---|---|---|
+| P1 | The gate passed, the commit is on `main`, E1 holds, fable and the CEO said OK to that SHA. | `python3 scripts/site-release.py <full SHA>` (shows the files, pushes nothing). |
+| P2 | Every link of the site into its own repository answers 200, Discussions included (step 7 of `github-settings.zh-TW.md`: done). | Open them. |
+| P3 | Private vulnerability reporting is on (step 10 of `github-settings.zh-TW.md`: done). | The Security tab offers it. |
+| P4 | The owner has seen what goes up (both languages, desktop and phone) and the list of what becomes public. | Top of `pages-connect.zh-TW.md`. |
+| P5 | The articles carry the day of the first publication. If the day it becomes public differs, change the dates and publish again. | A new commit on `main`, then P1 again. |
+| P6 | Two-step sign-in on the Cloudflare account; the domain renews by itself. | Read the account's settings. |
+| P7 | Publish: `python3 scripts/site-release.py <full SHA> --push`. | It prints the new commit of `site-live`. |
+
+**Q. On pages.dev (public from the moment the project is connected)**
+
+| # | Item | Check |
+|---|---|---|
+| Q1 | Every file online is the file on `site-live`. | `git fetch`, then `python3 scripts/compare_site.py origin/site-live https://<project>.pages.dev` |
+| Q2 | The headers of the front page, a `.md` file and an unknown address. | Read what Q1 printed. Whether the unknown address gets the headers is written down as it is; it does not stop the opening. |
+| Q3 | An unknown address answers 404. | Q1. |
+| Q4 | pages.dev says `noindex`. | `X-Robots-Tag: noindex` in what Q1 printed. |
+
+**After every publication:** Q1 against the public address. If it differs or the front page is not 200, publish the previous source SHA again
+(`--push --rollback`, the command is printed by the script) and report it.
+
+**R. After the domain is added** (only after Q1 to Q4 passed)
+
+| # | Item | Check |
+|---|---|---|
+| R1 | https answers 200, http goes to https, no `Set-Cookie`, no `noindex`; Q1 to Q3 again. | `curl -sI https://caimander.com/`, `curl -sI http://caimander.com/`, then Q1 with this address. |
+| R2 | `robots.txt`, `llms.txt` and the sitemap are byte for byte what was built, and the usual AI crawlers get 200. | Q1; `curl -s -o /dev/null -w '%{http_code}' -A GPTBot https://caimander.com/` and the same for `ClaudeBot`, `PerplexityBot`, `OAI-SearchBot`. |
+| R3 | Web Analytics, Email Address Obfuscation and Rocket Loader are off; the browser console shows no CSP error. | The dashboard; the console. |
+| R4 | On a phone: the front page in both languages, the install page, one article. | Open them. |
+| R5 | The way back from the first opening is known: **first delete the DNS CNAME, then remove the domain under Custom domains.** | |
+
+`www` to the bare name: optional. Moving to the VM later: section 10 of `docs/plans/hub-vm-tunnel.md`.

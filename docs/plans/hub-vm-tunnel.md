@@ -247,3 +247,9 @@ when a Tunnel is down (Always Online lists errors 520 to 527, not the Tunnel's 5
 - **The CI result is that of the whole workflow**, its `nft` job (the two firewall files parse with `nft -c` on the VM's release) included: when it fails
   the site is not updated either. That is the safe direction (the old pages stay, the owner is told), and a deploy file broken on `main` is fixed first; a
   passing failure (installing a package) is re-run in Actions, which does not change the code.
+
+### Moving from Pages to the VM later
+
+If the site opened on Cloudflare Pages first (section J of the launch checklist): test the VM another way first; then delete the
+DNS CNAME to Pages, remove the domain under the project's Custom domains, and make the Tunnel's record. The site may not open for a
+short while in between.
