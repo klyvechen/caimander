@@ -10,7 +10,7 @@ import re
 import string
 
 from ..files import read_regular
-from .site import ALT_LABEL, BuildError, _json, _read_template, MAX_TEMPLATE
+from .site import ALT_LABEL, BuildError, _heading_html, _json, _read_template, MAX_TEMPLATE
 from .. import i18n
 
 # Keep the legend swatches in site/assets/site.css in sync. Letters and textures also identify groups.
@@ -242,7 +242,7 @@ NOTE = {("experiment", "en"): "<b>Small sample.</b> A few runs of one task: read
         ("experiment", "zh"): "<b>樣本很小。</b>只是同一個任務跑了幾次：請當成一個案例看，不是定論。",
         ("calculation", "en"): "<b>A calculation, not an experiment.</b> No model was run; the numbers are worked out from assumptions.",
         ("calculation", "zh"): "<b>這是試算，不是實驗：</b>沒有跑任何模型，數字由假設算出。"}
-NAMES = {"article": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
+NAMES = {"article": {"heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
                      "updated", "author", "author_url", "sample_html", "question", "task", "measures", "fixed", "groups_html",
                      "charts_html", "findings_html", "limits_html", "links_html", "discuss_url", "note_html", "corrections_nav_html",
                      "corrections_block_html", "setups_title", "results_toc", "results_title", "findings_title", "limits_title"},
@@ -406,6 +406,7 @@ def build_page(d, L, templates, repo, base):
           "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
     stagekey = "".join(f"<li><b>{e(short(st, L))}</b> {e(txt(st, L).replace('：', ': ').partition(': ')[2])}</li>" for st in d["stages"])
     fields = dict(
+        heading_html=_heading_html(txt(d["title"], L)),
         lang=t["lang"], root="../" * (3 if prefix else 2), og_image=base + "/assets/og.png", title=e(txt(d["title"], L)), summary=e(mark + txt(d["summary"], L)),
         canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]), alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]],
         jsonld=_json(ld), published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),

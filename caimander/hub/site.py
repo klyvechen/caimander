@@ -27,7 +27,7 @@ LABELS = ("roles", "handoff", "cards", "agents", "industry", "author", "updated"
 FLOW_TEXT = {"lang", "id", "title", "summary", "agents", "industry", "industry_label", "updated", "author", "author_url",
              "canonical", "alt_url", "alt_lang", "alt_label", "discuss_url", "license", "license_url", "reminder",
              "discuss_text", "review_note", "license_footer", "root", "jsonld", "og_image"} | {"l_" + k for k in LABELS}
-FLOW_HTML = {"roles_html", "steps_html", "cards_html", "contributors_html"}
+FLOW_HTML = {"heading_html", "roles_html", "steps_html", "cards_html", "contributors_html"}
 FIELDS = {
     "flow": FLOW_TEXT | FLOW_HTML,
     "role": {"n", "name", "does"},
@@ -50,6 +50,12 @@ def _text(lang, key, **values):
 
 def _esc(value):
     return html.escape(str(value), quote=True)
+
+
+def _heading_html(title):
+    # Keep short Chinese phrases together even without CSS auto-phrase support.
+    return re.sub(r"軟體開發小隊|開發|審查員|為什麼這樣寫|該放在|程式碼裡|還是分開放|試跑案例|兩個|隊形|做同一個|分租電費系統",
+                  r'<span class="phrase">\g<0></span>', _esc(title))
 
 
 def _read_template(folder, key, name):
@@ -113,6 +119,7 @@ def flow_page(data, key, lang, templates, repo, base):
                                                     "text": c["text"][key]}) for i, c in enumerate(data["cards"]))
     people = ", ".join('<a href="https://github.com/%s">%s</a>' % (_esc(p), _esc(p)) for p in data.get("contributors", []))
     values = {
+        "heading_html": _heading_html(data["title"][key]),
         "lang": lang, "id": wid, "title": data["title"][key], "summary": data["summary"][key], "agents": data["agents"],
         "industry": data["industry"], "industry_label": i18n.TEXT[lang]["hub.industry." + data["industry"]],
         "updated": data["updated"], "author": data["author"], "author_url": "https://github.com/" + data["author"],

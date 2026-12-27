@@ -24,25 +24,27 @@ h1,h2,h3 {line-height:1.15;letter-spacing:-.035em;text-wrap:balance}
 h1 {font-size:clamp(38px,4.4vw,66px);font-weight:750}
 h2 {font-size:clamp(32px,3.4vw,50px)}
 h3,.items h2 {font-size:clamp(23px,2.1vw,32px);line-height:1.24;letter-spacing:-.025em}
-html:lang(zh) :is(h1,h2,h3) {line-height:1.3;letter-spacing:0}
+html:lang(zh) :is(h1,h2,h3) {line-height:1.3;letter-spacing:0;word-break:auto-phrase}
+.phrase {white-space:nowrap}
 code,.cmd,.flow strong {font-family:var(--mono)}
 code {font-size:.9em}
 svg {flex-shrink:0}
 header,.sky,footer {background:var(--sky)}
 header .wrap,footer .wrap,.heading,header nav,.hero,.split,.entry,.items>li,.flow,.snippet,.meta {display:flex;align-items:center}
-header .wrap {min-height:88px;border-bottom:1px solid #a5bad3;gap:36px}
+header .wrap {min-height:88px;border-bottom:1px solid #a5bad3;gap:30px}
 .brand,header a,.entry a,.items a {color:inherit;text-decoration:none}
 .brand {font-size:27px;letter-spacing:-1px;font-weight:800;margin-right:auto}
 header nav {gap:30px;flex-wrap:wrap}
+header nav a,footer .wrap>p a {min-width:24px}
 header a:hover,header a[aria-current],.entry a:hover,.items a:hover {color:var(--blue);text-decoration:underline}
 .lang {border:1.5px solid;border-radius:30px;padding:7px 16px;font-size:16px}
 footer {font-size:15px}
 footer .wrap {padding:32px 0;gap:16px 32px;flex-wrap:wrap}
-footer .wrap>p {flex-basis:100%;border-top:1px solid var(--line);padding-top:12px}
-footer .wrap>p a {justify-content:center}
+footer .wrap>p {flex-basis:100%;border-top:1px solid var(--line);padding-top:12px;display:flex;align-items:center;flex-wrap:wrap;column-gap:8px}
 .intro,.hero,main>section,.recovery {padding-block:68px}
 .intro h1 {max-width:28ch}
 .intro p,.hero p {font-size:clamp(18px,1.48vw,22px);margin-top:24px;max-width:62ch;line-height:1.5}
+.meta li {display:flex;align-items:center;gap:.3em}
 .meta {list-style:none;flex-wrap:wrap;gap:4px 30px;margin:22px 0 0;padding:0;font-size:16px}
 
 /* Home and indexes */
@@ -54,6 +56,7 @@ footer .wrap>p a {justify-content:center}
 .hero h1 {font-size:clamp(46px,5.16vw,80px);line-height:1.1;letter-spacing:-.04em}
 em {color:var(--blue);font-style:normal;text-decoration:underline var(--gold) .08em;text-underline-offset:.09em}
 .hero p {margin-bottom:30px;max-width:49ch}
+.hero .facts {margin:12px 0 0;max-width:none;color:var(--muted);font-size:14px;text-wrap:balance}
 .more {margin-top:12px;font-size:17px}
 a.more {text-decoration:none}
 a.more:hover {text-decoration:underline}
@@ -82,6 +85,7 @@ main>section+section {border-top:1px solid var(--line)}
 main aside,.note {background:var(--sky);padding:18px 24px;margin:24px 0 12px;border-radius:10px}
 main aside,.warn,.sample,.remind {background:#ffecad}
 aside strong {margin-right:14px}
+#parts>div>p+p {margin-top:16px}
 .split h3 {margin-top:30px}
 .split details {margin-top:22px}
 summary {padding:9px 0;color:var(--blue);font-weight:700}
@@ -90,7 +94,9 @@ summary {padding:9px 0;color:var(--blue);font-weight:700}
 .snippet {background:var(--ink);color:white;padding:9px 10px 9px 18px;gap:10px;border-radius:10px;justify-content:space-between;flex-wrap:wrap}
 .snippet code,.cmd {font-size:14px;flex:1 1 185px;user-select:all;line-height:1.65;white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
 .cmd {padding:6px 0;flex-basis:360px}
-.doc .snippet,.split .snippet {margin:16px 0;align-items:flex-start}
+.doc .snippet,.split .snippet {margin:16px 0}
+.snippet button {align-self:flex-start}
+.copy-status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 button:not([hidden]) {display:inline-flex;align-items:center;gap:7px}
 button {border:0;background:var(--gold);color:var(--ink);padding:9px 13px;font:700 15px system-ui,sans-serif;border-radius:6px;margin-left:auto}
 button:hover {background:#ffe597}

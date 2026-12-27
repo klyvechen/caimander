@@ -2,7 +2,7 @@
 
 [中文說明](README.zh-TW.md)
 
-A read-only board for commanding many AI agents across projects and machines: see what each agent is doing, what needs your decision, and how many tokens went where.
+One board for commanding many AI agents across projects and machines: see what each agent is doing, what needs your decision, and how many tokens went where.
 
 caimander is two things:
 
@@ -224,11 +224,11 @@ python3 -m caimander hub check                      # format check and a scan fo
 python3 -m caimander hub build --repo owner/name --base-url https://owner.github.io/name
 ```
 
-`hub build` checks first, then writes `site/workflows/`, `site/zh/workflows/` and `site/sitemap.xml` from the templates in `site/templates/` (the generated folders are not committed; CI makes them). The pages are static: no script of ours, no tracker, no third-party file. Every workflow page says "read it yourself before you paste it to an agent" and links to the project's GitHub Discussions. The scan is a net with holes and a help for the reviewer, not a promise: a person reads every change, and you read a workflow yourself before you paste it.
+`hub build` checks first, then writes `site/workflows/`, `site/zh/workflows/` and `site/sitemap.xml` from the templates in `site/templates/` (the generated folders are not committed; CI makes them). The pages are static: one small script of our own (the copy buttons), no tracker, no third-party file. Every workflow page says "read it yourself before you paste it to an agent" and links to the project's GitHub Discussions. The scan is a net with holes and a help for the reviewer, not a promise: a person reads every change, and you read a workflow yourself before you paste it.
 
 ## Safety
 
-- The board is read-only: GET only, no scripts, no forms. Outside links appear only on project detail pages, and only from your own config.
+- The board has no scripts and one form: the answer to a waiting card, and only for a reader on this machine (SPEC 13.1). Everything else is GET, and readers elsewhere can only look. Outside links appear only on project detail pages, and only from your own config.
 - Status files are read strictly (size limit, no symlinks, strict JSON); a bad file shows only the kind of error, never its content.
 - Token counts are read from tool logs as numbers only; conversation text never reaches the board or the cache.
 - Never put secrets or personal data in a status file. See [SPEC.md](SPEC.md) section 6.
