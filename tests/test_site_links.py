@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import unittest
 
+from caimander import i18n
 from caimander.hub import articles, site
 from tests.test_hub_aiseo import BASE, REPO, ROOT, TEMPLATES, demo, faq
 
@@ -39,6 +40,24 @@ class SiteLinksTest(unittest.TestCase):
                         missing.add("%s -> %s" % (os.path.relpath(os.path.join(folder, name), out), os.path.relpath(target, out)))
         self.assertGreater(checked, 50)
         self.assertEqual(set(), missing)
+
+
+class BoardIsNotReadOnlyTest(unittest.TestCase):
+    """The board has one form (SPEC 13.1): no text for readers may call it read-only again."""
+    WRONG = re.compile(r"read-only (kanban )?board|board is read-only|no forms|sends no prompts|唯讀的?看板|看板是唯讀|沒有表單|不送出提示詞", re.I)
+
+    def test_no_page_readme_or_plugin_text_says_so(self):
+        names = ["README.md", "README.zh-TW.md", "PRODUCT.md", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "design/faq.json"]
+        for folder, _, files in os.walk(os.path.join(ROOT, "site")):
+            names += [os.path.relpath(os.path.join(folder, n), ROOT) for n in files if n.endswith(".html")]
+        texts = {}
+        for name in names:
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                texts[name] = re.sub(r"<[^>]+>", "", f.read())
+        for lang, table in i18n.TEXT.items():
+            texts["i18n " + lang] = table["hub.ai.definition"]
+        for name, text in texts.items():
+            self.assertIsNone(self.WRONG.search(text), name)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-caimander 是一個唯讀看板，讓你同時指揮好幾個專案、好幾台機器上的 AI agent：每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡，一眼就看得到。
+caimander 是一個看板，讓你同時指揮好幾個專案、好幾台機器上的 AI agent：每個 agent 在做什麼、哪些事在等你拍板、token 花在哪裡，一眼就看得到。
 
 caimander 包含兩個部分：
 
@@ -91,7 +91,7 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 | `tailnet_logins` | 最多 8 個 Tailscale 登入名稱（通常是 email；1 到 254 個可見 ASCII 字元，不含空白），預設 `[]`。經 Tailscale Serve 進來、帳號在這份名單裡的請求不用 token。見「用手機透過 Tailscale 看」。 |
 | `skills` | 專案頁每張卡片列出用過哪些 skill 和次數（近 7 天，只算這台機器上的 Claude Code）：`"all"`（預設）、`"none"`，或要顯示的名稱陣列，例如 `["commit", "plugin:review"]`。只記次數：caimander 只從 `Skill` 工具呼叫或使用者打的 `/名稱` 讀出 skill 名稱（`/clear` 這類工具本身的指令不算），那一行的其他內容都不讀。對到卡片的方式和 token 相同（見 SPEC 7.1）。 |
 | `projects.<name>.owner` | 這個專案的溝通對象，通常是它的 PM。 |
-| `reply_url` | 外部傳話工具（例如 Relay）的 `https://` 網址樣板，用在「跟負責人溝通」和「回覆」連結。`{project}`、`{owner}`、`{task}` 只能當完整的查詢值，例如 `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`。專案有設 owner 才會顯示，`caimander render` 產生的檔案裡不會有。看板本身不送出任何東西。 |
+| `reply_url` | 外部傳話工具（例如 Relay）的 `https://` 網址樣板，用在「跟負責人溝通」和「回覆」連結。`{project}`、`{owner}`、`{task}` 只能當完整的查詢值，例如 `https://relay.example.com/c/w/<compose-token>?project={project}&owner={owner}&task={task}`。專案有設 owner 才會顯示，`caimander render` 產生的檔案裡不會有。這個連結由你自己按，看板不會透過它送出任何東西。 |
 | `machine` | 這台機器在看板上的名稱。 |
 | `status_dirs` | 除了 `~/.caimander/status/` 之外，還要讀的進度檔目錄。 |
 | `remotes` | 用 ssh 讀取進度檔的其他機器（只讀，遠端要有 `python3`）。每台遠端可另外設 `herdr_bin`、`caimander_bin`：要在那台機器上執行的程式（預設 `herdr`、`caimander`），見「其他機器」。 |
@@ -225,11 +225,11 @@ python3 -m caimander hub check                      # 格式檢查與危險意�
 python3 -m caimander hub build --repo owner/name --base-url https://owner.github.io/name
 ```
 
-`hub build` 先檢查，再用 `site/templates/` 的模板產生 `site/workflows/`、`site/zh/workflows/` 和 `site/sitemap.xml`（產生出來的資料夾不進版控，由 CI 現場產生）。頁面是純靜態：沒有我們自己的腳本、沒有追蹤、沒有第三方檔案。每個流程頁都有「貼給 agent 前，請先自己讀過」，並連到本專案的 GitHub Discussions。掃描是有洞的網、給審查人幫忙，不是保證：每個變更都有人讀，你貼之前也要自己讀。
+`hub build` 先檢查，再用 `site/templates/` 的模板產生 `site/workflows/`、`site/zh/workflows/` 和 `site/sitemap.xml`（產生出來的資料夾不進版控，由 CI 現場產生）。頁面是純靜態：只有一個我們自己的小腳本（複製按鈕）、沒有追蹤、沒有第三方檔案。每個流程頁都有「貼給 agent 前，請先自己讀過」，並連到本專案的 GitHub Discussions。掃描是有洞的網、給審查人幫忙，不是保證：每個變更都有人讀，你貼之前也要自己讀。
 
 ## 安全
 
-- 看板是唯讀的：只收 GET，沒有 script，也沒有表單。外部連結只出現在專案詳細頁，而且只來自你自己的設定檔。
+- 看板沒有 script，表單只有一種：回答等你決定的卡片，而且只給在這台機器上看的人（SPEC 13.1）。其他都只收 GET，從別處打開只能看。外部連結只出現在專案詳細頁，而且只來自你自己的設定檔。
 - 進度檔採嚴格讀取（大小上限、不跟隨 symlink、嚴格 JSON）；壞掉的檔只顯示錯誤種類，不顯示內容。
 - token 只從工具記錄檔讀數字；對話內容永遠不會出現在看板或快取裡。
 - 永遠不要把機密或個資寫進進度檔。見 [SPEC.md](SPEC.md) 第 6 節。

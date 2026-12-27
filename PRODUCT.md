@@ -16,7 +16,7 @@ One developer who runs several AI coding agents (Claude Code, Codex and others) 
 
 ## Product Purpose
 
-caimander is a data format (CSF, Caimander Status Format) plus an open-source reader. Any AI or person writes a small JSON progress file per agent; caimander reads those files from local and remote machines and shows a read-only kanban board, one swimlane per project, with per-feature token usage. Success: the user never misses a decision an agent is waiting on, and never has to open a terminal to know the state of a project.
+caimander is a data format (CSF, Caimander Status Format) plus an open-source reader. Any AI or person writes a small JSON progress file per agent; caimander reads those files from local and remote machines and shows a kanban board, one swimlane per project, with per-feature token usage. Success: the user never misses a decision an agent is waiting on, and never has to open a terminal to know the state of a project.
 
 ## Positioning
 
@@ -24,7 +24,7 @@ Tool-agnostic: the format is the product, not the integration. Any agent that ca
 
 ## Operating Context
 
-- The board is read-only. The user acts elsewhere (in the agent's terminal); the board only tells them where to go.
+- The board mostly shows. The one thing the user can do on it: answer a waiting card that carries a question (`ask`), for an agent of the same machine, from that machine; the board then sends that agent one line (SPEC 13.1). Everything else happens elsewhere (in the agent's terminal), and the board tells them where to go.
 - Viewed mostly in a desktop browser at 900px or wider; also on a phone in portrait for quick check-ins.
 - Data can be partial: a source can fail ("unavailable"), a file can be stale (no update for over 2 hours), malformed, missing, or written in an unsupported `csf` version. The board must show each of these plainly without breaking.
 - Agents are identified by (machine, agent).
