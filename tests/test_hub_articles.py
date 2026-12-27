@@ -56,7 +56,7 @@ class BuildTest(Case):
             self.assertEqual(2, len(entries))
             linked = []
             for entry in entries:
-                link = re.search(r'<a href="articles/([a-z0-9-]+)/">([^<]+)<svg', entry)
+                link = re.search(r'<a href="articles/([a-z0-9-]+)/">([^<]+)<svg', re.sub(r"</?span[^>]*>", "", entry))
                 self.assertIsNotNone(link)
                 key, title = link.groups()
                 linked.append(key)

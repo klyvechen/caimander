@@ -12,7 +12,7 @@
 
 - 首頁、「caimander 是什麼」、FAQ、安裝、參與貢獻、找不到頁面的 404。
 - 工作流程：清單與 `software-squad`。
-- 文章：清單、roommeter 實驗、**決策文章**（`decision-placement`：試算，用的是示意數字，不是實驗）。
+- 文章：清單、roommeter 實驗、**決策文章**（`decision-placement`：試算，數字由假設算出，不是實驗）。
 - 給程式讀的檔：`llms.txt`、`llms-full.txt`、各頁的 `.md`、`workflows/index.json`、`sitemap.xml`、`robots.txt`，以及分享用的圖 `og.png`。
 - 不會放上去：程式原始碼與設定（`site-live` 分支只有建置好的網頁）。repo 本身原本就是公開的。
 
@@ -20,6 +20,7 @@
 
 - pm 回覆「可以接了」（代表 `site-live` 分支已經推上去）。沒有這個分支就不要做。
 - Cloudflare 與 GitHub 帳號都開了兩步驟驗證。
+- 之後每一段做完，順手用手機打開網址看一下首頁、安裝頁和一篇文章（手機的 Safari 我們沒有自動測過）。
 - 用手機瀏覽器開 Cloudflare 後台；畫面太窄就切「電腦版網站」。
 
 按鈕名稱查自官方文件（2026-12-28），**沒有實際操作過**。標「未查證」的是文件沒寫清楚的。畫面和這裡不一樣就停，截圖給 pm。

@@ -182,6 +182,8 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .caveat {display:block;color:#774300;margin-bottom:6px}
 .numbers {margin-top:16px}
 .tbl {overflow-x:auto;margin:16px 0}
+.swipe {display:none;margin:12px 0 -8px;color:var(--muted);font-size:14px}
+@media (max-width:600px) {.swipe {display:block}}
 .data {width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums;text-align:left}
 .data th,.data td {padding:12px;border-bottom:1px solid var(--line)}
 .data th {background:var(--sky);vertical-align:top}

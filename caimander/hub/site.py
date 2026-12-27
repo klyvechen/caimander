@@ -35,7 +35,7 @@ FIELDS = {
     "card": {"n", "role", "title", "text"},
     "list": {"lang", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "license_footer", "root",
                   "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld", "og_image"},
-    "item": {"id", "title", "summary", "agents", "industry", "industry_label", "href", "updated", "author", "l_agents"},
+    "item": {"id", "title", "title_html", "summary", "agents", "industry", "industry_label", "href", "updated", "author", "l_agents"},
 }
 REQUIRED = {"flow": ("reminder", "discuss_url", "license_footer")}
 
@@ -145,7 +145,7 @@ def list_page(workflows, key, lang, templates, repo, base):
     prefix = dict((k, p) for k, _, p in PAGE_LANGS)[key]
     other = [(k, lg, p) for k, lg, p in PAGE_LANGS if k != key][0]
     items = "".join(_fill(templates["item"], {
-        "id": w["id"], "title": w["title"][key], "summary": w["summary"][key], "agents": w["agents"],
+        "id": w["id"], "title": w["title"][key], "title_html": _heading_html(w["title"][key]), "summary": w["summary"][key], "agents": w["agents"],
         "industry": w["industry"], "industry_label": i18n.TEXT[lang]["hub.industry." + w["industry"]],
         "href": w["id"] + "/", "updated": w["updated"], "author": w["author"], "l_agents": _text(lang, "l_agents"),
     }) for w in workflows)

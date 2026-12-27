@@ -22,7 +22,7 @@ L10N = {
                run="Run", setup="Setup", agents="agents", agent="agent", sample_tag="Placeholder numbers",
                chart_note="Bars are the mean of each setup's runs; dots are the single runs.",
                data_link="Raw data", code_link="Code of setup", group_label="Setup",
-               list_title="Research notes", experiment_tag="Experiment", list_summary="Experiments and notes on running AI agent teams with caimander.",
+               list_title="Research notes", swipe="Swipe the table sideways to see every column.", experiment_tag="Experiment", list_summary="Experiments and notes on running AI agent teams with caimander.",
                published="Published", updated="Updated", by="By", model="Model", roles="Roles",
                table_caption="{m}: every run", show_numbers="Show the numbers", na="Does not apply", concurrent="Run at the same time",
                pilot="pilot", pilot_only_note="Each setup has only its pilot run so far. Each ring is that run; there is no mean, and one run cannot rank the setups.",
@@ -41,7 +41,7 @@ L10N = {
                run="第", setup="組別", agents="個 agent", agent="個 agent", sample_tag="示意數字",
                chart_note="長條是每組各次的平均，圓點是每一次的結果。",
                data_link="原始資料", code_link="程式碼：組", group_label="組",
-               list_title="研究筆記", experiment_tag="實驗", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
+               list_title="研究筆記", swipe="左右滑動表格，可以看到所有欄位。", experiment_tag="實驗", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
                published="發布", updated="更新", by="作者", model="模型", roles="角色",
                table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用", concurrent="同時執行",
                pilot="試跑", pilot_only_note="目前每組只有試跑。每個圓圈就是那一次的結果，沒有平均；只跑一次，不能拿來分高下。",
@@ -189,7 +189,7 @@ def table(m, stages, groups, means, L, sample=False, pilot=0, caveat="", calc=Fa
         cap = caveat + (" " if L == "en" else "") + cap
     if sample:
         cap = t["sample_tag"] + ": " + cap
-    return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl" tabindex="0" role="region" aria-label="{e(t["show_numbers"])}"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["calc_stage" if calc else "stage"])} · {e(t["calc_setup" if calc else "setup"])}</th>{head}'
+    return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl" tabindex="0" role="region" aria-label="{e(t["show_numbers"])}: {e(txt(m["title"], L))}"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["calc_stage" if calc else "stage"])} · {e(t["calc_setup" if calc else "setup"])}</th>{head}'
             f'{"" if only else "<th scope=" + chr(34) + "col" + chr(34) + ">" + e(t["mean"]) + "</th>"}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
@@ -247,7 +247,7 @@ NAMES = {"article": {"heading_html", "lang", "root", "og_image", "title", "summa
                      "charts_html", "findings_html", "limits_html", "links_html", "discuss_url", "note_html", "corrections_nav_html",
                      "corrections_block_html", "setups_title", "results_toc", "results_title", "findings_title", "limits_title"},
          "articles": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "items_html", "jsonld"},
-         "article-item": {"href", "title", "summary", "published", "sample_html"}}
+         "article-item": {"href", "title", "title_html", "summary", "published", "sample_html"}}
 SAMPLE = {"en": '<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>',
           "zh": '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>'}
 LANGS = (("en", ""), ("zh", "zh/"))
@@ -412,7 +412,7 @@ def build_page(d, L, templates, repo, base):
         jsonld=_json(ld), published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
         sample_html=SAMPLE[L] if d["sample"] else "", question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
         measures=e(txt(d["measures"], L)), fixed=e(txt(d["fixed"], L)),
-        groups_html=f'<div class="tbl" tabindex="0" role="region" aria-labelledby="setups"><table class="data cfg"><thead>{hdr}</thead><tbody>{grows}</tbody></table></div>',
+        groups_html=("" if calc else '<p class="swipe">%s</p>' % e(t["swipe"])) + f'<div class="tbl" tabindex="0" role="region" aria-labelledby="setups"><table class="data cfg"><thead>{hdr}</thead><tbody>{grows}</tbody></table></div>',
         charts_html='<ol class="stagekey">' + stagekey + "</ol>" + "".join(figs),
         note_html='<p class="note warn">%s</p>' % NOTE[(d.get("kind", "experiment"), L)],
         corrections_nav_html="" if calc else '<li><a href="#corrections">%s</a></li>' % t["corrections_toc"],
@@ -441,7 +441,7 @@ def build_list(arts, L, templates, base):
         return sample + '<span class="tag">%s</span>' % e(t["experiment_tag"])
 
     items = "".join(templates["article-item"].substitute(
-        href=d["id"] + "/", title=e(txt(d["title"], L)), summary=e(txt(d["summary"], L)), published=d["published"],
+        href=d["id"] + "/", title=e(txt(d["title"], L)), title_html=_heading_html(txt(d["title"], L)), summary=e(txt(d["summary"], L)), published=d["published"],
         sample_html=labels(d)) for d in arts)
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": t["list_title"],
           "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": "%s/%sarticles/%s/" % (base, prefix, d["id"])}
