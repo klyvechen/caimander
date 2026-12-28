@@ -15,7 +15,20 @@ This file is about sending a **workflow** to the hub (`workflows/`). For code ch
 2. Copy `workflows/software-squad/` to `workflows/<your-id>/` and edit `workflow.json`. The format is in [SPEC.md](SPEC.md) section 15: English and Traditional Chinese for every text, roles in the order of the handoffs, a few cards that someone can paste. Use made-up names (`demo-pm`, `acme`), never real project names, people, paths, keys or numbers.
 3. Run the checks yourself: `python3 -m caimander hub check`. It must say that every workflow is ok. It refuses a wrong format and scans for dangerous intent (below). If it refuses something that is harmless, say so in the pull request; do not try to word around it. Two cases that look odd: a sentence whose full stop has no space after it (`done.in the end`) reads as a web address, so add the space; and a word in a path such as `scripts/run.sh` is fine, but a bare `evil.sh/x` is a host.
 4. Open a pull request that changes **only** `workflows/<id>/workflow.json` (a new folder, or an edit of your own). Tick the box in the template: you have the right to send it and you agree to the CC BY 4.0 license. The `author` (or one of the `contributors`) must be your GitHub login; CI compares it with the sender of the pull request and fails a pull request that also touches any other file.
-5. The same check runs on the pull request. A maintainer then reads the whole change. Maintainers review in their own time and **do not promise that a workflow is current, safe for your setup or fit for your purpose**.
+5. The same check runs on the pull request. A new workflow is then merged by votes (below); any other change is read by a maintainer in their own time. Nobody **promises that a workflow is current, safe for your setup or fit for your purpose**.
+
+## When a workflow is merged by votes
+
+All of these, for the pull request's current commit:
+
+1. **5 👍** on the pull request itself (the reaction on its first post), and public for **7 days**. Voting needs a GitHub account.
+2. Not counted: the author, bots, every account that can write to the repository (the maintainer's `klyvechen`, which the project's agents use too), accounts less than **30 days** old. One vote each.
+3. A change of the content starts the votes and the 7 days again (also reopening it, leaving draft, or changing its base): **whoever had voted removes the 👍 and presses it again**. A draft is not public yet.
+4. The automatic check passed on this commit, and passes again with `main`'s code right before the merge. The license box is ticked.
+5. A safety review of this commit says OK. **It is done by an AI model that the maintainer starts, and no person may have read the text.** With any doubt the workflow is not merged and the owner decides.
+6. It only adds `workflows/<id>/workflow.json`, one file, with an id that is new. Anything else goes to a maintainer.
+
+At most one a day is merged, as one squashed commit; merging is not yet on the website. A maintainer may refuse or remove a workflow at any time. **Meeting the rules does not make a workflow safe or up to date.** (For maintainers: `python3 scripts/vote_merge.py`; SPEC 15.9.)
 
 ## What the automatic check does (and does not)
 
@@ -27,6 +40,8 @@ This file is about sending a **workflow** to the hub (`workflows/`). For code ch
 - It is a net with holes. Someone who knows the rules can write around them. **Passing the check is not a review.**
 
 ## Review checklist for maintainers
+
+The same list is what the safety review of a voted submission goes by.
 
 Start the review comment with: **"Reviewed by a maintainer. No promise about how long this takes."** Then read every text in the file, in both languages, as an agent would read it when a person pastes it. Check the English and the Chinese say the same thing. Refuse or ask for a change when any of these is true:
 

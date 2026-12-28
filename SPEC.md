@@ -336,7 +336,7 @@ The contribution's text is under CC BY 4.0 (the folder `workflows/` has its own 
 
 The check also refuses more than 8 spaces or tabs in a row, and scans the id and the role names (also the names in handoffs and cards) once more with `-`, `.` and `_` read as spaces.
 
-A message names the place and the rule and never repeats text; a place or a name the contributor chose (a key, a folder, a file name) is shown with every character outside letters, digits and `. _ - [ ] /` as `?` and cut at 100 characters, so it cannot fake a line, a CI command or a terminal code. The scan of a 64 KiB text takes about a second at most (every pattern is bounded, and names are found in one pass). This is a net with holes, a help for the human review and no guarantee: a contributor who knows the rules can write around them. Every change is read by a person (`CONTRIBUTING.md`).
+A message names the place and the rule and never repeats text; a place or a name the contributor chose (a key, a folder, a file name) is shown with every character outside letters, digits and `. _ - [ ] /` as `?` and cut at 100 characters, so it cannot fake a line, a CI command or a terminal code. The scan of a 64 KiB text takes about a second at most (every pattern is bounded, and names are found in one pass). This is a net with holes, a help for the human review and no guarantee: a contributor who knows the rules can write around them. Every change is reviewed before it is merged (`CONTRIBUTING.md`; 15.9 says by whom).
 
 `caimander hub pr-check` (for CI; it reads `PR_BASE`, `PR_HEAD`, `PR_AUTHOR` and `PR_OWNER` from the environment) fails a pull request that changes any `workflows/<id>/workflow.json` and also any other file, or whose changed file (compared with the merge base, three dots, so what the base branch did meanwhile does not count) names neither the sender as `author` nor as one of `contributors`. A pull request of the repository's owner is not checked.
 
@@ -387,6 +387,18 @@ An article is `articles/<id>/article.json`, written by the maintainers; it is no
 - An id is listed once in all (the same id twice, in one list or in both, is an error): an admin is a maintainer too and is not repeated. Both lists empty is valid (the state before there is a backend).
 - `caimander hub check-maintainers [file]` checks the file (default `MAINTAINERS.json`); with `--from-git <commit>` (a 40-character id) it checks the file as stored in that commit, read as data after looking at its size (at most 64 KiB). It prints the place and the rule and never the text of the file. Exit 0 when valid, 1 otherwise. CI runs it on the base branch's file and, for a pull request, on the pull request's.
 - `CODEOWNERS` lists `hub/app.json`, `MAINTAINERS.json`, `.github/`, `docs/hub-workflow.yml` and `CODEOWNERS` itself, all for the owner alone. With one person who can merge, `CODEOWNERS` is a **mark** (these paths need the owner's own eyes), not a lock; do not combine "require review from code owners" with "no bypass" while there is only one such person, it would block every change. When a second person gets write access, ADR 0002 section 13 asks the user to choose a second code owner or a ruleset limited to these five paths. `check-maintainers` also fails while the file lists anyone (or `hub/app.json` names a bot user) and `CODEOWNERS` still holds the placeholder `OWNER-LOGIN` or is missing.
+
+### 15.9 Merging by votes (informative)
+
+`scripts/vote_merge.py` merges a pull request against `main` that adds one new plain file `workflows/<id>/workflow.json` (git's difference since it left the current `main`; the id is compared without case), when all of this holds for its head commit:
+
+- 5 `+1` reactions that count. Voters are told apart by numeric id; not counted: the author, accounts that are not of type `User`, anyone with write access, accounts younger than 30 days, reactions not newer than the time below.
+- Public for 7 days, counted from **the latest of GitHub's times**: the newest `pull_request` run of `hub.yml` for this commit, the opening, a reopening, the end of a draft, a change of base, a forced push. Never a commit's own date.
+- The `check` job of that run (path `.github/workflows/hub.yml`, matched by head repository, branch and commit) is `success`; a skipped job is not a pass.
+- `hub pr-check`, `hub pr-extract` and `hub check` of the current `main`, run again locally, pass, and the license box in the description is ticked.
+- A safety review saying OK is recorded for this commit (`docs/runbook/vote-review.md`), in a local file outside the repository; nothing but habit limits who writes it.
+
+An API error, a rate limit, a list too long to read whole or an unexpected answer count as "not met". The merge is always a squash with a message the script writes, bound to the commit (`--match-head-commit`), after reading everything a second time; at most one a day; a pause file stops it. It does not approve CI runs of forks and does not publish the website.
 
 ### 15.5 Not covered
 

@@ -34,8 +34,9 @@ FIELDS = {
     "step": {"n", "text", "from", "to"},
     "card": {"n", "role", "title", "text"},
     "list": {"lang", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "license_footer", "root",
-                  "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld", "og_image"},
-    "item": {"id", "title", "title_html", "summary", "agents", "industry", "industry_label", "href", "updated", "author", "l_agents"},
+                  "items_html", "discuss_url", "discuss_text", "review_note", "license", "license_url", "jsonld", "og_image",
+                  "likes", "days", "vote_url"},
+    "item": {"id", "title", "title_html", "summary", "agents", "industry", "industry_label", "href", "updated", "author", "l_agents", "featured"},
 }
 REQUIRED = {"flow": ("reminder", "discuss_url", "license_footer")}
 
@@ -149,6 +150,7 @@ def list_page(workflows, key, lang, templates, repo, base):
         "id": w["id"], "title": w["title"][key], "title_html": _heading_html(w["title"][key]), "summary": w["summary"][key], "agents": w["agents"],
         "industry": w["industry"], "industry_label": i18n.TEXT[lang]["hub.industry." + w["industry"]],
         "href": w["id"] + "/", "updated": w["updated"], "author": w["author"], "l_agents": _text(lang, "l_agents"),
+        "featured": _text(lang, "featured") if w["id"] in schema.FEATURED else "",
     }) for w in workflows)
     return _fill(templates["list"], {
         "lang": lang, "title": _text(lang, "list_title"), "summary": _text(lang, "list_summary"),
@@ -161,6 +163,8 @@ def list_page(workflows, key, lang, templates, repo, base):
                                              for i, w in enumerate(workflows)]}),
         "discuss_url": "https://github.com/%s/discussions" % repo, "discuss_text": _text(lang, "discuss"),
         "review_note": _text(lang, "review_note"), "license": schema.LICENSE, "license_url": LICENSE_URL,
+        "likes": schema.VOTE_LIKES, "days": schema.VOTE_DAYS,
+        "vote_url": "https://github.com/%s/pulls?q=is%%3Apr+is%%3Aopen+label%%3A%s+sort%%3Areactions-%%2B1-desc" % (repo, schema.SUBMISSION_LABEL),
     })
 
 
