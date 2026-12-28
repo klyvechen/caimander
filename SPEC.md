@@ -392,7 +392,7 @@ An article is `articles/<id>/article.json`, written by the maintainers; it is no
 
 `scripts/vote_merge.py` merges a pull request against `main` that adds one new plain file `workflows/<id>/workflow.json` (git's difference since it left the current `main`; the id is compared without case), when all of this holds for its head commit:
 
-- 10 `+1` reactions that count. Voters are told apart by numeric id; not counted: the author, accounts that are not of type `User`, anyone with write access, accounts younger than 30 days, reactions not newer than the time below.
+- 5 `+1` reactions that count. Voters are told apart by numeric id; not counted: the author, accounts that are not of type `User`, anyone with write access, accounts younger than 30 days, reactions not newer than the time below.
 - Public for 7 days, counted from **the latest of GitHub's times**: the newest `pull_request` run of `hub.yml` for this commit, the opening, a reopening, the end of a draft, a change of base, a forced push. Never a commit's own date.
 - The `check` job of that run (path `.github/workflows/hub.yml`, matched by head repository, branch and commit) is `success`; a skipped job is not a pass.
 - `hub pr-check`, `hub pr-extract` and `hub check` of the current `main`, run again locally, pass, and the license box in the description is ticked.

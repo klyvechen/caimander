@@ -42,7 +42,7 @@ class Fake:
                      "base": {"ref": "main", "repo": {"full_name": vote_merge.REPO}},
                      "head": {"sha": SHA, "ref": "add", "repo": {"full_name": "demo-user/caimander"}}}
         self.runs, self.job, self.events = [run()], "success", []
-        self.likes = [like(n) for n in range(10, 20)]
+        self.likes = [like(n) for n in range(10, 15)]
         self.born, self.rights, self.commits, self.labels = {}, {}, [], []
         self.merged, self.broken = [], None
 
@@ -140,10 +140,10 @@ class Votes(unittest.TestCase):
             with self.subTest(name):
                 self.gh = Fake()
                 spoil()
-                self.refused("9 of 10")
+                self.refused("4 of 5")
 
     def test_more_than_a_hundred_reactions_are_all_read(self):
-        self.gh.likes = [like(1)] * 100 + [like(n) for n in range(10, 20)]
+        self.gh.likes = [like(1)] * 100 + [like(n) for n in range(10, 15)]
         self.assertEqual(7, self.merge(), self.out)
 
     def test_what_starts_the_seven_days_again(self):
@@ -321,6 +321,15 @@ class Numbers(unittest.TestCase):
                 text = f.read()
             for part in parts:
                 self.assertIn(part, text, "%s: %s" % (name, part))
+
+    def test_the_right_to_change_the_criteria_is_stated(self):
+        for name, part in (("site/contribute/index.html", "We may change these criteria at any time."),
+                           ("CONTRIBUTING.md", "We may change these criteria at any time."),
+                           ("site/zh/contribute/index.html", "我們保有隨時更改這些標準的權利"),
+                           ("CONTRIBUTING.zh-TW.md", "我們保有隨時更改這些標準的權利")):
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn(part, text, name)
 
 
 if __name__ == "__main__":

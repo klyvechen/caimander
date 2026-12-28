@@ -2,7 +2,7 @@
 
 <!-- One or two sentences. For a workflow: its id and what team it is for. -->
 
-<!-- A new workflow is merged with 10 👍 after 7 days, a passing check and a safety review: CONTRIBUTING.md, "When a workflow is merged by votes". -->
+<!-- A new workflow is merged with 5 👍 after 7 days, a passing check and a safety review: CONTRIBUTING.md, "When a workflow is merged by votes". -->
 
 ## Checklist
 
