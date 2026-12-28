@@ -181,18 +181,18 @@ class Tokens:
 
     def take(self, token):
         """(state, page context). "ok": a token of ours that is not too old, spent now. "early": younger than MIN_AGE, so
-        left as it was. "used": spent before. "unknown": never made here, too old or forgotten."""
+        left as it was. "used": spent before. "unknown" (no context): never made here, too old or forgotten."""
         with self.lock:
             made, context = self.live.get(token, (None, None))
             age = None if made is None else self.clock() - made
             if age is not None and age < MIN_AGE:
                 return "early", context
             if age is None:
-                return ("used" if token in self.used else "unknown"), None
+                return ("used", self.used[token]) if token in self.used else ("unknown", None)
             del self.live[token]
             if age >= TOKEN_LIFE:
                 return "unknown", None
-            self.used[token] = True
+            self.used[token] = context
             if len(self.used) > MAX_TOKENS:
                 del self.used[next(iter(self.used))]
         return "ok", context

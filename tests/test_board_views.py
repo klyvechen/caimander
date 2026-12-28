@@ -153,7 +153,7 @@ class ViewsTest(unittest.TestCase):
         self.assertIn(">my own words</textarea>", again)
 
     def test_a_second_post_of_a_token_says_it_may_be_in_and_links_to_the_card(self):
-        for path, link in (("/?view=one", "/?open=acme#ak-acme-pick"), ("/p/acme", "/p/acme#ak-pick")):
+        for path, link in (("/?open=acme", "/?open=acme#ak-acme-pick"), ("/p/acme", "/p/acme#ak-pick")):
             page = self.request(path)[2]
             self.assertEqual(303, self.press(page, option="yes")[1][0])
             _, (status, _, again) = self.press(page, option="yes")
@@ -165,6 +165,48 @@ class ViewsTest(unittest.TestCase):
         status, _, again = self.press(page, option="yes")[1]
         self.assertEqual(403, status)
         self.assertIn(board.t("ask.403_h"), again)
+
+    def back_of(self, page):
+        return html.unescape(re.search('<section class="akp".*?<a href="([^"]+)"', page)[1])
+
+    def test_a_refusal_goes_back_to_the_arrangement_it_came_from(self):
+        for query, back in (("?open=list:choose", "/?open=list:choose"), ("?view=one", "/")):
+            page = self.request("/" + query)[2]
+            card = self.press(page, option="yes")[0]
+            os.remove(os.path.expanduser("%s/dev/%s.json" % (answers.DIR, card)) if card != "last"
+                      else os.path.expanduser("%s/pm/%s.json" % (answers.DIR, card)))
+            # sent twice: still the same arrangement, on that card
+            again = self.press(page, option="yes")[1][2]
+            link = self.back_of(again)
+            self.assertIn("?open=%s:" % ("one" if back == "/" else "list"), link)
+            self.assertIn(link.split("#")[1], self.request(link)[2])
+            page = self.request("/" + query)[2]
+            self.web.tokens.used.clear()
+            self.web.tokens.live.clear()
+            self.web.data = self.snapshot   # the last read, which an expired form names its project from
+            form = dict(re.findall('name="(t|card|agent|page|q)" value="([^"]*)"', page.split("</form>")[0]))
+            body = urlencode(dict(form, option="yes"))
+            headers = ("Origin: http://127.0.0.1:9876\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+                       "Cookie: board_view=%s\r\nContent-Length: %d\r\n" % ("one" if back == "/" else "list", len(body)))
+            status, _, expired = self.request("/answer", headers, body)
+            self.assertEqual(403, status)
+            self.assertEqual("/" if back == "/" else "/?open=list:all", self.back_of(expired))
+        page = self.request("/?open=list:choose")[2]
+        self.snapshot = data(agent("dev", "acme", directory="/demo"))
+        status, _, gone = self.press(page, option="yes")[1]
+        self.assertEqual((410, "/?open=list:choose"), (status, self.back_of(gone)))
+
+    def test_one_question_opens_what_the_header_points_at(self):
+        page = self.request("/?view=one")[2]
+        self.assertIn('<details class="panel" id="health">', page)
+        self.assertIn('<details class="panel" id="usage">', page)
+        self.snapshot = self.snapshot._replace(problems=("missing",))
+        self.web.config = self.web.config._replace(budgets={"acme": 100})
+        self.web.collected = lambda: (self.snapshot, board.Usage(0, 0, 110, {"acme": 110}))
+        page = self.request("/?view=one")[2]
+        self.assertIn('<details class="panel" id="health" open>', page)
+        self.assertIn('<details class="panel" id="usage" open>', page)
+        self.assertIn('<details class="panel" id="projects">', page)
 
     def test_fifty_cards_and_skip_reload(self):
         self.snapshot = data(agent("dev", "acme", *(question("q%d" % i) for i in range(50)), directory="/demo"))

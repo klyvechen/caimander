@@ -574,7 +574,7 @@ def agent_item(a):
         " blk" if a.state == "blocked" else "", css, e(a.agent), e(a.machine), t(key))
 
 
-def refusal_page(code, project, base, who="", record=None, task=None, on="", to=""):
+def refusal_page(code, project, base, who="", record=None, task=None, on="", to="", mode=("projects", "all")):
     """The page of a refused answer (403, 409, 410, 500, or "used": a token sent twice): what happened and the way back. Never says which check failed."""
     values = {"who": e(who)}
     key = "ask.%s" % code
@@ -594,6 +594,9 @@ def refusal_page(code, project, base, who="", record=None, task=None, on="", to=
     link = base + ("?open=" + project + "#project-" + project if project else "")
     if code == 500:
         link = base + ("p/" + on if on and project else "")
+    view, method = mode
+    if view != "projects" and code != 500:   # back to the arrangement the reader was in
+        link = base + ("?open=list:" + method if view == "list" else "")
     link = to or link
     head = '<div class="brand"><p class="back"><a href="%s">%s</a></p><h1>caimander</h1></div>' % (
         html.escape(link, quote=True), t("ask.back", project=name))
@@ -916,8 +919,9 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
         groups = (("projects", "board.projects", head + body if body else t("board.empty")),
                   ("health", "board.health", health(data, untold, contents=True)),
                   ("usage", "board.usage", weekly + pool_row(usage) + problem_strip(usage)))
-        panels = "".join('<details class="panel" id="%s"><summary>%s</summary>%s</details>' %
-                         (key, t(label), content) for key, label, content in groups)
+        wanted = {"health": attention, "usage": alerts}   # what the header points at is there to read
+        panels = "".join('<details class="panel" id="%s"%s><summary>%s</summary>%s</details>' %
+                         (key, " open" if wanted.get(key) else "", t(label), content) for key, label, content in groups)
         main = '<main class="wrap" id="main">%s%s<footer>%s</footer></main>' % (nav, panels, t("footer"))
         return page("caimander", header, stall_band(usage, restart), main, compact=view != "projects")
     main = ('<main class="wrap" id="main">%s<section id="projects" aria-label="%s">%s</section>%s'
