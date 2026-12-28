@@ -1,8 +1,9 @@
 """HTTP server: GET /b/<token>/ and /b/<token>/p/<project> (screenshots under s/), and one POST, /b/<token>/answer, which
-files the user's answer to a waiting card (SPEC 13.1). A GET files no answer and writes no setting (its caches aside).
+files the user's answer to a waiting card (SPEC 13.1). A GET files no answer. An explicit overview view can set a preference cookie.
 
 With local_no_token, the same paths without /b/<token> for requests from and addressed to this machine.
 """
+from functools import lru_cache
 import hmac
 import re
 import os
@@ -18,7 +19,7 @@ from urllib.parse import parse_qs
 
 from . import answers, board, code_version, i18n, images, notify, usage, waiting
 from .collect import collect
-from .config import reply_link
+from .config import BOARD_VIEWS, reply_link
 from .guard import limits
 from .i18n import t
 from .spec import ask_hash
@@ -79,6 +80,7 @@ class Board:
         self.failures = {}
         self.started, self.notified = time.time(), False
         self.tokens = answers.Tokens()
+        self.jumps = {}
         self.answering = threading.Lock()   # one answer at a time: this server is the only process that files them
         self.tell = answers.tell     # replaced in tests
         self.fresh = lambda: collect(self.config)
@@ -235,23 +237,46 @@ class Board:
             return "/", parts[1:]
         return None, (429 if self.failed(source) else 404)
 
-    def ask_for(self, data, base, page="", here=False):
-        """What a page needs to show the answer forms; None when no card of this read asks anything. Only a reader who can
-        really answer (`here`) gets a token; anyone else sees a note where the form would be (SPEC 13.1)."""
-        if not any(task.get("ask") for a in data.agents if a.directory and not a.error for task in a.tasks):
-            return None
-        return board.Ask(base + "answer", self.tokens.make() if here else None, answers.read, page)
+    def destinations(self, base, view="one", method="all", redirect=False):
+        # Bound the cache by pages, so a long queue cannot evict its own Skip link.
+        key = secrets.token_hex(8)
+        anchors = {}
 
-    def route(self, path, source, hosts=(), port=0, logins=(), funnel=False, proxied=False):
+        def link(anchor):
+            with self.lock:
+                if not anchors:
+                    if len(self.jumps) >= 500:
+                        self.jumps.pop(next(iter(self.jumps)))
+                    self.jumps[key] = anchors
+                index = str(len(anchors))
+                anchors[index] = anchor
+            fragment = anchor if redirect else "questions"
+            return "%s?open=%s:%s:%s:%s#%s" % (base, view, method, key, index, fragment)
+
+        return link
+
+    def ask_for(self, data, base, page="", here=False, context=("projects", "all")):
+        # One token, only when the first visible form needs it.
+        token = lru_cache(maxsize=1)(lambda: self.tokens.make(context)) if here else None
+        return board.Ask(base + "answer", token, answers.read, page)
+
+    def route(self, path, source, hosts=(), port=0, logins=(), funnel=False, proxied=False,
+              cookies=(), set_cookie=None):
         """Return (status, html or (content type, bytes) or None)."""
-        # Fragments never reach HTTP. Only accept this precise navigation hint, after a POST.
         path, sep, query = path.partition("?")
-        opened = ""
+        params = {}
         if sep:
-            if not query.startswith("open=") or not NAME.fullmatch(query[5:]):
-                path += sep + query
-            else:
-                opened = query[5:]
+            for pair in query.split("&", 2):
+                key, eq, value = pair.partition("=")
+                if not eq or key not in ("open", "view") or key in params:
+                    return 404, None
+                params[key] = value
+        opened = params.get("open", "")
+        jump = re.fullmatch(r"(one|list):(all|choose|write|terminal)(?::([0-9a-f]{16}):([0-9]{1,9}))?", opened)
+        if "open" in params and not NAME.fullmatch(opened) and not jump:
+            return 404, None
+        if jump and jump[1] == "one" and (jump[2] != "all" or not jump[3]):
+            return 404, None
         base, rest = self.link(path, source, hosts, port, logins, funnel, proxied)
         here = self.addressed_here(source, hosts, port, proxied) and hosts[0] != "[::1]:%d" % port
         if base is None:
@@ -260,11 +285,34 @@ class Board:
             # Links stay in the style of the request: a visitor with a token link never gets bare ones.
             if rest == [""]:
                 data, used = self.collected()
+                selected = params.get("view")
+                remembered = [part.strip()[len("board_view="):] for header in cookies
+                              for part in header.split(";") if part.strip().startswith("board_view=")]
+                view = next((v for v in remembered if v in BOARD_VIEWS), self.config.board_view)
+                method, target = "all", ""
+                if jump:
+                    view, method, key, index = jump.groups()
+                    opened = ""
+                    with self.lock:
+                        destinations = self.jumps.get(key, {})
+                        target = destinations.pop(index, "")
+                        if not destinations:
+                            self.jumps.pop(key, None)
+                elif opened:
+                    view = "projects"
+                if selected in BOARD_VIEWS:
+                    if selected != view:
+                        method, target = "all", ""
+                    view = selected
+                    if set_cookie:
+                        set_cookie("board_view=%s; Path=%s; Max-Age=31536000; HttpOnly; SameSite=Strict" % (view, base))
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
                                                urls=self.shot_urls(data, base), reply=self.reply,
-                                               ask=self.ask_for(data, base, "", here), opened=opened,
+                                               ask=self.ask_for(data, base, "", here, (view, method)), opened=opened,
+                                               view=view, method=method, target=target,
+                                               skip=self.destinations(base),
                                                restart=self.restart_needed())
-            if opened:
+            if sep:
                 return 404, None
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
@@ -302,7 +350,8 @@ class Board:
         form = self._form(body_of(int(lengths[0])))
         if form is None:
             return back(403)
-        if not self.tokens.take(form["t"]):
+        context = self.tokens.take(form["t"])
+        if not context:
             project = form["page"]
             snapshot = self.data
             if not project and snapshot:
@@ -310,7 +359,7 @@ class Board:
             if project and NAME.fullmatch(project):
                 return 403, board.refusal_page(403, project, base), None
             return back(403)
-        return self._file_answer(form, base)
+        return self._file_answer(form, base, context)
 
     def _form(self, raw):
         try:
@@ -322,7 +371,7 @@ class Board:
         form = {k: v[0] for k, v in fields.items()}
         return form if {"t", "card", "agent", "page", "q"} <= set(form) else None
 
-    def _file_answer(self, form, base):
+    def _file_answer(self, form, base, context=("projects", "all")):
         agent, card, page = form["agent"], form["card"], form["page"]
         if not (NAME.fullmatch(agent) and NAME.fullmatch(card) and (page == "" or NAME.fullmatch(page))):
             return 403, board.refusal_page(403, "", base), None
@@ -337,7 +386,7 @@ class Board:
         if form["q"] != ask_hash(task):   # what the user read is not what the card says now: nothing is filed (SPEC 13.1)
             return 410, board.refusal_page(410, project, base, who=agent), None
         with self.answering:
-            status, body, saved = self._answer_once(form, base, data, task, project, page)
+            status, body, saved = self._answer_once(form, base, data, task, project, page, context)
         if not saved:
             return status, body, None
         record, path = saved
@@ -345,6 +394,22 @@ class Board:
         groups = board.projects(data.agents)
         if not page:
             board.overview_anchors(groups)
+            mode, method = context
+            if mode != "projects":
+                # Reconstruct the order before this answer, including a question skipped to.
+                def before(a, c):
+                    return None if (a, c) == (agent, card) else answers.read(a, c)
+                ask = board.Ask("", None, lru_cache(maxsize=None)(before))
+                saved_times = waiting.read()
+                rows = [(g, board.queue(g, ask, data.at, saved_times), 0) for g in groups]
+                pending = [(g, item) for g, item in board.across(rows, ask, mode, method)
+                           if not board.answer_of(ask, item)]
+                for i, (g, item) in enumerate(pending):
+                    if (item["agent"], item["id"]) == (agent, card):
+                        if delivered:
+                            g, item = pending[(i + 1) % len(pending)]
+                        return status, None, self.destinations(base, mode, method, redirect=True)(board.field_id(item, g.name, ask))
+                return status, None, self.destinations(base, mode, method, redirect=True)("questions")
             away += "?open=" + project
         p = next(p for p in groups if p.name == project)
         view = board.Ask("", None, answers.read, page)
@@ -354,7 +419,7 @@ class Board:
             target = next((item for item in p.of("waiting") if item["id"] == card), task)
         return status, None, away + "#" + board.field_id(target, project, view)
 
-    def _answer_once(self, form, base, data, task, project, page):
+    def _answer_once(self, form, base, data, task, project, page, context):
         agent, card, ask, q = task["agent"], task["id"], task["ask"], ask_hash(task)
         existing = answers.read(agent, card)
         if existing and existing["q"] == q:
@@ -368,8 +433,8 @@ class Board:
             message = board_error(refused, limit)
             slot = {"pick": message} if refused.code == "option" and ask["options"] is not None and where != "other" \
                 else {where: (shown, message)}
-            view = board.Ask(base + "answer", self.tokens.make(), answers.read, page, {(agent, card): slot})
-            return 400, self._page(data, base, page, view), None
+            view = self.ask_for(data, base, page, True, context)._replace(errors={(agent, card): slot})
+            return 400, self._page(data, base, page, view, context), None
         try:
             record, path = answers.write(agent, card, q, option, text, answers.now_local())
         except answers.Taken:
@@ -380,14 +445,16 @@ class Board:
             self.data = None   # the next page is read again, with the answer in it
         return 303, None, (record, path)
 
-    def _page(self, data, base, page, view):
+    def _page(self, data, base, page, view, context):
         used = self.collected()[1]
         if page:
             return board.render_project(data, page, self.config.budgets, used, base=base, urls=self.shot_urls(data, base),
                                         info=self.config.project_info.get(page), reply=self.reply, ask=view,
                                         restart=self.restart_needed())
         return board.render_board(data, self.config.budgets, used, base=base, urls=self.shot_urls(data, base),
-                                  reply=self.reply, ask=view, restart=self.restart_needed())
+                                  reply=self.reply, ask=view, restart=self.restart_needed(),
+                                  view=context[0], method=context[1],
+                                  skip=self.destinations(base))
 
 
 def board_error(refused, limit):
@@ -405,15 +472,17 @@ class Handler(BaseHTTPRequestHandler):
     timeout = 10
 
     def do_GET(self):
+        cookies = []
         try:
             status, body = self.server.board.route(self.path, self.client_address[0],
                                                    self.headers.get_all("Host", []), self.server.server_port,
                                                    self.headers.get_all("Tailscale-User-Login", []),
-                                                   "Tailscale-Funnel-Request" in self.headers, forwarded(self.headers))
+                                                   "Tailscale-Funnel-Request" in self.headers, forwarded(self.headers),
+                                                   self.headers.get_all("Cookie", []), cookies.append)
         except Exception as error:  # never a traceback or a path to the client
             print("caimander: %s" % type(error).__name__, flush=True)
             status, body = 500, None
-        self.reply(status, body)
+        self.reply(status, body, cookie=cookies[0] if status == 200 and cookies else None)
 
     def do_POST(self):
         try:
@@ -429,7 +498,7 @@ class Handler(BaseHTTPRequestHandler):
             return lambda: self.reply(405)
         raise AttributeError(name)
 
-    def reply(self, status, body=None, location=None):
+    def reply(self, status, body=None, location=None, cookie=None):
         if isinstance(body, tuple):
             content_type, data = body
         else:
@@ -440,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
             if name == "Content-Security-Policy" and self.server.board.config.images:
                 value += "; img-src 'self'"
             self.send_header(name, value)
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         if status == 405:
             self.send_header("Allow", "GET, POST")
         if location:

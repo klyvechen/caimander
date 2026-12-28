@@ -33,7 +33,7 @@ def main(argv=None) -> int:
     commands.add_parser("check", help=t("help.check")).add_argument("file")
     serving = commands.add_parser("serve", help=t("help.serve"))
     serving.add_argument("--port", type=int, default=8787)
-    commands.add_parser("render", help=t("help.render"))
+    commands.add_parser("render", help=t("help.render")).add_argument("--view", choices=config.BOARD_VIEWS)
     summing = commands.add_parser("usage", help=t("help.usage"))
     summing.add_argument("--json", action="store_true", required=True)
     reporting = commands.add_parser("report", help=t("help.report"))
@@ -103,7 +103,8 @@ def main(argv=None) -> int:
         else:
             usage.refresh_remotes(settings, wait=True)
             data = collect(settings)
-            html = board.render_board(data, settings.budgets, usage.safe_update(data, settings))
+            html = board.render_board(data, settings.budgets, usage.safe_update(data, settings),
+                                      view=args.view or settings.board_view)
             sys.stdout.buffer.write(html.encode())
     except (OSError, ValueError, OverflowError) as error:
         print(t("cli.error", message=error), file=sys.stderr)

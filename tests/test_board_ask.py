@@ -154,7 +154,7 @@ class AskTest(unittest.TestCase):
             self.server.board.tokens.live.clear()
             status, html, _ = self.post({"card": "say", "text": "test"}, page=page)
             self.assertEqual(403, status)
-            self.assertIn('href="%s?open=acme"' % self.base, html)
+            self.assertIn('href="%s?open=acme#project-acme"' % self.base, html)
 
     def test_a_static_page_without_a_server_shows_no_form(self):
         from caimander import collect
@@ -189,7 +189,7 @@ class AskTest(unittest.TestCase):
         before = open(self.answer_file()).read()
         status, text, _ = self.post({"card": "pick", "option": "white"}, page=second)
         self.assertEqual(409, status)
-        self.assertIn('href="%s?open=acme"' % self.base, text)
+        self.assertIn('href="%s?open=acme#project-acme"' % self.base, text)
         self.assertIn("already answered", text)
         self.assertIn("Teal", text)
         self.assertEqual(before, open(self.answer_file()).read())
@@ -364,7 +364,7 @@ class AskTest(unittest.TestCase):
         self.write_status([card("pick", "Run the migration on BETA (live data)?", OPTIONS)] + CARDS[1:])   # same options, other words
         status, text, _ = self.post({"card": "pick", "option": "teal"}, page=page)
         self.assertEqual(410, status)
-        self.assertIn('href="%s?open=acme"' % self.base, text)
+        self.assertIn('href="%s?open=acme#project-acme"' % self.base, text)
         self.assertFalse(os.path.exists(self.answer_file()))
         self.assertEqual([], self.told)
         self.assertEqual(303, self.post({"card": "pick", "option": "teal"})[0])         # a page read now is fine

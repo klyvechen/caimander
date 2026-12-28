@@ -40,7 +40,9 @@ Without pipx: `python3 -m pip install --user git+https://github.com/klyvechen/ca
 caimander serve            # http://127.0.0.1:8787/b/<token>/
 ```
 
-The overview lists every project, with the most unanswered cards first. Expand a row to work through the oldest questions, or open Details for the full project. Longest wait starts when this board first sees a question. An unknown wait means there is no observation for it yet.
+Choose **Projects**, **List** or **One by one** at the top of the overview. Projects puts the most unanswered cards first. List combines projects, oldest question first, with links for Choose, Write and Terminal. One by one starts with questions the board can accept. Skip leaves the question unanswered. Reload to start again. Waiting time starts when the board first sees a question. Missing observations show as unknown.
+
+Bookmark a view with `?view=list`. Opening a view link saves that choice in one browser cookie for this board. It grants no access. Set `"board_view": "projects"` (the default), `"list"` or `"one"` in config for browsers without a preference. The same names work with `caimander render --view list`. Static exports include all cards and have no answer forms.
 
 The private link token is created on first start in `~/.config/caimander/token` (mode 0600). To change the link, delete that file and restart. To see the board from another device, put your own tunnel in front of it (for example Tailscale Serve); caimander itself only listens on 127.0.0.1. `caimander render > board.html` writes a static page instead.
 

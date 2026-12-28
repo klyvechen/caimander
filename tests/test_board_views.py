@@ -1,0 +1,262 @@
+"""Overview navigation through the HTTP handler, with in-memory streams and synthetic cards."""
+import html
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from email import message_from_bytes
+from types import SimpleNamespace
+from unittest import mock
+from urllib.parse import urlencode
+
+from caimander import board, config, i18n, server, waiting
+from tests.test_board import agent, data, task, NOW
+
+
+def question(cid, choose=True):
+    options = [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]
+    ask = {"kind": None, "options": options if choose else None,
+           "text": None if choose else {"max": 20, "hint": ""}}
+    return dict(task("Question " + cid, "waiting", cid), ask=ask)
+
+
+class ViewsTest(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(i18n.set_lang, i18n.lang())
+        i18n.set_lang("en")
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patch = mock.patch.dict(os.environ, HOME=home.name)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.web = server.Board(config.parse({"local_no_token": True}), "t" * 43)
+        self.base = "/b/" + self.web.token + "/"
+        self.snapshot = data(agent("dev", "acme", question("pick"), question("type", False), directory="/demo"),
+                             agent("pm", "beta", task("At terminal", "waiting", "plain"),
+                                   question("last"), directory="/demo"))
+        self.web.collected = lambda: (self.snapshot, None)
+        self.web.fresh = lambda: self.snapshot
+        self.web.tell = lambda *_: True
+        times = {waiting.key(a.machine, a.agent, item): NOW.timestamp() - seconds
+                 for a in self.snapshot.agents for item, seconds in zip(a.tasks, (200, 100) if a.agent == "dev" else (300, 150))}
+        saved = mock.patch.object(waiting, "read", return_value=times)
+        saved.start()
+        self.addCleanup(saved.stop)
+
+    def request(self, path, headers="", body=""):
+        handler = server.Handler.__new__(server.Handler)
+        handler.server = SimpleNamespace(board=self.web, server_port=9876)
+        handler.client_address = ("127.0.0.1", 12345)
+        raw = "%s %s HTTP/1.0\r\nHost: 127.0.0.1:9876\r\n%s\r\n%s" % (
+            "POST" if body else "GET", path.split("#")[0], headers, body)
+        handler.rfile, handler.wfile = io.BytesIO(raw.encode()), io.BytesIO()
+        handler.handle()
+        status, rest = handler.wfile.getvalue().split(b"\r\n", 1)
+        head, html = rest.split(b"\r\n\r\n", 1)
+        response = message_from_bytes(head)
+        self.assertEqual("same-origin", response["Referrer-Policy"])
+        return int(status.split()[1]), response, html.decode()
+
+    def test_cookie_and_closed_query(self):
+        self.web.config = self.web.config._replace(board_view="one")
+        cookie = "Cookie: board_view=list\r\n"
+        for path in (self.base, "/"):
+            status, head, page = self.request(path + "?open=acme&view=projects", cookie)
+            self.assertEqual(200, status)
+            self.assertIn('?view=projects" aria-current="page"', page)
+            self.assertEqual("board_view=projects; Path=%s; Max-Age=31536000; HttpOnly; SameSite=Strict" % path,
+                             head["Set-Cookie"])
+            for suffix, sent, chosen in (("", cookie, "list"), ("?view=bogus", cookie, "list"),
+                                         ("", "Cookie: board_view=bogus\r\n", "one")):
+                status, head, page = self.request(path + suffix, sent)
+                self.assertEqual(200, status)
+                self.assertNotIn("bogus", page)
+                self.assertIsNone(head["Set-Cookie"])
+                self.assertIn('?view=%s" aria-current="page"' % chosen, page)
+        for path in ("/b/wrong/?view=list", "/p/acme?view=one", "/?view=list&view=one",
+                     "/?open=a&open=b", "/?view=list&x=1", "/?open=../", "/?view=list&", "/?"):
+            status, head, _ = self.request(path, cookie)
+            self.assertEqual(404, status, path)
+            self.assertIsNone(head["Set-Cookie"])
+        self.assertEqual(404, self.request("/?view=list", "Via: proxy\r\n")[0])
+        with self.assertRaises(ValueError):
+            config.parse({"board_view": "other"})
+
+    def test_order_filter_remote_and_tokens(self):
+        page = self.request("/?view=list")[2]
+        self.assertEqual(["beta-plain", "acme-pick", "beta-last", "acme-type"], re.findall(r'id="ak-([^"]+)"', page))
+        for method, ids in (("choose", ["acme-pick", "beta-last"]), ("write", ["acme-type"]), ("terminal", ["beta-plain"])):
+            before = len(self.web.tokens.live)
+            status, head, page = self.request("/?open=list:" + method)
+            self.assertEqual(200, status)
+            self.assertIsNone(head["Set-Cookie"])
+            self.assertEqual(ids, re.findall(r'id="ak-([^"]+)"', page))
+            self.assertEqual(before + int(method != "terminal"), len(self.web.tokens.live))
+        before = len(self.web.tokens.live)
+        for view in config.BOARD_VIEWS:
+            page = self.request(self.base + "?view=" + view, "Via: proxy\r\n")[2]
+            self.assertIn("<li>Yes</li>", page)
+            self.assertIn(board.t("ask.remote", who="dev"), page)
+            self.assertNotIn("<form", page)
+        self.assertEqual(before, len(self.web.tokens.live))
+
+    def test_fifty_cards_and_skip_reload(self):
+        self.snapshot = data(agent("dev", "acme", *(question("q%d" % i) for i in range(50)), directory="/demo"))
+        for view in config.BOARD_VIEWS:
+            page = self.request("/?view=" + view)[2]
+            self.assertIn("Needs you</span><b>50</b>", page)
+            self.assertIn('id="projects"', page)
+            self.assertIn('id="usage"', page)
+            self.assertNotIn("<script", page)
+            self.assertNotIn(" style=", page)
+            self.assertEqual(1 if view == "one" else 50, page.count('id="ak-'))
+            if view == "one":
+                self.assertEqual(49, page.split('<details class="rest">')[1].split('</details>')[0].count("<li>"))
+            export = board.render_board(self.snapshot, {}, view=view)
+            self.assertEqual(50, export.count('id="ak-'))
+            self.assertNotIn("<form", export)
+        self.assertEqual(3, len(self.web.tokens.live))
+        seen = []
+        for i in range(50):
+            self.assertIn("Question %d of 50" % (i + 1), page)
+            seen.append(re.search('id="ak-acme-(q[0-9]+)" open', page)[1])
+            link = re.search('href="([^"]+)">Skip</a>', page)[1]
+            page = self.request(link)[2]
+            if i == 0:
+                self.assertIn('id="ak-acme-q0" open', self.request(link)[2])
+        self.assertEqual(["q%d" % i for i in range(50)], seen)
+        self.assertIn('id="ak-acme-q0" open', page)
+
+    def test_post_returns_without_setting_or_trusting_a_cookie(self):
+        for path, view, cid, following in (("/?open=list:choose", "list", "pick", "beta-last"),
+                                            ("/?view=one", "one", "last", "acme-type")):
+            page = self.request(path)[2]
+            fields = dict(re.findall('name="(t|card|agent|page|q)" value="([^"]*)"', page.split("</form>")[0]))
+            self.assertEqual(cid, fields["card"])
+            body = urlencode(dict(fields, option="yes"))
+            headers = ("Origin: http://127.0.0.1:9876\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+                       "Cookie: board_view=projects\r\nContent-Length: %d\r\n" % len(body))
+            status, head, _ = self.request("/answer", headers, body)
+            self.assertEqual(303, status)
+            self.assertIsNone(head["Set-Cookie"])
+            self.assertTrue(head["Location"].endswith("#ak-" + following))
+            status, head, page = self.request(head["Location"])
+            self.assertIsNone(head["Set-Cookie"])
+            self.assertIn('?view=%s" aria-current="page"' % view, page)
+            self.assertIn('id="ak-%s" open' % following, page)
+
+    def test_skip_then_answer_keeps_the_next_question_and_error_context(self):
+        page = self.request("/?view=one")[2]
+        page = self.request(re.search('href="([^"]+)">Skip</a>', page)[1])[2]
+        for option, expected in (("missing", 400), ("yes", 303)):
+            fields = dict(re.findall('name="(t|card|agent|page|q)" value="([^"]*)"', page.split("</form>")[0]))
+            self.assertEqual("last", fields["card"])
+            body = urlencode(dict(fields, option=option))
+            headers = ("Origin: http://127.0.0.1:9876\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+                       "Content-Length: %d\r\n" % len(body))
+            status, head, page = self.request("/answer", headers, body)
+            self.assertEqual(expected, status)
+            if status == 400:
+                self.assertIn("Question 2 of 4", page)
+        page = self.request(head["Location"])[2]
+        self.assertIn("Question 2 of 3", page)
+        self.assertIn('id="ak-acme-type" open', page)
+        self.assertIn('<details class="receipts">', page)
+
+    def phone_cards(self):
+        i18n.set_lang("zh-Hant")
+        cards = [question("item%d" % i) for i in range(46)]
+        for row in cards:
+            row["title"] = "請選擇這次要使用的部署方式與時間"
+            row["desc"] = "請先確認測試環境的結果，再選擇下一步。"
+            row["ask"]["options"] += [{"id": "soon", "label": "明天再決定"}, {"id": "later", "label": "下週部署"}]
+        self.snapshot = data(agent("demo-dev", "acme", *cards, directory="/demo"))
+
+    def test_one_question_before_preview_and_closed_sections(self):
+        self.phone_cards()
+        for prefix, headers in (("/", ""), (self.base, "Via: proxy\r\n")):
+            page = self.request(prefix + "?view=one", headers)[2].split("<body>")[1]
+            first, rest = page.split('<details class="rest"><summary>其餘 45 題</summary>')
+            self.assertIn("第 1 題，共 46 題", first)
+            self.assertIn('id="ak-acme-item0" open', first)
+            self.assertLess(first.index("下週部署"), first.index("略過"))
+            self.assertIn("下一題 · acme · 請選擇", first)
+            self.assertEqual(["projects", "health", "usage"], re.findall('<details class="panel" id="(.*?)">', rest))
+            self.assertNotIn("<form", rest)
+            if headers:
+                self.assertIn("<li>下週部署</li>", first)
+                self.assertNotIn("<form", first)
+            else:
+                self.assertEqual(4, first.count('button type="submit" name="option"'))
+            link = re.findall('href="([^"]+)"', rest.split("</details>")[0])[2]
+            self.assertIn("第 4 題，共 46 題", self.request(link, headers)[2])
+            self.assertIn("第 1 題，共 46 題", self.request(link, headers)[2])
+
+    def test_a_question_of_another_machine_says_its_kind_but_comes_after_those_answered_here(self):
+        self.snapshot = data(agent("far", "acme", question("away")), agent("dev", "beta", question("near"), directory="/demo"))
+        with mock.patch.object(waiting, "read", return_value={}):
+            _, _, listed = self.request("/?view=list")
+            _, _, one = self.request("/?view=one")
+        self.assertEqual(2, listed.count('<span class="method">Choose</span>'))
+        self.assertLess(one.index("beta"), one.index("acme"))
+
+    def test_list_has_short_agent_and_method_with_full_owner_inside(self):
+        self.phone_cards()
+        page = self.request(self.base + "?view=list", "Via: proxy\r\n")[2]
+        rows = re.findall(r'<details class="cd"[^>]*><summary>(.*?)</summary>', page)
+        self.assertEqual(46, len(rows))
+        for row in rows:
+            self.assertTrue(row.startswith('<span><span class="source">acme</span>'))
+            self.assertIn('<small>demo-dev</small></span><span class="method">選擇</span>', row)
+            self.assertNotIn("@", row)
+        self.assertIn("<dd>demo-dev @ laptop</dd>", page)
+
+    @unittest.skipUnless(os.environ.get("QA_BROWSER"), "set QA_BROWSER to a headless Chromium binary")
+    def test_phone_viewport(self):
+        self.phone_cards()
+        self.snapshot = self.snapshot._replace(problems=("missing",))
+        self.snapshot.agents[0].tasks[0]["ask"]["kind"] = "spend"
+        self.web.config = self.web.config._replace(budgets={"acme": 100})
+        self.web.collected = lambda: (self.snapshot, board.Usage(0, 0, 110, {"acme": 110}))
+        # Measure the unchanged board in a test-only frame, with no scripts in the board itself.
+        for view, remote in (("list", True), ("one", False), ("one", True)):
+            page = self.request(self.base + "?view=" + view, "Via: proxy\r\n" if remote else "")[2]
+            self.assertIn(board.t("board.incomplete"), page.split("</header>")[0])
+            self.assertIn(board.t("board.over"), page.split("</header>")[0])
+            fixture = """<iframe width="390" height="844" srcdoc="%s"></iframe>
+            <script>onload = () => {
+              const d = document.querySelector('iframe').contentDocument;
+              const box = s => d.querySelector(s).getBoundingClientRect();
+              const result = {width:d.documentElement.scrollWidth,
+                bottom:box(d.querySelector('.list') ?
+                  '.cards > li:nth-child(9)' : '.next').bottom};
+              if (d.querySelector('.list')) {
+                result.agent = box('.cd small').top;
+                result.method = box('.cd .method').top;
+              } else {
+                result.preview = box('.next span').height;
+                result.options = Array.from(d.querySelectorAll('.ak-o button,.ak li'),
+                  e => e.getBoundingClientRect().bottom);
+              }
+              document.body.textContent = JSON.stringify(result);
+            }</script>""" % html.escape(page)
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "viewport.html")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write('<meta charset="utf-8">' + fixture)
+                output = subprocess.check_output([
+                    os.environ["QA_BROWSER"], "--headless", "--no-sandbox", "--disable-gpu",
+                    "--single-process", "--no-zygote", "--disable-background-networking",
+                    "--hide-scrollbars", "--dump-dom", "file://" + path], stderr=subprocess.PIPE, timeout=30)
+            sizes = json.loads(output.decode().split("<body>")[1].split("</body>")[0])
+            self.assertEqual(390, sizes["width"])
+            self.assertLessEqual(sizes["bottom"], 844, sizes)
+            if view == "list":
+                self.assertAlmostEqual(sizes["agent"], sizes["method"], delta=1)
+            else:
+                self.assertTrue(0 < sizes["preview"] < 32)
+                self.assertEqual(4, len(sizes["options"]))
+                self.assertTrue(all(0 < y < sizes["bottom"] for y in sizes["options"]))

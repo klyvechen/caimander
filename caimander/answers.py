@@ -166,22 +166,22 @@ class Tokens:
     def __init__(self, clock=time.monotonic):
         self.clock, self.live, self.lock = clock, {}, threading.Lock()
 
-    def make(self):
+    def make(self, context=True):
         token = secrets.token_urlsafe(24)
         with self.lock:
             now = self.clock()
-            self.live = {k: v for k, v in self.live.items() if now - v < TOKEN_LIFE}
+            self.live = {k: v for k, v in self.live.items() if now - v[0] < TOKEN_LIFE}
             if len(self.live) >= MAX_TOKENS:
-                for k in sorted(self.live, key=self.live.get)[:len(self.live) - MAX_TOKENS + 1]:
+                for k in sorted(self.live, key=lambda k: self.live[k][0])[:len(self.live) - MAX_TOKENS + 1]:
                     del self.live[k]
-            self.live[token] = now
+            self.live[token] = (now, context)
         return token
 
     def take(self, token):
-        """True once for a token this server made and that is not too old; it is spent either way."""
+        """Return the page context once for a token this server made and that is not too old; it is spent either way."""
         with self.lock:
-            made = self.live.pop(token, None)
-        return made is not None and self.clock() - made < TOKEN_LIFE
+            made, context = self.live.pop(token, (None, None))
+        return context if made is not None and self.clock() - made < TOKEN_LIFE else False
 
 
 def now_local():

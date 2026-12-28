@@ -172,7 +172,9 @@ components:
 
 ## Board
 
-The overview answers two questions in order. Which project needs me most? Which question has been waiting longest? Keep every project on the same page. Rank by unanswered count, then blocked work, then name. A row opens independently and preserves the other open rows.
+The default Projects overview answers two questions in order. Which project needs me most? Which question has been waiting longest? Keep every project on the same page. Rank by unanswered count, then blocked work, then name. A row opens independently and preserves the other open rows.
+
+The view switch stays near the top. List puts the project first in small type, with the agent and answer method together on phones. Opening the row reveals the full owner and machine. One by one shows the position, the full question, its controls or read-only options, then a single line for Skip and the next project and title. Keep the remaining questions, project rows, health and token totals collapsed. Leave warnings visible in the header.
 
 Use a sky header, a short gold underline on the name, navy text, blue actions and thin rules on white. The waiting count and proportional bars use burnt orange. A zero count returns to the normal text colour. Label every state, quota level and problem in words. Distinguish the guard’s stop levels with symbols and borders. Numbers use tabular figures throughout.
 

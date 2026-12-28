@@ -95,6 +95,9 @@ class Pool(NamedTuple):
     window_tokens: Optional[int] = None  # the user's estimate of one window
 
 
+BOARD_VIEWS = ("projects", "list", "one")
+
+
 class Config(NamedTuple):
     machine: str
     status_dirs: Tuple[str, ...]  # the default directory first, then the configured ones
@@ -118,6 +121,7 @@ class Config(NamedTuple):
     pools: Tuple[Pool, ...] = ()                     # independent: tokens of different providers are not comparable
     chef_watch: ChefWatch = ChefWatch()
     notify: Notify = Notify()
+    board_view: str = "projects"
 
 
 def load(path=DEFAULT_PATH) -> Config:
@@ -164,6 +168,9 @@ def parse(doc) -> Config:
     if type(local_no_token) is not bool:
         raise ValueError(t("config.bool", field="local_no_token"))
     images, max_kb = _images(doc.get("images", {}))
+    board_view = doc.get("board_view", "projects")
+    if board_view not in BOARD_VIEWS:
+        raise ValueError(t("config.board_view"))
     lang = doc.get("lang", "en")
     if lang not in LANGS:
         raise ValueError(t("config.lang"))
@@ -171,7 +178,7 @@ def parse(doc) -> Config:
     if len({machine, *(r.machine for r in remotes)}) != len(remotes) + 1:
         raise ValueError(t("config.machines"))
     # by name: positional arguments here were silently swapped once when two branches each added a field
-    return Config(machine=machine, status_dirs=tuple(dict.fromkeys(dirs)), budgets=_budgets(doc.get("budgets", {})),
+    return Config(board_view=board_view, machine=machine, status_dirs=tuple(dict.fromkeys(dirs)), budgets=_budgets(doc.get("budgets", {})),
                   herdr=herdr, remotes=remotes, project_paths=_paths(doc.get("projects", {})),
                   agent_projects=_agents(doc.get("agents", {})), images=images, image_max_kb=max_kb,
                   project_info=_info(doc.get("projects", {})), lang=lang, local_no_token=local_no_token,
