@@ -124,7 +124,7 @@ def pages():
         got = {}
         for name, path in (("overview", ""), ("demo", "p/demo"), ("other", "p/javascript.alert")):
             response = urllib.request.urlopen("http://127.0.0.1:%s%s%s" % (port, base, path), timeout=30)
-            check(response.headers["Referrer-Policy"] == "no-referrer", name + ": referrer policy")
+            check(response.headers["Referrer-Policy"] == "same-origin", name + ": referrer policy")
             got[name] = response.read().decode()
     finally:
         server.terminate()

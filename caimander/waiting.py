@@ -42,28 +42,40 @@ def read():
 def observe(data):
     old = _entries()
     now = data.at.timestamp()
+    hour = int(now // 3600) * 3600
     # A state-only agent from herdr has no status file to confirm a departure.
     valid = [a for a in data.agents if a.project and not a.error]
     seen = {(a.machine, a.agent) for a in valid}
     recent = {}
     for k, entry in old.items():
-        last = entry["last"] or now
+        last = entry["last"] or max(entry["first"], hour)
         if now - last < RETENTION:
             recent[k] = {"first": min(entry["first"], now), "last": min(last, now)}
     current = {k: entry for k, entry in recent.items() if tuple(k.split("/", 2)[:2]) not in seen}
+    absent = set(current)
     for a in valid:
         for task in a.tasks:
             if task["status"] == "waiting" and task["id"]:
                 k = key(a.machine, a.agent, task)
-                current[k] = {"first": recent[k]["first"] if k in recent else now, "last": now}
+                first = recent[k]["first"] if k in recent else now
+                current[k] = {"first": first, "last": max(first, hour)}
     if current == old:
         return
     try:
         path = os.path.expanduser(PATH)
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        # Compact JSON is ASCII. Each removed member also frees one comma.
         text = json.dumps(current, separators=(",", ":"))
-        if len(text) <= LIMIT:
-            write_atomic(path, text)
+        if len(text) > LIMIT:
+            size = len(text)
+            for k in sorted(current, key=lambda k: (k not in absent, current[k]["last"])):
+                if size <= LIMIT:
+                    break
+                size -= len(json.dumps({k: current.pop(k)}, separators=(",", ":"))) - 1
+            if current == old:
+                return
+            text = json.dumps(current, separators=(",", ":"))
+        write_atomic(path, text)
     except OSError:
         pass
 

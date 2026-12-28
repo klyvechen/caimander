@@ -75,7 +75,7 @@ class WaitingTest(unittest.TestCase):
         self.path.write_text(json.dumps({key: first}))
         self.assertEqual({key: first}, waiting.read())
         waiting.observe(self.start)
-        self.assertEqual({"first": first, "last": NOW.timestamp()}, json.loads(self.path.read_text())[key])
+        self.assertEqual({"first": first, "last": int(NOW.timestamp() // 3600) * 3600}, json.loads(self.path.read_text())[key])
 
     def test_read_only_questions_on_both_pages(self):
         secret = "0123456789abcdef" * 2
@@ -145,7 +145,7 @@ class WaitingTest(unittest.TestCase):
             self.assertLess(rendered.index("First question"), rendered.index("Later question"))
             self.assertEqual(0, cli.main(["board", "--json"]))
             result = json.loads(out.write.call_args_list[-2].args[0])
-            self.assertEqual(["one", "two"], [entry["card"] for entry in result["waiting"]])
+            self.assertEqual(["two", "one"], [entry["card"] for entry in result["waiting"]])
             write.assert_not_called()
 
     def test_health_groups_and_missing_ages(self):
@@ -156,6 +156,9 @@ class WaitingTest(unittest.TestCase):
         waiting.observe(d)
         html = board.render_board(d, {})
         self.assertIn('Longest wait </span><span aria-hidden="true">—</span><span class="vh">Unknown</span>', html)
+        self.assertIn('href="#health">Needs a look 8</a>', html.split("</header>")[0])
+        self.assertIn("Counts may be low", html.split("</header>")[0])
+        self.assertIn('<b>demo <small class="blk">Blocked 4</small>', html)
         self.assertIn("<details><summary>Blocked · 4</summary>", html)
         self.assertIn("Outdated files · 1", html)
         self.assertIn("old @ laptop has not updated its status file", html)
@@ -211,3 +214,35 @@ class WaitingTest(unittest.TestCase):
         self.assertIn('id="ak-acme-second" open>', html)
         self.assertIn('id="ak-acme-first"', html)
         self.assertEqual(1, html.count('class="row project" open'))
+
+    def test_unchanged_hour_and_bounded_cache(self):
+        start = self.start._replace(at=NOW.replace(minute=10))
+        waiting.observe(start)
+        with mock.patch.object(waiting, "write_atomic") as write:
+            waiting.observe(start._replace(at=start.at + timedelta(minutes=30)))
+            write.assert_not_called()
+        size = self.path.stat().st_size
+        with mock.patch.object(waiting, "LIMIT", size + 10):
+            waiting.observe(data(agent("other", "acme", self.new))._replace(at=start.at + timedelta(hours=1)))
+            self.assertEqual([waiting.key("laptop", "other", self.new)], list(waiting.read()))
+            self.assertLessEqual(self.path.stat().st_size, waiting.LIMIT)
+
+    def test_observation_failure_does_not_fail_page(self):
+        web = server.Board(config.Config("laptop", (), {}, False), "t" * 43)
+        with mock.patch("caimander.server.collect", return_value=self.start), \
+                mock.patch("caimander.server.usage.safe_update", return_value=None), \
+                mock.patch.object(waiting, "observe", side_effect=RuntimeError):
+            self.assertEqual(200, web.route("/b/" + web.token + "/", "127.0.0.1")[0])
+
+    def test_done_preview_at_scale(self):
+        d = data(*(agent("demo%d" % i, "acme%d" % i, *(
+            task("Completed work %d" % j, "done", "task%d-%d" % (i, j)) for j in range(300))) for i in range(60)))
+        base = "/b/" + "t" * 43 + "/"
+        html = board.render_board(d, {}, base=base)
+        self.assertLess(len(html.encode()), 300000)
+        self.assertEqual(60, html.count("290 more cards"))
+        self.assertIn('href="%sp/acme0#work"' % base, html)
+        self.assertIn("Completed work 9<", html)
+        self.assertNotIn("Completed work 10<", html)
+        self.assertIn("Completed work 299<", board.render_project(d, "acme0", {}))
+        self.assertLess(html.index("<h2"), html.index("<h3"))

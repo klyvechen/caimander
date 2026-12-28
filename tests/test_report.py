@@ -267,6 +267,15 @@ class BoardTest(unittest.TestCase):
         self.addCleanup(i18n.set_lang, "en")
         return board.pool_row(board.Usage(0, 0, 0, {}, pools=tuple(pools)))
 
+    def test_header_warns_only_at_pool_warning_or_over_project_budget(self):
+        from tests.test_board import agent, data
+        d = data(agent("demo", "acme"))
+        for level, used, alert in (("ok", 100, False), ("ok", 101, True), ("warn", 100, True),
+                                   ("hold", 100, True), ("stop", 101, True)):
+            usage = board.Usage(0, 0, 0, {"acme": used}, pools=(pool(level=level),))
+            header = board.render_board(d, {"acme": 100}, usage).split("</header>")[0]
+            self.assertEqual(int(alert), header.count('href="#usage"'))
+
     def test_no_pool_no_row_and_no_usage_no_row(self):
         self.assertEqual("", self.row())
         i18n.set_lang("en")

@@ -73,7 +73,7 @@ class BoardTest(unittest.TestCase):
         html = board.render_board(d, {}, base="/b/t/")
         self.assertEqual(5, html.count('<details class="row project"'))
         self.assertIn('href="/b/t/p/zeta"', html)
-        self.assertEqual(["#main", "#projects", "#health", "#usage"], re.findall(r'href="([^"]*)"', board.render_board(d, {})))  # static file
+        self.assertEqual(["#main", "#health", "#projects", "#health", "#usage"], re.findall(r'href="([^"]*)"', board.render_board(d, {})))  # static file
         self.assertNotIn("<meta http-equiv", html)
         self.assertIsNone(board.render_project(d, "nope", {}))
 

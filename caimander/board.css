@@ -92,7 +92,8 @@ textarea {width:100%; padding:8px; font:inherit; background:var(--paper); color:
 textarea[aria-invalid] {border:2px solid var(--wait)}
 .ak-2,.ak-x,.akp {padding:12px}
 .ak-2 b,.ak-x b {margin-right:8px}
-.ak-x code {display:block; user-select:all; color:var(--ink)}
+.ak-x {background:var(--gold); color:#152342; border-inline-start-color:#a33508}
+.ak-x code {display:block; user-select:all; color:inherit}
 .ak-e {font-weight:700}
 .akp {max-width:44em}
 .ak-a q::before,.ak-a q::after {content:none}

@@ -48,6 +48,11 @@ EN = {
     "board.agents": "Agents",
     "board.week": "Tokens this week",
     "board.health": "Needs a look",
+    "board.incomplete": "Some data could not be read. Counts may be low.",
+    "board.pool_alert": "Pools at or above warning level",
+    "board.over": "Projects over budget",
+    "board.more": "{n} more cards",
+    "board.typed": "Answered with text",
     "board.stale": "Outdated files",
     "board.sources": "Remote sources and collection",
     "board.clear": "No issues reported.",
@@ -873,6 +878,11 @@ ZH = {
     "board.agents": "人數",
     "board.week": "本週 token",
     "board.health": "需要留意",
+    "board.incomplete": "有資料沒讀到，數字可能偏少",
+    "board.pool_alert": "額度池達警戒值",
+    "board.over": "專案超出預算",
+    "board.more": "還有 {n} 張",
+    "board.typed": "已用文字回答",
     "board.stale": "進度檔過期",
     "board.sources": "遠端與資料來源",
     "board.clear": "目前沒有異常。",
@@ -1667,6 +1677,8 @@ def t(key, /, **values):
 
 def tokens(n):
     """A token count in a table or bar."""
+    if n == 0:
+        return "0"
     if n >= 10 ** 6:
         return "%.2fM" % (n / 10 ** 6)
     return "%.1fk" % (n / 1000)

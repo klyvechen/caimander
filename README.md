@@ -230,6 +230,7 @@ python3 -m caimander hub build --repo owner/name --base-url https://owner.github
 
 ## Safety
 
+- The board sends `Referrer-Policy: same-origin` so local forms keep their origin and outside links receive no referrer.
 - The board has no scripts and one form: the answer to a waiting card, and only for a reader on this machine (SPEC 13.1). Everything else is GET, and readers elsewhere can only look. Outside links appear only on project detail pages, and only from your own config.
 - Status files are read strictly (size limit, no symlinks, strict JSON); a bad file shows only the kind of error, never its content.
 - Token counts are read from tool logs as numbers only; conversation text never reaches the board or the cache.

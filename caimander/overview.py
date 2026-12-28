@@ -4,7 +4,7 @@ Nothing is computed here that the board or the report does not already compute: 
 the pools, projects and the share of unassigned usage from usage.report.build. Only fields on the list below leave:
 names, ids and numbers that passed the name rules, the states and statuses, and, unless asked not to, the title of a card
 that is not done, which is text from an agent: masked, cut, and marked untrusted so a reader treats it as data."""
-from . import board, waiting as waits
+from . import board
 from .mask import mask
 from .usage import report
 
@@ -50,10 +50,9 @@ def build(data, usage, totals, today, config, generated, text=True):
     weekly = report.build(usage, totals, today, config, generated, chef)
     levels = {p["name"]: p["level"] for p in weekly["projects"]}
     result, waiting = [], []
-    saved = waits.read()
     for project in projects[:MAX_PROJECTS]:
         cards = []
-        for task in waits.ordered(project.of("waiting"), data.at.timestamp(), saved):
+        for task in project.of("waiting"):
             if task["id"] and len(waiting) < MAX_WAITING:
                 waiting.append({"project": project.name, "card": task["id"], "agent": task["agent"]})
         for task in project.tasks:

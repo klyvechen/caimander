@@ -81,7 +81,7 @@ def request(port, method, path):
 
 def check_headers(headers, what):
     for name, value in (("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"),
-                        ("referrer-policy", "no-referrer"), ("x-robots-tag", "noindex"),
+                        ("referrer-policy", "same-origin"), ("x-robots-tag", "noindex"),
                         ("cache-control", "no-store")):
         check(headers.get(name) == value, "%s: header %s" % (what, name))
     check("python" not in headers.get("server", "").lower(), what + ": Server header names Python")

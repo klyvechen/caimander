@@ -231,6 +231,7 @@ python3 -m caimander hub build --repo owner/name --base-url https://owner.github
 
 ## 安全
 
+- 看板送出 `Referrer-Policy: same-origin`，讓本機表單保留來源，外部網站收不到看板網址。
 - 看板沒有 script，表單只有一種：回答等你決定的卡片，而且只給在這台機器上看的人（SPEC 13.1）。其他都只收 GET，從別處打開只能看。外部連結只出現在專案詳細頁，而且只來自你自己的設定檔。
 - 進度檔採嚴格讀取（大小上限、不跟隨 symlink、嚴格 JSON）；壞掉的檔只顯示錯誤種類，不顯示內容。
 - token 只從工具記錄檔讀數字；對話內容永遠不會出現在看板或快取裡。

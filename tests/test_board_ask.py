@@ -75,6 +75,7 @@ class AskTest(unittest.TestCase):
         conn.request(method, path, body, headers or {})
         response = conn.getresponse()
         text = response.read().decode()
+        self.assertEqual("same-origin", response.getheader("Referrer-Policy"), response.status)
         out = (response.status, text, response)
         conn.close()
         return out
@@ -122,6 +123,39 @@ class AskTest(unittest.TestCase):
         self.assertIn('id="ak-say"', project)                                    # the project page: the plain card id
         self.assertIn('id="ak-acme-say"', text)                                  # the overview: with the project
 
+    def test_form_policy_preserves_the_local_origin(self):
+        for path in (self.base, self.base + "p/acme"):
+            _, page, response = self.request("GET", path)
+            # A browser sends Origin: null for a form served with no-referrer.
+            self.assertEqual("same-origin", response.getheader("Referrer-Policy"))
+            fields = {"card": "say", "text": ""}
+            self.assertEqual(403, self.post(fields, page=page, Origin="null")[0])
+            status, retry, response = self.post(fields, page=page)
+            self.assertEqual(400, status)
+            self.assertEqual("same-origin", response.getheader("Referrer-Policy"))
+            self.assertEqual(303, self.post({"card": "say", "text": "ok"}, page=retry)[0])
+            os.unlink(self.answer_file("say"))
+
+    def test_read_only_receipts_hide_free_text(self):
+        self.post({"card": "pick", "option": "other", "text": "private words"})
+        self.post({"card": "pay", "option": "teal"})
+        self.post({"card": "say", "text": "private reply"})
+        for path in (self.base, self.base + "p/acme"):
+            _, text, _ = self.request("GET", path, headers={"Via": "proxy"})
+            self.assertEqual(2, text.count("Answered with text"))
+            self.assertIn("You chose <q>Teal</q>", text)
+            for words in ("private words", "private reply"):
+                self.assertNotIn(words, text)
+                self.assertIn(words, self.page(path))
+
+    def test_expired_form_returns_to_open_project(self):
+        for path in (self.base, self.base + "p/acme"):
+            page = self.page(path)
+            self.server.board.tokens.live.clear()
+            status, html, _ = self.post({"card": "say", "text": "test"}, page=page)
+            self.assertEqual(403, status)
+            self.assertIn('href="%s?open=acme"' % self.base, html)
+
     def test_a_static_page_without_a_server_shows_no_form(self):
         from caimander import collect
         from caimander.sources.base import AgentSnapshot
@@ -155,6 +189,7 @@ class AskTest(unittest.TestCase):
         before = open(self.answer_file()).read()
         status, text, _ = self.post({"card": "pick", "option": "white"}, page=second)
         self.assertEqual(409, status)
+        self.assertIn('href="%s?open=acme"' % self.base, text)
         self.assertIn("already answered", text)
         self.assertIn("Teal", text)
         self.assertEqual(before, open(self.answer_file()).read())
@@ -186,7 +221,19 @@ class AskTest(unittest.TestCase):
 
     def test_an_answer_not_delivered_shows_the_line_to_paste_and_stays(self):
         self.delivered = False
-        self.assertEqual(303, self.post({"card": "pick", "option": "teal"})[0])
+        status, _, response = self.post({"card": "pick", "option": "teal"})
+        location = self.base + "?open=acme#ak-acme-pick"
+        self.assertEqual((303, location), (status, response.getheader("Location")))
+        returned = self.page(location.split("#")[0])
+        self.assertIn('<details class="row project" open>', returned)
+        self.assertIn('id="ak-acme-pick" open>', returned)
+        self.assertIn('class="ak-x"', returned)
+        _, _, response = self.post({"card": "say", "text": "ok"}, page=self.page(self.base + "p/acme"))
+        self.assertEqual(self.base + "p/acme#ak-say", response.getheader("Location"))
+        self.assertIn('id="ak-say" open>', self.page(self.base + "p/acme"))
+        reload = self.page()
+        self.assertIn('href="#health">Needs a look 2</a>', reload.split("</header>")[0])
+        self.assertIn('href="%s"' % location, reload.split('id="health"')[1])
         text = self.page()
         self.assertIn("Saved, not delivered", text)
         self.assertIn("[caimander board: user answer] card=pick", text)
@@ -259,7 +306,7 @@ class AskTest(unittest.TestCase):
         self.assertEqual(400, status)
         self.assertIn("That is 25 characters; the limit is 20. Shorten it.", text)
         self.assertIn(long, text)
-        self.assertIn('aria-invalid="true"', text)
+        self.assertIn('aria-invalid="true" autofocus', text)
         self.assertNotEqual(self.token_of(page), self.token_of(text))
         status, text, _ = self.post({"card": "say", "text": " \r\n "}, page=self.page(self.base + "p/acme"))
         self.assertEqual((400, True), (status, "Write an answer first." in text))
@@ -267,6 +314,7 @@ class AskTest(unittest.TestCase):
         self.assertEqual(400, status)
         self.assertIn('<details class="row project" open>', text)
         self.assertIn('id="ak-acme-pick" open>', text)
+        self.assertEqual(1, text.count(" autofocus"))
         self.assertRegex(text, r'<details class="ak-y" open>')                      # "Other" comes back open
         status, text, _ = self.post({"card": "pick", "option": "purple"}, page=self.page())
         self.assertEqual((400, True), (status, "That option is gone." in text))
@@ -316,6 +364,7 @@ class AskTest(unittest.TestCase):
         self.write_status([card("pick", "Run the migration on BETA (live data)?", OPTIONS)] + CARDS[1:])   # same options, other words
         status, text, _ = self.post({"card": "pick", "option": "teal"}, page=page)
         self.assertEqual(410, status)
+        self.assertIn('href="%s?open=acme"' % self.base, text)
         self.assertFalse(os.path.exists(self.answer_file()))
         self.assertEqual([], self.told)
         self.assertEqual(303, self.post({"card": "pick", "option": "teal"})[0])         # a page read now is fine
