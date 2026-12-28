@@ -173,7 +173,7 @@ class Votes(unittest.TestCase):
 
     def test_a_fork_run_that_waits_is_listed_not_approved(self):
         self.gh.runs = [run(status="completed", conclusion="action_required")]
-        self.refused("may be approved by hand")
+        self.refused("actions/runs/2/approve")
 
     def test_the_review_is_of_this_commit_and_the_last_word_counts(self):
         self.review("no")

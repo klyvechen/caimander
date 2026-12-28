@@ -10,7 +10,7 @@ Run from a clean checkout of the current main, with `gh` signed in as an account
 pull request is data: nothing of it is run, and whatever cannot be read for sure counts as "not met". `--merge` does nothing
 while the file ~/.config/caimander/vote-merge.pause exists. The review record is a local file outside the repository; any
 program of this user could write it, so "only the PM records reviews" is an agreement, not a lock. Fork CI runs waiting for
-approval are only listed, never approved here."""
+approval are listed with the command for it, never approved by this script."""
 import argparse
 import datetime
 import json
@@ -226,7 +226,8 @@ def judge(gh, number, record, now, local):
             missing.append("it conflicts with main")
         run, passed = checked(gh, info)
         if run and "action_required" in (run["status"], run["conclusion"]) and out["wid"] and not why:
-            missing.append("its CI run waits for approval (one new workflow file, nothing under .github/: it may be approved by hand)")
+            missing.append("its CI run waits for approval; only one new workflow file, so the PM may approve it: "
+                           "gh api -X POST repos/%s/actions/runs/%d/approve" % (REPO, run["id"]))
         elif not passed:
             missing.append("the automatic check has not passed on this commit")
         out["listable"] = passed and not why

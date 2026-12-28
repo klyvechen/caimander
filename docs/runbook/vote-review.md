@@ -11,6 +11,10 @@
 
 pm 記錄結果（只記你看過的那個 SHA）：`python3 scripts/vote_merge.py review <PR> <完整 SHA> ok|no`
 
+## 外部投稿的 CI 核准（使用者 2026-12-28 同意由 pm 按）
+
+條件：這個 PR **只新增一個 `workflows/<id>/workflow.json`**，沒有動任何其他檔案。`vote_merge.py` 只有在符合時才列出核准指令（它自己不按）；按之前看一下列出的 SHA 就是你要的那個。不符合就問使用者。
+
 ## 暫停合併
 
 建立檔案 `~/.config/caimander/vote-merge.pause`（內容不拘），`--merge` 就不會合併任何東西；刪掉檔案恢復。
