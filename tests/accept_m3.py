@@ -80,7 +80,7 @@ def request(port, method, path):
 
 
 def check_headers(headers, what):
-    for name, value in (("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"),
+    for name, value in (("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; img-src 'self'"),
                         ("referrer-policy", "same-origin"), ("x-robots-tag", "noindex"),
                         ("cache-control", "no-store")):
         check(headers.get(name) == value, "%s: header %s" % (what, name))
@@ -97,6 +97,9 @@ def check_page(body, what, token, home):
     check("FAKEfa" not in visible, what + ": part of a key shown")
     check(CANARY not in body, what + ": file/log text shown")
     check(home not in body and "Traceback" not in body, what + ": path or traceback")
+    for icon in ('<link rel="icon" href="/icon.svg" type="image/svg+xml">',   # the board's own two, exactly as written
+                 '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'):
+        body = body.replace(icon, "")
     markup = re.sub(r"<style>.*?</style>", "", body, flags=re.S).lower()
     check(not re.search(r"<(script|form|button|input|iframe|img|object|embed|link|base)\b", markup),
           what + ": active element")

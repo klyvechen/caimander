@@ -63,7 +63,7 @@ class ViewsTest(unittest.TestCase):
         head, html = rest.split(b"\r\n\r\n", 1)
         response = message_from_bytes(head)
         self.assertEqual("same-origin", response["Referrer-Policy"])
-        return int(status.split()[1]), response, html.decode()
+        return int(status.split()[1]), response, html.decode("utf-8", "replace")
 
     def test_cookie_and_closed_query(self):
         self.web.config = self.web.config._replace(board_view="one")
@@ -207,6 +207,37 @@ class ViewsTest(unittest.TestCase):
         self.assertIn('<details class="panel" id="health" open>', page)
         self.assertIn('<details class="panel" id="usage" open>', page)
         self.assertIn('<details class="panel" id="projects">', page)
+
+    def test_title_and_icons(self):
+        for lang, title in (("en", "caimander board"), ("zh-Hant", "caimander 看板")):
+            i18n.set_lang(lang)
+            for path, shown in (("/", title), ("/p/acme", "acme" + i18n.t("sep.dot") + title), (self.base, title)):
+                page = self.request(path)[2]
+                self.assertIn("<title>%s</title>" % shown, page)
+                self.assertIn('<link rel="icon" href="/icon.svg" type="image/svg+xml">', page)
+                self.assertIn('<link rel="apple-touch-icon" href="/apple-touch-icon.png">', page)
+                self.assertIn('<meta name="apple-mobile-web-app-title" content="%s">' % title, page)
+            self.assertIn("%s%s</title>" % (i18n.t("sep.dot"), title), board.refusal_page(410, "acme", "/"))
+            export = board.render_board(self.snapshot, {})
+            self.assertIn("<title>%s</title>" % title, export)
+            self.assertNotIn("<link", export)
+        for path, kind in (("/icon.svg", "image/svg+xml"), ("/apple-touch-icon.png", "image/png")):
+            answers_of = []
+            for source, hosts in (("127.0.0.1", ["127.0.0.1:9876"]), ("192.0.2.1", ["elsewhere.example"])):
+                for _ in range(40):   # more than the wrong guesses allowed in a minute
+                    status, body = self.web.route(path, source, hosts, 9876)
+                self.assertEqual((200, kind), (status, body[0]))
+                answers_of.append(body)
+            self.assertEqual(answers_of[0], answers_of[1])
+            for cookie in ("", "Cookie: board_view=one\r\n"):
+                status, head, _ = self.request(path, cookie)
+                self.assertEqual((200, "nosniff", None), (status, head["X-Content-Type-Options"], head["Set-Cookie"]))
+                self.assertIn("img-src 'self'", head["Content-Security-Policy"])
+                self.assertIn("default-src 'none'", head["Content-Security-Policy"])
+            for bad in (path + "?x=1", path + "?", "/x/.." + path, path.replace(".", "%2e"), path + "/", "/b/wrong" + path,
+                        "/" + path, path.upper()):
+                self.assertEqual(404, self.web.route(bad, "127.0.0.1", ["127.0.0.1:9876"], 9876)[0], bad)
+        self.assertTrue(server.ICONS["/apple-touch-icon.png"][1].startswith(b"\x89PNG"))
 
     def test_fifty_cards_and_skip_reload(self):
         self.snapshot = data(agent("dev", "acme", *(question("q%d" % i) for i in range(50)), directory="/demo"))

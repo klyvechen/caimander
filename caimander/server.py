@@ -39,8 +39,18 @@ def forwarded(headers):
 TS_HOST = re.compile(r"[a-z0-9.-]+\.ts\.net(:[0-9]{1,5})?")
 MAX_FAILURES = 20  # per source address within WINDOW seconds
 WINDOW = 60
+def _icons():
+    """The board's own mark, the same for every reader: outside the link, so no address or page element names the token."""
+    out = {}
+    for name, kind in (("icon.svg", "image/svg+xml"), ("apple-touch-icon.png", "image/png")):
+        with open(os.path.join(os.path.dirname(__file__), name), "rb") as f:
+            out["/" + name] = (kind, f.read())
+    return out
+
+
+ICONS = _icons()
 HEADERS = (
-    ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"),
+    ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; img-src 'self'"),
     # Keep Origin on local form POSTs without sending the secret link to other sites.
     ("Referrer-Policy", "same-origin"),
     ("X-Robots-Tag", "noindex"),
@@ -269,6 +279,8 @@ class Board:
     def route(self, path, source, hosts=(), port=0, logins=(), funnel=False, proxied=False,
               cookies=(), set_cookie=None):
         """Return (status, html or (content type, bytes) or None)."""
+        if path in ICONS:   # the exact path only; asked for by anyone, so it is no sign of a right link and no wrong guess
+            return 200, ICONS[path]
         path, sep, query = path.partition("?")
         params = {}
         if sep:
@@ -536,8 +548,6 @@ class Handler(BaseHTTPRequestHandler):
             data = (body or "%d\n" % status).encode("utf-8", "replace")
         self.send_response(status)
         for name, value in HEADERS:
-            if name == "Content-Security-Policy" and self.server.board.config.images:
-                value += "; img-src 'self'"
             self.send_header(name, value)
         if cookie:
             self.send_header("Set-Cookie", cookie)

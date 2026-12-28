@@ -602,7 +602,7 @@ def refusal_page(code, project, base, who="", record=None, task=None, on="", to=
         html.escape(link, quote=True), t("ask.back", project=name))
     main = ('<main class="wrap" id="main"><section class="akp" role="alert"><h2>%s</h2><p>%s</p><a href="%s">%s</a></section></main>'
             % (t("ask.%s_h" % code), t(key, **values), html.escape(link, quote=True), t("ask.back", project=name)))
-    return page("%s%scaimander" % (t("ask.%s_h" % code), t("sep.dot")), head, "", main)
+    return page(t("ask.%s_h" % code) + t("sep.dot") + t("board.title"), head, "", main)
 
 
 def focus_card(tasks, ask, opened):
@@ -645,16 +645,22 @@ def master(waiting, blocked):
     return '<div class="master">%s</div>' % tiles
 
 
-def page(title, header, strip, main, compact=False):
+ICON_LINKS = ('<link rel="icon" href="/icon.svg" type="image/svg+xml">\n'
+              '<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n'
+              '<meta name="apple-mobile-web-app-title" content="%s">\n')
+
+
+def page(title, header, strip, main, compact=False, served=True):
+    """served=False: a file written by `render` has no server to ask for the icons."""
     words = (("id", "card.id"), ("owner", "card.owner"), ("tokens", "card.tokens"),
              ("machine", "col.machine"), ("state", "col.state"), ("file", "col.file"),
              ("updated", "col.updated"))  # the phone task and agent lists label their lines
     labels = ":root{%s}\n" % ";".join('--l-%s:"%s"' % (name, t(key)) for name, key in words)
     return ('<!DOCTYPE html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-            '<meta name="robots" content="noindex,nofollow">\n<title>%s</title>\n<style>\n%s%s</style>\n'
+            '<meta name="robots" content="noindex,nofollow">\n<title>%s</title>\n%s<style>\n%s%s</style>\n'
             '</head>\n<body>\n<a class="skip" href="#main">%s</a><header class="top%s"><div class="wrap">%s</div></header>\n%s%s\n</body>\n</html>\n'
-            ) % (lang(), title, labels, CSS, t("board.skip"), " compact" if compact else "", header, strip, main)
+            ) % (lang(), title, ICON_LINKS % t("board.title") if served else "", labels, CSS, t("board.skip"), " compact" if compact else "", header, strip, main)
 
 
 def new_agent_notes(usage, project=None):
@@ -923,12 +929,12 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
         panels = "".join('<details class="panel" id="%s"%s><summary>%s</summary>%s</details>' %
                          (key, " open" if wanted.get(key) else "", t(label), content) for key, label, content in groups)
         main = '<main class="wrap" id="main">%s%s<footer>%s</footer></main>' % (nav, panels, t("footer"))
-        return page("caimander", header, stall_band(usage, restart), main, compact=view != "projects")
+        return page(t("board.title"), header, stall_band(usage, restart), main, compact=view != "projects", served=bool(base))
     main = ('<main class="wrap" id="main">%s<section id="projects" aria-label="%s">%s</section>%s'
             '<section id="usage"><h2>%s</h2>%s%s%s</section><footer>%s</footer></main>') % (
         nav, t("board.projects"), head + body if body else '<p class="empty">%s</p>' % t("board.empty"),
         health(data, untold), t("board.usage"), weekly, pool_row(usage), problem_strip(usage), t("footer"))
-    return page("caimander", header, stall_band(usage, restart), main, compact=view != "projects")
+    return page(t("board.title"), header, stall_band(usage, restart), main, compact=view != "projects", served=bool(base))
 
 
 def project_info(info):
@@ -1014,4 +1020,4 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
         t("matrix.title"), token_table(p, usage) + skill_table(p, usage, TITLE_WIDTH))
     # Without these a machine's missing tokens would look like a real, smaller number.
     notes = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage, p.name)
-    return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, stall_band(usage, restart) + strip(notes), main)
+    return page(e(p.name) + t("sep.dot") + t("board.title"), header, stall_band(usage, restart) + strip(notes), main)

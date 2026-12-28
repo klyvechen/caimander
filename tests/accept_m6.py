@@ -182,7 +182,7 @@ CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
 
 
 def check_headers(headers, what, images_on=True):
-    want = {"content-security-policy": CSP + ("; img-src 'self'" if images_on else ""),
+    want = {"content-security-policy": CSP + "; img-src 'self'",
             "referrer-policy": "same-origin", "x-robots-tag": "noindex", "cache-control": "no-store",
             "x-content-type-options": "nosniff"}
     for key, value in want.items():
