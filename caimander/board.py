@@ -192,7 +192,7 @@ def ask_area(task, ask, project, now):
     kept = ask.errors.get((task["agent"], task["id"]), {})
     out = []
     if kept.get("pick"):
-        out.append('<p class="ak-e">%s</p>' % html.escape(kept["pick"]))
+        out.append('<p class="ak-e" role="alert" tabindex="-1" autofocus>%s</p>' % html.escape(kept["pick"]))
     if question["kind"]:
         out.append('<p class="ak-2"><b>%s</b>%s</p>' % (
             t("ask.twice_tag"), t("ask.twice", kind=t("kind." + question["kind"]), who=who_)))
@@ -574,10 +574,10 @@ def agent_item(a):
         " blk" if a.state == "blocked" else "", css, e(a.agent), e(a.machine), t(key))
 
 
-def refusal_page(code, project, base, who="", record=None, task=None, on=""):
-    """The page of a refused answer (403, 409, 410, 500): what happened and the way back. Never says which check failed."""
+def refusal_page(code, project, base, who="", record=None, task=None, on="", to=""):
+    """The page of a refused answer (403, 409, 410, 500, or "used": a token sent twice): what happened and the way back. Never says which check failed."""
     values = {"who": e(who)}
-    key = "ask.%d" % code
+    key = "ask.%s" % code
     if code == 409 and not record:
         key = "ask.409_unread"   # a file is there that the board cannot read: it says so and writes nothing
     if code == 409 and record:
@@ -594,11 +594,12 @@ def refusal_page(code, project, base, who="", record=None, task=None, on=""):
     link = base + ("?open=" + project + "#project-" + project if project else "")
     if code == 500:
         link = base + ("p/" + on if on and project else "")
+    link = to or link
     head = '<div class="brand"><p class="back"><a href="%s">%s</a></p><h1>caimander</h1></div>' % (
         html.escape(link, quote=True), t("ask.back", project=name))
     main = ('<main class="wrap" id="main"><section class="akp" role="alert"><h2>%s</h2><p>%s</p><a href="%s">%s</a></section></main>'
-            % (t("ask.%d_h" % code), t(key, **values), html.escape(link, quote=True), t("ask.back", project=name)))
-    return page("%s%scaimander" % (t("ask.%d_h" % code), t("sep.dot")), head, "", main)
+            % (t("ask.%s_h" % code), t(key, **values), html.escape(link, quote=True), t("ask.back", project=name)))
+    return page("%s%scaimander" % (t("ask.%s_h" % code), t("sep.dot")), head, "", main)
 
 
 def focus_card(tasks, ask, opened):

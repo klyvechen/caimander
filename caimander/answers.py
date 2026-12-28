@@ -19,6 +19,7 @@ MAX_FORM = 8192          # the most a POST body may hold: 500 Chinese characters
 PREFIX = "〔caimander 看板・使用者回答〕"
 TOKEN_LIFE = 2 * 3600   # a page open longer than this must be loaded again
 MAX_TOKENS = 500
+MIN_AGE = 1.0           # a tap sooner than this after its page was made is the second of a double tap
 
 
 class Refused(Exception):
@@ -165,6 +166,7 @@ class Tokens:
 
     def __init__(self, clock=time.monotonic):
         self.clock, self.live, self.lock = clock, {}, threading.Lock()
+        self.used = {}      # the last MAX_TOKENS spent ones, to tell "sent already" from "never heard of"
 
     def make(self, context=True):
         token = secrets.token_urlsafe(24)
@@ -178,10 +180,22 @@ class Tokens:
         return token
 
     def take(self, token):
-        """Return the page context once for a token this server made and that is not too old; it is spent either way."""
+        """(state, page context). "ok": a token of ours that is not too old, spent now. "early": younger than MIN_AGE, so
+        left as it was. "used": spent before. "unknown": never made here, too old or forgotten."""
         with self.lock:
-            made, context = self.live.pop(token, (None, None))
-        return context if made is not None and self.clock() - made < TOKEN_LIFE else False
+            made, context = self.live.get(token, (None, None))
+            age = None if made is None else self.clock() - made
+            if age is not None and age < MIN_AGE:
+                return "early", context
+            if age is None:
+                return ("used" if token in self.used else "unknown"), None
+            del self.live[token]
+            if age >= TOKEN_LIFE:
+                return "unknown", None
+            self.used[token] = True
+            if len(self.used) > MAX_TOKENS:
+                del self.used[next(iter(self.used))]
+        return "ok", context
 
 
 def now_local():

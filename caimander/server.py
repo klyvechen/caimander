@@ -305,7 +305,7 @@ class Board:
                         method, target = "all", ""
                     view = selected
                     if set_cookie:
-                        set_cookie("board_view=%s; Path=%s; Max-Age=31536000; HttpOnly; SameSite=Strict" % (view, base))
+                        set_cookie("board_view=%s; Path=%s; Max-Age=31536000; HttpOnly; SameSite=Lax" % (view, base))
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
                                                urls=self.shot_urls(data, base), reply=self.reply,
                                                ask=self.ask_for(data, base, "", here, (view, method)), opened=opened,
@@ -350,8 +350,10 @@ class Board:
         form = self._form(body_of(int(lengths[0])))
         if form is None:
             return back(403)
-        context = self.tokens.take(form["t"])
-        if not context:
+        state, context = self.tokens.take(form["t"])
+        if state == "used":
+            return 403, self._already(form, base), None
+        if state == "unknown":
             project = form["page"]
             snapshot = self.data
             if not project and snapshot:
@@ -359,7 +361,22 @@ class Board:
             if project and NAME.fullmatch(project):
                 return 403, board.refusal_page(403, project, base), None
             return back(403)
-        return self._file_answer(form, base, context)
+        return self._file_answer(form, base, context, state == "early")
+
+    def _already(self, form, base):
+        """A token sent twice: the first post may have been taken. Says so and links to that card."""
+        agent, card, page = form["agent"], form["card"], form["page"]
+        project, to = "", ""
+        if NAME.fullmatch(agent) and NAME.fullmatch(card) and (page == "" or NAME.fullmatch(page)):
+            groups = board.projects(self.fresh().agents)
+            board.overview_anchors(groups)
+            for p in groups:
+                for item in p.of("waiting"):
+                    if (item["agent"], item["id"]) == (agent, card) and page in ("", p.name):
+                        view = board.Ask("", None, answers.read, page)
+                        where = "p/%s" % page if page else "?open=" + p.name
+                        project, to = p.name, base + where + "#" + board.field_id(item, p.name, view)
+        return board.refusal_page("used", project, base, to=to)
 
     def _form(self, raw):
         try:
@@ -371,7 +388,7 @@ class Board:
         form = {k: v[0] for k, v in fields.items()}
         return form if {"t", "card", "agent", "page", "q"} <= set(form) else None
 
-    def _file_answer(self, form, base, context=("projects", "all")):
+    def _file_answer(self, form, base, context=("projects", "all"), early=False):
         agent, card, page = form["agent"], form["card"], form["page"]
         if not (NAME.fullmatch(agent) and NAME.fullmatch(card) and (page == "" or NAME.fullmatch(page))):
             return 403, board.refusal_page(403, "", base), None
@@ -386,7 +403,7 @@ class Board:
         if form["q"] != ask_hash(task):   # what the user read is not what the card says now: nothing is filed (SPEC 13.1)
             return 410, board.refusal_page(410, project, base, who=agent), None
         with self.answering:
-            status, body, saved = self._answer_once(form, base, data, task, project, page, context)
+            status, body, saved = self._answer_once(form, base, data, task, project, page, context, early)
         if not saved:
             return status, body, None
         record, path = saved
@@ -419,19 +436,21 @@ class Board:
             target = next((item for item in p.of("waiting") if item["id"] == card), task)
         return status, None, away + "#" + board.field_id(target, project, view)
 
-    def _answer_once(self, form, base, data, task, project, page, context):
+    def _answer_once(self, form, base, data, task, project, page, context, early):
         agent, card, ask, q = task["agent"], task["id"], task["ask"], ask_hash(task)
         existing = answers.read(agent, card)
         if existing and existing["q"] == q:
             return 409, board.refusal_page(409, project, base, who=agent, record=existing, task=task), None
         try:
+            if early:   # nothing filed, nobody told; the page comes back with the words kept and one more press sends it
+                raise answers.Refused("early")
             option, text = answers.choose(ask, form.get("option"), form.get("text"))
         except answers.Refused as refused:
             shown = (form.get("text") or "")[:2000]
             where = "other" if form.get("option") == "other" else "typed"
             limit = 500 if where == "other" else (ask["text"] or {}).get("max", 500)
             message = board_error(refused, limit)
-            slot = {"pick": message} if refused.code == "option" and ask["options"] is not None and where != "other" \
+            slot = {"pick": message} if refused.code in ("option", "early") and ask["options"] is not None and where != "other" \
                 else {where: (shown, message)}
             view = self.ask_for(data, base, page, True, context)._replace(errors={(agent, card): slot})
             return 400, self._page(data, base, page, view, context), None
@@ -459,6 +478,8 @@ class Board:
 
 def board_error(refused, limit):
     """The words for a refused field."""
+    if refused.code == "early":
+        return t("ask.early")
     if refused.code == "empty":
         return t("ask.err_empty")
     if refused.code == "long":

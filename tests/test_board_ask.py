@@ -36,6 +36,9 @@ class AskTest(unittest.TestCase):
     def setUp(self):
         i18n.set_lang("en")
         self.addCleanup(i18n.set_lang, "en")
+        soon = mock.patch.object(answers, "MIN_AGE", 0)   # the double tap has its own tests (test_board_views)
+        soon.start()
+        self.addCleanup(soon.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         home = mock.patch.dict(os.environ, HOME=self.tmp.name)
@@ -282,12 +285,24 @@ class AskTest(unittest.TestCase):
         tokens = answers.Tokens(clock=lambda: clock[0])
         old, fresh = tokens.make(), tokens.make()
         clock[0] += answers.TOKEN_LIFE + 1
-        self.assertFalse(tokens.take(old))
-        self.assertFalse(tokens.take(fresh))
+        self.assertEqual("unknown", tokens.take(old)[0])
+        self.assertEqual("unknown", tokens.take(fresh)[0])
+        real = mock.patch.object(answers, "MIN_AGE", 1.0)
+        real.start()
+        self.addCleanup(real.stop)
+        young = tokens.make()
+        self.assertEqual("early", tokens.take(young)[0])
+        clock[0] += answers.MIN_AGE
+        self.assertEqual(["ok", "used"], [tokens.take(young)[0] for _ in range(2)])
+        for _ in range(answers.MAX_TOKENS + 20):
+            spent = tokens.make()
+            clock[0] += answers.MIN_AGE
+            tokens.take(spent)
+        self.assertEqual(answers.MAX_TOKENS, len(tokens.used))
         for _ in range(answers.MAX_TOKENS + 20):
             tokens.make()
         self.assertLessEqual(len(tokens.live), answers.MAX_TOKENS)
-        self.assertFalse(answers.Tokens().take(tokens.make()))                      # another server never made it
+        self.assertEqual("unknown", answers.Tokens().take(tokens.make())[0])          # another server never made it
 
     def test_a_get_never_writes_and_the_wrong_link_gets_nothing(self):
         before = os.listdir(self.tmp.name)

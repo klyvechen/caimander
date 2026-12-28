@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import urlencode
 
-from caimander import board, config, i18n, server, waiting
+from caimander import answers, board, config, i18n, server, waiting
 from tests.test_board import agent, data, task, NOW
 
 
@@ -33,6 +33,9 @@ class ViewsTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.web = server.Board(config.parse({"local_no_token": True}), "t" * 43)
+        self.clock = [0.0]
+        self.web.tokens.clock = lambda: self.clock[0]
+        self.tick = 2.0
         self.base = "/b/" + self.web.token + "/"
         self.snapshot = data(agent("dev", "acme", question("pick"), question("type", False), directory="/demo"),
                              agent("pm", "beta", task("At terminal", "waiting", "plain"),
@@ -47,6 +50,8 @@ class ViewsTest(unittest.TestCase):
         self.addCleanup(saved.stop)
 
     def request(self, path, headers="", body=""):
+        if body:
+            self.clock[0] += self.tick
         handler = server.Handler.__new__(server.Handler)
         handler.server = SimpleNamespace(board=self.web, server_port=9876)
         handler.client_address = ("127.0.0.1", 12345)
@@ -67,7 +72,7 @@ class ViewsTest(unittest.TestCase):
             status, head, page = self.request(path + "?open=acme&view=projects", cookie)
             self.assertEqual(200, status)
             self.assertIn('?view=projects" aria-current="page"', page)
-            self.assertEqual("board_view=projects; Path=%s; Max-Age=31536000; HttpOnly; SameSite=Strict" % path,
+            self.assertEqual("board_view=projects; Path=%s; Max-Age=31536000; HttpOnly; SameSite=Lax" % path,
                              head["Set-Cookie"])
             for suffix, sent, chosen in (("", cookie, "list"), ("?view=bogus", cookie, "list"),
                                          ("", "Cookie: board_view=bogus\r\n", "one")):
@@ -102,6 +107,64 @@ class ViewsTest(unittest.TestCase):
             self.assertIn(board.t("ask.remote", who="dev"), page)
             self.assertNotIn("<form", page)
         self.assertEqual(before, len(self.web.tokens.live))
+
+    def press(self, page, **fields):
+        """Post the first form of a page, as its button or box would."""
+        form = dict(re.findall('name="(t|card|agent|page|q)" value="([^"]*)"', page.split("</form>")[0]))
+        body = urlencode(dict(form, **fields))
+        headers = ("Origin: http://127.0.0.1:9876\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+                   "Content-Length: %d\r\n" % len(body))
+        return form["card"], self.request("/answer", headers, body)
+
+    def test_a_tap_under_a_second_after_the_page_is_not_filed(self):
+        told = []
+        self.web.tell = lambda record, path: not told.append(record)
+        for path in ("/?view=one", "/?view=list", "/?view=projects&open=acme", "/p/acme"):
+            page = self.request(path)[2]
+            self.tick, made = 0.0, self.clock[0]
+            for age in (0.06, 0.3, 0.99):
+                self.clock[0] = made + age
+                card, (status, head, again) = self.press(page, option="yes")
+                self.assertEqual(400, status, (path, age))
+                self.assertIn(board.t("ask.early"), again)
+                self.assertIn('id="ak-%s%s"' % ("" if path == "/p/acme" else "acme-", card), again)
+            self.assertEqual([], told, path)
+            self.assertIsNone(answers.read("dev", card), path)
+            if path == "/?view=one":
+                self.assertIn("Question 1 of 4", again)
+            # the page that came back holds for a second too, then one press is enough
+            self.assertEqual(400, self.press(again, option="yes")[1][0])
+            self.clock[0] += 1.0
+            self.assertEqual(303, self.press(again, option="yes")[1][0], path)
+            self.assertEqual(card, told.pop()["card"])
+            os.remove(os.path.expanduser("%s/dev/%s.json" % (answers.DIR, card)))
+
+    def test_typed_words_survive_a_fast_press(self):
+        self.tick = 0.0
+        page = self.request("/?open=list:write")[2]
+        _, (status, _, again) = self.press(page, text="keep these words")
+        self.assertEqual(400, status)
+        self.assertIn(">keep these words</textarea>", again)
+        self.assertIsNone(answers.read("dev", "type"))
+        page = self.request("/p/acme")[2]
+        form = page[page.index('<details class="ak-y"'):]
+        _, (status, _, again) = self.press(form, option="other", text="my own words")
+        self.assertIn('<details class="ak-y" open>', again)
+        self.assertIn(">my own words</textarea>", again)
+
+    def test_a_second_post_of_a_token_says_it_may_be_in_and_links_to_the_card(self):
+        for path, link in (("/?view=one", "/?open=acme#ak-acme-pick"), ("/p/acme", "/p/acme#ak-pick")):
+            page = self.request(path)[2]
+            self.assertEqual(303, self.press(page, option="yes")[1][0])
+            _, (status, _, again) = self.press(page, option="yes")
+            self.assertEqual(403, status)
+            self.assertIn(board.t("ask.used_h"), again)
+            self.assertIn('href="%s"' % link, again)
+            os.remove(os.path.expanduser("%s/dev/pick.json" % answers.DIR))
+        self.web.tokens.used.clear()
+        status, _, again = self.press(page, option="yes")[1]
+        self.assertEqual(403, status)
+        self.assertIn(board.t("ask.403_h"), again)
 
     def test_fifty_cards_and_skip_reload(self):
         self.snapshot = data(agent("dev", "acme", *(question("q%d" % i) for i in range(50)), directory="/demo"))
