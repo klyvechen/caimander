@@ -294,7 +294,7 @@
  "limits": {
   "en": [
    "One run per setup: nothing here shows how much a single setup varies from run to run. Read every number as one example.",
-   "B changes the model (Sonnet 5.5; A uses Opus 5.5) and the team size at once, so a difference cannot be put down to either one. A control with an Opus 5.5 dev and qa pair would separate them.",
+   "B changes the model (Sonnet 5.5; A uses Opus 5.5) and the team size at once, so a difference cannot be put down to either one. A control with an Opus 5.5 dev and qa pair would separate them. Setup B has no agent whose job is to direct, so it does not stand for the common arrangement in which a stronger model directs and cheaper ones do the work. A setup D for that is planned; it has no results yet.",
    "The hidden tests were relaxed after the results were seen (ten items). The v2 numbers are the ones to read, together with the list of changes; the v1 numbers are shown so that nothing is hidden.",
    "A and B ran at the same time on one machine, so minutes depend on load. C-1 was voided and C-4 has not run.",
    "The blind review: reviewers read code and screenshots, never ran the program, saw no screenshots of the caretaker, the administrator, error states, print or keyboard focus, and could not read the groups' own test harness. The same pack reviewed twice gave 38 and 38 for A and 31 and 42 for B.",
@@ -302,7 +302,7 @@
   ],
   "zh": [
    "每組只有一次：看不出單一組合每次之間會差多少。每個數字都只當一個例子。",
-   "B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。",
+   "B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。B 組沒有負責指揮的 agent，不代表常見的「強模型指揮、便宜模型做事」配置；已規劃 D 組，還沒有結果。",
    "隱藏測試是看過結果之後放寬的（十項）。請看 v2 的數字並對照修改清單；v1 的數字照列，是為了不隱藏任何東西。",
    "A、B 同時在一台機器上跑，分鐘數受負載影響。C-1 作廢，C-4 還沒跑。",
    "盲審：評審讀程式碼與截圖，沒有執行程式，沒有代管、管理員、錯誤狀態、列印或鍵盤焦點的截圖，也讀不到各組自己的測試 harness。同一包審兩次，A 是 38 與 38，B 是 31 與 42。",
