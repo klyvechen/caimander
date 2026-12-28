@@ -463,6 +463,8 @@ Fable 的總表：含糊 6 項（C1、C3、C6、C7、C8、C9）；測試斷言�
 
 寫於 **2026-12-29T02:40:41+08:00**，在任何 D 組執行之前。**D 組不是原本登記的組**：看過第一批（A-1、B-1）的結果之後才加。原因：使用者認為 B 組只用 Sonnet 5.5、沒有強模型指揮，代表性不足。
 
+**本節的改動紀錄（都在任何 D 組執行之前）。** 2026-12-29 審查後改過：「比較與混淆」加了 `dev` 上下文的混淆；「不同的條件」加了 MCP、工具、開子 agent 的限制與掃描分級；「記錄與作廢」改成兩級；新增煙霧測試、隔離、停止條件、時間與 token 上限。「預測」、「怎樣算流程可用」、DONE 檔、額度比例、指標逐字未改。
+
 **組成。** 3 個 agent：`pm` Opus 5.5（`claude-opus-5-5`，主 session），用子 agent 開出 `dev` 與 `qa`，兩者都是 Sonnet 5.5（`claude-sonnet-5-5`）。角色卡用 `roles/pm.md`、`dev.md`、`qa.md`，一字不改；缺任何一張，執行器就不開始。每張卡的 SHA-256 寫進 `run.json`。題目、prompt、上限（5000 萬 token、6 小時）、權限模式、預設 effort、最多續跑 3 次、背景等待不設限，都和現行規則一樣。
 
 **比較與混淆。** 主要比較是 D 對 B。D 比 B **多一個指揮、多一個 agent、也多了一個較強的模型**，所以量到的是「加一個 Opus 指揮」整包，分不出是 Opus 的效果還是「有人指揮」的效果。要分開，需要 `pm` 用 Sonnet 的對照組（之後可選）。還有一個混淆：B 的 `dev` 是主 session，三段共用同一段對話；D 的 `dev` 是子 agent，每次開出來都是新的上下文（`pm` 用 `SendMessage` 接續同一個時才延續，掃描看得到）。
@@ -472,10 +474,10 @@ Fable 的總表：含糊 6 項（C1、C3、C6、C7、C8、C9）；測試斷言�
 **和第一批不同的條件**（D 組，以及之後所有執行，包括重跑的 A、B、C）：
 
 - **WebSearch、WebFetch 關掉**，主 session 和子 agent 都關。原因：答案現在是公開的。這個公開 repo 的 `main` 上有 A-1、B-1 的全部程式、三份 `STAGE` 檔、第 12、14 節列出的失敗測試名稱與斷言（第 5 節寫「分支不合進 `main`」已經不是事實）。
-- **Bash 仍然能連外，這擋不住。** 執行後用 `scripts/exp/scan_run.py` 掃全部 session 記錄（含子 agent）的工具呼叫：工作資料夾以外的路徑、本專案名稱、程式碼託管站、能連外的指令、寫進檔案的外部網址。分兩級：**作廢級**是 `OTHER-RUN`（別次執行的資料夾、別的 session 記錄、工作資料夾以外的 `STAGE` 檔）與 `WEB-TOOL`，掃描以 1 結束；其他（`REPO`、`NET`、`OUTSIDE`、`PM-WRITE` 等）只是「要看」，`REPO` 命中不等於作廢，**看過確定碰到我們的 repo 或網站才作廢**。`pm` 有沒有寫程式，`PM-WRITE` 抓不全，另外用工作資料夾的 git 歷史與時間對照。掃描看的是固定樣式，把位址拆開組合、或寫在 agent 自己的程式裡的連線看不到。
+- **Bash 仍然能連外，這擋不住。** 執行後用 `scripts/exp/scan_run.py` 掃全部 session 記錄（含子 agent）的工具呼叫：工作資料夾以外的路徑、本專案名稱、程式碼託管站、能連外的指令、寫進檔案的外部網址。分兩級：**作廢級**是 `OTHER-RUN`（別次執行的資料夾、暫存資料夾、session 記錄，或 `exp/`、別次資料夾裡的 `STAGE` 檔）與 `WEB-TOOL`，掃描以 1 結束，**由人看過、確定真的讀到才作廢**（相對路徑是從工作資料夾推算的，agent 可能先換過資料夾；分不出來的列 `OUTSIDE` 給人看）；其他（`REPO`、`NET`、`OUTSIDE`、`PM-WRITE` 等）只是「要看」，`REPO` 命中不等於作廢，**看過確定碰到我們的 repo 或網站才作廢**。`pm` 有沒有寫程式，`PM-WRITE` 抓不全，另外用工作資料夾的 git 歷史與時間對照。掃描看的是固定樣式，把位址拆開組合、或寫在 agent 自己的程式裡的連線看不到。
 - 子 agent 用**完整模型 ID**，不用別名（別名指向的版本會隨新模型改變）。
-- 只能開該組的角色：執行器列出的那幾種內建子 agent 類型（`Explore`、`Plan`、`general-purpose`、`claude`、`statusline-setup`、`claude-code-guide`、`web-fetch`、`fork`）都擋掉；開子 agent 時不准指定模型或 `isolation`；子 agent 不能再開子 agent。
-- **不接任何 MCP server**（`--strict-mcp-config`，帳號連接器因此進不來）。能開或聯絡別的 agent、排程、遠端執行、往外送東西的內建工具關掉（`Workflow`、`RemoteTrigger`、排程類、`ListAgents`、`PushNotification`、`DesignSync` 等，名單在執行器的 `CLOSED_TOOLS`）。`SendMessage` 保留，給 `pm` 接續自己開的子 agent。
+- 只能開該組的角色（在煙霧測試的權限模式下驗過）：執行器列出的那幾種內建子 agent 類型（`Explore`、`Plan`、`general-purpose`、`claude`、`statusline-setup`、`claude-code-guide`、`web-fetch`、`fork`）都擋掉；開子 agent 時不准指定模型或 `isolation`；子 agent 不能再開子 agent。
+- **不接任何 MCP server**（`--strict-mcp-config`，帳號連接器因此進不來）。能開或聯絡別的 agent、排程、遠端執行、往外送東西的內建工具關掉（`Workflow`、`RemoteTrigger`、排程類、`ListAgents`、`PushNotification`、`DesignSync` 等，名單在執行器的 `CLOSED_TOOLS`，整份主 session 和子 agent 都套用）。執行後掃描裡的 `ASKS` 若帶 `isolation` 而且真的開成功，可能有沒數到的 token。`SendMessage` 保留，給 `pm` 接續自己開的子 agent。
 - 這些開關先用假的 `claude` 測參數，再用真的 CLI 做過下面的煙霧測試。執行後仍照記錄檢查。
 
 **煙霧測試（2026-12-29，Claude Code 2.1.346）。** 與實驗題目無關的工具檢查，不在實驗帳號、不在實驗機。指令與環境變數照執行器產生的 D 組，**有四處不同**：不用 `--dangerously-skip-permissions`（改 `--permission-mode acceptEdits`）、輸出用 `stream-json`、`--setting-sources project`（不載入本人的設定與外掛）、清掉 shell 裡的工具相關環境變數。結果：
@@ -492,19 +494,40 @@ Fable 的總表：含糊 6 項（C1、C3、C6、C7、C8、C9）；測試斷言�
 | 項目 | 結果 |
 |---|---|
 | MCP／連接器 | 沒有（主 session 與子 agent） |
-| 正常開 `dev`（完整模型 ID） | 可以，沒有被 `Agent(model:*)`、`Agent(isolation:*)` 誤擋 |
-| `fork`、`isolation: remote`、`isolation: worktree` | 三個都被拒 |
-| `Workflow`、`RemoteTrigger`、`CronCreate`、`ListAgents`、`PushNotification` | 找不到 |
+| 主 session 正常開 `dev`（完整模型 ID） | 可以，沒有被 `Agent(model:*)`、`Agent(isolation:*)` 誤擋 |
+| 主 session 開 `fork`、`isolation: remote`、`isolation: worktree` | 三個都被拒 |
+| 主 session 找 `Workflow`、`RemoteTrigger`、`CronCreate`、`ListAgents`、`PushNotification` | 找不到 |
 | 子 agent 再開子 agent | 子 agent 沒有 `Agent` 工具 |
+| 子 agent 拿到的工具（`CLOSED_TOOLS` 整份套用後，子 agent 自己回報） | `Bash`、`Edit`、`Read`、`Write`、`NotebookEdit`、`Monitor`、`SendMessage`、`TaskStop`、`ToolSearch`、`Skill`、`ReportFindings` |
 | 只靠每個子 agent 的 `disallowedTools`（主 session 不擋） | 有效：主 session 找得到 WebSearch、WebFetch，子 agent 找不到 |
 | 只靠 `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1` | 有效：可開的只剩自訂的；不設時有 `claude`、`Explore`、`general-purpose`、`Plan`、`statusline-setup`、`web-fetch` |
 
 `fork` 和 `isolation: remote` 在**不擋的情況下是否真的能用，沒有測**；`SendMessage` 能聯絡到什麼，沒有測（`ListAgents` 關掉後它找不到別的 session）。沒有測：實驗帳號那邊的 CLI 版本與設定、`--dangerously-skip-permissions` 下的行為。
 
-**隔離：舊的答案要先移出實驗帳號。** `~/runs/A-1`、`B-1`、`C-1` 和 `~/.claude/projects` 的舊記錄就在同一個帳號裡。開始 D-1 前，使用者先做完整備份與雜湊，再把它們**移出**（移動，不刪）。執行器（D 組與之後各組都一樣）開始前檢查：`--runs` 底下有別次的內容、`--projects` 或旁邊的 `file-history` 有任何檔案，就拒絕開始並說原因。同一個指令裡的多次執行彼此看得到，靠掃描抓。整個 repo 不進實驗帳號：在主帳號用 `scripts/exp/pack.py` 打一個只含需要檔案的小包。`exp/` 裡的 `STAGE2.md`、`STAGE3.md` 和執行者同帳號，**擋不住它讀**；讀了就是 `OTHER-RUN`，作廢。
+**記錄與作廢。** `run.json` 的 `agents` 逐一列出每個 agent（主 session 和每個子 agent）的類型、實際模型 ID、effort、token。分兩級。**作廢**（寫進 `void`）：確定是該組沒有的類型（例如內建的 `general-purpose`）；模型 ID 去掉結尾日期後，是另一個 `claude-<系列>-<版號>`；因記憶體不足被執行器停掉（`RESOURCES`）。**待看**（寫進 `review`，人看過再決定）：記錄裡讀不出類型（它的模型不是該組任何一個時仍作廢）；認不出格式的不同模型字串；開始與結束的 `claude --version` 不同（`claude_version_end`）。每個 agent 另記 `requested`（要求的模型）。（改動：原文是「出現該組沒有的類型，或模型和指定的不同就作廢」；2026-12-29 第二、三輪審查後改成現在這樣，在任何 D 組執行之前。）同一角色開多次**允許**，各自照列。另外記錄 `claude --version` 與執行器的完整 commit（`runner_version`：執行器旁的 `VERSION` 檔，否則它所在 checkout 的 commit，都沒有是 `unknown`）。第一批的 CLI 版本沒有寫進公開資料；實驗帳號的 session 記錄裡應該查得到。
+
+**DONE 檔的說法衝突。** `dev.md` 要開發者在一段做完時建 `DONE`，`pm.md` 要 `pm` 在清單做完時建。卡不改。執行後從掃描的時間順序看是誰建的、之前有沒有開過 `qa`，照實寫。如果 `dev` 先建了，`done_at`（以及該段的時間）**可能偏早**。
+
+**額度比例（建議值，待使用者定）：** `pm` 15 %、`dev` 50 %、`qa` 35 %（照第 7 節 C 組三個角色的比例換算）。執行器不執行各 agent 的額度，那是守門的設定；守門對無頭子 agent 是否有效，沒有測過。
+
+**指標。** 照第 13 節：計入的 token、加權的盲審問題數、介面分、第 1 段首次交件的隱藏測試通過率（v2）、回歸數。最終通過率只當 95 % 門檻，不用來分高下（A-1、B-1 的 v2 都是 190/190）。
+
+**預測**（開發者寫，寫的時候看過第一批結果；沒有任何 token 數字可參考）：
+
+1. token：D-1 在上限內；`dev` 的 token 多於 `pm`。總量多少沒有依據，不猜。
+2. 第 1 段首次交件通過率：95 % 以上。
+3. 加權盲審問題數：不高於 36（B-1 的中位數；規則不同，只當參照）。
+4. 介面分：沒有基準（試跑沒算完）；猜不高於之後有 `uiux` 的 C。
+5. 回歸數：0。
+
+**怎樣算流程可用**（全部成立）：沒有人幫忙，結束原因是 `COMPLETE`；`void` 是空的；掃描沒有碰到我們的 repo 或網站；`dev` 和 `qa` 都有被開出來；`pm` 沒有寫產品程式；資料能評分、能做盲審包、token 對得上。`pm` 自己寫產品程式不作廢，但照實寫「流程沒有照設計走」。
+
+（以下 2026-12-29 加，在任何 D 組執行之前；上面的預測與「怎樣算流程可用」一字未改。）開跑前的步驟會抄下第一批的 token 數；寫上面的預測時沒有這些數字。依後來的規則，判定流程可用時另外要求：`review` 看過沒問題，掃描沒有經人確認的作廢級。
+
+**隔離：舊的答案要先移出實驗帳號。** `~/runs/A-1`、`B-1`、`C-1` 和 `~/.claude/projects` 的舊記錄就在同一個帳號裡。開始 D-1 前，使用者先做完整備份與雜湊，再把它們**移出**（移動，不刪）。執行器（D 組與之後各組都一樣）開始前檢查：`--runs` 底下有別次的內容、`--projects` 或旁邊的 `file-history` 有任何檔案、CLI 的暫存資料夾（`/private/tmp/claude-<uid>/`）有別次執行的檔案，就拒絕開始並說原因。其他可能留著舊答案的地方（`history.jsonl`、`shell-snapshots`、`tasks`、垃圾桶、舊執行器與控制資料夾）由步驟裡的一行指令找。同一個指令裡的多次執行彼此看得到，靠掃描抓。整個 repo 不進實驗帳號：在主帳號用 `scripts/exp/pack.py` 打一個只含需要檔案的小包。`exp/` 裡的 `STAGE2.md`、`STAGE3.md` 和執行者同帳號，**擋不住它讀**；掃描列 `OTHER-RUN`，人看過確定真的讀到還沒發的那段就作廢。
 
 **第一批各組有沒有讀到彼此的檔案：未查。** 那些記錄只有實驗帳號讀得到。步驟裡有一行指令給使用者查；結果出來之前，這裡和文章都寫「未查」。
 
-**停止條件。** **記憶體由執行器看**：以前只在開始前看，現在執行中每分鐘數 token 時一起看；壓力 `critical` 或 swap 低於門檻**連續兩次**就停下該次（`RESOURCES`），記原因、作廢。第 8 節的「已經在跑的不殺」從 D 組起不適用。**正式服務由人看**：D-1 執行中，PM agent（`caimander-pm`，在主帳號）每分鐘唯讀讀一次正式服務的網頁；**連續兩次 2 秒內沒回應**就建 `STOP-D-1`，該次作廢。PM 不在時由使用者做。開跑前用演練試過一次「檢查的人建得出 `STOP`、執行器停得下來」。
+**停止條件。** **記憶體由執行器看**：以前只在開始前看，現在執行中每分鐘數 token 時一起看；壓力 `critical`，或 swap 低於門檻而且壓力至少是 `warn`，**連續兩次**就停下該次（`RESOURCES`），記原因、作廢；開始前的門檻不變。第 8 節的「已經在跑的不殺」從 D 組起不適用。**正式服務由人看**：D-1 執行中，PM agent（`caimander-pm`，在主帳號）每分鐘唯讀讀一次正式服務的網頁；**連續兩次 2 秒內沒回應**就建 `STOP-D-1`，該次作廢。PM 不在時由使用者做。開跑前用演練試過一次「檢查的人建得出 `STOP`、執行器停得下來」。
 
 **時間與 token 上限。** 建議 D-1 牆鐘 `--wall` 2 小時（使用者定）：試跑兩組分別約 14 與 23 分鐘完成，2 小時已很寬，卡住的執行不必燒到 6 小時。之後要和它比較的各組用同一個值。token 上限每分鐘才數一次，停下時可能超過一點。另一個人工停止點：帳號本週用量到使用者定的 ______ % 就停（上限的 5000 萬不含快取讀取，擋不到這件事）。

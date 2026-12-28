@@ -33,7 +33,7 @@ Limits per run: 50 million tokens (input + output + cache write, counted from th
 - Before every new run it reads free swap (`sysctl -n vm.swapusage`) and the memory pressure level
   (`kern.memorystatus_vm_pressure_level`: normal / warn / critical). Free swap below `--swap-min` (300 MB) or level critical: no new
   run. Level warn: at most one run at a time, whatever `--max-parallel` says. Normal: as `--max-parallel` says. A held start is
-  checked again every `--gate-interval` (120 s). A run that is going is stopped (RESOURCES, void) when the memory is short at two counts in a row.
+  checked again every `--gate-interval` (120 s). A run that is going is stopped (RESOURCES, void) when pressure is critical, or swap is short at pressure warn, at two counts in a row.
   Each hold is one line on stdout and one entry in `summary.json` under `_waits` (time, run, free swap in MB, level; no other text).
   `--start-gap` (10 s) is the pause after each start. Where the values cannot be read (not macOS) nothing is held back.
 - A file `STOP-<run name>` (for example `STOP-C-2`) in the control folder stops only that run (STOPPED); the others go on. `STOP` still stops everything.

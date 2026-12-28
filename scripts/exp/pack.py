@@ -14,7 +14,7 @@ import sys
 import tarfile
 
 EXPERIMENT = "docs/experiments/0001-team-shapes/"
-WANTED = {"scripts/exp/%s" % n: n for n in ("exp_runner.py", "scan_run.py", "run-all.sh", "README.md")}
+WANTED = {"scripts/exp/%s" % n: n for n in ("exp_runner.py", "scan_run.py", "run-all.sh")}
 WANTED.update({EXPERIMENT + n: "exp/" + n for n in (
     "STAGE1.md", "STAGE2.md", "STAGE3.md", "harness.py", "public_tests.py", "roles/pm.md", "roles/dev.md", "roles/qa.md",
     "roles/uiux.md", "roles/reviewer.md")})

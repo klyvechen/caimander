@@ -185,7 +185,7 @@ def void_reasons(group, agents):
     return void, review
 
 
-def left_over(runs, projects):
+def left_over(runs, projects, temp):
     """What an earlier run left where an agent of the next one could read it: a run folder with anything in it, or any file of
     session records. A reason to refuse, or None."""
     for root, label in ((runs, "--runs"), (projects, "--projects"),
@@ -198,6 +198,9 @@ def left_over(runs, projects):
                     (label != "--runs" and os.path.isfile(path)):
                 return ("%s still holds %s from earlier work: back it up, then move it out of this account (the answers must not "
                         "be readable)" % (label, name))
+    for name in sorted(os.listdir(temp)) if os.path.isdir(temp) else []:
+        if re.search(r"-[A-D]-[0-9]+$", name) and any(files for _, _, files in os.walk(os.path.join(temp, name))):
+            return "the temporary folder %s still holds files of an earlier run (%s): move them out" % (temp, name)
     return None
 
 
@@ -275,7 +278,7 @@ def agents_json(exp, group):
         return None
     # the full model id, not the alias: what "sonnet" means moves with new releases
     return json.dumps({name: {"description": CARDS[name], "prompt": card(exp, name), "model": MODELS[alias],
-                              "disallowedTools": NO_WEB + ["Agent", "Task", "Workflow"]}
+                              "disallowedTools": NO_WEB + CLOSED_TOOLS + ["Agent", "Task"]}
                        for name, alias in children.items()})
 
 
@@ -429,7 +432,8 @@ def run_one(control, group, number, results):
                         last_check = time.time()
                         tokens, _ = count_tokens(args.projects, run_dir)
                         swap, level = probe_resources()
-                        short = level == "critical" or (swap is not None and swap < args.swap_min)
+                        # little free swap alone is not short while the system reports normal pressure
+                        short = level == "critical" or (level == "warn" and swap is not None and swap < args.swap_min)
                         strikes = strikes + 1 if short else 0
                         if tokens > args.cap:
                             ended = "OVER_TOKEN"
@@ -550,6 +554,7 @@ def main(argv=None):
     p.add_argument("--runs", default=os.path.expanduser("~/runs"))
     p.add_argument("--control", default=os.path.join(os.sep + "Users", "Shared", "caimander-exp"), help="folder where a file named STOP stops everything")
     p.add_argument("--projects", default=os.path.expanduser("~/.claude/projects"))
+    p.add_argument("--tmp", default="/private/tmp/claude-%d" % os.getuid(), help="the CLI's temporary folder of this account")
     p.add_argument("--claude", default="claude")
     p.add_argument("--dry-run", action="store_true", help="no claude: a fake agent walks the whole flow")
     p.add_argument("--runs-per-group", type=int, default=3)
@@ -570,7 +575,7 @@ def main(argv=None):
     args.exp, args.runs, args.control, args.projects = (os.path.abspath(x) for x in (args.exp, args.runs, args.control,
                                                                                       args.projects))
     named = [r for item in args.only or [] for r in item.split(",") if r]
-    problem = check_inputs(args, {r[0] for r in named} if args.only else set(args.groups)) or left_over(args.runs, args.projects)
+    problem = check_inputs(args, {r[0] for r in named} if args.only else set(args.groups)) or left_over(args.runs, args.projects, args.tmp)
     if problem:
         print("exp-runner: " + problem, file=sys.stderr)
         return 2

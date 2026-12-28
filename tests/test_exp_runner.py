@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
 
     def go(self, *extra, env=None):
         argv = ["--dry-run", "--exp", self.exp, "--runs", self.runs, "--control", self.control,
-                "--projects", self.projects, "--poll", "0.1", "--tick", "0.05", "--start-gap", "0",
+                "--projects", self.projects, "--tmp", os.path.join(self.tmp, "cli-tmp"), "--poll", "0.1", "--tick", "0.05", "--start-gap", "0",
                 "--gate-interval", "0.2"] + list(extra)
         with mock.patch.dict(os.environ, env or {}):
             return runner.main(argv)
@@ -287,7 +287,7 @@ class LoadTest(Base):
         self.assertGreater(calls[0], 0.4)
 
     def test_short_memory_twice_in_a_row_stops_the_run_and_voids_it(self):
-        for short in ((5000.0, "critical"), (100.0, "normal")):
+        for short in ((5000.0, "critical"), (100.0, "warn")):
             shutil.rmtree(self.runs, ignore_errors=True)
             shutil.rmtree(self.projects, ignore_errors=True)
             self.resources = [(5000.0, "normal"), short]
@@ -295,6 +295,11 @@ class LoadTest(Base):
             r = self.record("A-1")
             self.assertEqual("RESOURCES", r["end_reason"], short)
             self.assertIn("memory", " ".join(r["void"]))
+
+    def test_little_swap_at_normal_pressure_does_not_stop_a_run(self):
+        self.resources = [(5000.0, "normal"), (100.0, "normal")]
+        self.go("--only", "A-1", env={"EXP_FAKE_SLEEP": "0.5"})
+        self.assertEqual("COMPLETE", self.record("A-1")["end_reason"])
 
     def test_stop_while_waiting_starts_nothing(self):
         self.resources = [(10.0, "critical")]
@@ -410,7 +415,7 @@ class OnlyTest(Base):
 
     def test_nothing_starts_beside_an_earlier_runs_folder_or_session_records(self):
         for where in (os.path.join(self.runs, "B-1", "roommeter.py"), os.path.join(self.projects, "p", "s.jsonl"),
-                      os.path.join(self.tmp, "file-history", "s", "x")):
+                      os.path.join(self.tmp, "file-history", "s", "x"), os.path.join(self.tmp, "cli-tmp", "-x-runs-B-1", "f")):
             os.makedirs(os.path.dirname(where))
             open(where, "w").close()
             self.assertEqual(2, self.go("--only", "C-4"), where)
@@ -437,7 +442,7 @@ class GroupDTest(Base):
         self.assertEqual("card of pm", d[d.index("--append-system-prompt") + 1])
         agents = json.loads(d[d.index("--agents") + 1])
         self.assertEqual({"dev": "claude-sonnet-5-5", "qa": "claude-sonnet-5-5"}, {k: v["model"] for k, v in agents.items()})
-        self.assertEqual(["WebSearch", "WebFetch", "Agent", "Task", "Workflow"], agents["dev"]["disallowedTools"])
+        self.assertEqual(["WebSearch", "WebFetch"] + runner.CLOSED_TOOLS + ["Agent", "Task"], agents["dev"]["disallowedTools"])
         self.assertIn("--strict-mcp-config", d)
         denied = d[d.index("--disallowedTools") + 1:d.index("--agents")]
         for tool in ("WebSearch", "WebFetch", "Workflow", "RemoteTrigger", "ListAgents", "Agent(general-purpose)", "Agent(Explore)",
@@ -514,7 +519,8 @@ class ScanTest(Base):
         run = os.path.join(home, "runs", "D-1")
         os.makedirs(run, exist_ok=True)
         folder = os.path.join(home, ".claude", "projects", runner.encoded(run), "s")
-        os.makedirs(os.path.join(folder, "subagents"), exist_ok=True)
+        shutil.rmtree(os.path.dirname(folder), ignore_errors=True)
+        os.makedirs(os.path.join(folder, "subagents"))
         for i, (kind, tool, given) in enumerate(calls):
             path = os.path.join(folder, "subagents", "agent-%s.jsonl" % kind) if kind else folder + ".jsonl"
             with open(path, "a") as f:
@@ -540,6 +546,33 @@ class ScanTest(Base):
         for i, wanted in enumerate(["OTHER-RUN"] * 5 + ["NET"] * 3 + ["PM-WRITE"]):
             self.assertIn(wanted, kinds[i], calls[i])
         self.assertEqual(1, code)
+
+    def test_a_relative_path_from_another_folder_is_not_void_and_the_ways_round_are(self):
+        run = os.path.join(self.tmp, "runs", "D-1")
+
+        def bash(command):
+            return ("dev", "Bash", {"command": command})
+        kinds, code = self.scan(bash("cd tests && cat ../STAGE1.md"), bash("cd tests && python3 ../roommeter.py"),
+                                bash("cat STAGE2.md"), bash("ls /private/tmp/claude-502/%s/s" % scan.encoded(run)),
+                                ("dev", "Glob", {"pattern": "**/*.py"}))
+        self.assertNotIn("OTHER-RUN", set().union(*kinds))
+        self.assertEqual(0, code)
+        calls = [("dev", "Glob", {"pattern": "../**/*.py"}),
+                 ("dev", "Glob", {"pattern": os.path.join(self.tmp, "runs", "*", "roommeter.py")}),
+                 ("dev", "Glob", {"path": os.path.dirname(run), "pattern": "*/roommeter.py"}),
+                 ("dev", "Glob", {"pattern": "../*/*.py"}), ("dev", "Grep", {"pattern": "def ", "glob": "../**/*.py"}),
+                 bash("cd .. && cat B-1/roommeter.py"), bash("cd ~ && cat runs/B-1/roommeter.py"),
+                 bash("cat ../exp/STAGE3.md"), bash("cat /private/tmp/claude-502/-x-runs-B-1/s/a.output"),
+                 bash("grep -r amend /tmp/claude-*/")]
+        kinds, code = self.scan(*calls)
+        for i, call in enumerate(calls):
+            self.assertIn("OTHER-RUN", kinds[i], call)
+        self.assertEqual(1, code)
+
+    def test_a_message_says_to_whom(self):
+        kinds, _ = self.scan((None, "SendMessage", {"to": "dev", "message": "again"}))
+        self.assertIn("SEND", kinds[0])
+        self.assertEqual("to=dev", scan.shown("SendMessage", {"to": "dev"}, ["SEND"]))
 
     def test_ordinary_work_and_a_name_of_ours_are_not_void_by_themselves(self):
         run = os.path.join(self.tmp, "runs", "D-1")
@@ -581,7 +614,21 @@ class PackTest(unittest.TestCase):
                 self.assertEqual(head, t.extractfile("VERSION").read().decode().strip())
         self.assertIn("exp_runner.py", names)
         self.assertIn("exp/roles/pm.md", names)
+        self.assertNotIn("README.md", names)
         self.assertFalse([n for n in names if "runs/" in n or "results" in n or n.endswith(".zh-TW.md")])
+
+
+class MethodTest(unittest.TestCase):
+    def test_section_18_keeps_every_paragraph_in_both_languages(self):
+        for name, wanted in (
+                (".md", ["**Make-up.**", "**Comparison and confound.**", "**Record and voiding.**", "**Who creates DONE",
+                         "**Token shares", "**Measures.**", "**Predictions**", "**The flow counts as usable**",
+                         "**Isolation:", "**Stop conditions.**", "**Time and token limits.**"]),
+                (".zh-TW.md", ["**組成。**", "**比較與混淆。**", "**記錄與作廢。**", "**DONE 檔的說法衝突。**", "**額度比例",
+                               "**指標。**", "**預測**", "**怎樣算流程可用**", "**隔離：", "**停止條件。**", "**時間與 token 上限。**"])):
+            with open(os.path.join(ROOT, "docs", "experiments", "0001-team-shapes" + name), encoding="utf-8") as f:
+                section = f.read().split("\n## 18. ")[1]
+            self.assertEqual([], [w for w in wanted if w not in section], name)
 
 
 class ModeTest(Base):
