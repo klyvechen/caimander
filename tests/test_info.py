@@ -87,4 +87,6 @@ class InfoTest(unittest.TestCase):
             self.assertIn("evil.example.com", html)  # shown as text
             targets = re.findall(r'<[^>]*?\s(?:href|src|action)\s*=\s*"([^"]*)"', html)
             self.assertTrue(targets)
+            for icon in ("/icon.svg", "/apple-touch-icon.png"):   # the board's own two, once each
+                targets.remove(icon)
             self.assertEqual([], [t for t in targets if not t.startswith("/b/t/") and t not in {"#main", "#projects", "#health", "#usage", "#queue", "#members", "#work"}])

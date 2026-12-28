@@ -159,7 +159,7 @@ class ServerTest(unittest.TestCase):
         self.start(False)
         status, headers, _ = self.get(self.base + "s/demo/t1/ok.png")
         self.assertEqual(404, status)
-        self.assertNotIn("img-src", headers["Content-Security-Policy"])
+        self.assertTrue(headers["Content-Security-Policy"].endswith("; img-src 'self'"))   # for the board's own icons only
         for page in (self.base, self.base + "p/p"):
             self.assertNotIn(b"<img", self.get(page)[2])
 
