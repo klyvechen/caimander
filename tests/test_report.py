@@ -267,6 +267,15 @@ class BoardTest(unittest.TestCase):
         self.addCleanup(i18n.set_lang, "en")
         return board.pool_row(board.Usage(0, 0, 0, {}, pools=tuple(pools)))
 
+    def test_header_warns_only_at_pool_warning_or_over_project_budget(self):
+        from tests.test_board import agent, data
+        d = data(agent("demo", "acme"))
+        for level, used, alert in (("ok", 100, False), ("ok", 101, True), ("warn", 100, True),
+                                   ("hold", 100, True), ("stop", 101, True)):
+            usage = board.Usage(0, 0, 0, {"acme": used}, pools=(pool(level=level),))
+            header = board.render_board(d, {"acme": 100}, usage).split("</header>")[0]
+            self.assertEqual(int(alert), header.count('href="#usage"'))
+
     def test_no_pool_no_row_and_no_usage_no_row(self):
         self.assertEqual("", self.row())
         i18n.set_lang("en")
@@ -286,7 +295,7 @@ class BoardTest(unittest.TestCase):
             self.assertIn(word, html)
             self.assertIn("pool bud none", html)
             self.assertNotIn('class="bt"', html)
-            self.assertNotIn("<i style", html)
+            self.assertNotIn("<meter", html)
             self.assertNotIn("0%", html)
         self.assertEqual(1, self.row(pool(), pool(name="agy", measured=False, used=None, level=None, remaining=None,
                                                    per_day_avg=None, by_project=[])).count('class="bt"'))
@@ -308,7 +317,7 @@ class BoardTest(unittest.TestCase):
         self.assertIn("1.25M of ~1.20M", self.row(pool(used=1250000, budget=1200000, level="over", remaining=0)))
         self.assertNotIn("Most used by", self.row(pool(by_project=[])))  # a pool nobody used by project: no line
 
-    def test_the_row_sits_under_the_stall_band_and_above_the_problems(self):
+    def test_pools_follow_health_in_usage(self):
         from caimander import collect
         from caimander.sources.base import AgentSnapshot
         i18n.set_lang("en")
@@ -317,7 +326,8 @@ class BoardTest(unittest.TestCase):
         usage = board.Usage(0, 0, 0, {}, pools=(pool(),), guard=True, guard_stale=3000)
         html = board.render_board(data, {}, usage)
         self.assertLess(html.index('class="stall"'), html.index('class="pools"'))
-        self.assertLess(html.index('class="pools"'), html.index("<main"))
+        self.assertLess(html.index('id="health"'), html.index('id="usage"'))
+        self.assertLess(html.index('id="usage"'), html.index('class="pools"'))
         self.assertNotIn('class="pools"', board.render_board(data, {}, board.Usage(0, 0, 0, {})))
 
     def test_a_name_is_escaped_and_the_text_is_in_both_languages_with_the_same_keys(self):

@@ -42,7 +42,7 @@ class ChefBarTest(unittest.TestCase):
         self.assertIn("Chef this week · On track 13%", html)
         self.assertIn("41.2k / 300.0k this week", html)
         self.assertIn("8.4k of it on this project · 1 card opened by the chef", html)
-        self.assertIn('style="width:12.5%"', html)             # 13.7% / 1.1, so the 80 % mark of the bar is where the hook warns
+        self.assertIn('max="100" value="12.5"', html)             # 13.7% / 1.1, so the 80 % mark of the bar is where the hook warns
         self.assertIn('aria-label="13% of the chef&#x27;s weekly allowance used"'.replace("&#x27;", "'"), html)
 
     def test_both_languages(self):
@@ -58,7 +58,7 @@ class ChefBarTest(unittest.TestCase):
             self.assertIn('class="gd chef %s"' % css, html, used)
             self.assertEqual(1, html.count("<p "), used)             # the one line of "here", no "what to do"
             self.assertNotIn('class="gh"', html)
-        self.assertEqual(100.0, float(re.search(r"width:([\d.]+)%", bar(page(usage(900000, 10), "chef"))).group(1)))
+        self.assertEqual(100.0, float(re.search(r'max="100" value="([\d.]+)"', bar(page(usage(900000, 10), "chef"))).group(1)))
         stale = bar(page(usage(1000, 10, stale=4000), "chef"))
         self.assertIn('class="gd chef g-stale"', stale)
 

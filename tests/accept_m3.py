@@ -81,7 +81,7 @@ def request(port, method, path):
 
 def check_headers(headers, what):
     for name, value in (("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"),
-                        ("referrer-policy", "no-referrer"), ("x-robots-tag", "noindex"),
+                        ("referrer-policy", "same-origin"), ("x-robots-tag", "noindex"),
                         ("cache-control", "no-store")):
         check(headers.get(name) == value, "%s: header %s" % (what, name))
     check("python" not in headers.get("server", "").lower(), what + ": Server header names Python")
@@ -103,7 +103,7 @@ def check_page(body, what, token, home):
     check(not re.search(r"<[^>]*\s(on[a-z]+|src|action)=", markup), what + ": event/src attribute")
     for href in re.findall(r'href="([^"]*)"', re.sub(r"<style>.*?</style>", "", body, flags=re.S)):
         ok = token and re.fullmatch(re.escape("/b/%s/" % token) + r"(p/[a-z0-9][a-z0-9._-]{0,63})?", href)
-        check(ok, what + ": unexpected link")
+        check(ok or href in {"#main", "#projects", "#health", "#usage", "#queue", "#members", "#work"}, what + ": unexpected link")
     check("url(" not in body and "@import" not in body, what + ": CSS loads a resource")
 
 

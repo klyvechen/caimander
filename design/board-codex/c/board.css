@@ -1,0 +1,24 @@
+#projects {margin-top:12px}
+.row.project>summary,.head {display:grid; grid-template-columns:14px 1.5fr 1.45fr repeat(6,1fr); gap:8px; align-items:center; text-align:right}
+.head {font-size:14px; color:var(--quiet); padding:6px 0}
+.row.project>summary {min-height:54px}
+.project b,.head b {text-align:left}
+.volume {display:flex; align-items:center; gap:10px; justify-content:flex-end}
+meter {width:65%; height:16px; appearance:none; background:transparent; border:0}
+meter::-webkit-meter-bar {background:var(--sky); border:none; border-radius:0}
+meter::-webkit-meter-optimum-value {background:var(--wait)}
+meter::-moz-meter-bar {background:var(--wait)}
+.volume strong {min-width:2ch}
+.inside {margin:0 0 20px 24px}
+.inside>p {padding:10px 0}
+.inside .row>summary {grid-template-columns:14px 1fr 7em 5em}
+.inside .row>summary span:last-child {text-align:right}
+@media(max-width:850px){
+  .row.project>summary,.head {grid-template-columns:12px 1.25fr 1fr .8fr}
+  .wide {display:none}
+  .row.project>summary {min-height:48px; font-size:15px}
+  .inside {margin-left:6px}
+  .inside .row>summary {grid-template-columns:12px 1fr auto}
+  .kind {grid-column:2}
+  .inside .row>summary span:last-child {grid-column:3; grid-row:1/3}
+}

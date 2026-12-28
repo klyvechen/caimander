@@ -1441,12 +1441,12 @@ class FileTest(Case):
 
     def test_bar_width_and_the_help_sentences(self):
         html = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 60}), big=True)
-        self.assertIn("width:54.5%", html)  # the bar runs to 110%
+        self.assertIn('max="100" value="54.5"', html)  # the bar runs to 110%
         self.assertNotIn("gh", html.replace('class="gd', ""))
         hold = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 105}), big=True)
         self.assertIn("told to wrap up", hold)
         self.assertIn("weekly_tokens", hold)
-        self.assertIn("width:95.5%", hold)
+        self.assertIn('max="100" value="95.5"', hold)
         small = board.guard_bar("acme", 100, usage_with({}, projects={"acme": 110}))
         self.assertNotIn('class="gh"', small)
         off = board.guard_bar("acme", 100, board.Usage(0, 0, 0, {"acme": 110}))
@@ -1491,14 +1491,14 @@ class FileTest(Case):
         u = usage_with({"acme/oauth": {"used": 61000, "budget": 200000, "ai": None, "self": False}})
         self.assertEqual("61.0k", board.feature_tokens(u, "acme", "oauth"))
         self.assertIn("61.0k / 200.0k", board.card_guard(u, "acme", "oauth"))
-        self.assertEqual("0.0k", board.feature_tokens(usage_with({"acme/oauth": {"used": 0, "budget": 5, "ai": None}}), "acme", "oauth"))
+        self.assertEqual("0", board.feature_tokens(usage_with({"acme/oauth": {"used": 0, "budget": 5, "ai": None}}), "acme", "oauth"))
 
     def test_the_waiting_cards_of_the_project_page_have_the_line(self):
         self.spend(30)
         data, result = self.run_usage(snap("demo-dev", "acme", "oauth"))
         data.agents[0].tasks[0]["status"] = "waiting"
         page = board.render_project(data, "acme", {"acme": 1000}, result)
-        self.assertEqual(1, page.split("Needs you")[1].split("</ul>")[0].count('class="gc'))
+        self.assertEqual(1, page.split('id="queue"')[1].split("</section>")[0].count('class="gc'))
 
     def test_a_guard_that_stopped_is_told_once_and_again_only_after_it_came_back(self):
         self.spend(130)
@@ -1550,8 +1550,7 @@ class FileTest(Case):
         self.assertIn('<div class="stall" role="status"><div class="wrap">', band)
         self.assertIn("Guard stopped", band)
         self.assertIn("11m ago", band)
-        none = N(problems=[], agents=[])
-        self.assertEqual("", board.problem_strip(none, u))  # not an empty "needs attention", and not in its list
+        self.assertEqual("", board.problem_strip(u))  # not an empty "needs attention", and not in its list
         i18n.set_lang("zh-Hant")
         self.assertIn("守門資料停了", board.stall_band(u))
         i18n.set_lang("en")

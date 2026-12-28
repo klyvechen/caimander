@@ -124,13 +124,13 @@ def pages():
         got = {}
         for name, path in (("overview", ""), ("demo", "p/demo"), ("other", "p/javascript.alert")):
             response = urllib.request.urlopen("http://127.0.0.1:%s%s%s" % (port, base, path), timeout=30)
-            check(response.headers["Referrer-Policy"] == "no-referrer", name + ": referrer policy")
+            check(response.headers["Referrer-Policy"] == "same-origin", name + ": referrer policy")
             got[name] = response.read().decode()
     finally:
         server.terminate()
         server.communicate(timeout=10)
     got["static"] = render().stdout
-    internal = re.escape(base) + r"(p/[a-z0-9][a-z0-9._-]{0,63})?"
+    internal = r"(?:#(?:main|projects|health|usage|queue|members|work)|" + re.escape(base) + r"(p/[a-z0-9][a-z0-9._-]{0,63})?)"
     for name, page in got.items():
         markup = re.sub(r"<style>.*?</style>", "", page, flags=re.S)
         anchors = re.findall(r"<a\b[^>]*>", markup)

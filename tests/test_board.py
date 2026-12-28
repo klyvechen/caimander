@@ -65,15 +65,15 @@ class BoardTest(unittest.TestCase):
                     self.assertIsNone(re.search(r"sk-[A-Za-z0-9]{3}|ghp_[A-Za-z0-9]{3}", text))
                     self.assertIsNone(re.search(r"&(?!(amp|lt|gt|quot|#x27);)\w*…", html))
 
-    def test_rank_pages_and_links(self):
+    def test_rank_all_projects_and_links(self):
         d = data(agent("a", "alpha"), agent("b", "beta"), agent("c", "gamma"),
                  agent("d", "zeta", task("t", "waiting")), agent("e", "eta", state="blocked"))
         self.assertEqual(["zeta", "eta", "alpha", "beta", "gamma"],
                          [p.name for p in board.projects(d.agents)])
         html = board.render_board(d, {}, base="/b/t/")
-        self.assertEqual(2, html.count('<details class="pg"'))
+        self.assertEqual(5, html.count('<details class="row project"'))
         self.assertIn('href="/b/t/p/zeta"', html)
-        self.assertNotIn("href=", board.render_board(d, {}))  # static file
+        self.assertEqual(["#main", "#health", "#projects", "#health", "#usage"], re.findall(r'href="([^"]*)"', board.render_board(d, {})))  # static file
         self.assertNotIn("<meta http-equiv", html)
         self.assertIsNone(board.render_project(d, "nope", {}))
 
@@ -85,7 +85,7 @@ class BoardTest(unittest.TestCase):
 
     def test_long_title_and_budget_levels(self):
         d = data(agent("a", "p", task("x" * 40)))
-        self.assertIn("<summary>%s…" % ("x" * 37), board.render_board(d, {}))
+        self.assertIn("<summary><span>%s…" % ("x" * 37), board.render_board(d, {}))
         for used, level in ((79, "ok"), (80, "warn"), (101, "over")):
             usage = board.Usage(10, 5, used, {"p": used})
             html = board.render_board(d, {"p": 100}, usage)

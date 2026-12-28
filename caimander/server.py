@@ -16,7 +16,7 @@ import subprocess
 from datetime import datetime
 from urllib.parse import parse_qs
 
-from . import answers, board, code_version, i18n, images, notify, usage
+from . import answers, board, code_version, i18n, images, notify, usage, waiting
 from .collect import collect
 from .config import reply_link
 from .guard import limits
@@ -40,7 +40,8 @@ MAX_FAILURES = 20  # per source address within WINDOW seconds
 WINDOW = 60
 HEADERS = (
     ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"),
-    ("Referrer-Policy", "no-referrer"),
+    # Keep Origin on local form POSTs without sending the secret link to other sites.
+    ("Referrer-Policy", "same-origin"),
     ("X-Robots-Tag", "noindex"),
     ("Cache-Control", "no-store"),
     ("X-Content-Type-Options", "nosniff"),
@@ -87,6 +88,10 @@ class Board:
         with self.lock:
             if self.data is None or time.monotonic() - self.read_at > CACHE_SECONDS:
                 self.data = collect(self.config)
+                try:
+                    waiting.observe(self.data)
+                except Exception:
+                    pass  # A failed age cache must never prevent a page load.
                 usage.refresh_remotes(self.config)  # in the background; shows on a later load
                 self.usage = usage.safe_update(self.data, self.config)
                 self.read_at = time.monotonic()
@@ -239,6 +244,14 @@ class Board:
 
     def route(self, path, source, hosts=(), port=0, logins=(), funnel=False, proxied=False):
         """Return (status, html or (content type, bytes) or None)."""
+        # Fragments never reach HTTP. Only accept this precise navigation hint, after a POST.
+        path, sep, query = path.partition("?")
+        opened = ""
+        if sep:
+            if not query.startswith("open=") or not NAME.fullmatch(query[5:]):
+                path += sep + query
+            else:
+                opened = query[5:]
         base, rest = self.link(path, source, hosts, port, logins, funnel, proxied)
         here = self.addressed_here(source, hosts, port, proxied) and hosts[0] != "[::1]:%d" % port
         if base is None:
@@ -249,8 +262,10 @@ class Board:
                 data, used = self.collected()
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
                                                urls=self.shot_urls(data, base), reply=self.reply,
-                                               ask=self.ask_for(data, base, "", here),
+                                               ask=self.ask_for(data, base, "", here), opened=opened,
                                                restart=self.restart_needed())
+            if opened:
+                return 404, None
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
@@ -285,7 +300,15 @@ class Board:
                 and lengths[0].isdigit() and 0 < int(lengths[0]) <= answers.MAX_FORM):
             return back(403)
         form = self._form(body_of(int(lengths[0])))
-        if form is None or not self.tokens.take(form.get("t")):
+        if form is None:
+            return back(403)
+        if not self.tokens.take(form["t"]):
+            project = form["page"]
+            snapshot = self.data
+            if not project and snapshot:
+                project = next((a.project for a in snapshot.agents if a.directory and a.agent == form["agent"]), "")
+            if project and NAME.fullmatch(project):
+                return 403, board.refusal_page(403, project, base), None
             return back(403)
         return self._file_answer(form, base)
 
@@ -304,28 +327,38 @@ class Board:
         if not (NAME.fullmatch(agent) and NAME.fullmatch(card) and (page == "" or NAME.fullmatch(page))):
             return 403, board.refusal_page(403, "", base), None
         data = self.fresh()
-        found = next(((a, task) for a in data.agents if a.agent == agent and a.directory and not a.error
-                      for task in a.tasks if task["id"] == card), None)
-        project = found[0].project if found else page
+        owner = next((a for a in data.agents if a.agent == agent and a.directory and not a.error), None)
+        found = next((task for task in owner.tasks if task["id"] == card), None) if owner else None
+        project = owner.project if owner else page
         away = base + ("p/%s" % page if page else "")
-        if not found or found[1]["status"] != "waiting" or not found[1].get("ask") or page not in ("", project):
-            return 410, board.refusal_page(410, project or "", base, who=agent, on=page), None
-        task = dict(found[1], agent=agent)
-        ask, q = task["ask"], ask_hash(task)
-        if form["q"] != q:   # what the user read is not what the card says now: nothing is filed (SPEC 13.1)
-            return 410, board.refusal_page(410, project, base, who=agent, on=page), None
-        told = []
+        if not found or found["status"] != "waiting" or not found.get("ask") or page not in ("", project):
+            return 410, board.refusal_page(410, project or "", base, who=agent), None
+        task = dict(found, agent=agent)
+        if form["q"] != ask_hash(task):   # what the user read is not what the card says now: nothing is filed (SPEC 13.1)
+            return 410, board.refusal_page(410, project, base, who=agent), None
         with self.answering:
-            result = self._answer_once(form, base, data, task, project, page, away, told)
-        for record, path in told:   # the herdr call may take long: not inside the lock
-            self.tell(record, path)
-        return result
+            status, body, saved = self._answer_once(form, base, data, task, project, page)
+        if not saved:
+            return status, body, None
+        record, path = saved
+        delivered = self.tell(record, path)  # herdr may take long, outside the lock
+        groups = board.projects(data.agents)
+        if not page:
+            board.overview_anchors(groups)
+            away += "?open=" + project
+        p = next(p for p in groups if p.name == project)
+        view = board.Ask("", None, answers.read, page)
+        if delivered:
+            target = board.queue(p, view, data.at, waiting.read())[0]
+        else:
+            target = next((item for item in p.of("waiting") if item["id"] == card), task)
+        return status, None, away + "#" + board.field_id(target, project, view)
 
-    def _answer_once(self, form, base, data, task, project, page, away, told):
+    def _answer_once(self, form, base, data, task, project, page):
         agent, card, ask, q = task["agent"], task["id"], task["ask"], ask_hash(task)
         existing = answers.read(agent, card)
         if existing and existing["q"] == q:
-            return 409, board.refusal_page(409, project, base, who=agent, record=existing, task=task, on=page), None
+            return 409, board.refusal_page(409, project, base, who=agent, record=existing, task=task), None
         try:
             option, text = answers.choose(ask, form.get("option"), form.get("text"))
         except answers.Refused as refused:
@@ -340,14 +373,12 @@ class Board:
         try:
             record, path = answers.write(agent, card, q, option, text, answers.now_local())
         except answers.Taken:
-            return 409, board.refusal_page(409, project, base, who=agent, record=answers.read(agent, card), task=task, on=page), None
+            return 409, board.refusal_page(409, project, base, who=agent, record=answers.read(agent, card), task=task), None
         except OSError:
             return 500, board.refusal_page(500, project, base, who=agent, on=page), None
-        told.append((record, path))
         with self.lock:
             self.data = None   # the next page is read again, with the answer in it
-        fragment = "#ak-" + ("" if page else project + "-") + card
-        return 303, None, away + fragment
+        return 303, None, (record, path)
 
     def _page(self, data, base, page, view):
         used = self.collected()[1]

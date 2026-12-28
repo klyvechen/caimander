@@ -40,6 +40,8 @@ caimander check ~/.caimander/status/<agent>.json
 caimander serve            # http://127.0.0.1:8787/b/<token>/
 ```
 
+總覽列出所有專案，待回覆最多的排在最前面。展開專案可從等最久的問題開始回答，點「詳細」可查看整個專案。等待時間從這個看板第一次看到問題時起算，沒有紀錄就顯示「未知」。
+
 第一次啟動時，會在 `~/.config/caimander/token`（權限 0600）產生私密連結用的 token。要換連結，就刪掉這個檔再重啟。想從其他裝置看，請自己在前面接通道，例如 Tailscale Serve；caimander 本身只聽 127.0.0.1。也可以用 `caimander render > board.html` 產生靜態頁。
 
 如果只在執行看板的這台機器上看，可以設 `"local_no_token": true`，直接開 `http://127.0.0.1:8787/`。
@@ -229,6 +231,7 @@ python3 -m caimander hub build --repo owner/name --base-url https://owner.github
 
 ## 安全
 
+- 看板送出 `Referrer-Policy: same-origin`，讓本機表單保留來源，外部網站收不到看板網址。
 - 看板沒有 script，表單只有一種：回答等你決定的卡片，而且只給在這台機器上看的人（SPEC 13.1）。其他都只收 GET，從別處打開只能看。外部連結只出現在專案詳細頁，而且只來自你自己的設定檔。
 - 進度檔採嚴格讀取（大小上限、不跟隨 symlink、嚴格 JSON）；壞掉的檔只顯示錯誤種類，不顯示內容。
 - token 只從工具記錄檔讀數字；對話內容永遠不會出現在看板或快取裡。

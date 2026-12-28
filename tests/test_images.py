@@ -123,7 +123,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual((200, kind), (status, headers["Content-Type"]))
             self.assertNotIn(SECRET, body)
             self.assertIn("img-src 'self'", headers["Content-Security-Policy"])
-            self.assertEqual(("no-store", "no-referrer"), (headers["Cache-Control"], headers["Referrer-Policy"]))
+            self.assertEqual(("no-store", "same-origin"), (headers["Cache-Control"], headers["Referrer-Policy"]))
         for path in ("demo/t1/unlisted.png", "demo/t1/missing.png", "demo/t2/fake.png", "demo/t2/big.png",
                      "demo/t2/link.png", "demo/t3/secret.png", "demo/t1/../t1/ok.png", "demo/../ok.png",
                      "../demo/t1/ok.png", "demo/t1/%2e%2e", "demo/t9/ok.png", "none/t1/ok.png",

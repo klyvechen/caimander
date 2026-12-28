@@ -11,7 +11,7 @@ EN = {
     # board: sections and states
     "status.waiting": "Needs you", "status.doing": "In progress", "status.todo": "To do", "status.done": "Done",
     "state.working": "working", "state.idle": "idle", "state.blocked": "blocked", "state.done": "done",
-    "state.unknown": "status unavailable", "state.idle_or_done": "idle or done",
+    "state.unknown": "status unavailable",
     "strip.bad": "{n} malformed status files: {names}", "strip.bad.one": "1 malformed status file: {names}",
     "strip.unsupported": "{n} status files of an unsupported version: {names}",
     "strip.unsupported.one": "1 status file of an unsupported version: {names}",
@@ -28,10 +28,9 @@ EN = {
     "card.shot_alt": "{title} screenshot {n}",
     "empty.tasks": "0 cards: the status files list no tasks.",
     "empty.waiting": "Nothing needs you", "empty.doing": "Nothing in progress",
-    "more_cards": "{n} more", "more_cards.one": "1 more",
     "talk.owner": "Message the project owner", "talk.reply": "Reply",
-    # board: project column and header
-    "details": "Details", "stale_chip": "Stale · {age}",
+    # board: project rows and header
+    "details": "Details",
     "age.hours": "{n}h ago", "age.days": "{n}d ago",
     "stale_note": "<b>{who} has not updated its status file for over 2 hours</b>. "
                   "Last update {time}; this may be out of date.",
@@ -43,18 +42,42 @@ EN = {
     "strip.truncated.one": "1 usage file over 4 MiB, only the start was read",
     "strip.run_check": "Run caimander check on that machine",
     "week.last": "Last week", "week.change": " {percent} vs. prior week", "week.now": "This week (since Mon)",
-    "updated_summary": "Updated {time}{sep}{machines}, {agents}{sep}{projects} on {pages}",
+    "board.projects": "Projects",
+    "board.project": "Project",
+    "board.longest": "Longest wait",
+    "board.agents": "Agents",
+    "board.week": "Tokens this week",
+    "board.health": "Needs a look",
+    "board.incomplete": "Some data could not be read. Counts may be low.",
+    "board.pool_alert": "Pools at or above warning level",
+    "board.over": "Projects over budget",
+    "board.more": "{n} more cards",
+    "board.typed": "Answered with text",
+    "board.stale": "Outdated files",
+    "board.sources": "Remote sources and collection",
+    "board.clear": "No issues reported.",
+    "board.usage": "Token usage",
+    "board.unknown": "Unknown",
+    "board.age_note": "Wait times start when the board first sees a waiting card.",
+    "ask.terminal": "Reply to {who} in the terminal.",
+    "board.minutes": "{n}m",
+    "board.hours": "{n}h",
+    "board.days": "{n}d",
+    "board.terminal": "In terminal",
+    "board.choose": "Choose",
+    "board.type": "Type an answer",
+    "board.confirm": "Needs a second confirmation",
+    "board.skip": "Skip to content",
+    "updated_summary": "Updated {time}{sep}{machines}, {agents}{sep}{projects}",
     "n.machines": "{n} machines read", "n.machines.one": "1 machine read",
     "n.agents": "{n} agents", "n.agents.one": "1 agent",
     "n.projects": "{n} projects", "n.projects.one": "1 project",
-    "n.pages": "{n} pages", "n.pages.one": "1 page",
     "n.cards": "{n} cards", "n.cards.one": "1 card",
-    "fold.open": "Show", "fold.close": "Hide",
     "board.empty": "No status files yet. Ask your agents to write one to ~/.caimander/status/ "
                    "following SPEC.md.",
-    "footer": "Read-only · does not refresh itself, reload for the latest · open a card for details · "
-              "select a page bar to switch pages · token tables cover 7 days; budgets start Monday 00:00 "
-              "and count input, output and cache writes · k = thousand, M = million tokens",
+    "footer": "Reload for updates · open a project and card for details · "
+              "token tables cover 7 days · budgets start Monday 00:00 "
+              "and count input, output and cache writes · k = thousand tokens, 1,000k = 1M",
     # board: budget and usage
     "budget.unreadable": "Can't read this week's usage", "budget.used": "Used this week <b>{used}</b>",
     "budget.none": "No budget set", "budget.limit": "Budget {limit}",
@@ -103,12 +126,11 @@ EN = {
     "ask.409": "The board keeps only the first answer: at {time} you chose “{label}”. To change it, tell {who} directly.",
     "ask.409_text": "The board keeps only the first answer: at {time} you wrote “{text}”. To change it, tell {who} directly.",
     "ask.409_unread": "There is a file in the answers folder for this card that the board cannot read, so it wrote nothing. Look at the folder, or tell {who} directly.",
-    "ask.remote": "This view is read-only. To answer, open the board on the computer it runs on, or reply to {who} directly.",
+    "ask.remote": "Answer on the computer running the board or reply directly to {who}.",
     "ask.410_h": "This card no longer needs you",
     "ask.410": "{who} has changed this card, so nothing was sent. Go back to see where it stands.",
     "ask.500_h": "Your answer was not saved",
     "ask.500": "Writing the answer file failed, so nothing was sent. Try again; if it keeps failing, check the terminal running caimander.",
-    "ask.small": "Reply to {who}{sep}ID {id}", "ask.small_linked": "{who}{sep}ID {id}",
     "spread.title": "Tasks by status", "agents.title": "Agents and status files",
     "week.title": "This week's budget and usage", "matrix.title": "By feature and agent",
     "all.title": "All tasks",
@@ -383,8 +405,6 @@ EN = {
     "svc.db_too_new": "the database was made by a newer version of this service: it was not changed",
     "svc.listening": "hub service on http://{host}:{port} (this machine only)",
     "svc.listening_socket": "admin program on the local socket {path}",
-    "page.number": "Page {n}", "page.waiting": "Needs you {n}",
-    "page.none": "Nothing needs you", "page.open": "Open", "page.current": "Current page",
     "page.back": "← Back to board", "page.summary": "Updated {time}{sep}{agents}{sep}{cards}",
     "app.err.consent_required": "Read the privacy notice first, then go on.",
     "app.foot.drafts": "A draft you have not submitted is kept in this browser until you sign out, which clears it.",
@@ -832,7 +852,7 @@ EN = {
 ZH = {
     "status.waiting": "等你確認", "status.doing": "進行中", "status.todo": "待辦", "status.done": "完成",
     "state.working": "工作中", "state.idle": "閒置", "state.blocked": "卡住", "state.done": "完成",
-    "state.unknown": "狀態無法取得", "state.idle_or_done": "閒置或完成",
+    "state.unknown": "狀態無法取得",
     "strip.bad": "進度檔格式錯誤 {n}：{names}", "strip.unsupported": "進度檔版本不支援 {n}：{names}",
     "strip.missing": "尚無進度檔 {n}：{names}",
     "masked": "[已遮罩]",
@@ -844,9 +864,8 @@ ZH = {
     "card.shot_alt": "{title} 截圖 {n}",
     "empty.tasks": "0 張卡：進度檔裡沒有任務。",
     "empty.waiting": "沒有等你的事", "empty.doing": "沒有進行中的事",
-    "more_cards": "另有 {n} 張",
     "talk.owner": "跟負責人溝通", "talk.reply": "回覆",
-    "details": "詳細", "stale_chip": "過期・{age}",
+    "details": "詳細",
     "age.hours": "{n} 小時前", "age.days": "{n} 天前",
     "stale_note": "<b>{who} 超過 2 小時沒更新進度檔</b>，最後更新 {time}，內容不一定還是現況。",
     "tokens_7d": "Token・近 7 天",
@@ -855,13 +874,38 @@ ZH = {
     "strip.truncated": "{n} 個 usage 檔超過 4 MiB，只讀前段",
     "strip.run_check": "請在該機器上用 caimander check 檢查",
     "week.last": "上週 token", "week.change": " 比前一週 {percent}", "week.now": "本週到目前（週一起）",
-    "updated_summary": "更新於 {time}{sep}{machines}、{agents}{sep}{projects}，{pages}",
+    "board.projects": "專案進度",
+    "board.project": "專案",
+    "board.longest": "最久等待",
+    "board.agents": "人數",
+    "board.week": "本週 token",
+    "board.health": "需要留意",
+    "board.incomplete": "有資料沒讀到，數字可能偏少",
+    "board.pool_alert": "額度池達警戒值",
+    "board.over": "專案超出預算",
+    "board.more": "還有 {n} 張",
+    "board.typed": "已用文字回答",
+    "board.stale": "進度檔過期",
+    "board.sources": "遠端與資料來源",
+    "board.clear": "目前沒有異常。",
+    "board.usage": "Token 用量",
+    "board.unknown": "未知",
+    "board.age_note": "等待時間從看板第一次看到卡片等待回覆時起算。",
+    "ask.terminal": "請在終端機回覆 {who}。",
+    "board.minutes": "{n} 分鐘",
+    "board.hours": "{n} 小時",
+    "board.days": "{n} 天",
+    "board.terminal": "到終端機",
+    "board.choose": "選一項",
+    "board.type": "寫回答",
+    "board.confirm": "需再次確認",
+    "board.skip": "跳到內容",
+    "updated_summary": "更新於 {time}{sep}{machines}、{agents}{sep}{projects}",
     "n.machines": "讀到 {n} 台機器", "n.agents": "{n} 個 agent", "n.projects": "{n} 個專案",
-    "n.pages": "分 {n} 頁", "n.cards": "{n} 張卡",
-    "fold.open": "展開", "fold.close": "收合",
+    "n.cards": "{n} 張卡",
     "board.empty": "還沒有任何進度檔。請 agent 照 SPEC.md 寫到 ~/.caimander/status/。",
-    "footer": "只讀・不會自動更新，重新整理頁面看最新狀態・點卡片看詳細・點頁碼列換頁・"
-              "token 表是近 7 天；配額週一 00:00 起算，計入 input、output、寫入快取；k = 千、M = 百萬 token",
+    "footer": "重新整理頁面看最新狀態・展開專案和卡片看詳細・"
+              "token 表是近 7 天・配額週一 00:00 起算，計入 input、output、寫入快取・k = 千 token、1,000k = 1M（百萬）",
     "budget.unreadable": "本週用量讀不到", "budget.used": "本週已用 <b>{used}</b>",
     "budget.none": "未設配額", "budget.limit": "配額 {limit}",
     "budget.over": "超出配額", "budget.warn": "接近配額", "budget.ok": "本週配額",
@@ -908,12 +952,11 @@ ZH = {
     "ask.409": "看板只收第一次的回答：{time} 你選了「{label}」。要改，直接跟 {who} 說。",
     "ask.409_text": "看板只收第一次的回答：{time} 你寫了「{text}」。要改，直接跟 {who} 說。",
     "ask.409_unread": "這張卡的答案資料夾裡有一個看板讀不懂的檔案，所以什麼都沒寫。看一下那個資料夾，或直接跟 {who} 說。",
-    "ask.remote": "這個畫面只能看，不能回答。要回答，請到執行看板的那台電腦上打開看板，或直接回覆 {who}。",
+    "ask.remote": "請到執行看板的電腦上回答，或直接回覆 {who}。",
     "ask.410_h": "這張卡已經不用你拍板",
     "ask.410": "{who} 已經改了這張卡，答案沒有送出。回看板看最新的狀態。",
     "ask.500_h": "答案沒存起來",
     "ask.500": "寫入答案檔失敗，所以什麼都沒送出。可以再試一次；一直失敗，就看執行 caimander 的終端機。",
-    "ask.small": "到 {who} 回覆{sep}代號 {id}", "ask.small_linked": "{who}{sep}代號 {id}",
     "spread.title": "任務分布", "agents.title": "Agent 與進度檔",
     "week.title": "本週配額與用量", "matrix.title": "依 feature 與 agent", "all.title": "全部任務",
     "col.agent": "agent", "col.machine": "機器", "col.state": "狀態", "col.file": "進度檔",
@@ -1171,8 +1214,6 @@ ZH = {
     "svc.db_too_new": "資料庫是較新版本的服務建立的：沒有改動它",
     "svc.listening": "hub 服務在 http://{host}:{port}（只有這台機器）",
     "svc.listening_socket": "管理程式在本機 socket {path}",
-    "page.number": "第 {n} 頁", "page.waiting": "等你確認 {n}",
-    "page.none": "沒有等你的事", "page.open": "打開這頁", "page.current": "目前這頁",
     "page.back": "← 回總覽", "page.summary": "更新於 {time}{sep}{agents}{sep}{cards}",
     "app.err.consent_required": "請先讀過隱私聲明，再繼續。",
     "app.foot.drafts": "還沒送出的草稿會存在這個瀏覽器，登出時會清掉。",
@@ -1640,16 +1681,16 @@ def t(key, /, **values):
 
 def tokens(n):
     """A token count in a table or bar."""
-    if _lang == "en" and n >= 10 ** 6:
-        return "%.1fM" % (n / 10 ** 6)
+    if n == 0:
+        return "0"
+    if n >= 10 ** 6:
+        return "%.2fM" % (n / 10 ** 6)
     return "%.1fk" % (n / 1000)
 
 
 def total(n):
     """A weekly total."""
-    if n == 0:
-        return "0"
-    return tokens(n) if _lang == "en" else "%.2fM" % (n / 10 ** 6)
+    return tokens(n)
 
 
 def day(date):
