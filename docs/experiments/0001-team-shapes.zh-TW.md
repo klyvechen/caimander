@@ -475,7 +475,23 @@ Fable 的總表：含糊 6 項（C1、C3、C6、C7、C8、C9）；測試斷言�
 - **Bash 仍然能連外，這擋不住。** 執行後用 `scripts/exp/scan_run.py` 掃全部 session 記錄（含子 agent）的工具呼叫：本專案名稱、程式碼託管站、`curl`、`wget`、`git clone`、`pip` 等。**碰到我們的 repo 或網站，該次作廢。** 掃描看的是固定樣式，把位址拆開組合、或寫在 agent 自己的程式裡的連線看不到。
 - 子 agent 用**完整模型 ID**，不用別名（別名指向的版本會隨新模型改變）。
 - 只能開該組的角色：內建子 agent 類型全部關掉，開子 agent 時不准另外指定模型。
-- 這些開關用假的 `claude` 測過參數；**真正的 CLI 是否照做，還沒有實測**。所以執行後還是照記錄檢查。
+- 這些開關先用假的 `claude` 測參數，再用真的 CLI 做過下面的煙霧測試。執行後仍照記錄檢查。
+
+**煙霧測試（2026-12-29，Claude Code 2.1.346）。** 與實驗題目無關的工具檢查，不在實驗帳號、不在實驗機。指令與環境變數照執行器產生的 D 組，**有四處不同**：不用 `--dangerously-skip-permissions`（改 `--permission-mode acceptEdits`）、輸出用 `stream-json`、`--setting-sources project`（不載入本人的設定與外掛）、清掉 shell 裡的工具相關環境變數。結果：
+
+| 項目 | 結果 |
+|---|---|
+| `pm` 開 `dev`、`qa` | 成立：記錄裡 `attributionAgent` 是 `dev`、`qa`，模型 `claude-sonnet-5-5`；主 session `claude-opus-5-5`；effort 都是 `medium` |
+| 開 `general-purpose`、`web-fetch`，或開 `dev` 時指定 `opus` | 成立：三個都被拒 |
+| 主與子 agent 沒有 WebSearch、WebFetch | 成立：都找不到；對照組（其他相同、只是不擋）兩者都找得到 |
+| 掃描與 `void` 判定讀得懂真的記錄 | 成立：逐 agent 的類型、模型、token 正確，`void` 是空的，掃描列出開子 agent（含被拒的嘗試）與 `DONE` |
+
+**煙霧測試發現、執行器還沒處理的兩個缺口（開跑前要決定）：**
+
+1. **帳號連接器。** 主與子 agent 都拿到了登入帳號上的連接器工具（第三方服務，含能往外傳訊息的）。這是 `Bash` 以外的連外路徑，掃描也認不出來。同一支指令加上 `--strict-mcp-config` 再測一次，主與子 agent 都沒有這些工具。
+2. **能繞過「只開 `dev`、`qa`」的內建工具**：`Workflow`（自己開 agent）、`RemoteTrigger`、`CronCreate`（排程或遠端執行）、`SendMessage`、`ListAgents`（聯絡別的 session）都在工具清單裡。上一項的加測同時用 `--disallowedTools` 拿掉它們，清單裡就沒有了。這些工具沒有實際試用過能做到什麼。
+
+沒有測：實驗帳號那邊的 CLI 版本與設定、`--dangerously-skip-permissions` 下的行為。
 
 **記錄與作廢。** `run.json` 的 `agents` 逐一列出每個 agent（主 session 和每個子 agent）的類型、實際模型 ID、effort、token。出現該組沒有的類型（例如內建的 `general-purpose`），或模型和指定的不同，寫進 `void`，**該次作廢**。同一角色開多次**允許**，各自照列。另外記錄 `claude --version` 與執行器的完整 commit（`runner_version`：執行器旁的 `VERSION` 檔，否則它所在 checkout 的 commit，都沒有是 `unknown`）。第一批的 CLI 版本沒有寫進公開資料；實驗帳號的 session 記錄裡應該查得到。
 

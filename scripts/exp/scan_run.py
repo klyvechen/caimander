@@ -51,11 +51,12 @@ def kinds_of(who, name, given):
 def events(projects, run_dir):
     """[(time, agent type, tool, [kinds], the call)] in order of time."""
     seen = {}
-    for root, _, names in os.walk(os.path.join(projects, encoded(run_dir))):
+    base = os.path.join(projects, encoded(run_dir))
+    for root, _, names in os.walk(base):
         for name in names:
             if not name.endswith(".jsonl"):
                 continue
-            sidechain = os.path.basename(root) == "subagents"
+            sidechain = "subagents" in os.path.relpath(root, base).split(os.sep)
             with open(os.path.join(root, name), "rb") as f:
                 for line in f:
                     if b'"tool_use"' not in line:

@@ -117,7 +117,7 @@ def count_tokens(projects, run_dir, agents=None):
         for name in names:
             if not name.endswith(".jsonl"):
                 continue
-            who = name[:-6] if os.path.basename(root) == "subagents" else "main"
+            who = name[:-6] if "subagents" in os.path.relpath(root, base).split(os.sep) else "main"
             try:
                 with open(os.path.join(root, name), "rb") as f:
                     for line in f:

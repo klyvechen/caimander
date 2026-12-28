@@ -458,6 +458,19 @@ class GroupDTest(Base):
         self.go("--only", "D-2", env={"EXP_FAKE_SUBAGENTS": "1", "EXP_FAKE_SUB_TYPE": "general-purpose"})
         self.assertIn("general-purpose", " ".join(self.record("D-2")["void"]))
 
+    def test_an_agent_file_below_subagents_is_not_counted_as_the_main_session(self):
+        run = os.path.join(self.tmp, "r")
+        os.makedirs(run)
+        folder = os.path.join(self.projects, runner.encoded(run), "s", "subagents", "workflows", "w1")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "agent-9.jsonl"), "w") as f:
+            f.write(json.dumps({"type": "assistant", "message": {"id": "a", "model": "claude-opus-5-5", "usage": {
+                "input_tokens": 1, "output_tokens": 1}}}) + "\n")
+        agents = []
+        runner.count_tokens(self.projects, run, agents)
+        self.assertEqual([("agent-9", "unknown")], [(a["agent"], a["type"]) for a in agents])
+        self.assertTrue(runner.void_reasons("D", agents))
+
     def test_d_does_not_start_without_its_three_cards(self):
         self.cards("pm", "dev")
         for argv in (("--only", "D-1"), ("--groups", "D")):

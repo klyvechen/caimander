@@ -486,7 +486,23 @@ Written **2026-12-29T02:40:41+08:00**, before any run of group D. **Group D was 
 - **Bash can still reach the network; this is not blocked.** After the run `scripts/exp/scan_run.py` goes through the tool calls of every transcript, sub-agents included: this project's name, code hosts, `curl`, `wget`, `git clone`, `pip` and the like. **A run that reached our repository or site is void.** The scan matches fixed patterns: an address built from parts, or a connection made inside a program the agent wrote, is not seen.
 - Sub-agents are given **full model ids**, not aliases (what an alias means moves with new releases).
 - Only the group's own roles can be started: every built-in sub-agent type is switched off, and no model may be named when starting one.
-- These switches are tested as arguments given to a fake `claude`; **that the real CLI obeys them is untested**. So the transcripts are still checked after the run.
+- These switches were tested as arguments to a fake `claude`, then with the real CLI in the smoke test below. The transcripts are still checked after every run.
+
+**Smoke test (2026-12-29, Claude Code 2.1.346).** A check of tools that has nothing to do with the task, not in the experiment account nor on its machine. Command and environment as the runner makes them for group D, **with four differences**: no `--dangerously-skip-permissions` (`--permission-mode acceptEdits` instead), `stream-json` output, `--setting-sources project` (the person's own settings and plugins are not loaded), and the tool's environment variables of the shell removed. Result:
+
+| Item | Result |
+|---|---|
+| `pm` starts `dev` and `qa` | Holds: the transcripts have `attributionAgent` `dev` and `qa` on `claude-sonnet-5-5`; the main session on `claude-opus-5-5`; effort `medium` for all |
+| Starting `general-purpose` or `web-fetch`, or `dev` with `opus` named | Holds: all three refused |
+| No WebSearch or WebFetch for main or sub-agents | Holds: neither finds them; a control run (all else equal, not denied) finds both |
+| Scan and `void` read real transcripts | Holds: type, model and tokens per agent are right, `void` is empty, the scan lists the spawns (refused attempts too) and `DONE` |
+
+**Two gaps the smoke test found, not handled by the runner (to be decided before the run):**
+
+1. **Account connectors.** Main and sub-agents were given the connector tools of the logged-in account (third-party services, some able to send messages out). That is a way out besides `Bash`, and the scan does not recognise it. The same command with `--strict-mcp-config` added, tried once, gave neither any of them.
+2. **Built-in tools that get around "only `dev` and `qa`"**: `Workflow` (starts agents itself), `RemoteTrigger`, `CronCreate` (scheduled or remote runs), `SendMessage`, `ListAgents` (reaching other sessions) are in the tool list. The same extra try removed them with `--disallowedTools` and they left the list. What they can actually do here was not tried.
+
+Not tested: the experiment account's CLI version and settings, and behaviour under `--dangerously-skip-permissions`.
 
 **Record and voiding.** `agents` in `run.json` lists every agent (the main session and each sub-agent) with its type, the model ids actually used, effort and tokens. A type the group does not have (the built-in `general-purpose`, say) or a model other than the one asked for is written to `void`, and **the run is void**. Opening the same role more than once **is allowed**, each listed. Also recorded: `claude --version` and the runner's full commit (`runner_version`: a `VERSION` file beside the runner, else the commit of its checkout, else `unknown`). The first batch's CLI version is not in the published data; the transcripts in the experiment account should hold it.
 

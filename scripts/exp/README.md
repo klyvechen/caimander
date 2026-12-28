@@ -20,7 +20,8 @@ The experiment folder (`--exp`, default the `exp/` folder next to the script; in
 | D (only with `--only D-1` or `--groups D`) | claude-opus-5-5 (pm) | dev, qa (claude-sonnet-5-5) |
 
 Sub-agents get full model ids. Every group runs without WebSearch and WebFetch, with the built-in sub-agent types off and no
-other model allowed at a spawn (arguments tested with a fake `claude` only). `run.json` lists each agent's type, models, effort and
+other model allowed at a spawn (method section 18 has the smoke test with the real CLI, and two gaps still open: account
+connectors and tools such as Workflow). `run.json` lists each agent's type, models, effort and
 tokens, `void` (why the run does not count), the role cards' SHA-256 and `claude --version`. After a run:
 `python3 -I scan_run.py ~/runs/D-1` (method section 18). Steps for D-1: `docs/runbook/exp-d1-steps.zh-TW.md`.
 
