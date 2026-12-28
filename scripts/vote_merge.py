@@ -335,10 +335,13 @@ def still_open(gh, number, sha):
 
 
 def merged_as_expected(gh, number, wid):
-    """After a merge: the pull request is merged into main, its merge commit is main's new tip, has one parent and differs from
-    it by that one added file. Cannot tell: False. The message and the author's address are printed to be looked at."""
+    """After the merge command, however it ended. True: the pull request is merged into main, its merge commit is main's new
+    tip, has one parent and differs from it by that one added file. None: it is clearly not merged (still open). False: anything
+    else, or it cannot be told. The message and the author's address are printed to be looked at."""
     try:
         info = gh.get("repos/%s/pulls/%d" % (REPO, number))
+        if info["state"] == "open" and info["merged"] is False:
+            return None
         sha = info["merge_commit_sha"]
         if info["merged"] is not True or info["base"]["ref"] != "main" or gh.get("repos/%s/git/ref/heads/main" % REPO)["object"]["sha"] != sha:
             return False
@@ -413,16 +416,33 @@ def run(gh, record, now, local, merge=False, mark=False, agent="caimander-pm", p
     if not still_open(gh, number, sha):
         print("#%d changed while this ran: nothing was merged" % number)
         return None
-    gh.merge(number, sha, "[vote-merge] add workflow %s (#%d)" % (wid, number), "Agent: %s\n" % agent)
-    if not merged_as_expected(gh, number, wid):
-        os.makedirs(os.path.dirname(os.path.expanduser(pause)), mode=0o700, exist_ok=True)
-        with open(os.path.expanduser(pause), "a", encoding="utf-8") as f:
-            f.write("#%d: the merge was not the one added file, or that could not be checked\n" % number)
-        print("STOP: #%d was merged, but main does not differ from before by exactly workflows/%s/workflow.json, or that could "
-              "not be checked. Merging is paused (%s). TELL THE OWNER AND THE CEO. Nothing was reverted: look first." % (number, wid, pause))
+    try:
+        gh.merge(number, sha, "[vote-merge] add workflow %s (#%d)" % (wid, number), "Agent: %s\n" % agent)
+    except ApiError as error:                    # a time limit or an error does not say that nothing happened
+        print("#%d: the merge command failed or did not answer (%s): looking at what happened" % (number, clean(error)))
+    landed = merged_as_expected(gh, number, wid)
+    if landed is None:
+        print("#%d was NOT merged" % number)
+        return None
+    if not landed:
+        stop(pause, number, wid)
+        return number
     print("merged #%d at %s (workflows/%s). TELL THE OWNER: the pull request, the id, and that taking it down is a revert of "
           "that commit and a site release (docs/runbook/vote-review.md). It is not on the website until that release." % (number, sha, wid))
     return number
+
+
+def stop(pause, number, wid):
+    """Says it first, then writes the pause file; a file that cannot be written is said too, and ends the run with 1."""
+    print("STOP: #%d: the merge of workflows/%s is not what it should be, or that cannot be told. TELL THE OWNER AND THE CEO. "
+          "Nothing was reverted: look first." % (number, wid), flush=True)
+    try:
+        os.makedirs(os.path.dirname(os.path.expanduser(pause)), mode=0o700, exist_ok=True)
+        with open(os.path.expanduser(pause), "a", encoding="utf-8") as f:
+            f.write("#%d: the merge was not the one added file, or that could not be checked\n" % number)
+    except OSError:
+        raise SystemExit("THE PAUSE FILE %s WAS NOT MADE: do not run --merge again until it is there" % pause)
+    print("merging is paused (%s)" % pause)
 
 
 def checkout_is(main):

@@ -50,7 +50,7 @@ class Fake:
         self.landed = {"parents": [{"sha": MAIN}], "files": [{"status": "added", "filename": "workflows/demo-team/workflow.json"}],
                        "commit": {"message": "[vote-merge] add workflow demo-team (#7)\n\nAgent: x",
                                   "author": {"email": "demo1@users.noreply.github.com"}}}
-        self.reads, self.on_read = 0, {}
+        self.reads, self.on_read, self.tip = 0, {}, None
 
     def get(self, path):
         if self.broken and self.broken in path:
@@ -71,7 +71,7 @@ class Fake:
         if path.endswith("/commits/" + OTHER):
             return copy.deepcopy(self.landed)
         if path.endswith("/git/ref/heads/main"):
-            return {"object": {"sha": OTHER if self.merged else MAIN}}
+            return {"object": {"sha": self.tip or (OTHER if self.merged else MAIN)}}
         if "/workflows/hub.yml/runs?" in path:
             return {"workflow_runs": part(self.runs)}
         if "/jobs?" in path:
@@ -137,6 +137,41 @@ class Votes(unittest.TestCase):
         self.assertNotIn("\x1b", self.out)
         self.assertNotIn("‮", self.out)
         self.assertEqual([schema.SUBMISSION_LABEL], self.gh.labels)
+
+    def merge_that_raises(self, happened):
+        def merge(*args):
+            if happened:
+                self.gh.merged.append(args)
+            raise vote_merge.ApiError("merge")
+
+        self.gh.merge = merge
+
+    def test_a_merge_command_that_fails_is_still_looked_into(self):
+        self.merge_that_raises(happened=True)
+        self.assertEqual(7, self.merge(), self.out)
+        self.assertIn("merged #7", self.out)
+        self.assertFalse(os.path.exists(self.pause))
+        self.gh = Fake()
+        self.gh.landed["files"] = []
+        self.merge_that_raises(happened=True)
+        self.merge()
+        self.assertIn("STOP", self.out)
+        self.assertNotIn("merged #7 at", self.out)
+        self.assertTrue(os.path.exists(self.pause))
+        os.remove(self.pause)
+        self.gh = Fake()
+        self.merge_that_raises(happened=False)
+        self.assertIsNone(self.merge())
+        self.assertIn("was NOT merged", self.out)
+        self.assertFalse(os.path.exists(self.pause))
+
+    def test_a_pause_file_that_cannot_be_written_is_said_and_ends_with_an_error(self):
+        self.gh.landed["files"] = []
+        self.pause = os.path.join(self.record, "pause")               # below a file: it cannot be made
+        with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as ended:
+            vote_merge.run(self.gh, self.record, NOW, lambda i, m: ("demo-team", None), merge=True, pause=self.pause)
+        self.assertIn("STOP", out.getvalue())
+        self.assertIn("WAS NOT MADE", str(ended.exception.code))
 
     def test_listing_changes_nothing(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -264,7 +299,7 @@ class Votes(unittest.TestCase):
                       dict(parents=[1, 2]), dict(files=None), None):
             self.gh = Fake()
             if spoil is None:                                  # main's tip is not the merge commit
-                self.gh.on_read = {4: lambda: self.gh.merged.clear()}
+                self.gh.tip = MAIN
             else:
                 self.gh.landed.update(spoil)
             self.assertEqual(7, self.merge())

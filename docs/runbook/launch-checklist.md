@@ -191,6 +191,8 @@ from one SHA of `main`. No API token exists. The app is not part of this. The ow
 
 **Before the texts about votes are published** (the list page's "Being voted on", the contribute page), in this order: the owner puts `hub.yml` in
 `.github/workflows/`; the PM sees it run on a pull request; one test submission goes through the whole flow **without being merged** (`vote_merge.py`
-without `--merge`), also from a fork, to see that its run is found. Only then are they published. Without `hub.yml` the sentences about the automatic
+without `--merge`), also from a fork, to see that its run is found. On that test submission also force-push once and close and reopen it once, and
+write down for each which time is earlier, the event (timeline) or the new run: if the run is the earlier one, the script needs a minute of grace at
+that lower limit (a change of its own). Only then are they published. Without `hub.yml` the sentences about the automatic
 check are not true and nothing can be merged. The label `workflow-submission` is put on by `vote_merge.py --label` or `--merge`, once a day by the PM,
 only on submissions whose current commit passed: a new or changed one appears or disappears only at that run.
