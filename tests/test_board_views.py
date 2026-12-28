@@ -63,6 +63,7 @@ class ViewsTest(unittest.TestCase):
         head, html = rest.split(b"\r\n\r\n", 1)
         response = message_from_bytes(head)
         self.assertEqual("same-origin", response["Referrer-Policy"])
+        self.assertEqual("same-origin", response["Cross-Origin-Resource-Policy"])   # every response, icons too
         return int(status.split()[1]), response, html.decode("utf-8", "replace")
 
     def test_cookie_and_closed_query(self):
