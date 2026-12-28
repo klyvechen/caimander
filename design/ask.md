@@ -89,7 +89,7 @@ The project page, a card with options; `ACTION` and the token come from dev:
 
 ## 6. After the POST
 
-- **Success:** `303 See Other` to the page the form was on, with `#ak-<card id>` (the overview adds the project prefix). The card now reads "Answered". No separate "thank you" page, no flash message: the card's state says it.
+- **Success:** `303 See Other` to the page the form was on, with `#ak-<card id>` (the overview adds the project prefix). The overview also carries `?open=<project>`. The anchor leads to the oldest question left, or a receipt when none remain. The submitted card reads "Answered". No separate "thank you" page, no flash message: the card's state says it.
 - **A field rule failed** (empty text, too long, an option that is no longer on the card): status `400`. Render the page the form was on, with that card in the "Field refused" state. Words:
   - `ask.err_empty`: "Write an answer first."
   - `ask.err_long`: "That is {n} characters; the limit is {max}. Shorten it."

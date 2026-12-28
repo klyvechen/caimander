@@ -260,7 +260,7 @@ def pool_values():
         cells = {re.search(r'<b class="pn">([^<]*)</b>', s).group(1): s for s in sections[1:]}
         check(list(cells) == list(POOLS), "the board draws the pools in config order: %r" % list(cells))
         check(not cells["claude"].startswith("bud none"), "claude is not a not-counted cell")
-        check(cells["agy"].startswith("bud none") and 'class="bt"' not in cells["agy"] and "<i " not in cells["agy"],
+        check(cells["agy"].startswith("bud none") and 'class="bt"' not in cells["agy"] and "<meter" not in cells["agy"],
               "agy is drawn as not counted, without a bar: %r" % cells["agy"][:160])
         check("0%" not in cells["agy"], "a not-counted pool shows a 0%%: %r" % cells["agy"][:200])
         check(cells["tiny"].startswith("bud over") and cells["codex"].startswith("bud warn") and cells["claude"].startswith("bud ok"),

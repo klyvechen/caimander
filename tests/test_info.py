@@ -87,4 +87,4 @@ class InfoTest(unittest.TestCase):
             self.assertIn("evil.example.com", html)  # shown as text
             targets = re.findall(r'<[^>]*?\s(?:href|src|action)\s*=\s*"([^"]*)"', html)
             self.assertTrue(targets)
-            self.assertEqual([], [t for t in targets if not t.startswith("/b/t/")])
+            self.assertEqual([], [t for t in targets if not t.startswith("/b/t/") and t not in {"#main", "#projects", "#health", "#usage", "#queue", "#members", "#work"}])

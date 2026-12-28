@@ -1,12 +1,15 @@
-"""HTML pages from collected data. Pure functions; layout and CSS follow design/."""
+"""HTML pages from collected data and read-only observations."""
+import hashlib
 import html
 import os
 import unicodedata
 from datetime import date, datetime
+from functools import lru_cache
 from typing import Callable, Dict, FrozenSet, NamedTuple, Optional, Tuple
 
-from .i18n import clock, day, lang, t, tokens, total as week_total, weekday_day, when as weekday_when
+from .i18n import clock, lang, t, tokens, total as week_total, weekday_day, when as weekday_when
 from .guard import core
+from . import waiting as waits
 from .mask import mask
 from .spec import ask_hash
 
@@ -21,8 +24,6 @@ STATE = {"working": ("working", "state.working"), "idle": ("idle", "state.idle")
          None: ("na", "state.unknown")}
 ERRORS = ("bad", "unsupported", "missing")
 TITLE_WIDTH = 38  # SPEC 2: a wide character counts as two
-PER_PAGE = 3
-DONE_SHOWN = 10
 
 
 class Usage(NamedTuple):
@@ -145,7 +146,17 @@ def _text_form(task, ask, field, other=False, value="", error=None):
 
 def field_id(task, project, ask):
     """An id on the overview carries the project, since two projects may use the same card id."""
-    return "ak-" + ("" if ask.page else project + "-") + task["id"]
+    card_id = task["id"] or task["anonymous"]
+    if ask and ask.page:
+        project = ""
+    if project and "anchor" in task:
+        return task["anchor"]
+    if mask(card_id) != card_id or mask(project) != project:
+        # A key-shaped name must not become visible through a fragment.
+        return "ak-:" + hashlib.sha256((project + "/" + card_id).encode()).hexdigest()[:20]
+    if not project:
+        return "ak-" + card_id
+    return "ak-" + project + "-" + card_id
 
 
 def ask_area(task, ask, project, now):
@@ -171,7 +182,7 @@ def ask_area(task, ask, project, now):
         return '<div class="ak">%s</div>' % out
     if ask.token is None:   # read from somewhere that cannot post (SPEC 13.1): no form, no token, a word on where to answer
         return '<div class="ak"><p class="ak-h">%s</p></div>' % t("ask.remote", who=who_)
-    fid = field_id(task, project, ask)
+    fid = "field:" + field_id(task, project, ask) + ":"
     kept = ask.errors.get((task["agent"], task["id"]), {})
     out = []
     if kept.get("pick"):
@@ -231,7 +242,7 @@ def budget_bar(name, budget, usage, big=False):
     percent = used * 100 / budget
     level = "over" if percent > 100 else "warn" if percent >= 80 else "ok"
     return ('<div class="%s %s"><div class="bl"><span>%s <b>%d%%</b></span><span>%s / %s</span></div>'
-            '<span class="bt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>'
+            '<span class="bt" role="img" aria-label="%s"><meter aria-hidden="true" max="100" value="%.1f"></meter></span>'
             '</div>') % (classes, level, t("budget." + level), round(percent), tokens(used), tokens(budget),
                          t("budget.aria", percent=round(percent)), min(percent, 100))
 
@@ -290,7 +301,7 @@ def guard_bar(name, budget, usage, big=False):
         return budget_bar(name, budget, usage, big)
     css, label, percent = guard_level(usage, used, budget)
     if budget:
-        meter = '<span class="gt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>' % (
+        meter = '<span class="gt" role="img" aria-label="%s"><meter aria-hidden="true" max="100" value="%.1f"></meter></span>' % (
             t("guard.aria", p=percent), min(used * 100 / budget / 1.1, 100))
         figures = t("guard.used", used=tokens(used), limit=tokens(budget))
     else:
@@ -316,7 +327,7 @@ def chef_bar(p, usage):
     used = usage.agents.get("chef", 0)
     css, label, percent = guard_level(usage, used, budget)
     return ('<div class="gd chef %s"><div class="gl"><span class="gk">%s</span><span class="gv">%s</span></div>'
-            '<span class="gt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span><p class="gx">%s</p></div>') % (
+            '<span class="gt" role="img" aria-label="%s"><meter aria-hidden="true" max="100" value="%.1f"></meter></span><p class="gx">%s</p></div>') % (
         css, t("guard.chef", label=label), t("guard.used", used=tokens(used), limit=tokens(budget)),
         t("guard.chef_aria", p=percent), min(used * 100 / budget / 1.1, 100),
         t("guard.chef_here" if opened != 1 else "guard.chef_here1", used=tokens(here), n=opened))
@@ -352,7 +363,7 @@ def token_table(project, usage, width=None):
         else:
             head = '<tr><th scope="row">%s</th>' % e(titles.get(feature, feature), width)
         body += head + cells(values) + "</tr>"
-    return ('<div class="ts"><table><caption class="vh">%s</caption><thead><tr>%s</tr></thead>'
+    return ('<div class="ts" tabindex="0"><table><caption class="vh">%s</caption><thead><tr>%s</tr></thead>'
             '<tbody>%s</tbody><tfoot><tr><th scope="row">%s</th>%s</tr></tfoot></table></div>') % (
         t("usage.caption", project=e(project.name)),
         "".join('<th scope="col">%s</th>' % h for h in ["feature"] + [e(a) for a in agents] + [t("usage.sum")]),
@@ -372,7 +383,7 @@ def skill_table(project, usage, width=None):
                        for name, n in sorted(row.items(), key=lambda i: (-i[1], i[0])))
         body += '<tr%s><th scope="row">%s</th><td><ul class="sk">%s</ul></td></tr>' % (
             ' class="un"' if feature is None else "", head, uses)
-    return ('<p class="cr">%s</p><div class="ts"><table class="dt"><caption class="vh">%s</caption><thead><tr><th scope="col">%s</th>'
+    return ('<p class="cr">%s</p><div class="ts" tabindex="0"><table class="dt"><caption class="vh">%s</caption><thead><tr><th scope="col">%s</th>'
             '<th scope="col">%s</th></tr></thead><tbody>%s</tbody></table></div>') % (
         t("skills.title"), t("skills.caption", project=e(project.name)), t("skills.card"), t("skills.used"), body)
 
@@ -383,7 +394,7 @@ def day_bars(project, usage):
     days = usage.days.get(project.name, ())
     most = max([n for _, n in days] + [1])
     bars = "".join(
-        '<li><span class="dd">%s</span><span class="db"><i style="width:%.1f%%"></i></span>'
+        '<li><span class="dd">%s</span><span class="db"><meter aria-hidden="true" max="100" value="%.1f"></meter></span>'
         '<span class="dv">%s</span></li>' % (weekday_day(d), n * 100 / most, tokens(n))
         for d, n in days)
     return '<ul class="days">%s</ul><p class="cr">%s</p>' % (
@@ -426,59 +437,103 @@ def from_chef(task):
     return ' <span class="fc">%s</span>' % t("card.from_chef") if task.get("from") == "chef" else ""
 
 
-def card(task, spent="—", urls=no_shots, link=None, guard="", ask=None, project="", now=None):
+def overview_anchors(groups):
+    """Keep legacy fragments, disambiguating e.g. a/b-c and a-b/c."""
+    seen = set()
+    for p in sorted(groups, key=lambda p: p.name):
+        for task in p.of("waiting"):
+            if task["id"]:
+                anchor = field_id(task, p.name, None)
+                if anchor in seen:
+                    anchor = "ak-" + p.name + ":" + task["id"]
+                task["anchor"] = anchor
+                seen.add(anchor)
+
+
+def queue(project, ask, now, saved):
+    tasks = waits.ordered(project.of("waiting"), now.timestamp(), saved)
+    for i, task in enumerate(tasks):
+        if not task["id"]:
+            task["anonymous"] = ":%d" % i
+    return by_answer(tasks, ask)
+
+
+def duration(task, now):
+    if not task["since"]:
+        return t("board.unknown")
+    minutes = int(now.timestamp() - task["since"]) // 60
+    if minutes < 60:
+        return t("board.minutes", n=minutes)
+    if minutes < 1440:
+        return t("board.hours", n=minutes // 60)
+    return t("board.days", n=minutes // 1440)
+
+
+def card(task, spent, urls, link, guard, ask, project, now, opened=False, big=False):
     status = task["status"]
     small = {"waiting": who(task) if link else t("card.reply_to", who=who(task)), "doing": task["agent"]}.get(status)
-    area, css = "", dict(SECTIONS)[status]
-    if askable(ask, task):   # the answer is right here: no "Reply to ..."
+    area, css, method = "", dict(SECTIONS)[status], ""
+    if status == "waiting":
+        method = t("talk.reply" if link else "board.terminal")
+    if askable(ask, task):
         area = ask_area(task, ask, project, now)
-        if answer_of(ask, task):
-            small, css, link = t("ask.done", who=e(task["agent"])), "ak-d", None
-        elif ask.token is not None:   # a reader who cannot answer keeps the card's small line and its reply link
+        record = answer_of(ask, task)
+        if record:
+            small, css, link = t("ask.done", who=task["agent"]), "ak-d", None
+            method = t("ask.lost") if record["untold"] else ""
+        elif ask.token is not None:
             small, link = "%s%s%s" % (who(task), t("sep.dot"), t("ask.open")), None
+            method = t("board.choose" if task["ask"]["options"] else "board.type")
+            if task["ask"]["kind"]:
+                method += t("sep.dot") + t("board.confirm")
     rows = [(t("card.title"), e(task["title"]))]
     if task["desc"]:
         rows.append((t("card.desc"), e(task["desc"])))
     rows.append((t("card.id"), e(task["id"] or "—")))
-    if task.get("from") == "chef":
+    if not big and task.get("from") == "chef":
         rows.append((t("card.opened"), t("card.opened_chef")))
     rows += [(t("card.owner"), e(who(task))), (t("card.tokens"), spent)]
-    images = shot_images(task, urls)
+    images = shot_images(task, urls, big)
     if images:
         rows.append((t("card.shots"), images))
-    return '<li class="c %s"><details class="cd"><summary>%s%s</summary><dl class="cm">%s</dl>%s%s</details></li>' % (
-        css, e(task["title"], TITLE_WIDTH) + from_chef(task),
-        ("<small>%s</small>" % e(small) if small else "") + guard,
-        "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows), area,
-        talk(link, "talk.reply"))
+    anchor, extra = "", ""
+    if status == "waiting":
+        anchor = ' id="%s"' % html.escape(field_id(task, "" if big else project, ask))
+        extra = '<span class="method">%s</span><span class="age">%s</span>' % (method, duration(task, now))
+    title = e(task["title"], None if big else TITLE_WIDTH) + from_chef(task)
+    if big:
+        title = "<b>%s</b>" % title
+    face = '<span>%s%s%s</span>' % (title, "<small>%s</small>" % e(small) if small else "", guard)
+    return ('<li class="c %s"><details class="cd"%s%s><summary>%s%s</summary>'
+            '<div class="answer"><dl class="cm">%s</dl>%s%s</div></details></li>') % (
+        css, anchor, " open" if opened else "", face, extra,
+        "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows), area, talk(link, "talk.reply"))
 
 
-def sections(project, usage=None, urls=no_shots, reply=no_reply, ask=None, now=None):
-    def draw(task):
-        link = reply_to(reply, project.name, task) if task["status"] == "waiting" else None
-        return card(task, feature_tokens(usage, project.name, task["id"]), urls, link,
-                    card_guard(usage, project.name, task["id"]), ask, project.name, now)
+def draw_card(p, task, usage, urls, reply, ask, now, focus, big=False):
+    link = reply_to(reply, p.name, task) if task["status"] == "waiting" else None
+    return card(task, feature_tokens(usage, p.name, task["id"]), urls, link,
+                card_guard(usage, p.name, task["id"]), ask, p.name, now, task is focus, big)
 
+
+def sections(project, waiting, count, usage, urls, reply, ask, now, focus):
     if not project.tasks:
         return '<p class="empty">%s</p>' % t("empty.tasks")
     out = []
     for status, letter in SECTIONS:
-        label = t("status." + status)
-        tasks = by_answer(project.of(status), ask) if status == "waiting" else project.of(status)
-        count = unanswered(tasks, ask) if status == "waiting" else len(tasks)   # an answered card no longer needs the user
+        tasks = waiting if status == "waiting" else project.of(status)
+        n = count if status == "waiting" else len(tasks)
+        title = '%s %d' % (t("status." + status), n)
+        cards = "".join(draw_card(project, task, usage, urls, reply, ask, now, focus) for task in tasks)
         if status in ("waiting", "doing"):
-            cards = "".join(map(draw, tasks)) or '<li class="none">%s</li>' % (
-                t("empty." + status))
-            out.append('<h3 class="s-%s%s">%s %d</h3><ul class="cards">%s</ul>' % (
-                letter, " on" if status == "waiting" and count else "", label, count, cards))
-        elif not count:
-            out.append('<p class="zero s-%s">%s 0</p>' % (letter, label))
+            out.append('<h3 class="s-%s%s">%s</h3><ul class="cards">%s</ul>' % (
+                letter, " on" if status == "waiting" and count else "", title,
+                cards or '<li class="none">%s</li>' % t("empty." + status)))
+        elif cards:
+            out.append('<details><summary class="s-%s">%s</summary><ul class="cards">%s</ul></details>'
+                       % (letter, title, cards))
         else:
-            cards = "".join(map(draw, tasks[:DONE_SHOWN] if status == "done" else tasks))
-            if status == "done" and count > DONE_SHOWN:
-                cards += '<li class="none">%s</li>' % t("more_cards", n=count - DONE_SHOWN)
-            out.append('<details><summary class="s-%s">%s %d</summary><ul class="cards">%s</ul></details>'
-                       % (letter, label, count, cards))
+            out.append('<p class="zero s-%s">%s</p>' % (letter, title))
     return '<div class="pb">%s</div>' % "".join(out)
 
 
@@ -508,51 +563,60 @@ def refusal_page(code, project, base, who="", record=None, task=None, on=""):
     link = base + ("p/%s" % on if on and project else "")
     head = '<div class="brand"><p class="back"><a href="%s">%s</a></p><h1>caimander</h1></div>' % (
         html.escape(link, quote=True), t("ask.back", project=name))
-    main = ('<main class="wrap"><section class="akp" role="alert"><h2>%s</h2><p>%s</p><a href="%s">%s</a></section></main>'
+    main = ('<main class="wrap" id="main"><section class="akp" role="alert"><h2>%s</h2><p>%s</p><a href="%s">%s</a></section></main>'
             % (t("ask.%d_h" % code), t(key, **values), html.escape(link, quote=True), t("ask.back", project=name)))
     return page("%s%scaimander" % (t("ask.%d_h" % code), t("sep.dot")), head, "", main)
 
 
-def column(p, budget, usage, now, base, urls, reply=no_reply, ask=None):
-    waiting = unanswered(p.of("waiting"), ask)
-    name = e(p.name)
-    if base:  # p.name passed spec's name rule, so it is safe as a path segment
-        name = '<a class="pl" href="%sp/%s">%s<span>%s</span></a>' % (base, p.name, name, t("details"))
+def focus_card(tasks, ask, opened):
+    if ask and ask.errors:
+        return next((task for task in tasks if (task["agent"], task["id"]) in ask.errors), None)
+    return tasks[0] if opened and tasks else None
+
+
+HEADS = ("board.project", "tile.waiting", "board.longest", "board.agents",
+         "status.doing", "status.todo", "status.done", "board.week")
+
+
+def project_row(p, waiting, count, peak, budget, usage, now, base, urls, reply, ask, opened):
+    focus = focus_card(waiting, ask, opened)
+    longest = duration(waiting[0], now) if count else "—"
+    used = t("board.unknown") if not usage or p.name in usage.unreadable else tokens(usage.projects.get(p.name, 0))
+    values = [len(p.agents)] + [len(p.of(status)) for status, _ in SECTIONS[1:]] + [used]
+    stats = "".join('<span class="stat"><span class="vh">%s </span>%s</span>' % (t(key), v)
+                    for key, v in zip(HEADS[3:], values))
+    link = '<a class="pl" href="%sp/%s">%s · %s</a>' % (base, p.name, e(p.name), t("details")) if base else ""
     stale = [a for a in p.agents if a.stale]
-    chip = ('<span class="chip">%s</span>' % t("stale_chip", age=age(min(a.updated for a in stale), now))
-            if stale else "")
-    notes = "".join(
-        '<p class="note old">%s</p>' % t("stale_note", who="%s @ %s" % (e(a.agent), e(a.machine)),
-                                          time=clock(a.updated, now)) for a in stale)
-    return ('<section class="proj" aria-label="%s"><header class="ph"><div class="pt"><h2>%s</h2>'
-            '<div class="win %s"><span>%s</span><b>%d</b></div></div>%s%s%s<ul class="ags">%s</ul>'
-            '</header><div class="ln">%s%s</div><div class="tk"><h3>%s</h3>%s</div></section>') % (
-        e(p.name), name, "on" if waiting else "off", t("tile.waiting"), waiting,
-        talk(reply(p.name), "talk.owner"), guard_bar(p.name, budget, usage), chip,
-        "".join(map(agent_item, p.agents)), notes, sections(p, usage, urls, reply, ask, now), t("tokens_7d"), token_table(p, usage, TITLE_WIDTH))
+    chip = t("stale_chip", age=age(min(a.updated for a in stale), now)) if stale else ""
+    return (
+        '<details class="row project"%s><summary><b>%s</b>'
+        '<span class="volume%s"><span class="vh">%s </span><meter aria-hidden="true" value="%d" max="%d"></meter>'
+        '<strong>%d</strong></span><span><span class="vh">%s </span>%s</span>%s</summary>'
+        '<section class="inside" aria-label="%s"><div class="actions">%s%s%s</div>%s'
+        '<ul class="ags">%s</ul>%s<details class="tk"><summary>%s</summary>%s</details></section></details>') % (
+        " open" if opened or focus else "", e(p.name), " wait" if count else "", t("tile.waiting"), count,
+        peak, count, t("board.longest"), longest, stats, e(p.name), link, talk(reply(p.name), "talk.owner"), chip,
+        guard_bar(p.name, budget, usage), "".join(map(agent_item, p.agents)),
+        sections(p, waiting, count, usage, urls, reply, ask, now, focus), t("tokens_7d"), token_table(p, usage, TITLE_WIDTH))
 
 
-def master(waiting, blocked, over=None):
+def master(waiting, blocked):
     tiles = '<div class="disp%s"><span>%s</span><b>%d</b></div>' % (
         "" if waiting else " off", t("tile.waiting"), waiting)
     tiles += '<div class="side"><span>%s</span><b>%d</b></div>' % (t("tile.blocked"), blocked)
-    if over is not None:
-        tiles += '<div class="side%s"><span>%s</span><b>%d</b></div>' % (
-            " hot" if over else "", t("tile.over"), over)
     return '<div class="master">%s</div>' % tiles
 
 
 def page(title, header, strip, main):
-    words = (("open", "page.open"), ("current", "page.current"), ("show", "fold.open"), ("hide", "fold.close"),
-             ("id", "card.id"), ("owner", "card.owner"), ("tokens", "card.tokens"),
+    words = (("id", "card.id"), ("owner", "card.owner"), ("tokens", "card.tokens"),
              ("machine", "col.machine"), ("state", "col.state"), ("file", "col.file"),
              ("updated", "col.updated"))  # the phone task and agent lists label their lines
     labels = ":root{%s}\n" % ";".join('--l-%s:"%s"' % (name, t(key)) for name, key in words)
     return ('<!DOCTYPE html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
             '<meta name="robots" content="noindex,nofollow">\n<title>%s</title>\n<style>\n%s%s</style>\n'
-            '</head>\n<body>\n<header class="top"><div class="wrap">%s</div></header>\n%s%s\n</body>\n</html>\n'
-            ) % (lang(), title, labels, CSS, header, strip, main)
+            '</head>\n<body>\n<a class="skip" href="#main">%s</a><header class="top"><div class="wrap">%s</div></header>\n%s%s\n</body>\n</html>\n'
+            ) % (lang(), title, labels, CSS, t("board.skip"), header, strip, main)
 
 
 def new_agent_notes(usage, project=None):
@@ -565,7 +629,7 @@ POOL_LEVEL = {"ok": "ok", "warn": "warn", "over": "over", "hold": "over", "stop"
 
 
 def pool_row(usage):
-    """One bar per quota pool under the header (design/pool.md). "" when no pool is configured. A pool whose provider's
+    """One bar per quota pool in the usage section (design/pool.md). "" when no pool is configured. A pool whose provider's
     usage is not read yet (used is None) is drawn as "not counted": never a bar and never a 0."""
     def tok(n):  # pools run to millions: two decimals, so "1.25M of ~1.20M" still tells them apart
         return "%.2fM" % (n / 10 ** 6) if n >= 10 ** 6 else tokens(n)
@@ -604,7 +668,7 @@ def pool_row(usage):
                 if win["limit"]:
                     wp = round(win["used"] * 100 / win["limit"])
                     figs = "%s · <b>%d%%</b>" % (t("pool.win_figures", used=tok(win["used"]), limit=tok(win["limit"])), wp)
-                    bar = '<span class="bt bw" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>' % (
+                    bar = '<span class="bt bw" role="img" aria-label="%s"><meter aria-hidden="true" max="100" value="%.1f"></meter></span>' % (
                         t("pool.win_aria", name=name, p=wp), min(wp, 100))
                 else:
                     figs, bar = t("pool.win_used", used=tok(win["used"])), ""
@@ -612,7 +676,7 @@ def pool_row(usage):
             lines.append('<p class="pf pn2">%s</p>' % t("pool.win_note"))
         cells.append(
             '<div class="pool bud %s"><div class="bl"><span><b class="pn">%s</b>%s <b>%d%%</b></span><span>%s</span></div>'
-            '<span class="bt" role="img" aria-label="%s"><i style="width:%.1f%%"></i></span>%s</div>' % (
+            '<span class="bt" role="img" aria-label="%s"><meter aria-hidden="true" max="100" value="%.1f"></meter></span>%s</div>' % (
                 level, name, t("pool." + level), percent, t("pool.figures", used=tok(p["used"]), budget=tok(p["budget"])),
                 t("pool.aria", name=name, p=percent), min(percent, 100), "".join(lines)))
     if not cells:
@@ -633,18 +697,39 @@ def stall_band(usage, restart=False):
     return bands + '<div class="stall" role="status"><div class="wrap">%s</div></div>\n' % e(words)
 
 
-def problem_strip(data, usage=None):
-    items = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage)
+def health(data):
+    groups = []
+
+    def group(label, lines):
+        if lines:
+            groups.append('<details%s><summary>%s · %d</summary>%s</details>' % (
+                " open" if len(lines) <= 3 else "", label, len(lines), "".join("<p>%s</p>" % line for line in lines)))
+
+    group(t("tile.blocked"), [e("%s @ %s · %s" % (a.agent, a.machine, a.project or "—"))
+                              for a in data.agents if a.state == "blocked"])
+    group(t("board.stale"), [t("stale_note", who=e("%s @ %s" % (a.agent, a.machine)), time=clock(a.updated, data.at))
+                              for a in data.agents if a.stale and a.updated])
+    for error in ERRORS:
+        names = [e("%s @ %s" % (a.agent, a.machine)) for a in data.agents if a.error == error]
+        if len(names) == 1:
+            groups.append("<p>%s</p>" % t("strip." + error, n=1, names=names[0]))
+        elif names:
+            groups.append('<details%s><summary>%s</summary>%s</details>' % (
+                " open" if len(names) <= 3 else "", t("strip." + error, n=len(names), names="").rstrip(":： "),
+                "".join("<p>%s</p>" % name for name in names)))
+    if any(a.error in ("bad", "unsupported") for a in data.agents):
+        groups.append("<p>%s</p>" % t("strip.run_check"))
+    group(t("board.sources"), [e(problem) for problem in data.problems])
+    return '<section id="health"><h2>%s</h2>%s</section>' % (
+        t("board.health"), "".join(groups) or "<p>%s</p>" % t("board.clear"))
+
+
+def problem_strip(usage):
+    items = list(usage.notes if usage else ()) + new_agent_notes(usage)
     if usage and usage.invalid_lines:
         items.append(t("strip.invalid_lines", n=usage.invalid_lines))
     if usage and usage.truncated_files:
         items.append(t("strip.truncated", n=usage.truncated_files))
-    for error in ERRORS:
-        names = ["%s @ %s" % (a.agent, a.machine) for a in data.agents if a.error == error]
-        if names:
-            items.append(t("strip." + error, n=len(names), names=t("sep.list").join(names)))
-    if any(a.error in ("bad", "unsupported") for a in data.agents):
-        items.append(t("strip.run_check"))
     return strip(items)
 
 
@@ -655,16 +740,28 @@ def strip(items):
         t("strip.title"), "".join("<span>%s</span>" % e(i) for i in items))
 
 
+def navigation(items):
+    return '<nav>%s</nav>' % "".join('<a href="#%s">%s</a>' % (target, t(key)) for target, key in items)
+
+
 def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=no_shots, reply=no_reply, ask=None,
-                 restart=False):
-    """base is "/b/<token>/" when served; None (static file) leaves out links."""
-    all_projects = projects(data.agents)
-    now = data.at
-    pages = [all_projects[i:i + PER_PAGE] for i in range(0, len(all_projects), PER_PAGE)]
+                 restart=False, opened=""):
+    """One disclosure per project. A page reads each answer at most once."""
+    if ask:
+        ask = ask._replace(read=lru_cache(maxsize=None)(ask.read))
+    now, saved = data.at, waits.read()
+    rows = []
+    groups = projects(data.agents)
+    overview_anchors(groups)
+    for p in groups:
+        waiting = queue(p, ask, now, saved)
+        rows.append((p, waiting, unanswered(waiting, ask)))
+    rows.sort(key=lambda row: (-row[2], not row[0].blocked, row[0].name))
+    peak = max(1, rows[0][2]) if rows else 1
     over = None
     weekly = ""
     if usage is not None:
-        over = sum(usage.projects.get(p.name, 0) > budgets[p.name] for p in all_projects if p.name in budgets)
+        over = sum(usage.projects.get(p.name, 0) > budgets[p.name] for p, _, _ in rows if p.name in budgets)
         change = ("" if not usage.prev_week else t(
             "week.change", percent="%+d%%" % round((usage.last_week / usage.prev_week - 1) * 100)))
         weekly = ('<dl class="wk"><div><dt>%s</dt><dd><b>%s</b>%s</dd></div>'
@@ -672,28 +769,23 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
             t("week.last"), week_total(usage.last_week), change, t("week.now"), week_total(usage.this_week))
     summary = t("updated_summary", time=clock(now, now), sep=t("sep.dot"),
                 machines=t("n.machines", n=data.machines), agents=t("n.agents", n=len(data.agents)),
-                projects=t("n.projects", n=len(all_projects)), pages=t("n.pages", n=len(pages)))
-    header = '<div class="brand"><h1>caimander</h1><p>%s</p></div>%s%s' % (
-        summary, weekly, master(sum(unanswered(p.of("waiting"), ask) for p in all_projects),
-                                sum(a.state == "blocked" for a in data.agents), over))
-    out = []
-    for number, group in enumerate(pages, 1):
-        waiting = sum(unanswered(p.of("waiting"), ask) for p in group)
-        out.append(
-            '<details class="pg" name="pg"%s><summary><span class="pk">%s</span><span class="pn">%s</span>'
-            '<span class="pw%s">%s</span></summary><div class="cols">%s</div></details>' % (
-                " open" if number == 1 else "", t("page.number", n=number),
-                e(t("sep.list").join(p.name for p in group)), " on" if waiting else "",
-                t("page.waiting", n=waiting) if waiting else t("page.none"),
-                "".join(column(p, budgets.get(p.name), usage, now, base, urls, reply, ask) for p in group)))
-    if not out:
-        out.append('<p class="empty">%s</p>' % t("board.empty"))
-    dots = (("working", "state.working"), ("idle", "state.idle_or_done"), ("blocked", "state.blocked"),
-            ("na", "state.unknown"))
-    footer = '<footer><span>%s</span>%s</footer>' % (t("footer"), "".join(
-        '<span class="ag"><i class="%s"></i>%s</span>' % (css, t(key)) for css, key in dots))
-    return page("caimander", header, stall_band(usage, restart) + pool_row(usage) + problem_strip(data, usage),
-                '<main class="wrap">%s%s</main>' % ("".join(out), footer))
+                projects=t("n.projects", n=len(rows)))
+    header = '<div class="brand"><h1>caimander</h1><p>%s</p></div>%s' % (
+        summary, master(sum(n for _, _, n in rows), sum(a.state == "blocked" for a in data.agents)))
+    nav = navigation([("projects", "board.projects"), ("health", "board.health"), ("usage", "board.usage")])
+    head = '<div class="head" aria-hidden="true"><span></span>%s</div>' % "".join(
+        '<span>%s</span>' % t(key) for key in HEADS)
+    body = "".join(project_row(p, waiting, count, peak, budgets.get(p.name), usage, now, base, urls, reply, ask,
+                               p.name == opened) for p, waiting, count in rows)
+    if over is not None:
+        weekly += '<p>%s <b>%d</b></p>' % (t("tile.over"), over)
+    else:
+        weekly = '<p>%s</p>' % t("usage.unreadable")
+    main = ('<main class="wrap" id="main">%s<section id="projects" aria-label="%s">%s</section>%s'
+            '<section id="usage"><h2>%s</h2>%s%s%s</section><footer>%s</footer></main>') % (
+        nav, t("board.projects"), head + body if body else '<p class="empty">%s</p>' % t("board.empty"),
+        health(data), t("board.usage"), weekly, pool_row(usage), problem_strip(usage), t("footer"))
+    return page("caimander", header, stall_band(usage, restart), main)
 
 
 def project_info(info):
@@ -716,34 +808,25 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
     if p is None:
         return None
     now = data.at
-    waiting = by_answer(p.of("waiting"), ask)
+    if ask:
+        ask = ask._replace(read=lru_cache(maxsize=None)(ask.read))
+    waiting = queue(p, ask, now, waits.read())
     open_count = unanswered(waiting, ask)
     header = '<div class="brand"><p class="back"><a href="%s">%s</a></p><h1>%s</h1><p>%s</p>%s</div>%s' % (
         base, t("page.back"), e(p.name),
         t("page.summary", time=clock(now, now), sep=t("sep.dot"), agents=t("n.agents", n=len(p.agents)),
           cards=t("n.cards", n=len(p.tasks))),
         talk(reply(p.name), "talk.owner"), master(open_count, p.blocked))
-    def call(task):
-        link = reply_to(reply, p.name, task)
-        area, css, small = "", "c w dw", None
-        if askable(ask, task):   # the answer is right here: no "Reply to ..."
-            area = ask_area(task, ask, p.name, now)
-            if answer_of(ask, task):
-                css, small, link = "c dw ak-d", t("ask.done", who=e(task["agent"])), None
-            elif ask.token is not None:   # a reader who cannot answer keeps the card's small line and its reply link
-                small, link = t("ask.small_linked", who=e(who(task)), sep=t("sep.dot"), id=e(task["id"])), None
-        if small is None:
-            small = t("ask.small_linked" if link else "ask.small", who=e(who(task)), sep=t("sep.dot"),
-                      id=e(task["id"] or "—"))
-        return '<li class="%s"><b>%s</b>%s<small>%s</small>%s%s%s</li>' % (
-            css, e(task["title"]) + from_chef(task), '<p class="ds">%s</p>' % e(task["desc"]) if task["desc"] else "",
-            small + card_guard(usage, p.name, task["id"]),
-            shot_images(task, urls, big=True), talk(link, "talk.reply"), area)
-
-    asks = "".join(map(call, waiting)) or '<li class="none">%s</li>' % t("empty.waiting")
+    focus = focus_card(waiting, ask, True)
+    asks = "".join(draw_card(p, task, usage, urls, reply, ask, now, focus, big=True)
+                   for task in waiting) or '<li class="none">%s</li>' % t("empty.waiting")
     counts = [(status, letter, t("status." + status), len(p.of(status))) for status, letter in SECTIONS]
-    bar = "".join('<span class="sb s%s" style="width:%.1f%%"></span>' % (c, n * 100 / len(p.tasks))
-                  for _, c, _, n in counts if n)
+    bar = '<svg class="sbar" aria-hidden="true" viewBox="0 0 %d 1" preserveAspectRatio="none">' % max(1, len(p.tasks))
+    offset = 0
+    for _, c, _, n in counts:
+        bar += '<rect class="s%s" x="%d" width="%d" height="1"/>' % (c, offset, n)
+        offset += n
+    bar += "</svg>"
     legend = "".join('<li class="s-%s%s">%s <b>%d</b></li>' % (c, " on" if n else "", label, n)
                      for _, c, label, n in counts)
     rows = "".join(
@@ -757,34 +840,35 @@ def render_project(data, name, budgets, usage: Optional[Usage] = None, base="/",
             letter, " on" if status == "waiting" else "", label, e(task["title"]) + from_chef(task),
             ('<span class="ds">%s</span>' % e(task["desc"]) if task["desc"] else "")
             # waiting tasks already show theirs above
-            + ("" if status == "waiting" else shot_images(task, urls, big=True)),
+            + ("" if status == "waiting" else card_guard(usage, p.name, task["id"]) + shot_images(task, urls, big=True)),
             e(task["id"] or "—"), e(task["agent"]), feature_tokens(usage, p.name, task["id"]))
-        for status, letter, label, _ in counts for task in p.of(status))
+        for status, letter, label, _ in counts for task in (waiting if status == "waiting" else p.of(status)))
 
     def table(css, heads, body):
-        return '<div class="ts"><table class="%s"><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (
+        return '<div class="ts" tabindex="0"><table class="%s"><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (
             css, "".join('<th scope="col">%s</th>' % h for h in heads), body)
 
     main = (
-        '<main class="wrap dmain">%s'
-        '<section class="dsec"><h2 class="s-w%s">%s</h2><ul class="cards">%s</ul></section>'
-        '<div class="dgrid"><section class="dsec"><h2>%s</h2><div class="sbar">%s</div>'
+        '<main class="wrap dmain" id="main">%s'
+        '<div class="layout"><div><section id="queue" class="dsec"><h2 class="s-w%s">%s</h2><ul class="cards">%s</ul></section>'
+        '<section id="work" class="dsec"><h2>%s</h2>%s</section>%s</div>'
+        '<aside id="members"><section class="dsec"><h2>%s</h2>%s'
         '<ul class="slist">%s</ul></section>'
-        '<section class="dsec"><h2>%s</h2>%s</section></div>'
-        '<section class="dsec"><h2>%s</h2>%s%s%s</section>'
-        '<section class="dsec"><h2>%s</h2>%s</section>'
+        '<section class="dsec"><h2>%s</h2>%s</section></aside></div>'
+        '<section id="usage" class="dsec"><h2>%s</h2>%s%s%s</section>'
         '<section class="dsec"><h2>%s</h2>%s</section></main>') % (
-        project_info(info), " on" if open_count else "", t("ask.title", n=open_count), asks,
+        navigation([("queue", "tile.waiting"), ("members", "agents.title"), ("work", "all.title"),
+                    ("usage", "board.usage")]), " on" if open_count else "", t("ask.title", n=open_count), asks,
+        t("all.title"),
+        table("dt tl", [t("col.status"), t("col.title"), t("card.id"), t("card.owner"), t("card.tokens")],
+              tasks), project_info(info),
         t("spread.title"), bar, legend,
         t("agents.title"),
         table("dt da", [t("col." + c) for c in ("agent", "machine", "state", "file", "updated")] + ["csf"], rows),
         t("week.title"), guard_bar(p.name, budgets.get(p.name), usage, big=True) + chef_bar(p, usage),
         "" if p.name in budgets else '<p class="cr">%s</p>' % t("budget.how"),
         day_bars(p, usage),
-        t("matrix.title"), token_table(p, usage) + skill_table(p, usage, TITLE_WIDTH),
-        t("all.title"),
-        table("dt tl", [t("col.status"), t("col.title"), t("card.id"), t("card.owner"), t("card.tokens")],
-              tasks))
+        t("matrix.title"), token_table(p, usage) + skill_table(p, usage, TITLE_WIDTH))
     # Without these a machine's missing tokens would look like a real, smaller number.
     notes = list(data.problems) + list(usage.notes if usage else ()) + new_agent_notes(usage, p.name)
     return page("%s%scaimander" % (e(p.name), t("sep.dot")), header, stall_band(usage, restart) + strip(notes), main)

@@ -114,7 +114,7 @@ class AskTest(unittest.TestCase):
         self.assertIn("one short line", text)
         self.assertNotIn("Reply to demo-dev", text.split("Plain waiting card")[0].split("Which colour?")[1])
         self.assertNotIn('value="busy"', text)                                   # only a waiting card reads its ask
-        self.assertIn('<div class="win on"><span>Needs you</span><b>4</b>', text)
+        self.assertIn('<div class="disp"><span>Needs you</span><b>4</b>', text)
         _, _, response = self.request("GET", self.base)
         self.assertIn("form-action 'self'", response.getheader("Content-Security-Policy"))
         project = self.page(self.base + "p/acme")
@@ -134,7 +134,11 @@ class AskTest(unittest.TestCase):
     def test_one_click_files_the_answer_tells_the_agent_and_the_card_reads_answered(self):
         status, _, response = self.post({"card": "pick", "option": "teal"})
         self.assertEqual(303, status)
-        self.assertEqual(self.base + "#ak-acme-pick", response.getheader("Location"))
+        self.assertEqual(self.base + "?open=acme#ak-acme-pay", response.getheader("Location"))
+        returned = self.page(response.getheader("Location").split("#")[0])
+        self.assertIn('<details class="row project" open>', returned)
+        self.assertIn('<details class="cd" id="ak-acme-pay" open>', returned)
+        self.assertIn('id="ak-acme-pick"', returned)
         record = json.load(open(self.answer_file()))
         self.assertEqual(("pick", "teal", "board"), (record["card"], record["option"], record["via"]))
         self.assertEqual((0o600, 0o700), (os.stat(self.answer_file()).st_mode & 0o777,
@@ -167,7 +171,10 @@ class AskTest(unittest.TestCase):
     def test_other_files_option_other_with_the_text(self):
         status, _, response = self.post({"card": "pick", "option": "other", "text": "Something warmer"},
                                         page=self.page(self.base + "p/acme"))
-        self.assertEqual((303, self.base + "p/acme#ak-pick"), (status, response.getheader("Location")))
+        self.assertEqual((303, self.base + "p/acme#ak-pay"), (status, response.getheader("Location")))
+        returned = self.page(response.getheader("Location").split("#")[0])
+        self.assertIn('<details class="cd" id="ak-pay" open>', returned)
+        self.assertIn('id="ak-pick"', returned)
         record = json.load(open(self.answer_file()))
         self.assertEqual(("other", "Something warmer"), (record["option"], record["text"]))
         self.assertIn("option=other text-file=", self.told[0][2])
@@ -258,6 +265,8 @@ class AskTest(unittest.TestCase):
         self.assertEqual((400, True), (status, "Write an answer first." in text))
         status, text, _ = self.post({"card": "pick", "option": "other", "text": ""}, page=self.page())
         self.assertEqual(400, status)
+        self.assertIn('<details class="row project" open>', text)
+        self.assertIn('id="ak-acme-pick" open>', text)
         self.assertRegex(text, r'<details class="ak-y" open>')                      # "Other" comes back open
         status, text, _ = self.post({"card": "pick", "option": "purple"}, page=self.page())
         self.assertEqual((400, True), (status, "That option is gone." in text))

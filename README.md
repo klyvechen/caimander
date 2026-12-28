@@ -40,6 +40,8 @@ Without pipx: `python3 -m pip install --user git+https://github.com/klyvechen/ca
 caimander serve            # http://127.0.0.1:8787/b/<token>/
 ```
 
+The overview lists every project, with the most unanswered cards first. Expand a row to work through the oldest questions, or open Details for the full project. Longest wait starts when this board first sees a question. An unknown wait means there is no observation for it yet.
+
 The private link token is created on first start in `~/.config/caimander/token` (mode 0600). To change the link, delete that file and restart. To see the board from another device, put your own tunnel in front of it (for example Tailscale Serve); caimander itself only listens on 127.0.0.1. `caimander render > board.html` writes a static page instead.
 
 If you only look at the board on the machine that runs it, set `"local_no_token": true` and open `http://127.0.0.1:8787/`.

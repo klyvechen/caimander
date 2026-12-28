@@ -1,12 +1,12 @@
 # Pools on the board (P4)
 
-One row under the header, one bar per provider pool (claude, codex, agy…). It answers "will this week's real allowance last, and who is eating it". Markup and copy: `design/render_pool.py` (`pool_row()`, `COPY`); styles: the `/* pools */` block at the end of `caimander/board.css`.
+One row in Token usage, one bar per provider pool (claude, codex, agy…). It answers "will this week's real allowance last, and who is eating it". Markup and copy: `design/render_pool.py` (`pool_row()`, `COPY`); styles: the `/* pools */` block at the end of `caimander/board.css`.
 
 Check it: `python3 design/render_pool.py [outdir]` writes `<lang>-board.html` (claude near, codex fine, agy not counted), `<lang>-board-over.html` (claude past 100%) and `<lang>-board-stale.html` (with the stall band). Look at 1440 and 390 px.
 
 ## Where
 
-`<header>` → stall band (if any) → **pools** → "needs attention" strip → pages. The stall band stays first: when it shows, these numbers may be old too. The row is not drawn when no pool is configured.
+Header → stall band (if any) → projects → Needs a look → Token usage with totals, **pools** and notes. The stall band stays first: when it shows, these numbers may be old too. The row is not drawn when no pool is configured.
 
 ## One pool
 

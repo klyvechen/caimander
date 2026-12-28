@@ -4,7 +4,7 @@ Nothing is computed here that the board or the report does not already compute: 
 the pools, projects and the share of unassigned usage from usage.report.build. Only fields on the list below leave:
 names, ids and numbers that passed the name rules, the states and statuses, and, unless asked not to, the title of a card
 that is not done, which is text from an agent: masked, cut, and marked untrusted so a reader treats it as data."""
-from . import board
+from . import board, waiting as waits
 from .mask import mask
 from .usage import report
 
@@ -45,17 +45,20 @@ def _card(usage, project, task, text, pools=()):
 
 def build(data, usage, totals, today, config, generated, text=True):
     """The overview (version 1). usage, totals and today are what usage.gather returned."""
-    chef = report.chef_cards_of(board.projects(data.agents))
+    projects = board.projects(data.agents)
+    chef = report.chef_cards_of(projects)
     weekly = report.build(usage, totals, today, config, generated, chef)
     levels = {p["name"]: p["level"] for p in weekly["projects"]}
     result, waiting = [], []
-    for project in board.projects(data.agents)[:MAX_PROJECTS]:
+    saved = waits.read()
+    for project in projects[:MAX_PROJECTS]:
         cards = []
+        for task in waits.ordered(project.of("waiting"), data.at.timestamp(), saved):
+            if task["id"] and len(waiting) < MAX_WAITING:
+                waiting.append({"project": project.name, "card": task["id"], "agent": task["agent"]})
         for task in project.tasks:
             if not task["id"]:
                 continue  # a card without an id cannot be named in a message to its PM
-            if task["status"] == "waiting" and len(waiting) < MAX_WAITING:
-                waiting.append({"project": project.name, "card": task["id"], "agent": task["agent"]})
             if len(cards) < MAX_CARDS:
                 cards.append(_card(usage, project, task, text, config.pools))
         result.append({"name": project.name, "level": levels.get(project.name, "none"),

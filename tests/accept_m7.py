@@ -130,7 +130,7 @@ def pages():
         server.terminate()
         server.communicate(timeout=10)
     got["static"] = render().stdout
-    internal = re.escape(base) + r"(p/[a-z0-9][a-z0-9._-]{0,63})?"
+    internal = r"(?:#(?:main|projects|health|usage|queue|members|work)|" + re.escape(base) + r"(p/[a-z0-9][a-z0-9._-]{0,63})?)"
     for name, page in got.items():
         markup = re.sub(r"<style>.*?</style>", "", page, flags=re.S)
         anchors = re.findall(r"<a\b[^>]*>", markup)

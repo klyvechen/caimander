@@ -16,7 +16,7 @@ import subprocess
 from datetime import datetime
 from urllib.parse import parse_qs
 
-from . import answers, board, code_version, i18n, images, notify, usage
+from . import answers, board, code_version, i18n, images, notify, usage, waiting
 from .collect import collect
 from .config import reply_link
 from .guard import limits
@@ -87,6 +87,7 @@ class Board:
         with self.lock:
             if self.data is None or time.monotonic() - self.read_at > CACHE_SECONDS:
                 self.data = collect(self.config)
+                waiting.observe(self.data)
                 usage.refresh_remotes(self.config)  # in the background; shows on a later load
                 self.usage = usage.safe_update(self.data, self.config)
                 self.read_at = time.monotonic()
@@ -239,6 +240,14 @@ class Board:
 
     def route(self, path, source, hosts=(), port=0, logins=(), funnel=False, proxied=False):
         """Return (status, html or (content type, bytes) or None)."""
+        # Fragments never reach HTTP. Only accept this precise navigation hint, after a POST.
+        path, sep, query = path.partition("?")
+        opened = ""
+        if sep:
+            if not query.startswith("open=") or not NAME.fullmatch(query[5:]):
+                path += sep + query
+            else:
+                opened = query[5:]
         base, rest = self.link(path, source, hosts, port, logins, funnel, proxied)
         here = self.addressed_here(source, hosts, port, proxied) and hosts[0] != "[::1]:%d" % port
         if base is None:
@@ -249,8 +258,10 @@ class Board:
                 data, used = self.collected()
                 return 200, board.render_board(data, self.config.budgets, used, base=base,
                                                urls=self.shot_urls(data, base), reply=self.reply,
-                                               ask=self.ask_for(data, base, "", here),
+                                               ask=self.ask_for(data, base, "", here), opened=opened,
                                                restart=self.restart_needed())
+            if opened:
+                return 404, None
             if len(rest) == 2 and rest[0] == "p" and NAME.fullmatch(rest[1]):
                 data, used = self.collected()
                 body = board.render_project(data, rest[1], self.config.budgets, used, base=base,
@@ -346,8 +357,16 @@ class Board:
         told.append((record, path))
         with self.lock:
             self.data = None   # the next page is read again, with the answer in it
-        fragment = "#ak-" + ("" if page else project + "-") + card
-        return 303, None, away + fragment
+        # The GET opens the oldest outstanding question, or the first receipt if none remain.
+        groups = board.projects(data.agents)
+        if not page:
+            board.overview_anchors(groups)
+        p = next(p for p in groups if p.name == project)
+        view = board.Ask("", None, answers.read, page)
+        target = board.queue(p, view, data.at, waiting.read())[0]
+        if not page:
+            away += "?open=" + project
+        return 303, None, away + "#" + board.field_id(target, project, view)
 
     def _page(self, data, base, page, view):
         used = self.collected()[1]
