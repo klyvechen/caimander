@@ -153,15 +153,39 @@ def count_tokens(projects, run_dir, agents=None):
 
 
 def void_reasons(group, agents):
-    """Why a run does not count: an agent type the group does not have, or a model that is not the one asked for."""
-    reasons = []
+    """(void, review): void is an agent type or a model that is certainly not the group's; review is what a person has to
+    look at before the run counts (an agent whose type the transcript does not name)."""
+    void, review = [], []
+    ours = {MAIN_MODEL[group]} | set(SUB_MODELS[group].values())
     for a in agents:
-        wanted = MAIN_MODEL[group] if a["type"] == "main" else SUB_MODELS[group].get(a["type"])
-        if wanted is None:
-            reasons.append("%s: agent type %s is not in group %s" % (a["agent"], a["type"], group))
+        if a["type"] == "unknown":
+            review.append("%s: the agent type is not in the transcript" % a["agent"])
+            wanted, allowed = None, ours
         else:
-            reasons += ["%s (%s) ran on %s, not %s" % (a["agent"], a["type"], m, wanted) for m in a["models"] if m != wanted]
-    return reasons
+            wanted = MAIN_MODEL[group] if a["type"] == "main" else SUB_MODELS[group].get(a["type"])
+            if wanted is None:
+                void.append("%s: agent type %s is not in group %s" % (a["agent"], a["type"], group))
+                continue
+            allowed = {wanted}
+        void += ["%s (%s) ran on %s, not %s" % (a["agent"], a["type"], m, wanted or "a model of the group")
+                 for m in a["models"] if m not in allowed]
+    return void, review
+
+
+def left_over(runs, projects):
+    """What an earlier run left where an agent of the next one could read it: a run folder with anything in it, or any file of
+    session records. A reason to refuse, or None."""
+    for root, label in ((runs, "--runs"), (projects, "--projects"),
+                        (os.path.join(os.path.dirname(projects), "file-history"), "file-history beside --projects")):
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            path = os.path.join(root, name)
+            if os.path.isdir(path) and any(files for _, _, files in os.walk(path)) or \
+                    (label != "--runs" and os.path.isfile(path)):
+                return ("%s still holds %s from earlier work: back it up, then move it out of this account (the answers must not "
+                        "be readable)" % (label, name))
+    return None
 
 
 def _megabytes(value, unit):
@@ -343,7 +367,7 @@ def run_one(control, group, number, results):
     record = {"group": group, "run": number, "model": MAIN_MODEL[group], "sub_models": SUB_MODELS[group],
               "started": now(), "ended": None, "tokens": 0, "end_reason": None, "stages": {}, "models_seen": [], "continues": 0, "runner_version": runner_version(),
               "claude_version": claude_version(args), "effort": "default (no flag passed)", "cards": {},
-              "agents": [], "void": [], "dry_run": bool(args.dry_run), "session": str(uuid.uuid4())}
+              "claude_version_end": None, "agents": [], "void": [], "review": [], "dry_run": bool(args.dry_run), "session": str(uuid.uuid4())}
     run_dir = None
     reason = "COMPLETE"
     try:
@@ -429,7 +453,11 @@ def run_one(control, group, number, results):
     if run_dir:
         agents = []
         record["tokens"], record["models_seen"] = count_tokens(args.projects, run_dir, agents)
-        record["agents"], record["void"] = agents, void_reasons(group, agents)
+        void, review = void_reasons(group, agents)
+        record["claude_version_end"] = claude_version(args)
+        if record["claude_version_end"] != record["claude_version"]:
+            review.append("claude --version changed during the run")
+        record["agents"], record["void"], record["review"] = agents, void, review
         write_json(os.path.join(args.runs, "%s.run.json" % name), record)
     results[name] = record
     control.record(name, record)
@@ -519,7 +547,7 @@ def main(argv=None):
     args.exp, args.runs, args.control, args.projects = (os.path.abspath(x) for x in (args.exp, args.runs, args.control,
                                                                                       args.projects))
     named = [r for item in args.only or [] for r in item.split(",") if r]
-    problem = check_inputs(args, {r[0] for r in named} if args.only else set(args.groups))
+    problem = check_inputs(args, {r[0] for r in named} if args.only else set(args.groups)) or left_over(args.runs, args.projects)
     if problem:
         print("exp-runner: " + problem, file=sys.stderr)
         return 2
@@ -550,7 +578,7 @@ def main(argv=None):
             return 2
     for name in sorted(all_results):
         r = all_results[name]
-        print("%s %s tokens=%d%s" % (name, r["end_reason"], r["tokens"], " VOID" if r["void"] else ""))
+        print("%s %s tokens=%d%s" % (name, r["end_reason"], r["tokens"], " VOID" if r["void"] else " REVIEW" if r["review"] else ""))
     return 3 if control.stopped() else 0
 
 

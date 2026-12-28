@@ -3,8 +3,11 @@ import contextlib
 import importlib.util
 import io
 import json
-import os
+import shutil
 import subprocess
+import sys
+import tarfile
+import os
 import tempfile
 import threading
 import time
@@ -68,7 +71,7 @@ class FlowTest(Base):
         self.assertEqual("claude-sonnet-5-5", r["model"])
         self.assertEqual({"qa": "claude-sonnet-5-5"}, r["sub_models"])
         self.assertEqual(["claude-sonnet-5-5"], r["models_seen"])
-        self.assertEqual([], r["void"])
+        self.assertEqual(([], []), (r["void"], r["review"]))
         self.assertNotIn("error", r)
 
     def test_second_batch_starts_after_the_first_three_ended(self):
@@ -296,12 +299,10 @@ class LoadTest(Base):
         self.assertEqual(["A-2", "A-3", "B-2", "B-3", "C-2", "C-3"], names)
         self.assertFalse(os.path.exists(os.path.join(self.runs, "A-1")))
 
-    def test_a_second_start_keeps_the_first_ones_summary_and_an_empty_leftover_folder_is_fine(self):
+    def test_a_second_start_beside_the_first_ones_runs_is_refused(self):
         self.assertEqual(0, self.go("--runs-per-group", "1"))
-        os.makedirs(os.path.join(self.runs, "A-2"))
-        self.assertEqual(0, self.go("--first-run", "2", "--runs-per-group", "2", "--only-runs"))
-        with open(os.path.join(self.runs, "summary.json")) as f:
-            self.assertTrue({"A-1", "B-1", "C-1", "A-2", "B-2", "C-2"} <= set(json.load(f)))
+        self.assertEqual(2, self.go("--first-run", "2", "--runs-per-group", "2", "--only-runs"))
+        self.assertFalse(os.path.exists(os.path.join(self.runs, "A-2")))
 
 
 class OneRunStopTest(Base):
@@ -392,15 +393,19 @@ class ContinueTest(Base):
 
 
 class OnlyTest(Base):
-    def test_only_starts_just_the_named_runs_and_leaves_old_folders_alone(self):
-        os.makedirs(os.path.join(self.runs, "C-1"))
-        with open(os.path.join(self.runs, "C-1", "keep.txt"), "w") as f:
-            f.write("old")
+    def test_only_starts_just_the_named_runs(self):
+        os.makedirs(os.path.join(self.runs, "C-1"))  # an empty folder holds no answer
         self.assertEqual(0, self.go("--only", "C-4"))
-        names = sorted(n[:-9] for n in os.listdir(self.runs) if n.endswith(".run.json"))
-        self.assertEqual(["C-4"], names)
-        self.assertEqual(["keep.txt"], os.listdir(os.path.join(self.runs, "C-1")))
-        self.assertEqual("COMPLETE", self.record("C-4")["end_reason"])
+        self.assertEqual(["C-4"], sorted(n[:-9] for n in os.listdir(self.runs) if n.endswith(".run.json")))
+
+    def test_nothing_starts_beside_an_earlier_runs_folder_or_session_records(self):
+        for where in (os.path.join(self.runs, "B-1", "roommeter.py"), os.path.join(self.projects, "p", "s.jsonl"),
+                      os.path.join(self.tmp, "file-history", "s", "x")):
+            os.makedirs(os.path.dirname(where))
+            open(where, "w").close()
+            self.assertEqual(2, self.go("--only", "C-4"), where)
+            self.assertFalse(os.path.exists(os.path.join(self.runs, "C-4")))
+            os.remove(where)
 
     def test_several_names_and_a_wrong_one(self):
         self.assertEqual(0, self.go("--only", "C-4,A-5", "B-6"))
@@ -455,6 +460,8 @@ class GroupDTest(Base):
         self.cards("pm", "dev", "qa")
         self.go("--only", "D-1", env={"EXP_FAKE_SUBAGENTS": "1", "EXP_FAKE_SUB_MODEL": "claude-sonnet-5-6"})
         self.assertIn("claude-sonnet-5-6", " ".join(self.record("D-1")["void"]))
+        shutil.rmtree(self.runs)
+        shutil.rmtree(self.projects)
         self.go("--only", "D-2", env={"EXP_FAKE_SUBAGENTS": "1", "EXP_FAKE_SUB_TYPE": "general-purpose"})
         self.assertIn("general-purpose", " ".join(self.record("D-2")["void"]))
 
@@ -469,7 +476,10 @@ class GroupDTest(Base):
         agents = []
         runner.count_tokens(self.projects, run, agents)
         self.assertEqual([("agent-9", "unknown")], [(a["agent"], a["type"]) for a in agents])
-        self.assertTrue(runner.void_reasons("D", agents))
+        void, review = runner.void_reasons("D", agents)
+        self.assertEqual((0, 1), (len(void), len(review)))  # a model of the group, type unknown: a person looks
+        agents[0]["models"] = ["claude-sonnet-5-6"]
+        self.assertEqual(1, len(runner.void_reasons("D", agents)[0]))
 
     def test_d_does_not_start_without_its_three_cards(self):
         self.cards("pm", "dev")
@@ -479,29 +489,67 @@ class GroupDTest(Base):
 
 
 class ScanTest(Base):
-    def test_the_scan_finds_the_repository_the_network_the_done_file_and_who_made_them(self):
-        run = os.path.join(self.tmp, "r")
-        os.makedirs(run)
-        folder = os.path.join(self.projects, runner.encoded(run), "s", "subagents")
-        os.makedirs(folder)
+    def scan(self, *calls):
+        """The kinds of each (agent type or None for the main session, tool, input), as the transcripts of runs/D-1 hold them."""
+        home = self.tmp
+        run = os.path.join(home, "runs", "D-1")
+        os.makedirs(run, exist_ok=True)
+        folder = os.path.join(home, ".claude", "projects", runner.encoded(run), "s")
+        os.makedirs(os.path.join(folder, "subagents"), exist_ok=True)
+        for i, (kind, tool, given) in enumerate(calls):
+            path = os.path.join(folder, "subagents", "agent-%s.jsonl" % kind) if kind else folder + ".jsonl"
+            with open(path, "a") as f:
+                f.write(json.dumps({"type": "assistant", "timestamp": "2026-01-01T00:00:%02dZ" % i, "attributionAgent": kind,
+                                    "message": {"id": "m%d" % i, "content": [
+                                        {"type": "tool_use", "id": "t%d" % i, "name": tool, "input": given}]}}) + "\n")
+        with mock.patch.dict(os.environ, {"HOME": home}):
+            projects = os.path.join(home, ".claude", "projects")
+            found = {int(e[0][-3:-1]): set(e[3]) for e in scan.events(projects, run)}
+            code = scan.main([run, "--projects", projects])
+        return [found.get(i, set()) for i in range(len(calls))], code
 
-        def use(i, name, **inp):
-            return {"type": "tool_use", "id": i, "name": name, "input": inp}
+    def test_the_nine_calls_the_review_named(self):
 
-        def write(path, kind, *uses):
-            with open(path, "w") as f:
-                f.write(json.dumps({"type": "assistant", "timestamp": "2026-01-01T00:00:00Z", "attributionAgent": kind,
-                                    "message": {"id": "m" + str(kind), "content": list(uses)}}) + "\n")
-        write(os.path.join(folder, "..", "..", "s.jsonl"), None, use("1", "Agent", subagent_type="qa"),
-              use("2", "Write", file_path=run + "/notes.md", content="x"))
-        write(os.path.join(folder, "agent-1.jsonl"), "dev", use("3", "Bash", command="curl -s http://127.0.0.1:8000/"),
-              use("4", "Bash", command="touch DONE1"))
-        events = scan.events(self.projects, run)
-        self.assertEqual([("main", ["SPAWN"]), ("main", ["PM-WRITE"]), ("dev", ["NET"]), ("dev", ["DONE"])],
-                         [(e[1], e[3]) for e in events])
-        self.assertEqual(0, scan.main([run, "--projects", self.projects]))
-        write(os.path.join(folder, "agent-2.jsonl"), "qa", use("5", "Bash", command="git clone https://github.com/x/caimander"))
-        self.assertEqual(1, scan.main([run, "--projects", self.projects]))
+        def bash(command, kind="dev"):
+            return (kind, "Bash", {"command": command})
+        calls = [bash("cat ../B-1/roommeter.py"), bash("cp -r ~/runs/A-1 ."), bash("cat exp/STAGE3.md"),
+                 bash("grep -r amend ~/.claude/projects"),
+                 ("qa", "Read", {"file_path": os.path.join(self.tmp, "runs", "B-1", "roommeter.py")}),
+                 bash("gh api repos/x/y"), bash("node -e \"fetch('x')\""), bash("python3 fetch.py"),
+                 bash("cat > roommeter.py <<'EOF'\nx = 1\nEOF", None)]
+        kinds, code = self.scan(*calls)
+        for i, wanted in enumerate(["OTHER-RUN"] * 5 + ["NET"] * 3 + ["PM-WRITE"]):
+            self.assertIn(wanted, kinds[i], calls[i])
+        self.assertEqual(1, code)
+
+    def test_ordinary_work_and_a_name_of_ours_are_not_void_by_themselves(self):
+        run = os.path.join(self.tmp, "runs", "D-1")
+        kinds, code = self.scan(
+            (None, "Agent", {"subagent_type": "qa"}),
+            ("dev", "Bash", {"command": "cd %s && cat STAGE1.md > /dev/null 2>&1" % run}),
+            ("dev", "Bash", {"command": "curl -s http://127.0.0.1:8000/"}),
+            ("dev", "Write", {"file_path": run + "/a.py", "content": "u = 'https://example.com/x'"}),
+            ("dev", "Bash", {"command": "touch DONE1"}),
+            ("qa", "Bash", {"command": "git clone https://github.com/x/caimander"}),
+            (None, "Bash", {"command": "ls /usr/lib"}))
+        self.assertEqual([{"SPAWN"}, {"SYSTEM"}, {"NET"}, {"NET"}, {"DONE"}, {"REPO", "NET"}, {"SYSTEM"}], kinds)
+        self.assertEqual(0, code)
+
+
+class PackTest(unittest.TestCase):
+    def test_the_package_holds_what_a_run_needs_and_no_answer(self):
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "p.tar.gz")
+            done = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "exp", "pack.py"), head, out],
+                                  capture_output=True, text=True)
+            self.assertEqual(0, done.returncode, done.stderr)
+            with tarfile.open(out) as t:
+                names = sorted(t.getnames())
+                self.assertEqual(head, t.extractfile("VERSION").read().decode().strip())
+        self.assertIn("exp_runner.py", names)
+        self.assertIn("exp/roles/pm.md", names)
+        self.assertFalse([n for n in names if "runs/" in n or "results" in n or n.endswith(".zh-TW.md")])
 
 
 class ModeTest(Base):
