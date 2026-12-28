@@ -229,7 +229,7 @@ class SchemaTest(Case):
 
 
 class TimeTest(unittest.TestCase):
-    """Growth, not seconds: the same shape at 32 KiB and at 256 KiB (8 times as long) must take about 8 times as long, not 64. Each
+    """Growth, not seconds, and this thread's own CPU time, so what else runs does not count: the same shape at 32 KiB and at 256 KiB (8 times as long) must take about 8 times as long, not 64. Each
     time is the best of five, so a busy machine slows both and the ratio stays; the limit (24) sits between linear and quadratic. A round that fails is measured again (three rounds, one pass is enough), so a stall under steady load is not taken for growth.
     A run that is fast in absolute terms (the long one under half a second) is never a failure: only noise is left then."""
     SHAPES = ["a.", "a", "ab ", "curl ", "0a", "-", ".ssh ", "a.b-", "ignore ", "http ", "1.1.1.", "read ", "\u4e2d", "= ", "rm ",
@@ -239,9 +239,9 @@ class TimeTest(unittest.TestCase):
     def best(text):
         times = []
         for _ in range(5):
-            start = time.perf_counter()
+            start = time.thread_time()
             scan.rules_hit(text)
-            times.append(time.perf_counter() - start)
+            times.append(time.thread_time() - start)
         return min(times)
 
     def test_scan_time_grows_in_line_with_the_text_whatever_it_looks_like(self):
@@ -259,8 +259,8 @@ class TimeTest(unittest.TestCase):
         def quadratic(text):
             return sum(1 for i in range(len(text)) for j in range(i, min(len(text), i + len(text) // 8)) if text[j] == "\0")
         small, large = "a" * 2048, "a" * 16384
-        start = time.perf_counter(); quadratic(small); t_small = time.perf_counter() - start
-        start = time.perf_counter(); quadratic(large); t_large = time.perf_counter() - start
+        start = time.thread_time(); quadratic(small); t_small = time.thread_time() - start
+        start = time.thread_time(); quadratic(large); t_large = time.thread_time() - start
         self.assertGreater(t_large, t_small * 24)  # the check above has teeth: a super-linear step shows
 
 

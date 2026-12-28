@@ -55,11 +55,14 @@ def two_starting_points(git, write, commit):
     """main has two merge bases with the returned commit, whose three-dot difference is only the new workflow file while merging
     it takes a file away from main. Returns (main, attack)."""
     start = git("rev-parse", "HEAD")
-    write("kept-a", "a")
-    first = commit("a")
+    # git's three dots take the newer of the two: the attacker picks the dates, and here they are fixed, not the clock's
+    with mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2030-01-02T00:00:00Z"}):
+        write("kept-a", "a")
+        first = commit("a")
     git("checkout", "-q", "--detach", start)
-    write("kept-b", "b")
-    second = commit("b")
+    with mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2030-01-01T00:00:00Z"}):
+        write("kept-b", "b")
+        second = commit("b")
     git("checkout", "-q", "--detach", first)
     git("merge", "-q", "--no-ff", "-m", "main", second)
     main = git("rev-parse", "HEAD")
@@ -69,6 +72,28 @@ def two_starting_points(git, write, commit):
     attack = git("commit-tree", git("write-tree"), "-p", first, "-p", second, "-m", "attack")
     git("checkout", "-q", "-f", main)
     return main, attack
+
+
+class KeptFilesTest(GitCase):
+    def test_the_repository_s_own_files_under_workflows_are_passed_over_by_the_extract_only(self):
+        self.write("workflows/LICENSE", "text")
+        self.write("workflows/README.md", "text")
+        self.base = self.commit("main has them")
+        self.flow("one", "some-person")
+        head = self.commit("add")
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual((1, [], None), pr.extract_from_env(dest, {"PR_HEAD": head}))
+            self.assertEqual(["one"], os.listdir(os.path.join(dest, "workflows")))
+        for name in ("workflows/LICENSE", "workflows/README.md"):
+            self.write(name, "changed")
+            self.commit("touch")
+            found, error = self.check("some-person")
+            self.assertIn((name, "hub.pr_other_file"), found)
+        os.chmod(os.path.join(self.dir, "workflows/README.md"), 0o755)
+        self.write("workflows/other.md", "x")
+        with tempfile.TemporaryDirectory() as dest:
+            found = pr.extract_from_env(dest, {"PR_HEAD": self.commit("not plain, and another name")})[1]
+        self.assertEqual([("workflows/README.md", "hub.pr_not_plain"), ("workflows/other.md", "hub.pr_stray")], found)
 
 
 class PrTest(GitCase):

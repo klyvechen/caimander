@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -447,6 +448,61 @@ class Local(unittest.TestCase):
         self.write("workflows/demo-team/workflow.json", self.workflow())
         info = {"number": 7, "head": {"sha": self.commit()}, "body": "- [x] CC BY 4.0", "user": {"login": "demo-author", "id": 1, "type": "User"}}
         self.assertIsNone(vote_merge.check_locally(self.repo, info, self.main)[1])     # a squash merge takes the difference only
+
+
+class WholeWay(unittest.TestCase):
+    """A submission on a copy of this repository's own files, through every command that judges it, as CI and the PM run them."""
+    def test_a_good_submission_passes_and_the_two_starting_points_trick_does_not(self):
+        from tests.test_hub_pr import two_starting_points
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        repo = os.path.join(folder.name, "repo")
+
+        def git(*args):
+            return subprocess.run(["git", "-C", repo, "-c", "user.name=demo-dev", "-c", "user.email=demo-dev@users.noreply.github.com",
+                                   *args], capture_output=True, text=True, check=True).stdout.strip()
+
+        def write(name, text):
+            os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+            with open(os.path.join(repo, name), "w", encoding="utf-8") as f:
+                f.write(text)
+
+        def commit(message):
+            git("add", "-A")
+            git("commit", "-q", "-m", message)
+            return git("rev-parse", "HEAD")
+
+        listed = subprocess.run(["git", "-C", ROOT, "ls-files", "-z"], capture_output=True, text=True, check=True).stdout.split("\0")
+        for name in filter(None, listed):
+            os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+            shutil.copy(os.path.join(ROOT, name), os.path.join(repo, name), follow_symlinks=False)
+        git("init", "-q")
+        main = commit("the repository")
+        with open(os.path.join(ROOT, "workflows", "software-squad", "workflow.json"), encoding="utf-8") as f:
+            flow = json.dumps({**json.load(f), "id": "demo-team", "author": "some-person"})
+        write("workflows/demo-team/workflow.json", flow)
+        head = commit("a submission")
+
+        def check_all(main, head):
+            env = dict(os.environ, PR_BASE=main, PR_HEAD=head, PR_AUTHOR="some-person", PR_OWNER="the-owner")
+            dest = tempfile.mkdtemp(dir=folder.name)
+            return [subprocess.run([sys.executable, "-m", "caimander", "hub", *command], cwd=repo, env=env,
+                                   capture_output=True).returncode
+                    for command in (["pr-check"], ["pr-extract", dest], ["check", os.path.join(dest, "workflows")])]
+
+        def locally(main, head):
+            info = {"number": 7, "head": {"sha": head}, "body": "- [x] CC BY 4.0",
+                    "user": {"login": "some-person", "id": 1, "type": "User"}}
+            return vote_merge.check_locally(repo, info, main)
+
+        git("checkout", "-q", "-f", head)
+        self.assertEqual([0, 0, 0], check_all(main, head))
+        self.assertEqual(("demo-team", None), locally(main, head))
+        git("checkout", "-q", "-f", "--detach", main)
+        moved, attack = two_starting_points(git, write, commit)
+        git("checkout", "-q", "-f", attack)
+        self.assertEqual(1, check_all(moved, attack)[0])
+        self.assertIsNone(locally(moved, attack)[0])
 
 
 class Numbers(unittest.TestCase):

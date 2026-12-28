@@ -60,6 +60,9 @@ def show(head, path, run=subprocess.run):
 MAX_BYTES = 256 * 1024  # a workflow file is far smaller (SPEC 15.1); a bigger one is not written out to be checked
 
 
+KEPT = ("workflows/LICENSE", "workflows/README.md")   # the repository's own files there: passed over, never written out
+
+
 MAX_FILES = 2000      # entries under workflows/ in the head commit; more is refused rather than walked
 
 
@@ -91,6 +94,8 @@ def extract(head, dest, run=subprocess.run):
     for mode, kind, oid, size, path in entries:
         if mode != "100644" or kind != "blob":
             found.append((path, "hub.pr_not_plain"))
+        elif path in KEPT:
+            continue
         elif not PATH.fullmatch(path):
             found.append((path, "hub.pr_stray"))
         elif size is None or size > MAX_BYTES:
