@@ -30,7 +30,7 @@ EN = {
     "empty.waiting": "Nothing needs you", "empty.doing": "Nothing in progress",
     "talk.owner": "Message the project owner", "talk.reply": "Reply",
     # board: project rows and header
-    "details": "Details", "stale_chip": "Stale · {age}",
+    "details": "Details",
     "age.hours": "{n}h ago", "age.days": "{n}d ago",
     "stale_note": "<b>{who} has not updated its status file for over 2 hours</b>. "
                   "Last update {time}; this may be out of date.",
@@ -53,13 +53,15 @@ EN = {
     "board.clear": "No issues reported.",
     "board.usage": "Token usage",
     "board.unknown": "Unknown",
+    "board.age_note": "Wait times start when the board first sees a waiting card.",
+    "ask.terminal": "Reply to {who} in the terminal.",
     "board.minutes": "{n}m",
     "board.hours": "{n}h",
     "board.days": "{n}d",
     "board.terminal": "In terminal",
     "board.choose": "Choose",
     "board.type": "Type an answer",
-    "board.confirm": "Also needs confirmation",
+    "board.confirm": "Needs a second confirmation",
     "board.skip": "Skip to content",
     "updated_summary": "Updated {time}{sep}{machines}, {agents}{sep}{projects}",
     "n.machines": "{n} machines read", "n.machines.one": "1 machine read",
@@ -70,7 +72,7 @@ EN = {
                    "following SPEC.md.",
     "footer": "Reload for updates · open a project and card for details · "
               "token tables cover 7 days · budgets start Monday 00:00 "
-              "and count input, output and cache writes · k = thousand, M = million tokens",
+              "and count input, output and cache writes · k = thousand tokens, 1,000k = 1M",
     # board: budget and usage
     "budget.unreadable": "Can't read this week's usage", "budget.used": "Used this week <b>{used}</b>",
     "budget.none": "No budget set", "budget.limit": "Budget {limit}",
@@ -119,7 +121,7 @@ EN = {
     "ask.409": "The board keeps only the first answer: at {time} you chose “{label}”. To change it, tell {who} directly.",
     "ask.409_text": "The board keeps only the first answer: at {time} you wrote “{text}”. To change it, tell {who} directly.",
     "ask.409_unread": "There is a file in the answers folder for this card that the board cannot read, so it wrote nothing. Look at the folder, or tell {who} directly.",
-    "ask.remote": "This view is read-only. To answer, open the board on the computer it runs on, or reply to {who} directly.",
+    "ask.remote": "Answer on the computer running the board or reply directly to {who}.",
     "ask.410_h": "This card no longer needs you",
     "ask.410": "{who} has changed this card, so nothing was sent. Go back to see where it stands.",
     "ask.500_h": "Your answer was not saved",
@@ -856,7 +858,7 @@ ZH = {
     "empty.tasks": "0 張卡：進度檔裡沒有任務。",
     "empty.waiting": "沒有等你的事", "empty.doing": "沒有進行中的事",
     "talk.owner": "跟負責人溝通", "talk.reply": "回覆",
-    "details": "詳細", "stale_chip": "過期・{age}",
+    "details": "詳細",
     "age.hours": "{n} 小時前", "age.days": "{n} 天前",
     "stale_note": "<b>{who} 超過 2 小時沒更新進度檔</b>，最後更新 {time}，內容不一定還是現況。",
     "tokens_7d": "Token・近 7 天",
@@ -876,20 +878,22 @@ ZH = {
     "board.clear": "目前沒有異常。",
     "board.usage": "Token 用量",
     "board.unknown": "未知",
+    "board.age_note": "等待時間從看板第一次看到卡片等待回覆時起算。",
+    "ask.terminal": "請在終端機回覆 {who}。",
     "board.minutes": "{n} 分鐘",
     "board.hours": "{n} 小時",
     "board.days": "{n} 天",
     "board.terminal": "到終端機",
     "board.choose": "選一項",
     "board.type": "寫回答",
-    "board.confirm": "另需確認",
+    "board.confirm": "需再次確認",
     "board.skip": "跳到內容",
     "updated_summary": "更新於 {time}{sep}{machines}、{agents}{sep}{projects}",
     "n.machines": "讀到 {n} 台機器", "n.agents": "{n} 個 agent", "n.projects": "{n} 個專案",
     "n.cards": "{n} 張卡",
     "board.empty": "還沒有任何進度檔。請 agent 照 SPEC.md 寫到 ~/.caimander/status/。",
     "footer": "重新整理頁面看最新狀態・展開專案和卡片看詳細・"
-              "token 表是近 7 天・配額週一 00:00 起算，計入 input、output、寫入快取・k = 千、M = 百萬 token",
+              "token 表是近 7 天・配額週一 00:00 起算，計入 input、output、寫入快取・k = 千 token、1,000k = 1M（百萬）",
     "budget.unreadable": "本週用量讀不到", "budget.used": "本週已用 <b>{used}</b>",
     "budget.none": "未設配額", "budget.limit": "配額 {limit}",
     "budget.over": "超出配額", "budget.warn": "接近配額", "budget.ok": "本週配額",
@@ -936,7 +940,7 @@ ZH = {
     "ask.409": "看板只收第一次的回答：{time} 你選了「{label}」。要改，直接跟 {who} 說。",
     "ask.409_text": "看板只收第一次的回答：{time} 你寫了「{text}」。要改，直接跟 {who} 說。",
     "ask.409_unread": "這張卡的答案資料夾裡有一個看板讀不懂的檔案，所以什麼都沒寫。看一下那個資料夾，或直接跟 {who} 說。",
-    "ask.remote": "這個畫面只能看，不能回答。要回答，請到執行看板的那台電腦上打開看板，或直接回覆 {who}。",
+    "ask.remote": "請到執行看板的電腦上回答，或直接回覆 {who}。",
     "ask.410_h": "這張卡已經不用你拍板",
     "ask.410": "{who} 已經改了這張卡，答案沒有送出。回看板看最新的狀態。",
     "ask.500_h": "答案沒存起來",
@@ -1663,16 +1667,14 @@ def t(key, /, **values):
 
 def tokens(n):
     """A token count in a table or bar."""
-    if _lang == "en" and n >= 10 ** 6:
-        return "%.1fM" % (n / 10 ** 6)
+    if n >= 10 ** 6:
+        return "%.2fM" % (n / 10 ** 6)
     return "%.1fk" % (n / 1000)
 
 
 def total(n):
     """A weekly total."""
-    if n == 0:
-        return "0"
-    return tokens(n) if _lang == "en" else "%.2fM" % (n / 10 ** 6)
+    return tokens(n)
 
 
 def day(date):

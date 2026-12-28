@@ -1486,7 +1486,7 @@ class FileTest(Case):
     def test_zero_totals_say_zero_and_the_card_shows_one_number_twice(self):
         for lang in ("en", "zh-Hant"):
             i18n.set_lang(lang)
-            self.assertEqual("0", i18n.total(0))
+            self.assertEqual("0.0k", i18n.total(0))
         i18n.set_lang("en")
         u = usage_with({"acme/oauth": {"used": 61000, "budget": 200000, "ai": None, "self": False}})
         self.assertEqual("61.0k", board.feature_tokens(u, "acme", "oauth"))

@@ -32,7 +32,7 @@ a:hover,summary:hover {text-decoration:underline 2px}
 }
 .top .wrap,.gl,.bl,.ak-f {justify-content:space-between}
 .top .wrap {padding-block:16px}
-.brand p,small,.method,.age,.ag,.cr,.ds,.gx,.gh,.gs,.pf,.poh p,footer,.probs,.ak-h,.ak-n,.none,.head {
+.brand p,small,.method,.age,.age-note,.ag,.cr,.ds,.gx,.gh,.gs,.pf,.poh p,footer,.probs,.ak-h,.ak-n,.none,.head {
   color:var(--quiet); font-size:14px
 }
 .brand h1+p {margin-top:7px}
@@ -81,6 +81,7 @@ footer {margin:32px 0; padding:12px}
 .shot {display:block; max-width:100%; height:auto; margin-block:6px}
 .fc {display:inline-block; color:var(--quiet); padding:0 5px; font-size:13px; font-weight:500; border:1px solid var(--rule); border-radius:3px}
 .ak,.ak form,.akp {display:grid; gap:10px; margin-top:12px}
+.ak ul {list-style:disc; padding-inline-start:1.25em}
 .ak fieldset {border:0; margin:0; padding:0}
 .ak legend,.ak label {font-weight:650; padding:0}
 .ak-o {gap:10px; margin-top:8px}

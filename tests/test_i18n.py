@@ -76,11 +76,18 @@ class I18nTest(unittest.TestCase):
 
     def test_english_numbers_dates_and_plurals(self):
         i18n.set_lang("en")
-        self.assertEqual(("1.2M", "408.6k", "Mon Dec 7"),
+        self.assertEqual(("1.20M", "408.6k", "Mon Dec 7"),
                          (i18n.tokens(1200000), i18n.tokens(408600), i18n.weekday_day(date(2026, 12, 7))))
         self.assertEqual(("1 card", "0 cards"), (i18n.t("n.cards", n=1), i18n.t("n.cards", n=0)))
         with self.assertRaises(KeyError):
             i18n.t("no.such.key")
+
+    def test_token_units(self):
+        for lang in i18n.LANGS:
+            i18n.set_lang(lang)
+            for fmt in (i18n.tokens, i18n.total):
+                self.assertEqual(["999.9k", "1.00M", "2.14M"], [fmt(n) for n in (999900, 1000000, 2140000)])
+            self.assertIn("1,000k = 1M", i18n.t("footer"))
 
     def test_titles_are_cut_by_width(self):
         self.assertEqual("x" * 38, board.cut("x" * 38, 38))

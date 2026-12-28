@@ -160,7 +160,7 @@ def field_id(task, project, ask):
 
 
 def ask_area(task, ask, project, now):
-    """The answer area of a waiting card that has an `ask`: forms, or what was answered."""
+    """The answer area of a waiting card that has an `ask`: read-only options, forms or a receipt."""
     question, who_ = task["ask"], e(task["agent"])
     record = answer_of(ask, task)
     if record:
@@ -180,8 +180,11 @@ def ask_area(task, ask, project, now):
             out += '<p class="ak-x"><b>%s</b>%s<code>%s</code></p>' % (
                 t("ask.lost"), t("ask.lost_how", who=who_), html.escape(t("ask.lost_line", id=task["id"])))
         return '<div class="ak">%s</div>' % out
-    if ask.token is None:   # read from somewhere that cannot post (SPEC 13.1): no form, no token, a word on where to answer
-        return '<div class="ak"><p class="ak-h">%s</p></div>' % t("ask.remote", who=who_)
+    if not askable(ask, task) or ask.token is None:
+        options = "".join("<li>%s</li>" % e(o["label"]) for o in question["options"] or ())
+        where = t("ask.remote", who=who_) if task.get("local") else t("ask.terminal", who=e(who(task)))
+        return '<div class="ak">%s<p class="ak-h">%s</p></div>' % (
+            "<ul>%s</ul>" % options if options else "", where)
     fid = "field:" + field_id(task, project, ask) + ":"
     kept = ask.errors.get((task["agent"], task["id"]), {})
     out = []
@@ -221,11 +224,6 @@ def e(text, width=None):
     """Every string from data goes through here: mask, cut, escape."""
     text = mask(str(text))
     return html.escape(cut(text, width) if width else text)
-
-
-def age(when, now):
-    hours = int((now - when).total_seconds() // 3600)
-    return t("age.days", n=hours // 24) if hours >= 48 else t("age.hours", n=hours)
 
 
 def who(item):
@@ -460,7 +458,7 @@ def queue(project, ask, now, saved):
 
 def duration(task, now):
     if not task["since"]:
-        return t("board.unknown")
+        return '<span aria-hidden="true">—</span><span class="vh">%s</span>' % t("board.unknown")
     minutes = int(now.timestamp() - task["since"]) // 60
     if minutes < 60:
         return t("board.minutes", n=minutes)
@@ -475,18 +473,21 @@ def card(task, spent, urls, link, guard, ask, project, now, opened=False, big=Fa
     area, css, method = "", dict(SECTIONS)[status], ""
     if status == "waiting":
         method = t("talk.reply" if link else "board.terminal")
-    if askable(ask, task):
-        area = ask_area(task, ask, project, now)
+    if status == "waiting" and task.get("ask"):
+        question = task["ask"]
+        method = t("board.choose" if question["options"] else "board.type")
+        if question["kind"]:
+            method += t("sep.dot") + t("board.confirm")
         record = answer_of(ask, task)
+        area = ask_area(task, ask, project, now)
         if record:
             small, css, link = t("ask.done", who=task["agent"]), "ak-d", None
             method = t("ask.lost") if record["untold"] else ""
-        elif ask.token is not None:
+        elif askable(ask, task) and ask.token is not None:
             small, link = "%s%s%s" % (who(task), t("sep.dot"), t("ask.open")), None
-            method = t("board.choose" if task["ask"]["options"] else "board.type")
-            if task["ask"]["kind"]:
-                method += t("sep.dot") + t("board.confirm")
-    rows = [(t("card.title"), e(task["title"]))]
+    title = e(task["title"], None if big else TITLE_WIDTH)
+    full = e(task["title"])
+    rows = [(t("card.title"), full)] if title != full else []
     if task["desc"]:
         rows.append((t("card.desc"), e(task["desc"])))
     rows.append((t("card.id"), e(task["id"] or "—")))
@@ -500,7 +501,7 @@ def card(task, spent, urls, link, guard, ask, project, now, opened=False, big=Fa
     if status == "waiting":
         anchor = ' id="%s"' % html.escape(field_id(task, "" if big else project, ask))
         extra = '<span class="method">%s</span><span class="age">%s</span>' % (method, duration(task, now))
-    title = e(task["title"], None if big else TITLE_WIDTH) + from_chef(task)
+    title += from_chef(task)
     if big:
         title = "<b>%s</b>" % title
     face = '<span>%s%s%s</span>' % (title, "<small>%s</small>" % e(small) if small else "", guard)
@@ -586,16 +587,14 @@ def project_row(p, waiting, count, peak, budget, usage, now, base, urls, reply, 
     stats = "".join('<span class="stat"><span class="vh">%s </span>%s</span>' % (t(key), v)
                     for key, v in zip(HEADS[3:], values))
     link = '<a class="pl" href="%sp/%s">%s · %s</a>' % (base, p.name, e(p.name), t("details")) if base else ""
-    stale = [a for a in p.agents if a.stale]
-    chip = t("stale_chip", age=age(min(a.updated for a in stale), now)) if stale else ""
     return (
         '<details class="row project"%s><summary><b>%s</b>'
         '<span class="volume%s"><span class="vh">%s </span><meter aria-hidden="true" value="%d" max="%d"></meter>'
         '<strong>%d</strong></span><span><span class="vh">%s </span>%s</span>%s</summary>'
-        '<section class="inside" aria-label="%s"><div class="actions">%s%s%s</div>%s'
+        '<section class="inside" aria-label="%s"><div class="actions">%s%s</div>%s'
         '<ul class="ags">%s</ul>%s<details class="tk"><summary>%s</summary>%s</details></section></details>') % (
         " open" if opened or focus else "", e(p.name), " wait" if count else "", t("tile.waiting"), count,
-        peak, count, t("board.longest"), longest, stats, e(p.name), link, talk(reply(p.name), "talk.owner"), chip,
+        peak, count, t("board.longest"), longest, stats, e(p.name), link, talk(reply(p.name), "talk.owner"),
         guard_bar(p.name, budget, usage), "".join(map(agent_item, p.agents)),
         sections(p, waiting, count, usage, urls, reply, ask, now, focus), t("tokens_7d"), token_table(p, usage, TITLE_WIDTH))
 
@@ -631,9 +630,6 @@ POOL_LEVEL = {"ok": "ok", "warn": "warn", "over": "over", "hold": "over", "stop"
 def pool_row(usage):
     """One bar per quota pool in the usage section (design/pool.md). "" when no pool is configured. A pool whose provider's
     usage is not read yet (used is None) is drawn as "not counted": never a bar and never a 0."""
-    def tok(n):  # pools run to millions: two decimals, so "1.25M of ~1.20M" still tells them apart
-        return "%.2fM" % (n / 10 ** 6) if n >= 10 ** 6 else tokens(n)
-
     cells = []
     for p in (usage.pools if usage else ()):
         name = e(p["name"])
@@ -641,23 +637,23 @@ def pool_row(usage):
             cells.append('<div class="pool bud none"><div class="bl"><span><b class="pn">%s</b></span><span class="pu">%s</span></div>'
                          '<p class="pf">%s</p><p class="pf">%s</p></div>' % (
                              name, t("pool.uncounted"), t("pool.uncounted_why", name=name),
-                             t("pool.uncounted_budget", budget=tok(p["budget"]))))
+                             t("pool.uncounted_budget", budget=tokens(p["budget"]))))
             continue
         level = POOL_LEVEL.get(p["level"], "ok")
         percent = round(p["used"] * 100 / p["budget"])
         if p["used"] >= p["budget"]:
-            pace = t("pool.pace_over", avg=tok(p["per_day_avg"]), gap=tok(p["used"] - p["budget"]))
+            pace = t("pool.pace_over", avg=tokens(p["per_day_avg"]), gap=tokens(p["used"] - p["budget"]))
         elif p["projected_end"] is None:
-            pace = t("pool.pace_ok", avg=tok(p["per_day_avg"]))
+            pace = t("pool.pace_ok", avg=tokens(p["per_day_avg"]))
         else:
-            pace = t("pool.pace", avg=tok(p["per_day_avg"]), day=weekday_when(date.fromisoformat(p["projected_end"])))
+            pace = t("pool.pace", avg=tokens(p["per_day_avg"]), day=weekday_when(date.fromisoformat(p["projected_end"])))
         lines = ['<p class="pf">%s <span class="est">%s</span></p>' % (pace, t("pool.est"))]
         if p["by_project"] and p["used"]:
             top = p["by_project"][0]
             lines.append('<p class="pf">%s</p>' % t("pool.top", project=e(top["project"]), share=round(top["used"] * 100 / p["used"])))
         if p["over_committed"]:
-            lines.append('<p class="pc">%s</p>' % t("pool.committed", sum=tok(p["over_committed"]),
-                                                     gap=tok(p["over_committed"] - p["budget"])))
+            lines.append('<p class="pc">%s</p>' % t("pool.committed", sum=tokens(p["over_committed"]),
+                                                     gap=tokens(p["over_committed"] - p["budget"])))
         win = p.get("window")
         if win:
             if win["start"] is None:
@@ -667,17 +663,17 @@ def pool_row(usage):
                 reset = end.strftime("%H:%M") if end.date() == datetime.now().astimezone().date() else "%s %s" % (weekday_when(end.date()), end.strftime("%H:%M"))
                 if win["limit"]:
                     wp = round(win["used"] * 100 / win["limit"])
-                    figs = "%s · <b>%d%%</b>" % (t("pool.win_figures", used=tok(win["used"]), limit=tok(win["limit"])), wp)
+                    figs = "%s · <b>%d%%</b>" % (t("pool.win_figures", used=tokens(win["used"]), limit=tokens(win["limit"])), wp)
                     bar = '<span class="bt bw" role="img" aria-label="%s"><meter aria-hidden="true" max="100" value="%.1f"></meter></span>' % (
                         t("pool.win_aria", name=name, p=wp), min(wp, 100))
                 else:
-                    figs, bar = t("pool.win_used", used=tok(win["used"])), ""
+                    figs, bar = t("pool.win_used", used=tokens(win["used"])), ""
                 lines.append('<p class="pf pw"><b>%s</b> %s · %s</p>%s' % (t("pool.win"), figs, t("pool.win_reset", time=reset), bar))
             lines.append('<p class="pf pn2">%s</p>' % t("pool.win_note"))
         cells.append(
             '<div class="pool bud %s"><div class="bl"><span><b class="pn">%s</b>%s <b>%d%%</b></span><span>%s</span></div>'
             '<span class="bt" role="img" aria-label="%s"><meter aria-hidden="true" max="100" value="%.1f"></meter></span>%s</div>' % (
-                level, name, t("pool." + level), percent, t("pool.figures", used=tok(p["used"]), budget=tok(p["budget"])),
+                level, name, t("pool." + level), percent, t("pool.figures", used=tokens(p["used"]), budget=tokens(p["budget"])),
                 t("pool.aria", name=name, p=percent), min(percent, 100), "".join(lines)))
     if not cells:
         return ""
@@ -777,6 +773,9 @@ def render_board(data, budgets, usage: Optional[Usage] = None, base=None, urls=n
         '<span>%s</span>' % t(key) for key in HEADS)
     body = "".join(project_row(p, waiting, count, peak, budgets.get(p.name), usage, now, base, urls, reply, ask,
                                p.name == opened) for p, waiting, count in rows)
+    if any(count for _, _, count in rows) and not any(
+            task["since"] for _, waiting, _ in rows for task in waiting):
+        body += '<p class="age-note">%s</p>' % t("board.age_note")
     if over is not None:
         weekly += '<p>%s <b>%d</b></p>' % (t("tile.over"), over)
     else:

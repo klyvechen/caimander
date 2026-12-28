@@ -6,6 +6,7 @@ from .files import read_regular, write_atomic
 from .spec import ask_hash
 
 PATH = "~/.cache/caimander/waiting.json"
+RETENTION = 7 * 86400
 LIMIT = 2 * 1024 * 1024
 
 
@@ -15,27 +16,46 @@ def key(machine, agent, task):
     return "/".join((machine, agent, task["id"], ask_hash(question)))
 
 
-def read():
+def _entries():
     try:
         raw = read_regular(os.path.expanduser(PATH), LIMIT)
-        if len(raw) <= LIMIT:
-            saved = json.loads(raw)
-            if isinstance(saved, dict):
-                return {k: v for k, v in saved.items() if type(v) in (int, float) and 0 < v < 10**11}
+        saved = json.loads(raw) if len(raw) <= LIMIT else None
     except (OSError, ValueError, RecursionError):
-        pass
-    return {}
+        return {}
+    entries = {}
+    if isinstance(saved, dict):
+        for k, value in saved.items():
+            # Old files only recorded first sight. Start their grace period on migration.
+            if type(value) in (int, float) and 0 < value < 10**11:
+                entries[k] = {"first": value, "last": None}
+            elif isinstance(value, dict):
+                first, last = value.get("first"), value.get("last")
+                if all(type(n) in (int, float) for n in (first, last)) and 0 < first <= last < 10**11:
+                    entries[k] = {"first": first, "last": last}
+    return entries
+
+
+def read():
+    return {k: entry["first"] for k, entry in _entries().items()}
 
 
 def observe(data):
-    old = read()
+    old = _entries()
     now = data.at.timestamp()
-    current = {}
-    for a in data.agents:
+    # A state-only agent from herdr has no status file to confirm a departure.
+    valid = [a for a in data.agents if a.project and not a.error]
+    seen = {(a.machine, a.agent) for a in valid}
+    recent = {}
+    for k, entry in old.items():
+        last = entry["last"] or now
+        if now - last < RETENTION:
+            recent[k] = {"first": min(entry["first"], now), "last": min(last, now)}
+    current = {k: entry for k, entry in recent.items() if tuple(k.split("/", 2)[:2]) not in seen}
+    for a in valid:
         for task in a.tasks:
             if task["status"] == "waiting" and task["id"]:
                 k = key(a.machine, a.agent, task)
-                current[k] = min(old.get(k, now), now)
+                current[k] = {"first": recent[k]["first"] if k in recent else now, "last": now}
     if current == old:
         return
     try:
