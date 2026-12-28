@@ -115,8 +115,12 @@ def check_locally(repo, info, main):
     def git(*args):
         return subprocess.run(["git", "-C", repo, *args], capture_output=True, check=True, timeout=60).stdout.decode("utf-8", "replace")
 
-    # git's own tree difference since the branch left main: exactly one file, added, a plain file
-    raw = git("diff", "--raw", "--no-renames", "--abbrev=40", "-z", "%s...%s" % (main, head)).split("\0")
+    # what merging it would change on the current main (pr.merged_tree): exactly one file, added, a plain file
+    try:
+        merged = pr.merged_tree(main, head, lambda args, **kw: subprocess.run(["git", "-C", repo, *args[1:]], timeout=60, **kw))
+    except pr.Unmergeable:
+        return None, "it does not merge cleanly from one common starting point: a rebase is needed"
+    raw = git("diff", "--raw", "--no-renames", "--abbrev=40", "-z", main, merged).split("\0")
     if len(raw) != 3 or raw[2]:
         return None, "not exactly one changed file: a maintainer's decision"
     fields, path = raw[0].split(), raw[1]
@@ -260,6 +264,9 @@ def approve_ci(gh, number, local):
     def no(why):
         print("#%d: CI NOT approved: %s" % (number, why))
 
+    setting = approvals_needed(gh)
+    if setting:
+        return no("the setting for outside pull requests is %s, not all_external_contributors" % setting)
     try:
         info = gh.get("repos/%s/pulls/%d" % (REPO, number))
         if info["state"] != "open" or info["base"]["ref"] != "main" or not pr.SHA.fullmatch(info["head"]["sha"]):
@@ -281,6 +288,27 @@ def approve_ci(gh, number, local):
     return run["id"]
 
 
+def approvals_needed(gh):
+    """None when CI of every outside pull request waits for a click, else what the setting says."""
+    try:
+        policy = gh.get("repos/%s/actions/permissions/fork-pr-contributor-approval" % REPO)["approval_policy"]
+    except (ApiError, KeyError, TypeError):
+        policy = "unknown"
+    return None if policy == "all_external_contributors" else clean(policy)
+
+
+def merged_as_expected(gh, number, wid):
+    """After a merge: the new commit has one parent and differs from it by that one added file. Cannot tell: False."""
+    try:
+        sha = gh.get("repos/%s/pulls/%d" % (REPO, number))["merge_commit_sha"]
+        commit = gh.get("repos/%s/commits/%s" % (REPO, sha))
+        files = commit["files"]
+        return (len(commit["parents"]) == 1 and len(files) == 1 and files[0]["status"] == "added"
+                and files[0]["filename"] == "workflows/%s/workflow.json" % wid)
+    except (ApiError, KeyError, TypeError, IndexError):
+        return False
+
+
 def label(gh, number, listable):
     """The website's list shows exactly the submissions whose current commit passed the checks."""
     have = any(entry["name"] == schema.SUBMISSION_LABEL for entry in gh.get("repos/%s/issues/%d/labels" % (REPO, number)))
@@ -291,19 +319,17 @@ def label(gh, number, listable):
 
 def merged_today(gh, now):
     since = (now - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return any(c["commit"]["message"].startswith("[vote-merge]")
+    return any(c["commit"]["message"].startswith("[vote-merge] add workflow ")
                for c in every(gh, "repos/%s/commits?sha=main&since=%s" % (REPO, since)))
 
 
 def run(gh, record, now, local, merge=False, mark=False, agent="caimander-pm", pause=PAUSE, current=lambda main: True):
     """Returns the number of the merged pull request, or None. `current(main)`: this checkout is that commit, unchanged."""
-    try:
-        policy = gh.get("repos/%s/actions/permissions/fork-pr-contributor-approval" % REPO)["approval_policy"]
-    except (ApiError, KeyError, TypeError):
-        policy = "unknown"
-    if policy != "all_external_contributors":
-        print("WARNING: CI of outside pull requests does not always wait for approval (setting: %s); see "
-              "github-settings.zh-TW.md step 6 before taking submissions" % clean(policy))
+    setting = approvals_needed(gh)
+    if setting:
+        print("CI of outside pull requests does not always wait for approval (setting: %s): no label is set and nothing is "
+              "merged; see github-settings.zh-TW.md step 6" % setting)
+        merge = mark = False
     numbers = sorted(p["number"] for p in every(gh, "repos/%s/pulls?state=open" % REPO))
     ready = []
     for number in numbers:
@@ -334,6 +360,12 @@ def run(gh, record, now, local, merge=False, mark=False, agent="caimander-pm", p
         return None
     wid = again["wid"]
     gh.merge(number, sha, "[vote-merge] add workflow %s (#%d)" % (wid, number), "Agent: %s\n" % agent)
+    if not merged_as_expected(gh, number, wid):
+        os.makedirs(os.path.dirname(os.path.expanduser(pause)), mode=0o700, exist_ok=True)
+        with open(os.path.expanduser(pause), "a", encoding="utf-8") as f:
+            f.write("#%d: the merge was not the one added file, or that could not be checked\n" % number)
+        print("STOP: #%d was merged, but main does not differ from before by exactly workflows/%s/workflow.json, or that could "
+              "not be checked. Merging is paused (%s). TELL THE OWNER AND THE CEO. Nothing was reverted: look first." % (number, wid, pause))
     print("merged #%d at %s (workflows/%s). TELL THE OWNER: the pull request, the id, and that taking it down is a revert of "
           "that commit and a site release (docs/runbook/vote-review.md). It is not on the website until that release." % (number, sha, wid))
     return number

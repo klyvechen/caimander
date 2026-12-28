@@ -46,6 +46,7 @@ class Fake:
         self.born, self.rights, self.commits, self.labels = {}, {}, [], []
         self.merged, self.broken, self.approved = [], None, []
         self.policy = "all_external_contributors"
+        self.landed = {"parents": [{"sha": MAIN}], "files": [{"status": "added", "filename": "workflows/demo-team/workflow.json"}]}
 
     def get(self, path):
         if self.broken and self.broken in path:
@@ -60,7 +61,9 @@ class Fake:
         if "/pulls?state=open" in path:
             return part([{"number": 7}])
         if path.endswith("/pulls/7"):
-            return copy.deepcopy(self.info)
+            return dict(copy.deepcopy(self.info), merge_commit_sha=OTHER)
+        if path.endswith("/commits/" + OTHER):
+            return copy.deepcopy(self.landed)
         if path.endswith("/git/ref/heads/main"):
             return {"object": {"sha": MAIN}}
         if "/workflows/hub.yml/runs?" in path:
@@ -206,10 +209,25 @@ class Votes(unittest.TestCase):
         self.assertIsNone(self.approve())                              # the run is of the old content
         self.assertEqual([], self.gh.approved)
 
-    def test_a_weak_approval_setting_is_said(self):
+    def test_a_weak_approval_setting_stops_everything(self):
         self.gh.policy = "first_time_contributors"
-        self.merge()
-        self.assertIn("WARNING", self.out)
+        self.refused("nothing is merged")
+        self.assertEqual([], self.gh.labels)
+        self.gh.runs = [run(conclusion="action_required")]
+        self.assertIsNone(self.approve())
+        self.assertEqual([], self.gh.approved)
+
+    def test_a_merge_that_is_not_the_one_file_pauses_merging(self):
+        self.assertEqual(7, self.merge(), self.out)
+        self.assertFalse(os.path.exists(self.pause))
+        for spoil in (dict(files=self.gh.landed["files"] + [{"status": "removed", "filename": "SPEC.md"}]),
+                      dict(parents=[1, 2]), dict(files=None)):
+            self.gh = Fake()
+            self.gh.landed.update(spoil)
+            self.assertEqual(7, self.merge())
+            self.assertIn("TELL THE OWNER AND THE CEO", self.out)
+            self.assertTrue(os.path.exists(self.pause))
+            os.remove(self.pause)
 
     def test_the_review_is_of_this_commit_and_the_last_word_counts(self):
         self.review("no")
@@ -286,9 +304,9 @@ class Local(unittest.TestCase):
             f.write(text)
 
     @classmethod
-    def commit(cls):
+    def commit(cls, message="x"):
         cls.git("add", "-A")
-        cls.git("commit", "-q", "--allow-empty", "-m", "x")
+        cls.git("commit", "-q", "--allow-empty", "-m", message)
         return cls.git("rev-parse", "HEAD")
 
     def judge(self, files, body="- [x] I agree to license it under CC BY 4.0", links=(), author="demo-author"):
@@ -333,6 +351,14 @@ class Local(unittest.TestCase):
         head = add(main, "workflows/demo-team/workflow.json", self.workflow())
         info = {"number": 7, "head": {"sha": head}, "body": "", "user": {"login": "demo-author", "id": 1, "type": "User"}}
         self.assertIn("exists already", vote_merge.check_locally(self.repo, info, main)[1])
+
+    def test_two_merge_bases_are_refused(self):
+        from tests.test_hub_pr import two_starting_points
+        self.git("checkout", "-q", "-f", "--detach", self.main)
+        main, attack = two_starting_points(self.git, self.write, self.commit)
+        info = {"number": 7, "head": {"sha": attack}, "body": "- [x] CC BY 4.0", "user": {"login": "some-person", "id": 1, "type": "User"}}
+        wid, why = vote_merge.check_locally(self.repo, info, main)
+        self.assertEqual((None, True), (wid, "common starting point" in why))
 
     def test_something_hidden_in_an_earlier_commit_is_not_in_the_difference(self):
         self.git("checkout", "-q", "-B", "side", self.main)

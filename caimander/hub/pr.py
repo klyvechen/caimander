@@ -15,10 +15,32 @@ APP_FILE = os.path.join("hub", "app.json")   # {"bot_user_id": null}: only the o
 HASH_LINE = re.compile(r"(?im)^content-sha256:[ \t]*([0-9a-f]{64})[ \t]*\r?$")
 
 
+class Unmergeable(ValueError):
+    """What the merge would change cannot be told for sure."""
+
+
+def merged_tree(base, head, run=subprocess.run):
+    """The tree that merging head into base gives. Unmergeable unless there is exactly one common starting point and git (2.38
+    or newer) merges cleanly: with two starting points a difference "since the branch left" can show one added file while the
+    merge deletes or takes back content of base. Never falls back to that difference. A commit that is not there raises
+    CalledProcessError."""
+    points = run(["git", "merge-base", "--all", base, head], capture_output=True, check=True).stdout.split()
+    if len(points) != 1:
+        raise Unmergeable("merge bases")
+    try:
+        out = run(["git", "merge-tree", "--write-tree", base, head], capture_output=True, check=True).stdout
+    except subprocess.CalledProcessError:                  # a conflict, or a git without --write-tree
+        raise Unmergeable("merge")
+    tree_id = out.decode("ascii", "replace").split("\n", 1)[0].strip()
+    if not SHA.fullmatch(tree_id):
+        raise Unmergeable("merge")
+    return tree_id
+
+
 def changed(base, head, run=subprocess.run):
-    """[(status, path)] of the files the head changed since it left the base (three dots: what main did meanwhile is not the
-    pull request's doing); names only, no content is read."""
-    out = run(["git", "diff", "--name-status", "--no-renames", "-z", base + "..." + head], capture_output=True, check=True).stdout
+    """[(status, path)] of what merging head into base would change there; names only, no content is read."""
+    out = run(["git", "diff", "--name-status", "--no-renames", "-z", base, merged_tree(base, head, run)], capture_output=True,
+              check=True).stdout
     parts = out.decode("utf-8", "replace").split("\0")
     return [(parts[i], parts[i + 1]) for i in range(0, len(parts) - 1, 2)]
 
@@ -169,6 +191,8 @@ def run_from_env(env=None, run=subprocess.run, app_file=APP_FILE):
         app = bot_user_id(app_file)
     except ValueError:
         return [], "hub.pr_app_file"
+    if author.lower() == owner.lower():                       # not judged, so nothing of it needs to be worked out
+        return [], None
     try:
         files = changed(base, head, run)
         sender = env.get("PR_AUTHOR_ID", "")
@@ -176,5 +200,7 @@ def run_from_env(env=None, run=subprocess.run, app_file=APP_FILE):
         if app is not None and env.get("PR_AUTHOR_TYPE") == "Bot" and re.fullmatch(r"[0-9]{1,15}", sender) and int(sender) == app:
             return app_problems(files, head, env.get("PR_BODY", ""), run=run), None
         return problems(files, author, owner, head, lambda h, p: show(h, p, run)), None
+    except Unmergeable:
+        return [("(pull request)", "hub.pr_merge")], None
     except (OSError, subprocess.CalledProcessError):
         return [], "hub.pr_env"

@@ -51,7 +51,55 @@ class GitCase(unittest.TestCase):
         return pr.run_from_env(env)
 
 
+def two_starting_points(git, write, commit):
+    """main has two merge bases with the returned commit, whose three-dot difference is only the new workflow file while merging
+    it takes a file away from main. Returns (main, attack)."""
+    start = git("rev-parse", "HEAD")
+    write("kept-a", "a")
+    first = commit("a")
+    git("checkout", "-q", "--detach", start)
+    write("kept-b", "b")
+    second = commit("b")
+    git("checkout", "-q", "--detach", first)
+    git("merge", "-q", "--no-ff", "-m", "main", second)
+    main = git("rev-parse", "HEAD")
+    git("checkout", "-q", "--detach", first)
+    write("workflows/demo-team/workflow.json", json.dumps({"author": "some-person"}))
+    git("add", "-A")
+    attack = git("commit-tree", git("write-tree"), "-p", first, "-p", second, "-m", "attack")
+    git("checkout", "-q", "-f", main)
+    return main, attack
+
+
 class PrTest(GitCase):
+    def test_two_merge_bases_can_not_hide_what_the_merge_takes_away(self):
+        main, attack = two_starting_points(self.git, self.write, self.commit)
+        self.assertEqual("workflows/demo-team/workflow.json", self.git("diff", "--name-only", main + "..." + attack))   # the trick
+        would = self.git("merge-tree", "--write-tree", main, attack).split()[0]
+        self.assertIn("D\tkept-b", self.git("diff", "--name-status", main, would))
+        env = {"PR_BASE": main, "PR_HEAD": attack, "PR_AUTHOR": "some-person", "PR_OWNER": "the-owner"}
+        self.assertEqual(([("(pull request)", "hub.pr_merge")], None), pr.run_from_env(env))
+
+    def test_a_branch_behind_main_passes_and_a_conflict_or_an_old_git_does_not(self):
+        self.flow("one", "some-person")
+        head = self.commit("add")
+        self.git("checkout", "-q", "--detach", self.base)
+        self.write("README.md", "main moved")
+        main = self.commit("main")
+        env = {"PR_BASE": main, "PR_HEAD": head, "PR_AUTHOR": "some-person", "PR_OWNER": "the-owner"}
+        self.assertEqual(([], None), pr.run_from_env(env))
+
+        def old_git(args, **kw):
+            if "merge-tree" in args:
+                raise subprocess.CalledProcessError(129, args)
+            return subprocess.run(args, **kw)
+
+        self.assertEqual(([("(pull request)", "hub.pr_merge")], None), pr.run_from_env(env, run=old_git))
+        self.git("checkout", "-q", "--detach", main)
+        self.write("workflows/one/workflow.json", "something else")
+        env["PR_BASE"] = self.commit("same place")
+        self.assertEqual(([("(pull request)", "hub.pr_merge")], None), pr.run_from_env(env))
+
     def test_a_contribution_that_changes_only_its_own_file_by_its_author_passes(self):
         self.flow("one", "Some-Person")
         self.commit("add")
