@@ -5,7 +5,8 @@
     python3 scripts/vote_merge.py --label                    also puts the label the website links to on the checked submissions
     python3 scripts/vote_merge.py --merge                    labels, then merges at most ONE that meets every rule (one a day)
     python3 scripts/vote_merge.py approve-ci <pr>            approves a fork's waiting CI run, if it only adds one workflow (by the PM)
-    python3 scripts/vote_merge.py review <pr> <sha> ok|no    records the safety review of exactly that commit (by the PM)
+    python3 scripts/vote_merge.py review <pr> <sha> ok|no [sha256 of the file]
+                                                             records the safety review of exactly that commit (by the PM)
 
 Run from a clean checkout of the current main, with `gh` signed in as an account with write access. Everything that comes from a
 pull request is data: nothing of it is run, and whatever cannot be read for sure counts as "not met". `--merge` does nothing
@@ -14,6 +15,7 @@ program of this user could write it, so "only the PM records reviews" is an agre
 approval are only listed by the daily run; `approve-ci` approves one, never the daily run."""
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -33,6 +35,7 @@ WORKFLOW = "hub.yml"                      # the automatic check (.github/workflo
 LICENSED = re.compile(r"(?m)^[ \t]*[-*] \[[xX]\] .*CC BY 4\.0")   # the box of the pull-request template, ticked
 PAUSE = "~/.config/caimander/vote-merge.pause"
 RESETS = ("head_ref_force_pushed", "base_ref_changed", "reopened", "ready_for_review")
+STALES = ("head_ref_force_pushed", "reopened")   # a run from before one of these is not a run of what is offered now
 REVIEWS = "~/.config/caimander/vote-reviews.json"
 PAGES = 30                                # of 100 each; more is refused, not cut
 
@@ -140,9 +143,13 @@ def check_locally(repo, info, main):
             if subprocess.run([sys.executable, "-m", "caimander", "hub", *command], cwd=repo, env=env, capture_output=True,
                               timeout=300).returncode != 0:
                 return wid, "`caimander hub %s` of main refuses it" % command[0]
-    if not LICENSED.search(info.get("body") or ""):
+    if not LICENSED.search(re.sub(r"(?s)<!--.*?(-->|$)", "", info.get("body") or "")):   # a box inside a comment is not shown
         return wid, "the license box of the pull request is not ticked"
     return wid, None
+
+
+def timeline(gh, number):
+    return every(gh, "repos/%s/issues/%d/timeline" % (REPO, number))
 
 
 def checked(gh, info):
@@ -153,6 +160,8 @@ def checked(gh, info):
     runs = [r for r in every(gh, path, "workflow_runs")
             if r["path"] == ".github/workflows/" + WORKFLOW and r["event"] == "pull_request" and r["head_sha"] == head["sha"]
             and r["head_branch"] == head["ref"] and (r.get("head_repository") or {}).get("full_name") == head["repo"]["full_name"]]
+    floor = max([when(info["created_at"])] + [when(e["created_at"]) for e in timeline(gh, info["number"]) if e.get("event") in STALES])
+    runs = [r for r in runs if when(r["created_at"]) >= floor]
     if not runs:
         return None, False
     run = max(runs, key=lambda r: (when(r["created_at"]), r["id"]))
@@ -165,7 +174,7 @@ def public_since(gh, info, run):
     """The latest of: that run, the opening, a reopening, the end of a draft, another base, a forced push. All are GitHub's
     times: a commit's own dates are the author's to choose."""
     since = max(when(run["created_at"]), when(info["created_at"]))
-    for event in every(gh, "repos/%s/issues/%d/timeline" % (REPO, info["number"])):
+    for event in timeline(gh, info["number"]):
         if event.get("event") in RESETS:
             since = max(since, when(event["created_at"]))
     return since
@@ -211,6 +220,27 @@ def reviewed(path, number, sha):
     except (OSError, ValueError, KeyError, TypeError):
         return False
     return verdict == "ok"
+
+
+def record_review(gh, record, number, sha, verdict, digest, local, read, now):
+    """Writes the reviewer's answer. An ok needs: the pull request's head is still that commit, and the sha256 the reviewer
+    gives is that of the file in it. A no is always taken. `read(sha, path)`: the file's bytes."""
+    if not pr.SHA.fullmatch(sha):
+        raise SystemExit("give the full 40-character commit SHA")
+    if verdict == "ok":
+        info = gh.get("repos/%s/pulls/%d" % (REPO, number))
+        if info["head"]["sha"] != sha:
+            raise SystemExit("the pull request's head is now %s: nothing was recorded" % clean(info["head"]["sha"]))
+        gh.fetch(number)
+        wid, why = local(info, gh.get("repos/%s/git/ref/heads/main" % REPO)["object"]["sha"])
+        if not wid:
+            raise SystemExit("%s: nothing was recorded" % why)
+        if not digest or hashlib.sha256(read(sha, "workflows/%s/workflow.json" % wid)).hexdigest() != digest.lower():
+            raise SystemExit("the sha256 is not that of the file in this commit: nothing was recorded")
+    os.makedirs(os.path.dirname(record), mode=0o700, exist_ok=True)
+    with open(record, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"pr": number, "sha": sha, "verdict": verdict, "sha256": digest,
+                            "at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}) + "\n")
 
 
 def judge(gh, number, record, now, local):
@@ -297,16 +327,37 @@ def approvals_needed(gh):
     return None if policy == "all_external_contributors" else clean(policy)
 
 
+def still_open(gh, number, sha):
+    """The last question before the merge: GitHub binds the merge to the head, not to the base."""
+    info = gh.get("repos/%s/pulls/%d" % (REPO, number))
+    return (info["state"] == "open" and info["draft"] is False and info["base"]["ref"] == "main"
+            and info["base"]["repo"]["full_name"] == REPO and info["head"]["sha"] == sha)
+
+
 def merged_as_expected(gh, number, wid):
-    """After a merge: the new commit has one parent and differs from it by that one added file. Cannot tell: False."""
+    """After a merge: the pull request is merged into main, its merge commit is main's new tip, has one parent and differs from
+    it by that one added file. Cannot tell: False. The message and the author's address are printed to be looked at."""
     try:
-        sha = gh.get("repos/%s/pulls/%d" % (REPO, number))["merge_commit_sha"]
+        info = gh.get("repos/%s/pulls/%d" % (REPO, number))
+        sha = info["merge_commit_sha"]
+        if info["merged"] is not True or info["base"]["ref"] != "main" or gh.get("repos/%s/git/ref/heads/main" % REPO)["object"]["sha"] != sha:
+            return False
         commit = gh.get("repos/%s/commits/%s" % (REPO, sha))
         files = commit["files"]
-        return (len(commit["parents"]) == 1 and len(files) == 1 and files[0]["status"] == "added"
+        good = (len(commit["parents"]) == 1 and len(files) == 1 and files[0]["status"] == "added"
                 and files[0]["filename"] == "workflows/%s/workflow.json" % wid)
     except (ApiError, KeyError, TypeError, IndexError):
         return False
+    try:                                                                  # to be read by a person; nothing is done about it
+        message, email = str(commit["commit"]["message"]), str(commit["commit"]["author"]["email"])
+        print("commit %s\n  message: %s\n  author address: %s" % (clean(sha), clean(message, 300), clean(email)))
+        if message.split("\n")[0] != "[vote-merge] add workflow %s (#%d)" % (wid, number):
+            print("  NOTE: the message is not the one the script wrote")
+        if not email.endswith("@users.noreply.github.com"):
+            print("  NOTE: the author address is not a GitHub noreply address")
+    except (KeyError, TypeError):
+        print("  NOTE: the message and the author address cannot be read")
+    return good
 
 
 def label(gh, number, listable):
@@ -359,6 +410,9 @@ def run(gh, record, now, local, merge=False, mark=False, agent="caimander-pm", p
         print("#%d changed while this ran: nothing was merged" % number)
         return None
     wid = again["wid"]
+    if not still_open(gh, number, sha):
+        print("#%d changed while this ran: nothing was merged" % number)
+        return None
     gh.merge(number, sha, "[vote-merge] add workflow %s (#%d)" % (wid, number), "Agent: %s\n" % agent)
     if not merged_as_expected(gh, number, wid):
         os.makedirs(os.path.dirname(os.path.expanduser(pause)), mode=0o700, exist_ok=True)
@@ -388,16 +442,20 @@ def main(argv):
     keeping.add_argument("pr", type=int)
     keeping.add_argument("sha")
     keeping.add_argument("verdict", choices=("ok", "no"))
+    keeping.add_argument("sha256", nargs="?")
     args = parser.parse_args(argv)
     record = os.path.expanduser(os.environ.get("CAIMANDER_VOTE_REVIEWS", REVIEWS))
     now = datetime.datetime.now(datetime.timezone.utc)
     if args.command == "review":
-        if not pr.SHA.fullmatch(args.sha):
-            raise SystemExit("give the full 40-character commit SHA")
-        os.makedirs(os.path.dirname(record), mode=0o700, exist_ok=True)
-        with open(record, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"pr": args.pr, "sha": args.sha, "verdict": args.verdict,
-                                "at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}) + "\n")
+        def read(sha, path):
+            return subprocess.run(["git", "-C", ROOT, "cat-file", "blob", "%s:%s" % (sha, path)], capture_output=True, check=True).stdout
+
+        try:
+            record_review(Gh(), record, args.pr, args.sha, args.verdict, args.sha256,
+                          lambda info, main: check_locally(ROOT, info, main), read, now)
+        except (ApiError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            print("nothing was recorded: %s" % clean(error), file=sys.stderr)
+            return 1
         return 0
     if args.command == "approve-ci":
         return 0 if approve_ci(Gh(), args.pr, lambda info, main: check_locally(ROOT, info, main)) else 1

@@ -25,7 +25,7 @@ All of these, for the pull request's current commit:
 2. Not counted: the author, bots, every account that can write to the repository (the maintainer's `klyvechen`, which the project's agents use too), accounts less than **30 days** old. One vote each.
 3. A change of the content starts the votes and the 7 days again (also reopening it, leaving draft, or changing its base): **whoever had voted removes the 👍 and presses it again**. A draft is not public yet.
 4. The automatic check passed on this commit, and passes again with `main`'s code right before the merge. The license box is ticked.
-5. A safety review of this commit says OK. **It is done by an AI model that the maintainer starts, and no person may have read the text.** With any doubt the workflow is not merged and the owner decides.
+5. A safety review of this commit says OK. **It is done by an AI model that the maintainer starts, and possibly no person has read the text.** With any doubt the workflow is not merged and the owner decides.
 6. It only adds `workflows/<id>/workflow.json`, one file, with an id that is new. Anything else goes to a maintainer.
 
 At most one a day is merged, as one squashed commit; merging is not yet on the website. A maintainer may refuse or remove a workflow at any time. **Meeting the rules does not make a workflow safe or up to date.** **We may change these criteria at any time.** What the website says at the moment applies, also to submissions already being voted on. (For maintainers: `python3 scripts/vote_merge.py`; SPEC 15.9.)

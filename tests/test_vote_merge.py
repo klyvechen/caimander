@@ -3,6 +3,7 @@ CONTRIBUTING and SPEC state."""
 import contextlib
 import copy
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -46,7 +47,10 @@ class Fake:
         self.born, self.rights, self.commits, self.labels = {}, {}, [], []
         self.merged, self.broken, self.approved = [], None, []
         self.policy = "all_external_contributors"
-        self.landed = {"parents": [{"sha": MAIN}], "files": [{"status": "added", "filename": "workflows/demo-team/workflow.json"}]}
+        self.landed = {"parents": [{"sha": MAIN}], "files": [{"status": "added", "filename": "workflows/demo-team/workflow.json"}],
+                       "commit": {"message": "[vote-merge] add workflow demo-team (#7)\n\nAgent: x",
+                                  "author": {"email": "demo1@users.noreply.github.com"}}}
+        self.reads, self.on_read = 0, {}
 
     def get(self, path):
         if self.broken and self.broken in path:
@@ -61,11 +65,13 @@ class Fake:
         if "/pulls?state=open" in path:
             return part([{"number": 7}])
         if path.endswith("/pulls/7"):
-            return dict(copy.deepcopy(self.info), merge_commit_sha=OTHER)
+            self.reads += 1
+            self.on_read.get(self.reads, lambda: None)()
+            return dict(copy.deepcopy(self.info), merge_commit_sha=OTHER, merged=bool(self.merged))
         if path.endswith("/commits/" + OTHER):
             return copy.deepcopy(self.landed)
         if path.endswith("/git/ref/heads/main"):
-            return {"object": {"sha": MAIN}}
+            return {"object": {"sha": OTHER if self.merged else MAIN}}
         if "/workflows/hub.yml/runs?" in path:
             return {"workflow_runs": part(self.runs)}
         if "/jobs?" in path:
@@ -157,11 +163,13 @@ class Votes(unittest.TestCase):
 
     def test_what_starts_the_seven_days_again(self):
         for name, spoil in (("changed content", lambda: self.gh.runs.append(run(day=19))),
-                            ("back to an old commit (A, B, A)", lambda: self.gh.events.append({"event": "head_ref_force_pushed", "created_at": at(19)})),
-                            ("closed and opened again", lambda: self.gh.events.append({"event": "reopened", "created_at": at(19)})),
+                            ("back to an old commit (A, B, A)", lambda: (self.gh.events.append({"event": "head_ref_force_pushed", "created_at": at(19)}),
+                                                                         self.gh.runs.append(run(day=19)))),
+                            ("closed and opened again", lambda: (self.gh.events.append({"event": "reopened", "created_at": at(19)}),
+                                                                 self.gh.runs.append(run(day=19)))),
                             ("was a draft", lambda: self.gh.events.append({"event": "ready_for_review", "created_at": at(19)})),
                             ("another base", lambda: self.gh.events.append({"event": "base_ref_changed", "created_at": at(19)})),
-                            ("opened late", lambda: self.gh.info.__setitem__("created_at", at(19)))):
+                            ("opened late", lambda: (self.gh.info.__setitem__("created_at", at(19)), self.gh.runs.append(run(day=19))))):
             with self.subTest(name):
                 self.gh = Fake()
                 spoil()
@@ -179,6 +187,32 @@ class Votes(unittest.TestCase):
                 spoil()
                 self.refused("has not passed")
                 self.assertEqual([], self.gh.labels)
+
+    def test_a_run_from_before_a_forced_push_or_a_reopening_is_not_reused(self):
+        for event in ("head_ref_force_pushed", "reopened"):     # B ran, back to A, B again with no new run
+            self.gh = Fake()
+            self.gh.events = [{"event": event, "created_at": at(3)}]
+            self.refused("has not passed")
+
+    def test_the_base_changed_after_the_second_reading(self):
+        self.gh.on_read = {3: lambda: self.gh.info["base"].__setitem__("ref", "other")}
+        self.refused("changed while this ran")
+
+    def test_the_review_is_recorded_only_for_the_head_and_the_file_it_was_of(self):
+        os.remove(self.record)
+        digest = hashlib.sha256(b"file").hexdigest()
+
+        def keep(verdict, sha, given, local=lambda i, m: ("demo-team", None)):
+            vote_merge.record_review(self.gh, self.record, 7, sha, verdict, given, local, lambda s, p: b"file", NOW)
+
+        for sha, given, local in ((OTHER, digest, None), (SHA, "0" * 64, None), (SHA, None, None), (SHA, digest, lambda i, m: (None, "two files"))):
+            with self.assertRaises(SystemExit):
+                keep("ok", sha, given, *([local] if local else []))
+        self.assertFalse(os.path.exists(self.record))
+        keep("ok", SHA, digest)
+        self.assertTrue(vote_merge.reviewed(self.record, 7, SHA))
+        keep("no", SHA, None)
+        self.assertFalse(vote_merge.reviewed(self.record, 7, SHA))
 
     def test_a_fork_run_that_waits_is_listed_not_approved(self):
         self.gh.runs = [run(status="completed", conclusion="action_required")]
@@ -220,10 +254,19 @@ class Votes(unittest.TestCase):
     def test_a_merge_that_is_not_the_one_file_pauses_merging(self):
         self.assertEqual(7, self.merge(), self.out)
         self.assertFalse(os.path.exists(self.pause))
+        self.assertNotIn("NOTE", self.out)
+        self.gh = Fake()
+        self.gh.landed["commit"] = {"message": "something else", "author": {"email": "demo@example.com"}}
+        self.assertEqual(7, self.merge())
+        self.assertEqual(2, self.out.count("NOTE"))
+        self.assertFalse(os.path.exists(self.pause))                  # reported only
         for spoil in (dict(files=self.gh.landed["files"] + [{"status": "removed", "filename": "SPEC.md"}]),
-                      dict(parents=[1, 2]), dict(files=None)):
+                      dict(parents=[1, 2]), dict(files=None), None):
             self.gh = Fake()
-            self.gh.landed.update(spoil)
+            if spoil is None:                                  # main's tip is not the merge commit
+                self.gh.on_read = {4: lambda: self.gh.merged.clear()}
+            else:
+                self.gh.landed.update(spoil)
             self.assertEqual(7, self.merge())
             self.assertIn("TELL THE OWNER AND THE CEO", self.out)
             self.assertTrue(os.path.exists(self.pause))
@@ -335,7 +378,8 @@ class Local(unittest.TestCase):
                 ("capitals", "maintainer", dict(files={"workflows/Demo-Team/workflow.json": good})),
                 ("another's name", "pr-check", dict(files={path: good}, author="demo-op")),
                 ("a bad file", "check", dict(files={path: "{}"})),
-                ("no license box", "license box", dict(files={path: good}, body="- [ ] CC BY 4.0"))):
+                ("no license box", "license box", dict(files={path: good}, body="- [ ] CC BY 4.0")),
+                ("a ticked box in a comment", "license box", dict(files={path: good}, body="<!--\n- [x] CC BY 4.0\n-->\n- [ ] CC BY 4.0"))):
             with self.subTest(name):
                 self.assertIn(why, self.judge(**args) or "")
 
