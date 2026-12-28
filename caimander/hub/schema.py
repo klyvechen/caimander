@@ -14,7 +14,7 @@ MAX_BYTES = 64 * 1024
 VERSION = 0
 LICENSE = "CC-BY-4.0"
 # Merging by votes (scripts/vote_merge.py, the website, CONTRIBUTING, SPEC 15.9): the numbers are only here.
-VOTE_LIKES, VOTE_DAYS, VOTE_ACCOUNT_DAYS = 5, 7, 30
+VOTE_LIKES, VOTE_DAYS, VOTE_ACCOUNT_DAYS = 10, 7, 30
 SUBMISSION_LABEL = "workflow-submission"   # on the pull requests that only add a workflow; the list page links to them
 FEATURED = ("software-squad",)             # chosen by the maintainers, not voted in
 LANGS = ("en", "zh")

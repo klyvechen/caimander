@@ -21,7 +21,7 @@ This file is about sending a **workflow** to the hub (`workflows/`). For code ch
 
 All of these, for the pull request's current commit:
 
-1. **5 👍** on the pull request itself (the reaction on its first post), and public for **7 days**. Voting needs a GitHub account.
+1. **10 👍** on the pull request itself (the reaction on its first post), and public for **7 days**. Voting needs a GitHub account.
 2. Not counted: the author, bots, every account that can write to the repository (the maintainer's `klyvechen`, which the project's agents use too), accounts less than **30 days** old. One vote each.
 3. A change of the content starts the votes and the 7 days again (also reopening it, leaving draft, or changing its base): **whoever had voted removes the 👍 and presses it again**. A draft is not public yet.
 4. The automatic check passed on this commit, and passes again with `main`'s code right before the merge. The license box is ticked.
