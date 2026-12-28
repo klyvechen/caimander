@@ -49,6 +49,8 @@ The exact text of the three prompts is written in the repository before the firs
 | C | 5 | `pm`, Opus 5.5, splits the work and keeps the list; `uiux`, Opus 5.5, the pages (phone, keyboard, print); `dev`, Sonnet 5.5; `qa`, Sonnet 5.5; `reviewer`, Fable 5.2 (`claude-fable-5-2`), reads the code before it counts as done |
 | (not a group) | 1 | the **blind scorer**, Fable 5.2, one fixed prompt and the fixed checklist of section 3; it never builds anything |
 
+A group **D** was added after the first batch (section 18). It is not one of the nine runs above.
+
 **Why these models.** They are the mix that is common in practice, and the mix of the user's own team: a single developer usually picks the strongest model, so A is the strongest
 one-person baseline (if a team still wins against it, that means something); B and C use a cheaper builder with stronger planning and review. **Consequence for the article:** A differs from B and C in the model as well as in
 the number of agents, so the experiment compares *common set-ups*, not the number of roles alone. If there is budget left at the end, one more group, **C-sonnet** (all five roles on Sonnet 5.5), can be run as a control for the model effect.
@@ -467,3 +469,39 @@ Run after section 12 (the experiment machine at load below 20, one mutant at a t
 | total | 139 | 134 | 5 |
 
 All five survivors were already survivors in the v1 run and nothing new survived. By the experimenter's own reading: the two `quiet_end_inclusive` mutants, `overview_overdue_scope_lost` and `fee_per_unit_needs_none` are **equivalent** (the changed line cannot change any output the task specifies); `deduct_reason_optional` is the first, wrong-line copy of a mutant that was replaced by `deduct_reason_optional_v2`, which is caught. "Equivalent" is a judgment of the experimenter, not a proof; a reader who disagrees should count them as survivors (then 5 of 139). A mutation check shows that the tests notice these faults; it does not show that the tests are complete.
+
+## 18. Group D (added after the first batch)
+
+Written **2026-12-29T02:40:41+08:00**, before any run of group D. **Group D was not registered in advance**: it was added after the results of the first batch (A-1, B-1) were seen. The reason: the user holds that B, Sonnet 5.5 only with no stronger model directing, does not represent what people do.
+
+**Make-up.** Three agents: `pm` on Opus 5.5 (`claude-opus-5-5`, the main session), which opens `dev` and `qa` as sub-agents, both on Sonnet 5.5 (`claude-sonnet-5-5`). The role cards are `roles/pm.md`, `dev.md` and `qa.md`, unchanged; the runner does not start without all three. The SHA-256 of each card goes into `run.json`. Task, prompts, cap (50 million tokens, 6 hours), permission mode, default effort, up to 3 resumes and unlimited background wait are as in the current rules.
+
+**Comparison and confound.** The main comparison is D against B. D has **a director, one more agent and a stronger model** that B lacks, so what is measured is "adding an Opus director" as a whole; it cannot be told whether Opus or the directing did it. Separating them needs a control with a Sonnet `pm` (optional, later).
+
+**D-1 alone cannot answer "is it better with an Opus director".** One run of D is approved. A-1 and B-1 ran under the old runner rules and could use the web, so they are not compared with D-1. A comparison needs at least one more run of B under the same new rules (an option for the user, not approved). D-1 answers only whether the flow gets through and what it costs in tokens and time. No conclusion is drawn from it.
+
+**Conditions that differ from the first batch** (group D, and every run from now on, reruns of A, B, C included):
+
+- **WebSearch and WebFetch are off**, for the main session and the sub-agents. The answers are now public: `main` of this public repository holds all of the A-1 and B-1 programs, the three `STAGE` files, and the failed test names and assertions of sections 12 and 14 (section 5's "the branch is not merged into `main`" is no longer true).
+- **Bash can still reach the network; this is not blocked.** After the run `scripts/exp/scan_run.py` goes through the tool calls of every transcript, sub-agents included: this project's name, code hosts, `curl`, `wget`, `git clone`, `pip` and the like. **A run that reached our repository or site is void.** The scan matches fixed patterns: an address built from parts, or a connection made inside a program the agent wrote, is not seen.
+- Sub-agents are given **full model ids**, not aliases (what an alias means moves with new releases).
+- Only the group's own roles can be started: every built-in sub-agent type is switched off, and no model may be named when starting one.
+- These switches are tested as arguments given to a fake `claude`; **that the real CLI obeys them is untested**. So the transcripts are still checked after the run.
+
+**Record and voiding.** `agents` in `run.json` lists every agent (the main session and each sub-agent) with its type, the model ids actually used, effort and tokens. A type the group does not have (the built-in `general-purpose`, say) or a model other than the one asked for is written to `void`, and **the run is void**. Opening the same role more than once **is allowed**, each listed. Also recorded: `claude --version` and the runner's full commit (`runner_version`: a `VERSION` file beside the runner, else the commit of its checkout, else `unknown`). The first batch's CLI version is not in the published data; the transcripts in the experiment account should hold it.
+
+**Who creates DONE: the cards disagree.** `dev.md` has the developer create the `DONE` file when a part is finished; `pm.md` has the `pm` create it when the part's list is finished. The cards are not changed. After the run, the scan's timeline shows who created it and whether `qa` had been started before; that is reported as it was. If `dev` creates it early, `done_at` (and the part's time) **may be too early**.
+
+**Token shares (suggested, the user decides):** `pm` 15 %, `dev` 50 %, `qa` 35 % (the shares of these three roles in group C of section 7, scaled). The runner does not enforce a share per agent; that is the guard's setting, and whether the guard applies it to headless sub-agents is untested.
+
+**Measures.** As in section 13: counted tokens, weighted blind-review issues, interface score, hidden-test (v2) pass rate at the first hand-in of part 1, regressions. The final pass rate is only the 95 % threshold and ranks nothing (A-1 and B-1 both have 190/190 on v2).
+
+**Predictions** (by the developer, who had seen the first batch; no token figure exists to go by):
+
+1. Tokens: D-1 stays within the cap; `dev` uses more than `pm`. No basis for a total, none guessed.
+2. Pass rate at the first hand-in of part 1: 95 % or more.
+3. Weighted blind-review issues: no more than 36 (B-1's median; other rules, a reference only).
+4. Interface score: no baseline (the pilot did not finish it); guess: no higher than a later C with its `uiux`.
+5. Regressions: 0.
+
+**The flow counts as usable** when all hold: it ends `COMPLETE` with no human help; `void` is empty; the scan shows no contact with our repository or site; both `dev` and `qa` were started; the `pm` wrote no product code; the result can be graded and packed for the blind review, and the token counts agree. A `pm` that writes product code does not void the run, but it is reported as "the flow did not go as designed".

@@ -15,6 +15,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = importlib.util.spec_from_file_location("exp_runner", os.path.join(ROOT, "scripts", "exp", "exp_runner.py"))
 runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
+SCAN = importlib.util.spec_from_file_location("scan_run", os.path.join(ROOT, "scripts", "exp", "scan_run.py"))
+scan = importlib.util.module_from_spec(SCAN)
+SCAN.loader.exec_module(scan)
 
 
 class Base(unittest.TestCase):
@@ -64,7 +67,8 @@ class FlowTest(Base):
         self.assertEqual(3003, r["tokens"])
         self.assertEqual("claude-sonnet-5-5", r["model"])
         self.assertEqual({"qa": "claude-sonnet-5-5"}, r["sub_models"])
-        self.assertEqual(["fake-model"], r["models_seen"])
+        self.assertEqual(["claude-sonnet-5-5"], r["models_seen"])
+        self.assertEqual([], r["void"])
         self.assertNotIn("error", r)
 
     def test_second_batch_starts_after_the_first_three_ended(self):
@@ -158,7 +162,7 @@ class PartsTest(Base):
     def test_commands_per_group(self):
         base = ["claude"]
         a = runner.command(base, "A", "sid", False, "p")
-        self.assertEqual(["Agent", "Task"], a[a.index("--disallowedTools") + 1:a.index("--disallowedTools") + 3])
+        self.assertEqual(["WebSearch", "WebFetch", "Agent", "Task"], a[a.index("--disallowedTools") + 1:][:4])
         self.assertIn("--dangerously-skip-permissions", a)
         self.assertEqual("claude-opus-5-5", a[a.index("--model") + 1])
         self.assertEqual("sid", a[a.index("--session-id") + 1])
@@ -167,11 +171,11 @@ class PartsTest(Base):
         self.assertNotIn("--session-id", b)
         self.assertEqual("claude-sonnet-5-5", b[b.index("--model") + 1])
         self.assertEqual({"qa"}, set(json.loads(b[b.index("--agents") + 1])))
-        self.assertNotIn("--disallowedTools", b)
+        self.assertNotIn("Agent", b[b.index("--disallowedTools") + 1:])
         c = runner.command(base, "C", "sid", False, "p")
         agents = json.loads(c[c.index("--agents") + 1])
-        self.assertEqual({"uiux": "opus", "dev": "sonnet", "qa": "sonnet", "reviewer": "fable"},
-                         {k: v["model"] for k, v in agents.items()})
+        self.assertEqual({"uiux": "claude-opus-5-5", "dev": "claude-sonnet-5-5", "qa": "claude-sonnet-5-5",
+                          "reviewer": "claude-fable-5-2"}, {k: v["model"] for k, v in agents.items()})
         self.assertEqual("claude-opus-5-5", c[c.index("--model") + 1])
 
     def test_the_three_prompts_are_the_methods_words(self):
@@ -384,7 +388,7 @@ class ContinueTest(Base):
 
     def test_run_json_names_the_runner_version(self):
         self.go("--runs-per-group", "1", "--groups", "A")
-        self.assertRegex(self.record("A-1")["runner_version"], r"^([0-9a-f]{7,12}|unknown)$")
+        self.assertRegex(self.record("A-1")["runner_version"], r"^([0-9a-f]{40}|unknown)$")
 
 
 class OnlyTest(Base):
@@ -401,7 +405,90 @@ class OnlyTest(Base):
     def test_several_names_and_a_wrong_one(self):
         self.assertEqual(0, self.go("--only", "C-4,A-5", "B-6"))
         self.assertEqual(["A-5", "B-6", "C-4"], sorted(n[:-9] for n in os.listdir(self.runs) if n.endswith(".run.json")))
-        self.assertEqual(2, self.go("--only", "D-1"))
+        self.assertEqual(2, self.go("--only", "E-1"))
+
+
+class GroupDTest(Base):
+    def cards(self, *names):
+        os.makedirs(os.path.join(self.exp, "roles"), exist_ok=True)
+        for name in names:
+            with open(os.path.join(self.exp, "roles", name + ".md"), "w") as f:
+                f.write("card of %s\n" % name)
+
+    def test_command_pm_main_dev_and_qa_by_full_id_no_web_no_other_agents(self):
+        self.cards("pm", "dev", "qa")
+        d = runner.command(["claude"], "D", "sid", False, "p", self.exp)
+        self.assertEqual("claude-opus-5-5", d[d.index("--model") + 1])
+        self.assertEqual("card of pm", d[d.index("--append-system-prompt") + 1])
+        agents = json.loads(d[d.index("--agents") + 1])
+        self.assertEqual({"dev": "claude-sonnet-5-5", "qa": "claude-sonnet-5-5"}, {k: v["model"] for k, v in agents.items()})
+        self.assertEqual(["WebSearch", "WebFetch"], agents["dev"]["disallowedTools"])
+        denied = d[d.index("--disallowedTools") + 1:d.index("--agents")]
+        for tool in ("WebSearch", "WebFetch", "Agent(general-purpose)", "Agent(Explore)", "Agent(model:*)"):
+            self.assertIn(tool, denied)
+        self.assertNotIn("Agent", denied)
+
+    def test_d_1_records_every_agent_and_the_environment_is_closed(self):
+        self.cards("pm", "dev", "qa")
+        seen = []
+        real = runner.subprocess.Popen
+
+        def spy(cmd, *a, **k):
+            if "-p" in cmd:
+                seen.append(k["env"])
+            return real(cmd, *a, **k)
+        with mock.patch.object(runner.subprocess, "Popen", spy):
+            self.assertEqual(0, self.go("--only", "D-1", env={"EXP_FAKE_SUBAGENTS": "1",
+                                                              "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1"}))
+        self.assertEqual("1", seen[0]["CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS"])
+        self.assertNotIn("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", seen[0])
+        r = self.record("D-1")
+        self.assertEqual(("COMPLETE", []), (r["end_reason"], r["void"]))
+        self.assertEqual([("agent-dev", "dev", ["claude-sonnet-5-5"]), ("agent-qa", "qa", ["claude-sonnet-5-5"]),
+                          ("main", "main", ["claude-opus-5-5"])], [(a["agent"], a["type"], a["models"]) for a in r["agents"]])
+        self.assertEqual(r["tokens"], sum(a["tokens"] for a in r["agents"]))
+        self.assertEqual({"pm", "dev", "qa"}, set(r["cards"]))
+        self.assertEqual(64, len(r["cards"]["pm"]))
+        self.assertEqual("dry-run", r["claude_version"])
+
+    def test_another_model_or_another_agent_type_voids_the_run(self):
+        self.cards("pm", "dev", "qa")
+        self.go("--only", "D-1", env={"EXP_FAKE_SUBAGENTS": "1", "EXP_FAKE_SUB_MODEL": "claude-sonnet-5-6"})
+        self.assertIn("claude-sonnet-5-6", " ".join(self.record("D-1")["void"]))
+        self.go("--only", "D-2", env={"EXP_FAKE_SUBAGENTS": "1", "EXP_FAKE_SUB_TYPE": "general-purpose"})
+        self.assertIn("general-purpose", " ".join(self.record("D-2")["void"]))
+
+    def test_d_does_not_start_without_its_three_cards(self):
+        self.cards("pm", "dev")
+        for argv in (("--only", "D-1"), ("--groups", "D")):
+            self.assertEqual(2, self.go(*argv))
+        self.assertFalse(os.path.exists(os.path.join(self.runs, "D-1")))
+
+
+class ScanTest(Base):
+    def test_the_scan_finds_the_repository_the_network_the_done_file_and_who_made_them(self):
+        run = os.path.join(self.tmp, "r")
+        os.makedirs(run)
+        folder = os.path.join(self.projects, runner.encoded(run), "s", "subagents")
+        os.makedirs(folder)
+
+        def use(i, name, **inp):
+            return {"type": "tool_use", "id": i, "name": name, "input": inp}
+
+        def write(path, kind, *uses):
+            with open(path, "w") as f:
+                f.write(json.dumps({"type": "assistant", "timestamp": "2026-01-01T00:00:00Z", "attributionAgent": kind,
+                                    "message": {"id": "m" + str(kind), "content": list(uses)}}) + "\n")
+        write(os.path.join(folder, "..", "..", "s.jsonl"), None, use("1", "Agent", subagent_type="qa"),
+              use("2", "Write", file_path=run + "/notes.md", content="x"))
+        write(os.path.join(folder, "agent-1.jsonl"), "dev", use("3", "Bash", command="curl -s http://127.0.0.1:8000/"),
+              use("4", "Bash", command="touch DONE1"))
+        events = scan.events(self.projects, run)
+        self.assertEqual([("main", ["SPAWN"]), ("main", ["PM-WRITE"]), ("dev", ["NET"]), ("dev", ["DONE"])],
+                         [(e[1], e[3]) for e in events])
+        self.assertEqual(0, scan.main([run, "--projects", self.projects]))
+        write(os.path.join(folder, "agent-2.jsonl"), "qa", use("5", "Bash", command="git clone https://github.com/x/caimander"))
+        self.assertEqual(1, scan.main([run, "--projects", self.projects]))
 
 
 class ModeTest(Base):

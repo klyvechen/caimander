@@ -17,6 +17,12 @@ The experiment folder (`--exp`, default the `exp/` folder next to the script; in
 | A | claude-opus-5-5 | none (the Agent tool is switched off) |
 | B | claude-sonnet-5-5 (dev) | qa (sonnet) |
 | C | claude-opus-5-5 (pm, writes no code) | uiux (opus), dev (sonnet), qa (sonnet), reviewer (fable) |
+| D (only with `--only D-1` or `--groups D`) | claude-opus-5-5 (pm) | dev, qa (claude-sonnet-5-5) |
+
+Sub-agents get full model ids. Every group runs without WebSearch and WebFetch, with the built-in sub-agent types off and no
+other model allowed at a spawn (arguments tested with a fake `claude` only). `run.json` lists each agent's type, models, effort and
+tokens, `void` (why the run does not count), the role cards' SHA-256 and `claude --version`. After a run:
+`python3 -I scan_run.py ~/runs/D-1` (method section 18). Steps for D-1: `docs/runbook/exp-d1-steps.zh-TW.md`.
 
 Limits per run: 50 million tokens (input + output + cache write, counted from the run's own transcripts once a minute; cache reads are not counted) ends it as `OVER_TOKEN`; 6 hours ends it as `OVER_TIME` (both count the whole run: every resume and every background sub-agent). The first batch is one run of each group; the second batch (the other six) starts only when all three of the first ended without a harness error. Results: `~/runs/<group>-<n>.run.json` (group, number, models, start and end, tokens, end reason, and per stage the time it was sent, the time of its `DONE` and the token total) and `~/runs/summary.json`. No transcript text is read or kept. Exit code 0 all done, 2 a harness error or missing input, 3 stopped by `STOP`.
 
@@ -42,4 +48,4 @@ Limits per run: 50 million tokens (input + output + cache write, counted from th
   The count is `continues` in run.json. The token cap and the 6 hours cover the whole run, resumes and background sub-agents included
   (`OVER_TOKEN`, `OVER_TIME`).
 - `--only C-4 [A-5,B-6 ...]` starts just those runs (new numbers do not touch old folders).
-- run.json has `runner_version` (the short commit of the runner, or `unknown` in a copy); run.json and summary.json are 0644.
+- run.json has `runner_version` (the full commit: a file `VERSION` beside the runner, else its checkout's, else `unknown`); run.json and summary.json are 0644.

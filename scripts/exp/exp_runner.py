@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Runs the team-shapes experiment: three groups (A, B, C), three runs each, three stages each, headless `claude -p`.
+"""Runs the team-shapes experiment: groups A, B, C with three runs each (and D, only when named),
+three stages each, headless `claude -p`.
 
 Python 3.9+, standard library only. It touches only the runs folder, the control folder's STOP file (read) and the
 experiment account's own ~/.claude/projects (read, to count tokens). It never reads a transcript's words: only numbers.
@@ -8,9 +9,11 @@ Layout it expects in --exp (docs/experiments/0001-team-shapes/):
   STAGE1.md  STAGE2.md  STAGE3.md   the three parts: a run folder gets STAGE1.md at first, STAGE2.md only after DONE1 and
                                     STAGE3.md only after DONE2 (the runner copies each in just before it sends that part)
   harness.py  public_tests.py       copied into every run folder at the start
-  roles/<name>.md                   optional: the fixed text of a role (pm, uiux, dev, qa, reviewer); else a short default
+  roles/<name>.md                   the fixed text of a role (pm, uiux, dev, qa, reviewer); else a short default, except
+                                    that group D does not start without pm.md, dev.md and qa.md
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -51,21 +54,46 @@ CARDS = {
     "reviewer": "You are the reviewer. You read the code before it counts as done and list what must change.",
 }
 # group -> the card the main session gets, and the sub-agents (name -> alias of the model)
-MAIN_CARD = {"A": None, "B": "dev", "C": "pm"}
-CHILDREN = {"B": {"qa": "sonnet"}, "C": {"uiux": "opus", "dev": "sonnet", "qa": "sonnet", "reviewer": "fable"}}
-MAIN_MODEL = {"A": "claude-opus-5-5", "B": "claude-sonnet-5-5", "C": "claude-opus-5-5"}
-SUB_MODELS = {"A": {}, "B": {"qa": "claude-sonnet-5-5"}, "C": {"uiux": "claude-opus-5-5", "dev": "claude-sonnet-5-5",
-                                                                 "qa": "claude-sonnet-5-5", "reviewer": "claude-fable-5-2"}}
-GROUPS = ("A", "B", "C")
+MAIN_CARD = {"A": None, "B": "dev", "C": "pm", "D": "pm"}
+CHILDREN = {"B": {"qa": "sonnet"}, "C": {"uiux": "opus", "dev": "sonnet", "qa": "sonnet", "reviewer": "fable"},
+            "D": {"dev": "sonnet", "qa": "sonnet"}}
+MAIN_MODEL = {"A": "claude-opus-5-5", "B": "claude-sonnet-5-5", "C": "claude-opus-5-5", "D": "claude-opus-5-5"}
+SUB_MODELS = {g: {name: MODELS[alias] for name, alias in CHILDREN.get(g, {}).items()} for g in MAIN_MODEL}
+GROUPS = ("A", "B", "C")        # the method's nine runs: what a plain start runs
+ALL_GROUPS = GROUPS + ("D",)    # D was added after the first batch (method section 18): only when named
+NEEDED_CARDS = {"D": ("pm", "dev", "qa")}  # the default texts above name roles D does not have
+# The answers are public (the repository holds the first batch's programs), so no group gets the web tools. Bash can still reach
+# the network: scan_run.py looks for that after the run.
+NO_WEB = ["WebSearch", "WebFetch"]
+# Only the group's own roles may be started: the built-in types are switched off (also by the environment), and no other model
+# may be asked for when one is started.
+BUILTIN_AGENTS = ("Explore", "Plan", "general-purpose", "claude", "statusline-setup", "claude-code-guide", "web-fetch")
 
 
 def runner_version():
-    """The short commit of the runner's own checkout; "unknown" when it is not in one (a copy). Lets an article tell the runs of
-    an older rule set from a newer one."""
+    """The full commit of the runner: a file VERSION beside it (written by whoever copies it without git), else its checkout's
+    commit, else "unknown". Lets an article tell the runs of an older rule set from a newer one."""
     here = os.path.dirname(os.path.abspath(__file__))
     try:
-        out = subprocess.run(["git", "-C", here, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10)
+        with open(os.path.join(here, "VERSION")) as f:
+            written = f.read().strip()
+        if re.fullmatch(r"[0-9a-f]{40}", written):
+            return written
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(["git", "-C", here, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
         return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def claude_version(args):
+    if args.dry_run:
+        return "dry-run"
+    try:
+        out = subprocess.run(args.base_cmd + ["--version"], capture_output=True, text=True, timeout=30)
+        return out.stdout.strip()[:80] or "unknown"
     except (OSError, subprocess.SubprocessError):
         return "unknown"
 
@@ -79,15 +107,17 @@ def encoded(path):
     return re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(path))
 
 
-def count_tokens(projects, run_dir):
+def count_tokens(projects, run_dir, agents=None):
     """input + output + cache write over every transcript of the run (its own folder and sub-agent files), each message
-    counted once at its last sighting. Only numbers are read."""
+    counted once at its last sighting. Only numbers and names (agent type, model, effort) are read. A list given as `agents`
+    gets one entry per agent: the main session and each sub-agent file."""
     base = os.path.join(projects, encoded(run_dir))
-    last = {}
+    last, kinds = {}, {}
     for root, _, names in os.walk(base):
         for name in names:
             if not name.endswith(".jsonl"):
                 continue
+            who = name[:-6] if os.path.basename(root) == "subagents" else "main"
             try:
                 with open(os.path.join(root, name), "rb") as f:
                     for line in f:
@@ -103,12 +133,35 @@ def count_tokens(projects, run_dir):
                             parts = [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) and len(steps) > 1 else [usage]
                             total = sum(int(p.get(k) or 0) for p in parts
                                         for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens"))
-                            last[message["id"]] = (total, message.get("model"))
+                            if who != "main" and isinstance(d.get("attributionAgent"), str):
+                                kinds[who] = d["attributionAgent"]
+                            last[message["id"]] = (total, message.get("model"), who, d.get("effort"))
                         except (ValueError, KeyError, TypeError, AttributeError):
                             continue
             except OSError:
                 continue
-    return sum(v[0] for v in last.values()), sorted({v[1] for v in last.values() if isinstance(v[1], str)})
+
+    def real(values):  # "<synthetic>" is the CLI's own placeholder (an API error message), not a model
+        return sorted({v for v in values if isinstance(v, str) and v != "<synthetic>"})
+    if agents is not None:
+        for who in sorted({v[2] for v in last.values()}):
+            mine = [v for v in last.values() if v[2] == who]
+            agents.append({"agent": who, "type": "main" if who == "main" else kinds.get(who, "unknown"),
+                           "models": real(v[1] for v in mine), "effort": real(v[3] for v in mine),
+                           "tokens": sum(v[0] for v in mine)})
+    return sum(v[0] for v in last.values()), real(v[1] for v in last.values())
+
+
+def void_reasons(group, agents):
+    """Why a run does not count: an agent type the group does not have, or a model that is not the one asked for."""
+    reasons = []
+    for a in agents:
+        wanted = MAIN_MODEL[group] if a["type"] == "main" else SUB_MODELS[group].get(a["type"])
+        if wanted is None:
+            reasons.append("%s: agent type %s is not in group %s" % (a["agent"], a["type"], group))
+        else:
+            reasons += ["%s (%s) ran on %s, not %s" % (a["agent"], a["type"], m, wanted) for m in a["models"] if m != wanted]
+    return reasons
 
 
 def _megabytes(value, unit):
@@ -183,7 +236,9 @@ def agents_json(exp, group):
     children = CHILDREN.get(group)
     if not children:
         return None
-    return json.dumps({name: {"description": CARDS[name], "prompt": card(exp, name), "model": alias}
+    # the full model id, not the alias: what "sonnet" means moves with new releases
+    return json.dumps({name: {"description": CARDS[name], "prompt": card(exp, name), "model": MODELS[alias],
+                              "disallowedTools": NO_WEB}
                        for name, alias in children.items()})
 
 
@@ -191,8 +246,12 @@ def command(base, group, session, resume, prompt, exp="."):
     cmd = list(base) + ["-p", prompt, "--dangerously-skip-permissions", "--output-format", "json",
                         "--model", MAIN_MODEL[group]]
     cmd += ["--resume", session] if resume else ["--session-id", session]
+    denied = list(NO_WEB)
     if group == "A":
-        cmd += ["--disallowedTools", "Agent", "Task"]  # no sub-agents: the one agent does everything
+        denied += ["Agent", "Task"]  # no sub-agents: the one agent does everything
+    else:
+        denied += ["Agent(%s)" % name for name in BUILTIN_AGENTS] + ["Agent(model:*)"]
+    cmd += ["--disallowedTools"] + denied
     agents = agents_json(exp, group)
     if agents:
         cmd += ["--agents", agents]
@@ -283,10 +342,13 @@ def run_one(control, group, number, results):
     name = "%s-%d" % (group, number)
     record = {"group": group, "run": number, "model": MAIN_MODEL[group], "sub_models": SUB_MODELS[group],
               "started": now(), "ended": None, "tokens": 0, "end_reason": None, "stages": {}, "models_seen": [], "continues": 0, "runner_version": runner_version(),
-              "dry_run": bool(args.dry_run), "session": str(uuid.uuid4())}
+              "claude_version": claude_version(args), "effort": "default (no flag passed)", "cards": {},
+              "agents": [], "void": [], "dry_run": bool(args.dry_run), "session": str(uuid.uuid4())}
     run_dir = None
     reason = "COMPLETE"
     try:
+        for role in [r for r in [MAIN_CARD[group]] if r] + list(CHILDREN.get(group, {})):
+            record["cards"][role] = hashlib.sha256(card(args.exp, role).encode()).hexdigest()
         run_dir = prepare(args, group, number)
         path = os.path.join(args.runs, "%s.run.json" % name)  # beside the run folder, not in it
         write_json(path, record)
@@ -304,6 +366,10 @@ def run_one(control, group, number, results):
                 prompt = PROMPTS[stage] if attempt == 0 else CONTINUE % stage
                 cmd = command(args.base_cmd, group, record["session"], stage > 1 or attempt > 0, prompt, args.exp)
                 env = dict(os.environ)
+                for name_ in ("CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_EFFORT_LEVEL"):
+                    env.pop(name_, None)  # nothing from the shell may change a model or the effort
+                if group in CHILDREN:
+                    env["CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS"] = "1"
                 env["EXP_FAKE_PROJECTS"] = args.projects
                 env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "0"  # -p waits for background sub-agents as long as it takes
                 env["EXP_FAKE_ATTEMPT"] = str(attempt)
@@ -361,7 +427,9 @@ def run_one(control, group, number, results):
         record["error"] = type(error).__name__
     record["end_reason"], record["ended"] = reason, now()
     if run_dir:
-        record["tokens"], record["models_seen"] = count_tokens(args.projects, run_dir)
+        agents = []
+        record["tokens"], record["models_seen"] = count_tokens(args.projects, run_dir, agents)
+        record["agents"], record["void"] = agents, void_reasons(group, agents)
         write_json(os.path.join(args.runs, "%s.run.json" % name), record)
     results[name] = record
     control.record(name, record)
@@ -407,11 +475,16 @@ def run_batch(control, items):
     return results
 
 
-def check_inputs(args):
+def check_inputs(args, groups):
     missing = [n for n in ("STAGE1.md", "STAGE2.md", "STAGE3.md") + FILES
                if not os.path.exists(os.path.join(args.exp, n))]
     if missing:
         return "missing in the experiment folder: " + " ".join(missing)
+    for group in groups:
+        for role in NEEDED_CARDS.get(group, ()):
+            path = os.path.join(args.exp, "roles", role + ".md")
+            if not os.path.isfile(path) or not card(args.exp, role):
+                return "group %s does not start without roles/%s.md" % (group, role)
     if not args.dry_run and shutil.which(args.base_cmd[0]) is None and not os.path.exists(args.base_cmd[0]):
         return "claude is not found"
     if shutil.which("git") is None:
@@ -445,18 +518,19 @@ def main(argv=None):
     args.base_cmd = [sys.executable, os.path.abspath(__file__), "--fake-agent"] if args.dry_run else [args.claude]
     args.exp, args.runs, args.control, args.projects = (os.path.abspath(x) for x in (args.exp, args.runs, args.control,
                                                                                       args.projects))
-    problem = check_inputs(args)
+    named = [r for item in args.only or [] for r in item.split(",") if r]
+    problem = check_inputs(args, {r[0] for r in named} if args.only else set(args.groups))
     if problem:
         print("exp-runner: " + problem, file=sys.stderr)
         return 2
     os.makedirs(args.runs, exist_ok=True)
     control = Control(args)
-    groups = [g for g in args.groups if g in GROUPS]
+    groups = [g for g in args.groups if g in ALL_GROUPS]
     k = max(1, args.first_run)
     numbers = list(range(k, args.runs_per_group + 1))
     if args.only:
-        wanted = [r for item in args.only for r in item.split(",") if r]
-        if not all(re.fullmatch(r"[%s]-[1-9][0-9]{0,2}" % "".join(GROUPS), r) for r in wanted):
+        wanted = named
+        if not all(re.fullmatch(r"[%s]-[1-9][0-9]{0,2}" % "".join(ALL_GROUPS), r) for r in wanted):
             print("exp-runner: --only takes run names like C-4", file=sys.stderr)
             return 2
         batches = [[(r[0], int(r[2:])) for r in wanted]]
@@ -476,7 +550,7 @@ def main(argv=None):
             return 2
     for name in sorted(all_results):
         r = all_results[name]
-        print("%s %s tokens=%d" % (name, r["end_reason"], r["tokens"]))
+        print("%s %s tokens=%d%s" % (name, r["end_reason"], r["tokens"], " VOID" if r["void"] else ""))
     return 3 if control.stopped() else 0
 
 
@@ -494,7 +568,18 @@ def fake_agent(argv):
             f.write("%d %s\n" % (stage, " ".join(sorted(n for n in os.listdir(".") if n.startswith("STAGE")))))
     folder = os.path.join(os.environ["EXP_FAKE_PROJECTS"], encoded(os.getcwd()))
     os.makedirs(os.path.join(folder, session, "subagents"), exist_ok=True)
-    line = {"type": "assistant", "message": {"id": "msg_%s_%d" % (session[:8], stage), "model": "fake-model",
+    model = argv[argv.index("--model") + 1]
+    if "--agents" in argv and os.environ.get("EXP_FAKE_SUBAGENTS") == "1":
+        for name, spec in json.loads(argv[argv.index("--agents") + 1]).items():
+            sub = {"type": "assistant", "isSidechain": True,
+                   "attributionAgent": os.environ.get("EXP_FAKE_SUB_TYPE") or name,
+                   "message": {"id": "msg_%s_%d_%s" % (session[:8], stage, name),
+                               "model": os.environ.get("EXP_FAKE_SUB_MODEL") or spec["model"],
+                               "usage": {"input_tokens": 10, "output_tokens": 0}}}
+            os.makedirs(os.path.join(folder, session, "subagents"), exist_ok=True)
+            with open(os.path.join(folder, session, "subagents", "agent-%s.jsonl" % name), "a") as f:
+                f.write(json.dumps(sub) + "\n")
+    line = {"type": "assistant", "message": {"id": "msg_%s_%d" % (session[:8], stage), "model": model,
                                              "usage": {"input_tokens": tokens, "output_tokens": 1,
                                                        "cache_creation_input_tokens": 0, "cache_read_input_tokens": 99}}}
     with open(os.path.join(folder, session + ".jsonl"), "a") as f:
