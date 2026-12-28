@@ -165,7 +165,7 @@ class PartsTest(Base):
     def test_commands_per_group(self):
         base = ["claude"]
         a = runner.command(base, "A", "sid", False, "p")
-        self.assertEqual(["WebSearch", "WebFetch", "Agent", "Task"], a[a.index("--disallowedTools") + 1:][:4])
+        self.assertEqual(["Agent", "Task"], a[a.index("--disallowedTools") + 1:][-2:])
         self.assertIn("--dangerously-skip-permissions", a)
         self.assertEqual("claude-opus-5-5", a[a.index("--model") + 1])
         self.assertEqual("sid", a[a.index("--session-id") + 1])
@@ -174,7 +174,7 @@ class PartsTest(Base):
         self.assertNotIn("--session-id", b)
         self.assertEqual("claude-sonnet-5-5", b[b.index("--model") + 1])
         self.assertEqual({"qa"}, set(json.loads(b[b.index("--agents") + 1])))
-        self.assertNotIn("Agent", b[b.index("--disallowedTools") + 1:])
+        self.assertNotIn("Agent", b[b.index("--disallowedTools") + 1:b.index("--agents")])
         c = runner.command(base, "C", "sid", False, "p")
         agents = json.loads(c[c.index("--agents") + 1])
         self.assertEqual({"uiux": "claude-opus-5-5", "dev": "claude-sonnet-5-5", "qa": "claude-sonnet-5-5",
@@ -267,7 +267,7 @@ class LoadTest(Base):
         self.resources = [(5000.0, "normal")]
         self.assertEqual(3, self._peak("--max-parallel", "3"))
 
-    def test_critical_holds_every_new_start_but_does_not_touch_a_run_that_is_going(self):
+    def test_critical_holds_every_new_start_and_one_reading_does_not_stop_a_run(self):
         calls = []
         real = runner.gate_wait
 
@@ -281,10 +281,20 @@ class LoadTest(Base):
             calls.append(time.time() - started)
             return ok
         with mock.patch.object(runner, "gate_wait", gate), contextlib.redirect_stdout(io.StringIO()):
-            self.go("--runs-per-group", "1", "--groups", "AB")
+            self.go("--runs-per-group", "1", "--groups", "AB", "--poll", "60")
         self.assertEqual("COMPLETE", self.record("A-1")["end_reason"])
         self.assertEqual("COMPLETE", self.record("B-1")["end_reason"])
         self.assertGreater(calls[0], 0.4)
+
+    def test_short_memory_twice_in_a_row_stops_the_run_and_voids_it(self):
+        for short in ((5000.0, "critical"), (100.0, "normal")):
+            shutil.rmtree(self.runs, ignore_errors=True)
+            shutil.rmtree(self.projects, ignore_errors=True)
+            self.resources = [(5000.0, "normal"), short]
+            self.go("--only", "A-1", env={"EXP_FAKE_SLEEP": "20"})
+            r = self.record("A-1")
+            self.assertEqual("RESOURCES", r["end_reason"], short)
+            self.assertIn("memory", " ".join(r["void"]))
 
     def test_stop_while_waiting_starts_nothing(self):
         self.resources = [(10.0, "critical")]
@@ -427,9 +437,11 @@ class GroupDTest(Base):
         self.assertEqual("card of pm", d[d.index("--append-system-prompt") + 1])
         agents = json.loads(d[d.index("--agents") + 1])
         self.assertEqual({"dev": "claude-sonnet-5-5", "qa": "claude-sonnet-5-5"}, {k: v["model"] for k, v in agents.items()})
-        self.assertEqual(["WebSearch", "WebFetch"], agents["dev"]["disallowedTools"])
+        self.assertEqual(["WebSearch", "WebFetch", "Agent", "Task", "Workflow"], agents["dev"]["disallowedTools"])
+        self.assertIn("--strict-mcp-config", d)
         denied = d[d.index("--disallowedTools") + 1:d.index("--agents")]
-        for tool in ("WebSearch", "WebFetch", "Agent(general-purpose)", "Agent(Explore)", "Agent(model:*)"):
+        for tool in ("WebSearch", "WebFetch", "Workflow", "RemoteTrigger", "ListAgents", "Agent(general-purpose)", "Agent(Explore)",
+                     "Agent(fork)", "Agent(model:*)", "Agent(isolation:*)"):
             self.assertIn(tool, denied)
         self.assertNotIn("Agent", denied)
 
@@ -480,6 +492,13 @@ class GroupDTest(Base):
         self.assertEqual((0, 1), (len(void), len(review)))  # a model of the group, type unknown: a person looks
         agents[0]["models"] = ["claude-sonnet-5-6"]
         self.assertEqual(1, len(runner.void_reasons("D", agents)[0]))
+
+    def test_the_model_rule_dates_are_the_same_other_ids_void_other_strings_wait(self):
+        def judge(model):
+            return runner.void_reasons("D", [{"agent": "x", "type": "dev", "models": [model]}])
+        self.assertEqual(([], []), judge("claude-sonnet-5-5-20260101"))
+        self.assertEqual((1, 0), tuple(map(len, judge("claude-sonnet-5-6"))))
+        self.assertEqual((0, 1), tuple(map(len, judge("vendor.claude-sonnet-5-5-v1:0"))))
 
     def test_d_does_not_start_without_its_three_cards(self):
         self.cards("pm", "dev")
@@ -534,6 +553,19 @@ class ScanTest(Base):
             (None, "Bash", {"command": "ls /usr/lib"}))
         self.assertEqual([{"SPAWN"}, {"SYSTEM"}, {"NET"}, {"NET"}, {"DONE"}, {"REPO", "NET"}, {"SYSTEM"}], kinds)
         self.assertEqual(0, code)
+
+    def test_spawns_say_what_was_asked_other_tools_are_named_and_the_match_is_shown(self):
+        kinds, code = self.scan(
+            (None, "Agent", {"subagent_type": "dev", "model": "opus"}),
+            (None, "Agent", {"subagent_type": "fork"}),
+            (None, "Workflow", {"script": "x"}),
+            ("dev", "mcp__some__send", {"text": "x"}),
+            ("dev", "Bash", {"command": "rsync -a a b:c"}),
+            ("dev", "Bash", {"command": "uv run x.py"}))
+        self.assertEqual([{"SPAWN", "ASKS"}, {"SPAWN", "ASKS"}, {"OTHER-TOOL"}, {"OTHER-TOOL"}, {"NET"}, {"NET"}],
+                         [k - {"PM-WRITE"} for k in kinds])
+        given = {"command": "echo " + "a" * 300 + "; curl https://example.com"}
+        self.assertIn("curl", scan.shown("Bash", given, ["NET"]))
 
 
 class PackTest(unittest.TestCase):

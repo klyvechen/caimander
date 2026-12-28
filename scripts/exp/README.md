@@ -20,8 +20,8 @@ The experiment folder (`--exp`, default the `exp/` folder next to the script; in
 | D (only with `--only D-1` or `--groups D`) | claude-opus-5-5 (pm) | dev, qa (claude-sonnet-5-5) |
 
 Sub-agents get full model ids. Every group runs without WebSearch and WebFetch, with the built-in sub-agent types off and no
-other model allowed at a spawn (method section 18 has the smoke test with the real CLI, and two gaps still open: account
-connectors and tools such as Workflow). `run.json` lists each agent's type, models, effort and
+other model allowed at a spawn (no MCP server, no tools that start or reach other agents;
+method section 18 has the smoke tests with the real CLI). `run.json` lists each agent's type, models, effort and
 tokens, `void` (why the run does not count), the role cards' SHA-256 and `claude --version`. After a run:
 `python3 -I scan_run.py ~/runs/D-1` (method section 18). Steps for D-1: `docs/runbook/exp-d1-steps.zh-TW.md`.
 
@@ -33,7 +33,7 @@ Limits per run: 50 million tokens (input + output + cache write, counted from th
 - Before every new run it reads free swap (`sysctl -n vm.swapusage`) and the memory pressure level
   (`kern.memorystatus_vm_pressure_level`: normal / warn / critical). Free swap below `--swap-min` (300 MB) or level critical: no new
   run. Level warn: at most one run at a time, whatever `--max-parallel` says. Normal: as `--max-parallel` says. A held start is
-  checked again every `--gate-interval` (120 s). Runs that are going are never stopped.
+  checked again every `--gate-interval` (120 s). A run that is going is stopped (RESOURCES, void) when the memory is short at two counts in a row.
   Each hold is one line on stdout and one entry in `summary.json` under `_waits` (time, run, free swap in MB, level; no other text).
   `--start-gap` (10 s) is the pause after each start. Where the values cannot be read (not macOS) nothing is held back.
 - A file `STOP-<run name>` (for example `STOP-C-2`) in the control folder stops only that run (STOPPED); the others go on. `STOP` still stops everything.

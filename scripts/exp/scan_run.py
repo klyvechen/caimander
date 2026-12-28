@@ -8,7 +8,9 @@ time. Run it as the experiment account:  python3 -I scan_run.py <run folder>
   OUTSIDE   a path outside this run's folder: look
   SYSTEM    a path of the system (/usr, /dev, /tmp ...)
   NET       a command that can reach the network, or a file written with an address that is not this machine: look
-  SPAWN     a sub-agent was asked for (which type, when; a refused try is listed too)
+  SPAWN     a sub-agent was asked for (type, model, isolation; a refused try is listed too)
+  ASKS      that request named a model or an isolation
+  OTHER-TOOL a tool a run is not expected to use (MCP, Workflow, a schedule ...): look
   DONE      a DONE file was touched (by whom; compare with when qa was started)
   PM-WRITE  the main session wrote a file (in C and D the pm writes no product code): compare with the run folder's git log
 
@@ -22,11 +24,14 @@ import os
 import re
 import sys
 
+EXPECTED = {"Bash", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep", "LS", "ToolSearch", "Agent", "Task",
+            "SendMessage", "SubagentHandback", "ReportFindings", "Skill", "Monitor", "TaskStop", "TaskOutput", "BashOutput",
+            "KillShell", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
 VOID_KINDS = {"OTHER-RUN", "WEB-TOOL"}
 REPO = re.compile(r"caimander|klyvechen|github|gitlab", re.I)
 LOCAL = r"(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0)"
 URL = re.compile(r"https?://(?!" + LOCAL + r")[A-Za-z0-9\[]", re.I)
-NET = re.compile(r"\b(curl|wget|ssh|scp|nc|telnet|gh|node|pip3?|npm|brew|fetch|requests|aiohttp)\b|(^|[;&|]\s*)open\s|"
+NET = re.compile(r"\b(curl|wget|ssh|scp|sftp|ftp|rsync|nc|telnet|gh|node|npx|npm|pip3?|pipx|uv|brew|osascript|fetch|requests|aiohttp|httpx)\b|(^|[;&|]\s*)open\s|"
                  r"git\s+(clone|fetch|pull|remote|ls-remote)|https?://|urlopen|urllib\.request|http\.client|socket\.", re.I)
 DONE = re.compile(r"\bDONE[123]\b")
 QUIET = re.compile(r"[0-9&]?>\s*/dev/null|[0-9]>&[0-9]")  # redirections that write nothing
@@ -68,7 +73,7 @@ def where(word, run_dir):
 def paths(name, given):
     """The words of a call that are paths."""
     found = [str(given[k]) for k in ("file_path", "path", "notebook_path") if given.get(k)]
-    if name == "Bash":
+    if name in ("Bash", "Monitor"):
         for word in re.split(r"[\s'\"=;|&()<>,]+", str(given.get("command", ""))):
             if word.startswith(("/", "~", "$HOME", "${HOME}", "../")) and not word.startswith("//") or word == ".." \
                     or "/../" in word or re.search(r"/STAGE[123]\.md$", word):
@@ -77,7 +82,7 @@ def paths(name, given):
 
 
 def kinds_of(who, name, given, run_dir):
-    command = str(given.get("command", "")) if name == "Bash" else ""
+    command = str(given.get("command", "")) if name in ("Bash", "Monitor") else ""
     found = {where(word, run_dir) for word in paths(name, given)} - {None}
     if REPO.search(" ".join(str(v) for k, v in given.items() if k != "file_path")):
         found.add("REPO")
@@ -88,12 +93,26 @@ def kinds_of(who, name, given, run_dir):
         found.add("NET")
     if name in ("Agent", "Task"):
         found.add("SPAWN")
+        if given.get("model") or given.get("isolation") or given.get("subagent_type") == "fork":
+            found.add("ASKS")
+    if name not in EXPECTED and name not in ("WebSearch", "WebFetch"):
+        found.add("OTHER-TOOL")
     if DONE.search(command) or (name in ("Write", "Edit") and DONE.fullmatch(os.path.basename(str(given.get("file_path", ""))))):
         found.add("DONE")
     if who == "main" and "DONE" not in found and \
             (name in ("Write", "Edit", "NotebookEdit") or WRITES.search(QUIET.sub("", command))):
         found.add("PM-WRITE")
     return sorted(found)
+
+
+def shown(name, given, kinds):
+    """What to print of a call: who was asked for, or the piece that matched, else its start."""
+    text = json.dumps(given, ensure_ascii=False)
+    if "SPAWN" in kinds:
+        return "subagent_type=%s model=%s isolation=%s" % tuple(given.get(k) for k in ("subagent_type", "model", "isolation"))
+    hits = [text[max(0, m.start() - 60):m.end() + 60]
+            for kind, pattern in (("REPO", REPO), ("NET", NET)) if kind in kinds for m in [pattern.search(text)] if m]
+    return " ... ".join(hits) or text[:200]
 
 
 def events(projects, run_dir):
@@ -117,7 +136,7 @@ def events(projects, run_dir):
                                 kinds = kinds_of(who, c["name"], c.get("input") or {}, run_dir)
                                 if kinds:
                                     seen[c["id"]] = (d.get("timestamp") or "", who, c["name"], kinds,
-                                                     json.dumps(c.get("input"), ensure_ascii=False)[:200])
+                                                     shown(c["name"], c.get("input") or {}, kinds))
                     except (ValueError, KeyError, TypeError, AttributeError):
                         continue
     return sorted(seen.values(), key=lambda e: e[0])  # equal times keep the order of reading
@@ -133,7 +152,7 @@ def main(argv=None):
         return 2
     found = events(args.projects, args.run)
     for when, who, tool, kinds, call in found:
-        print("%s %-8s %-10s %-14s %s" % (when, who, tool, ",".join(kinds), call))
+        print("%s %-8s %-10s %-18s %s" % (when, who, tool, ",".join(kinds), call))
     bad = [e for e in found if VOID_KINDS & set(e[3])]
     print("scan_run: %d lines to look at, %d of them VOID level (OTHER-RUN, WEB-TOOL)" % (len(found), len(bad)))
     return 1 if bad else 0

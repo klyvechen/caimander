@@ -65,6 +65,10 @@ NEEDED_CARDS = {"D": ("pm", "dev", "qa")}  # the default texts above name roles 
 # The answers are public (the repository holds the first batch's programs), so no group gets the web tools. Bash can still reach
 # the network: scan_run.py looks for that after the run.
 NO_WEB = ["WebSearch", "WebFetch"]
+# Built-in tools that start or reach other agents, run later or elsewhere, or send something out. SendMessage stays: it is how a
+# main session goes on with a sub-agent it started itself.
+CLOSED_TOOLS = ["Workflow", "RemoteTrigger", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "PushNotification",
+                "DesignSync", "Artifact", "ListAgents", "McpTaskCheck", "EnterWorktree", "ExitWorktree"]
 # Only the group's own roles may be started: the built-in types are switched off (also by the environment), and no other model
 # may be asked for when one is started.
 BUILTIN_AGENTS = ("Explore", "Plan", "general-purpose", "claude", "statusline-setup", "claude-code-guide", "web-fetch")
@@ -135,7 +139,7 @@ def count_tokens(projects, run_dir, agents=None):
                                         for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens"))
                             if who != "main" and isinstance(d.get("attributionAgent"), str):
                                 kinds[who] = d["attributionAgent"]
-                            last[message["id"]] = (total, message.get("model"), who, d.get("effort"))
+                            last[message["id"]] = (total, message.get("model"), who, d.get("effort"), d.get("requestedModel"))
                         except (ValueError, KeyError, TypeError, AttributeError):
                             continue
             except OSError:
@@ -147,14 +151,21 @@ def count_tokens(projects, run_dir, agents=None):
         for who in sorted({v[2] for v in last.values()}):
             mine = [v for v in last.values() if v[2] == who]
             agents.append({"agent": who, "type": "main" if who == "main" else kinds.get(who, "unknown"),
-                           "models": real(v[1] for v in mine), "effort": real(v[3] for v in mine),
+                           "models": real(v[1] for v in mine),
+                           "requested": real(v[4] for v in mine), "effort": real(v[3] for v in mine),
                            "tokens": sum(v[0] for v in mine)})
     return sum(v[0] for v in last.values()), real(v[1] for v in last.values())
 
 
+def plain(model):
+    """A model id without its date: claude-sonnet-5-5-20260101 is claude-sonnet-5-5."""
+    return re.sub(r"-20[0-9]{6}$", "", model)
+
+
 def void_reasons(group, agents):
-    """(void, review): void is an agent type or a model that is certainly not the group's; review is what a person has to
-    look at before the run counts (an agent whose type the transcript does not name)."""
+    """(void, review). The rule, fixed before any run: a model id is compared without its date. A different id of the form
+    claude-<family>-<n>-<n> is another model: void. Any other string that differs waits for a person (review). An agent type the
+    group does not have voids; a type the transcript does not name is for a person."""
     void, review = [], []
     ours = {MAIN_MODEL[group]} | set(SUB_MODELS[group].values())
     for a in agents:
@@ -167,8 +178,10 @@ def void_reasons(group, agents):
                 void.append("%s: agent type %s is not in group %s" % (a["agent"], a["type"], group))
                 continue
             allowed = {wanted}
-        void += ["%s (%s) ran on %s, not %s" % (a["agent"], a["type"], m, wanted or "a model of the group")
-                 for m in a["models"] if m not in allowed]
+        for m in a["models"]:
+            if plain(m) not in allowed:
+                line = "%s (%s) ran on %s, not %s" % (a["agent"], a["type"], m, wanted or "a model of the group")
+                (void if re.fullmatch(r"claude-[a-z]+-[0-9]+(-[0-9]+)?", plain(m)) else review).append(line)
     return void, review
 
 
@@ -262,19 +275,20 @@ def agents_json(exp, group):
         return None
     # the full model id, not the alias: what "sonnet" means moves with new releases
     return json.dumps({name: {"description": CARDS[name], "prompt": card(exp, name), "model": MODELS[alias],
-                              "disallowedTools": NO_WEB}
+                              "disallowedTools": NO_WEB + ["Agent", "Task", "Workflow"]}
                        for name, alias in children.items()})
 
 
 def command(base, group, session, resume, prompt, exp="."):
     cmd = list(base) + ["-p", prompt, "--dangerously-skip-permissions", "--output-format", "json",
+                        "--strict-mcp-config",  # no MCP server at all: the account's connectors stay out
                         "--model", MAIN_MODEL[group]]
     cmd += ["--resume", session] if resume else ["--session-id", session]
-    denied = list(NO_WEB)
+    denied = NO_WEB + CLOSED_TOOLS
     if group == "A":
         denied += ["Agent", "Task"]  # no sub-agents: the one agent does everything
     else:
-        denied += ["Agent(%s)" % name for name in BUILTIN_AGENTS] + ["Agent(model:*)"]
+        denied += ["Agent(%s)" % name for name in BUILTIN_AGENTS] + ["Agent(fork)", "Agent(model:*)", "Agent(isolation:*)"]
     cmd += ["--disallowedTools"] + denied
     agents = agents_json(exp, group)
     if agents:
@@ -404,7 +418,7 @@ def run_one(control, group, number, results):
                                             stderr=err, start_new_session=True)
                 with control.lock:
                     control.live[name] = proc
-                last_check, ended = 0.0, None
+                last_check, ended, strikes = 0.0, None, 0
                 while proc.poll() is None:
                     time.sleep(args.tick)
                     if control.run_stopped(name):
@@ -414,8 +428,15 @@ def run_one(control, group, number, results):
                     elif time.time() - last_check >= args.poll:
                         last_check = time.time()
                         tokens, _ = count_tokens(args.projects, run_dir)
+                        swap, level = probe_resources()
+                        short = level == "critical" or (swap is not None and swap < args.swap_min)
+                        strikes = strikes + 1 if short else 0
                         if tokens > args.cap:
                             ended = "OVER_TOKEN"
+                        elif strikes >= 2:  # twice in a row: the machine also runs a real service
+                            ended = "RESOURCES"
+                            record["resources"] = {"at": now(), "pressure": level or "unknown",
+                                                   "swap_free_mb": None if swap is None else round(swap)}
                     if ended:
                         kill(proc)
                         break
@@ -454,6 +475,8 @@ def run_one(control, group, number, results):
         agents = []
         record["tokens"], record["models_seen"] = count_tokens(args.projects, run_dir, agents)
         void, review = void_reasons(group, agents)
+        if reason == "RESOURCES":
+            void.append("stopped because the machine ran short of memory")
         record["claude_version_end"] = claude_version(args)
         if record["claude_version_end"] != record["claude_version"]:
             review.append("claude --version changed during the run")
