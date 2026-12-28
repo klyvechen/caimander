@@ -13,7 +13,10 @@ pm 記錄結果（只記你看過的那個 SHA）：`python3 scripts/vote_merge.
 
 ## 外部投稿的 CI 核准（使用者 2026-12-28 同意由 pm 按）
 
-條件：這個 PR **只新增一個 `workflows/<id>/workflow.json`**，沒有動任何其他檔案。`vote_merge.py` 只有在符合時才列出核准指令（它自己不按）；按之前看一下列出的 SHA 就是你要的那個。不符合就問使用者。
+條件：這個 PR **只新增一個 `workflows/<id>/workflow.json`**，沒有動任何其他檔案（也沒有 `.github/`）。每天的列表只列出「可以按」，**不會自己按**。要按時：`python3 scripts/vote_merge.py approve-ci <PR>`。它用那次執行的 `head_sha` 查檔案，按之前再看一次 PR 現在的 head，不同、查不到或 API 失敗就不按。內容每改一次都重新判斷。不符合就問使用者。
+
+**接受投稿前**先唯讀確認「外部投稿一律要核准」已生效（`github-settings.zh-TW.md` 第 6 步）：
+`gh api repos/klyvechen/caimander/actions/permissions/fork-pr-contributor-approval` 要回 `all_external_contributors`。
 
 ## 暫停合併
 

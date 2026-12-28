@@ -4,13 +4,14 @@
     python3 scripts/vote_merge.py                            lists what each open pull request still lacks; changes nothing
     python3 scripts/vote_merge.py --label                    also puts the label the website links to on the checked submissions
     python3 scripts/vote_merge.py --merge                    labels, then merges at most ONE that meets every rule (one a day)
+    python3 scripts/vote_merge.py approve-ci <pr>            approves a fork's waiting CI run, if it only adds one workflow (by the PM)
     python3 scripts/vote_merge.py review <pr> <sha> ok|no    records the safety review of exactly that commit (by the PM)
 
 Run from a clean checkout of the current main, with `gh` signed in as an account with write access. Everything that comes from a
 pull request is data: nothing of it is run, and whatever cannot be read for sure counts as "not met". `--merge` does nothing
 while the file ~/.config/caimander/vote-merge.pause exists. The review record is a local file outside the repository; any
 program of this user could write it, so "only the PM records reviews" is an agreement, not a lock. Fork CI runs waiting for
-approval are listed with the command for it, never approved by this script."""
+approval are only listed by the daily run; `approve-ci` approves one, never the daily run."""
 import argparse
 import datetime
 import json
@@ -79,6 +80,9 @@ class Gh:
     def merge(self, number, sha, subject, body):
         self._run(["pr", "merge", str(number), "--repo", REPO, "--squash", "--match-head-commit", sha,
                    "--subject", subject, "--body", body])
+
+    def approve(self, run_id):
+        self._run(["api", "-X", "POST", "repos/%s/actions/runs/%d/approve" % (REPO, run_id)])
 
     def fetch(self, number):
         """The objects of main and of the pull request; nothing is checked out."""
@@ -227,7 +231,7 @@ def judge(gh, number, record, now, local):
         run, passed = checked(gh, info)
         if run and "action_required" in (run["status"], run["conclusion"]) and out["wid"] and not why:
             missing.append("its CI run waits for approval; only one new workflow file, so the PM may approve it: "
-                           "gh api -X POST repos/%s/actions/runs/%d/approve" % (REPO, run["id"]))
+                           "python3 scripts/vote_merge.py approve-ci %d" % number)
         elif not passed:
             missing.append("the automatic check has not passed on this commit")
         out["listable"] = passed and not why
@@ -250,6 +254,33 @@ def judge(gh, number, record, now, local):
     return out
 
 
+def approve_ci(gh, number, local):
+    """Approves the waiting run of the pull request's present head, after looking at the files of exactly that commit.
+    Returns the run's id, or None with the reason printed. Anything that cannot be read: not approved."""
+    def no(why):
+        print("#%d: CI NOT approved: %s" % (number, why))
+
+    try:
+        info = gh.get("repos/%s/pulls/%d" % (REPO, number))
+        if info["state"] != "open" or info["base"]["ref"] != "main" or not pr.SHA.fullmatch(info["head"]["sha"]):
+            return no("not an open pull request against main")
+        run = checked(gh, info)[0]
+        if not run or "action_required" not in (run["status"], run["conclusion"]):
+            return no("no run of the present head waits for approval")
+        gh.fetch(number)
+        main = gh.get("repos/%s/git/ref/heads/main" % REPO)["object"]["sha"]
+        wid, why = local(dict(info, head=dict(info["head"], sha=run["head_sha"])), main)      # the files of the run's commit
+        if not wid:
+            return no(why)
+        if gh.get("repos/%s/pulls/%d" % (REPO, number))["head"]["sha"] != run["head_sha"]:   # pushed to meanwhile
+            return no("new content was pushed meanwhile: look again")
+        gh.approve(run["id"])
+    except (ApiError, KeyError, TypeError, ValueError, AttributeError, IndexError, OSError, subprocess.SubprocessError) as error:
+        return no(clean(error))
+    print("#%d: approved CI run %d of %s (it adds only workflows/%s/workflow.json)" % (number, run["id"], run["head_sha"], wid))
+    return run["id"]
+
+
 def label(gh, number, listable):
     """The website's list shows exactly the submissions whose current commit passed the checks."""
     have = any(entry["name"] == schema.SUBMISSION_LABEL for entry in gh.get("repos/%s/issues/%d/labels" % (REPO, number)))
@@ -266,6 +297,13 @@ def merged_today(gh, now):
 
 def run(gh, record, now, local, merge=False, mark=False, agent="caimander-pm", pause=PAUSE, current=lambda main: True):
     """Returns the number of the merged pull request, or None. `current(main)`: this checkout is that commit, unchanged."""
+    try:
+        policy = gh.get("repos/%s/actions/permissions/fork-pr-contributor-approval" % REPO)["approval_policy"]
+    except (ApiError, KeyError, TypeError):
+        policy = "unknown"
+    if policy != "all_external_contributors":
+        print("WARNING: CI of outside pull requests does not always wait for approval (setting: %s); see "
+              "github-settings.zh-TW.md step 6 before taking submissions" % clean(policy))
     numbers = sorted(p["number"] for p in every(gh, "repos/%s/pulls?state=open" % REPO))
     ready = []
     for number in numbers:
@@ -313,6 +351,7 @@ def main(argv):
     parser.add_argument("--label", action="store_true")
     parser.add_argument("--agent", default="caimander-pm")
     commands = parser.add_subparsers(dest="command")
+    commands.add_parser("approve-ci").add_argument("pr", type=int)
     keeping = commands.add_parser("review")
     keeping.add_argument("pr", type=int)
     keeping.add_argument("sha")
@@ -328,6 +367,8 @@ def main(argv):
             f.write(json.dumps({"pr": args.pr, "sha": args.sha, "verdict": args.verdict,
                                 "at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}) + "\n")
         return 0
+    if args.command == "approve-ci":
+        return 0 if approve_ci(Gh(), args.pr, lambda info, main: check_locally(ROOT, info, main)) else 1
     try:
         run(Gh(), record, now, lambda info, main: check_locally(ROOT, info, main), merge=args.merge, mark=args.label,
             agent=args.agent, current=checkout_is)

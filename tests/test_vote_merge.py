@@ -44,7 +44,8 @@ class Fake:
         self.runs, self.job, self.events = [run()], "success", []
         self.likes = [like(n) for n in range(10, 15)]
         self.born, self.rights, self.commits, self.labels = {}, {}, [], []
-        self.merged, self.broken = [], None
+        self.merged, self.broken, self.approved = [], None, []
+        self.policy = "all_external_contributors"
 
     def get(self, path):
         if self.broken and self.broken in path:
@@ -54,6 +55,8 @@ class Fake:
         def part(items):
             return copy.deepcopy(items[(page - 1) * 100:page * 100])
 
+        if path.endswith("/fork-pr-contributor-approval"):
+            return {"approval_policy": self.policy}
         if "/pulls?state=open" in path:
             return part([{"number": 7}])
         if path.endswith("/pulls/7"):
@@ -90,6 +93,9 @@ class Fake:
 
     def merge(self, *args):
         self.merged.append(args)
+
+    def approve(self, run_id):
+        self.approved.append(run_id)
 
 
 class Votes(unittest.TestCase):
@@ -173,7 +179,37 @@ class Votes(unittest.TestCase):
 
     def test_a_fork_run_that_waits_is_listed_not_approved(self):
         self.gh.runs = [run(status="completed", conclusion="action_required")]
-        self.refused("actions/runs/2/approve")
+        self.refused("approve-ci 7")
+        self.assertEqual([], self.gh.approved)
+
+    def approve(self, local=lambda info, main: ("demo-team", None)):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return vote_merge.approve_ci(self.gh, 7, local)
+
+    def test_approving_a_fork_run(self):
+        waiting = run(conclusion="action_required")
+        self.gh.runs = [waiting]
+        self.assertEqual(2, self.approve())
+        self.gh.approved = []
+        self.assertIsNone(self.approve(lambda i, m: (None, "a second file")))
+        for part in ("/pulls/7", "/runs?", "/git/ref/heads/main"):
+            self.gh.broken = part
+            self.assertIsNone(self.approve(), part)
+        self.gh.broken = None
+
+        def push_meanwhile(info, main):
+            self.assertEqual(SHA, info["head"]["sha"])                 # the run's commit is the one looked at
+            self.gh.info["head"]["sha"] = OTHER
+            return "demo-team", None
+
+        self.assertIsNone(self.approve(push_meanwhile))
+        self.assertIsNone(self.approve())                              # the run is of the old content
+        self.assertEqual([], self.gh.approved)
+
+    def test_a_weak_approval_setting_is_said(self):
+        self.gh.policy = "first_time_contributors"
+        self.merge()
+        self.assertIn("WARNING", self.out)
 
     def test_the_review_is_of_this_commit_and_the_last_word_counts(self):
         self.review("no")
