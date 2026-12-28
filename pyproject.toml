@@ -18,4 +18,4 @@ caimander = "caimander.__main__:run"
 packages = ["caimander", "caimander.sources", "caimander.usage", "caimander.guard", "caimander.hub"]
 
 [tool.setuptools.package-data]
-caimander = ["board.css", "hub/templates/*.html"]
+caimander = ["board.css", "icon.svg", "apple-touch-icon.png", "hub/templates/*.html"]
