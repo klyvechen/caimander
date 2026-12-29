@@ -26,6 +26,8 @@ class GameArticleTest(unittest.TestCase):
         site.build([], out, os.path.join(ROOT, "site", "templates"), "klyvechen/caimander", "https://caimander.com", articles.load(os.path.join(ROOT, "articles")))
         cls.zh = read(out, "zh", "articles", "xiangqi", "index.html")
         cls.en = read(out, "articles", "xiangqi", "index.html")
+        cls.json = read(out, "articles", "xiangqi", "game.json")
+        cls.text = read(out, "articles", "xiangqi", "record.txt")
 
     def test_notation(self):
         # every recorded WXF move (pyffish wrote them) comes out of our own converter
@@ -84,9 +86,55 @@ class GameArticleTest(unittest.TestCase):
         self.assertIn("第 25 步起 Claude 沒有寫解說", self.zh)
 
     def test_the_record_has_nothing_private(self):
-        text = read(FOLDER, "game.json")
-        for word in ("/Users", "/home/", "session", "codex_used", "rate_limit"):
-            self.assertNotIn(word, text)
+        for text in (read(FOLDER, "game.json"), self.json, self.text):
+            for word in ("/Users", "/home/", "session", "codex_used", "rate_limit", "使用者"):
+                self.assertNotIn(word, text)
+            self.assertNotRegex(text, r"[0-9]+ ?%|[0-9]+k token|@[a-z]")
+
+    def test_every_prompt_rebuilds_the_record(self):
+        moves, before = [], game.START
+        for p in self.data["plies"]:
+            for prompt in p["prompts"]:
+                self.assertEqual(before.split()[0], re.search(r"^FEN: (\S+) ([wb]) ", prompt, re.M)[1], p["n"])
+                self.assertEqual(p["side"], re.search(r"^FEN: \S+ ([wb]) ", prompt, re.M)[1], p["n"])
+                past = re.search(r"到目前為止的著法（共 (\d+) 步）：(.*)$", prompt, re.M)
+                self.assertEqual(moves or ["（還沒有）"], past[2].split(), p["n"])
+                self.assertEqual(p["n"] - 1, int(past[1]))
+            self.assertEqual(1 + len(p["rejected"]), len(p["prompts"]), p["n"])
+            moves.append(p["move"])
+            before = p["fen"]
+        self.assertEqual(30, len(moves))
+
+    def test_the_comment_is_the_rule(self):
+        moves = game.values(self.data, "zh")
+        kinds = []
+        for p in self.data["plies"]:
+            loss = p["score_best"] - p["red_score"] if p["side"] == "w" else p["score_best"] + p["red_score"]
+            if p["move"] == p["engine_best"]:
+                want = "和引擎首選一樣。"
+            elif loss < 50:
+                want = "和首選差不多。"
+            else:
+                want = ("小虧" if loss < 200 else "大失誤") + "，首選是 %s。" % moves["best%d" % p["n"]]
+            self.assertEqual(want, game.comment(p, moves, "zh"), p["n"])
+            kinds.append(want[:2])
+        self.assertEqual(30, self.zh.count("<b>引擎點評</b>"))
+        base = dict(self.data["plies"][0], move="b0c2", red_score=0)
+        for loss, start in ((49, "和首"), (50, "小虧"), (199, "小虧"), (200, "大失")):
+            self.assertTrue(game.comment(dict(base, score_best=loss), moves, "zh").startswith(start), loss)
+
+    def test_downloads(self):
+        self.assertEqual(self.data, json.loads(self.json))
+        for p in self.data["plies"]:
+            for part in p["prompts"] + [p["explanation"], p["fen"]] + [r["explanation"] for r in p["rejected"]]:
+                self.assertIn(part, self.text, p["n"])
+        for part in self.data["rules"] + [self.data["system_prompt"], "claude-opus-5-5", "gpt-6.3-astra", "reasoning_extraction", "事後"]:
+            self.assertIn(part, self.text)
+        for page, root in ((self.zh, "../../../"), (self.en, "../../")):
+            for name in ("game.json", "record.txt"):
+                self.assertIn('href="%sarticles/xiangqi/%s" download' % (root, name), page)
+            self.assertNotIn(self.data["system_prompt"], page)        # prompts are in the files, not on the page
+            self.assertNotIn("到目前為止的著法", page)
 
     def test_a_bad_record_is_refused(self):
         for key, value in (("fen", "x"), ("move", "a1\">"), ("red_score", "1")):

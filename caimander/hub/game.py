@@ -18,14 +18,27 @@ OPS = {"+": "進", "-": "退", "=": "平"}
 
 WORDS = {
     "en": dict(red="Red", black="Black", ply="Move {n}", said="What the model wrote (original Chinese)", none="No explanation (moves only from move 25 on)",
-               note="Editor's note", sent_back="Sent back as illegal", best="Engine's first choice before the move",
+               note="Editor's note", sent_back="Sent back as illegal",
+               verdict="Engine check", same="Same as the engine's first choice.", close="Close to the engine's first choice.",
+               small="A small loss; the engine's first choice was {best}.", big="A big mistake; the engine's first choice was {best}.",
+               how="The line marked “Engine check” is a fixed rule applied to the engine's numbers, not a person's or a model's opinion: "
+                   "the same move as the engine's first choice; less than {close} hundredths of a pawn worse, close; {close} to under {big}, "
+                   "a small loss; {big} or more, a big mistake.",
+               downloads="The full record", dl_json="All data (JSON)", dl_text="Readable record (plain text, Chinese)", size="{kb} KB",
+               dl_note="Both files hold every move with its prompt, the model's own words, moves sent back, engine scores, time and tokens, "
+                       "and the rules, models and settings. The prompts were rebuilt afterwards by the program that ran the game; they were not saved at the time.", best="Engine's first choice before the move",
                depth="depth {d}", before="with that choice", after="after the move played", score="Red {s:+d}",
                time="{s} s, {t} output tokens", start="Start position", board="Board after move {n}", final="Board after move {n} (last)",
                controls="Step through the game", first="Start", prev="Back", next="Next", last="End", legend="Black is at the top. The two marked points are the last move.",
                all_moves="Every move", stats="Time and output tokens", side="Player", moves="Moves", seconds="Seconds", tokens="Output tokens",
                phase="Moves {a} to {b}", tag="Game record"),
     "zh": dict(red="紅", black="黑", ply="第 {n} 步", said="模型寫的解說（原文）", none="無解說（第 25 步起只回走法）",
-               note="編註", sent_back="不合法，退回重走", best="走之前引擎的首選", depth="深度 {d}", before="照首選走", after="照實際走完後",
+               note="編註", sent_back="不合法，退回重走",
+               verdict="引擎點評", same="和引擎首選一樣。", close="和首選差不多。", small="小虧，首選是 {best}。", big="大失誤，首選是 {best}。",
+               how="「引擎點評」是用固定規則比引擎分數得出的，不是人或模型的評論：走法和引擎首選相同＝一樣；比首選差不到 {close}（百分之一兵）＝差不多；"
+                   "差 {close} 到未滿 {big}＝小虧；差 {big} 以上＝大失誤。",
+               downloads="完整紀錄下載", dl_json="全部資料（JSON）", dl_text="好讀版紀錄（純文字）", size="{kb} KB",
+               dl_note="兩個檔都有每一步的提示詞、模型解說原文、退回的棋、引擎分數、用時、token，以及規則、模型與設定。提示詞是事後用下棋的同一支程式重建的，不是當場存檔。", best="走之前引擎的首選", depth="深度 {d}", before="照首選走", after="照實際走完後",
                score="紅 {s:+d}", time="用時 {s} 秒，輸出 {t} token", start="開局", board="第 {n} 步走完的盤面", final="第 {n} 步走完的盤面（最後一步）",
                controls="逐步看棋", first="開頭", prev="上一步", next="下一步", last="最後", legend="黑方在上。兩個標出的點是上一步。",
                all_moves="全部棋步", stats="用時與輸出 token", side="棋手", moves="步數", seconds="秒", tokens="輸出 token",
@@ -72,7 +85,14 @@ def notation(fen, move, L):
 def check(game):
     """True when every field that reaches a page is of the kind the page expects."""
     ok = isinstance(game, dict) and set(game.get("players", {})) == {"w", "b"} and isinstance(game.get("plies"), list)
-    ok = ok and 0 < len(game["plies"]) <= 400 and all(isinstance(n, int) for n in game.get("blocked", []))
+    ok = ok and 0 < len(game["plies"]) <= 400 and all(isinstance(b, dict) and isinstance(b.get("ply"), int) and isinstance(b.get("category"), str)
+                    for b in game.get("blocked", []))
+    texts = lambda v: isinstance(v, list) and len(v) > 0 and all(isinstance(x, str) for x in v)
+    both = lambda v: isinstance(v, dict) and all(isinstance(v.get(k), str) for k in WORDS)
+    ok = (ok and texts(game.get("rules")) and all(isinstance(game.get(k), str) for k in ("system_prompt", "reasoning_effort"))
+          and all(both(game.get(k)) for k in ("status", "system_prompt_note", "prompts_note"))
+          and isinstance(game.get("engine"), dict) and isinstance(game.get("fouls"), dict)
+          and set(game.get("model_ids", {})) == {"w", "b"} and all(isinstance(v, str) for v in game["model_ids"].values()))
     before = START
     for i, p in enumerate(game["plies"] if ok else []):
         ok = (ok and isinstance(p, dict) and p.get("n") == i + 1 and p.get("side") == "wb"[i % 2]
@@ -80,7 +100,8 @@ def check(game):
               and isinstance(p.get("fen"), str) and FEN.fullmatch(p["fen"]) is not None
               and isinstance(p.get("explanation"), str) and isinstance(p.get("seconds"), (int, float))
               and all(isinstance(p.get(k), int) for k in ("output_tokens", "depth", "score_best", "red_score"))
-              and isinstance(p.get("rejected"), list)
+              and isinstance(p.get("rejected"), list) and texts(p.get("prompts"))
+              and ("prompts_note" not in p or both(p["prompts_note"]))
               and all(isinstance(r, dict) and isinstance(r.get("move"), str) and isinstance(r.get("explanation"), str) for r in p["rejected"])
               and p["move"][:2] in grid(before) and p["engine_best"][:2] in grid(before))
         before = p.get("fen") if ok else before
@@ -106,7 +127,18 @@ def values(game, L):
     return out
 
 
-def given_away(game, drop=200):
+CLOSE, BIG = 50, 200        # hundredths of a pawn lost against the engine's own first choice
+
+
+def comment(p, moves, L):
+    """The comment on one move. `moves` is values(game, L)."""
+    w, n = WORDS[L], p["n"]
+    loss = p["score_best"] - (1 if p["side"] == "w" else -1) * p["red_score"]
+    key = "same" if p["move"] == p["engine_best"] else "close" if loss < CLOSE else "small" if loss < BIG else "big"
+    return w[key].format(best=moves["best%d" % n])
+
+
+def given_away(game, drop=BIG):
     """The plies after which the engine's first choice for the opponent takes a rook, horse or cannon at once, and the
     mover's score is at least `drop` worse than with the mover's own first choice. The last ply has no next search."""
     out = []
@@ -171,7 +203,8 @@ def player(game, L):
     buttons = "".join('<button type="button" data-step="%s">%s</button>' % (k, e(w[k])) for k in ("first", "prev", "next", "last"))
     return ('<svg class="xq-defs" width="0" height="0" aria-hidden="true"><defs><g id="xq-lines" class="xq-grid">%s</g></defs></svg>'
             '<div class="xq-player"><div class="xq-buttons" role="group" aria-label="%s" hidden>%s</div><div aria-live="polite">%s</div>'
-            '<p class="src">%s</p></div>' % (_lines(), e(w["controls"]), buttons, frames, e(w["legend"])))
+            '<p class="src">%s</p><p class="src">%s</p></div>'
+            % (_lines(), e(w["controls"]), buttons, frames, e(w["legend"]), e(w["how"].format(close=CLOSE, big=BIG))))
 
 
 def move_list(game, L, notes):
@@ -184,21 +217,53 @@ def move_list(game, L, notes):
             sent = r["move"]
             if MOVE.fullmatch(sent) and sent[:2] in grid(before):
                 sent = notation(before, sent, L)
-            parts.append('<div class="sent"><p><b>%s</b>　%s</p><blockquote lang="zh-Hant">%s</blockquote></div>' % (e(w["sent_back"]), e(sent), e(r["explanation"])))
+            parts.append('<p class="src">%s　%s</p>' % (e(w["sent_back"]), e(sent)))
         if p["explanation"]:
             parts.append('<p class="src">%s</p><blockquote lang="zh-Hant">%s</blockquote>' % (e(w["said"]), e(p["explanation"])))
         else:
             parts.append('<p class="src">%s</p>' % e(w["none"]))
+        parts.append('<p class="eng"><b>%s</b> %s</p>' % (e(w["verdict"]), e(comment(p, moves, L))))
         if str(n) in notes:
             parts.append('<p class="ed"><b>%s</b> %s</p>' % (e(w["note"]), e(notes[str(n)][L].format_map(moves))))
-        sep, colon = ("；", "：") if L == "zh" else ("; ", ": ")
-        best = w["best"] + colon + moves["best%d" % n] + ("（%s）" if L == "zh" else " (%s)") % w["depth"].format(d=p["depth"])
-        scores = sep.join("%s%s%s" % (w[k], colon, w["score"].format(s=int(moves["%s%d" % (k, n)]))) for k in ("before", "after"))
-        parts.append('<p class="eng">%s</p><p class="eng">%s</p><p class="eng">%s</p></li>'
-                     % (e(best), e(scores), e(w["time"].format(s=p["seconds"], t=p["output_tokens"]))))
+        parts.append("</li>")
         out.append("".join(parts))
         before = p["fen"]
     return '<ol class="plies">%s</ol>' % "".join(out)
+
+
+def record_text(game, title):
+    """The whole game as one plain text file (Chinese, as the game was played)."""
+    moves, w = values(game, "zh"), WORDS["zh"]
+    out = [title, game["status"]["zh"], game["prompts_note"]["zh"], "", "## 模型與設定"]
+    out += ["%s：%s（%s）" % (w["red" if x == "w" else "black"], game["players"][x], game["model_ids"][x]) for x in "wb"]
+    out += ["推理強度：%s" % game["reasoning_effort"], "引擎：" + json.dumps(game["engine"], ensure_ascii=False),
+            "被擋下的回應：" + "、".join("第 %d 步（%s）" % (b["ply"], b["category"]) for b in game["blocked"]),
+            "", "## 系統提示", game["system_prompt_note"]["zh"], game["system_prompt"], "", "## 規則"]
+    out += ["- " + x for x in game["rules"]]
+    for p in game["plies"]:
+        n = p["n"]
+        out += ["", "## %s　%s %s　%s" % (w["ply"].format(n=n), w["red" if p["side"] == "w" else "black"], game["players"][p["side"]], moves["move%d" % n])]
+        if "prompts_note" in p:
+            out.append(p["prompts_note"]["zh"])
+        for i, text in enumerate(p["prompts"]):
+            out += ["", "### 提示詞（第 %d 次）" % (i + 1), text]
+        for r in p["rejected"]:
+            out += ["", "### 退回的棋（不合法）：%s" % r["move"], r["explanation"]]
+        out += ["", "### 解說原文", p["explanation"] or w["none"], "", "### 走完的盤面（大寫紅、小寫黑）"]
+        out += [" ".join(re.sub(r"\d", lambda x: "." * int(x[0]), row)) for row in p["fen"].split()[0].split("/")]
+        out += ["FEN: " + p["fen"], "", "引擎首選：%s（深度 %d）" % (moves["best%d" % n], p["depth"]),
+                "照首選走：紅 %s；照實際走完後：紅 %s" % (moves["before%d" % n], moves["after%d" % n]),
+                "%s：%s" % (w["verdict"], comment(p, moves, "zh")), w["time"].format(s=p["seconds"], t=p["output_tokens"])]
+    return "\n".join(out) + "\n"
+
+
+def download_links(files, L, base):
+    """`files` is {"game.json": text, "record.txt": text}; `base` is the folder that holds them, as a relative address."""
+    w = WORDS[L]
+    items = "".join('<li><a class="btn" href="%s%s" download>%s</a> <span class="src">%s</span></li>'
+                    % (e(base), name, e(w[key]), e(w["size"].format(kb=round(len(files[name].encode("utf-8")) / 1024))))
+                    for name, key in (("game.json", "dl_json"), ("record.txt", "dl_text")))
+    return '<h3>%s</h3><ul class="downloads">%s</ul><p>%s</p>' % (e(w["downloads"]), items, e(w["dl_note"]))
 
 
 def stats_table(game, L):

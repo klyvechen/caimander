@@ -241,6 +241,8 @@ def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None):
     from . import aiseo
     pages = aiseo.decorate(pages, base)
     pages.update(aiseo.files(ordered, sorted(article_list, key=lambda a: a["id"]), base, faq))
+    for a in article_list:                              # the files a game article offers for download, written beside its page
+        pages.update({"articles/%s/%s" % (a["id"], name): text for name, text in a.get("files", {}).items()})
     for prefix in ("", "zh/"):
         for part in ("workflows", "articles"):
             target = os.path.join(out, prefix + part)

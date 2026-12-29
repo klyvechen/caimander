@@ -382,6 +382,9 @@ def load(folder):
                 data["game"] = game.load(os.path.join(folder, name, "game.json"))
                 if not game.check(data["game"]):
                     raise ValueError("game")
+                source = read_regular(os.path.join(folder, name, "game.json"), 1024 * 1024).decode("utf-8")
+                data["files"] = {"game.json": source, "record.txt": "\ufeff" + game.record_text(data["game"], data["title"]["zh"].format_map(
+                    game.values(data["game"], "zh")))}
         except (OSError, TypeError, KeyError, ValueError, AttributeError):  # a value of the wrong kind where a list or a number belongs
             raise BuildError(i18n.t("hub.article_bad", name=_safe(name)))
         found.append(data)
@@ -472,6 +475,7 @@ def build_game(d, L, templates, repo, base):
         body += [game.example(data, L, n) for n in s.get("positions", [])]
         if s.get("block") == "player":
             body.append(game.player(data, L))
+            body.append(game.download_links(d["files"], L, "%sarticles/%s/" % ("../" * (3 if prefix else 2), d["id"])))
         elif s.get("block") == "moves":
             body.append(game.move_list(data, L, d.get("notes", {})))
         elif s.get("block") == "stats":

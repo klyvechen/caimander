@@ -204,10 +204,10 @@
    },
    "p": {
     "en": [
-     "Fairy-Stockfish 14 (source tag fairy_sf_14), classical evaluation without NNUE, about 4 seconds per position. Scores are in hundredths of a pawn from Red's side. A program computed them around each move and neither player saw them: they are not the players' own judgement. The depth of the search before each move is listed with the move."
+     "Fairy-Stockfish 14 (source tag fairy_sf_14), classical evaluation without NNUE, about 4 seconds per position. Scores are in hundredths of a pawn from Red's side. A program computed them around each move and neither player saw them: they are not the players' own judgement. Each move's two scores and search depth are in the downloads."
     ],
     "zh": [
-     "Fairy-Stockfish 14（原始碼 tag fairy_sf_14），傳統評估、沒開 NNUE，每個局面約 4 秒。分數單位是百分之一兵，一律從紅方角度看。分數由程式在每步前後計算，兩位棋手都看不到，不是棋手自己的判斷。每步附上走之前那次搜尋的深度。"
+     "Fairy-Stockfish 14（原始碼 tag fairy_sf_14），傳統評估、沒開 NNUE，每個局面約 4 秒。分數單位是百分之一兵，一律從紅方角度看。分數由程式在每步前後計算，兩位棋手都看不到，不是棋手自己的判斷。每步的兩個分數和搜尋深度在下載檔裡。"
     ]
    }
   },

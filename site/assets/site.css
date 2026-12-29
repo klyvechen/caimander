@@ -276,3 +276,5 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
   header nav a {justify-content:center}
   .lang {padding-inline:12px}
 }
+.doc .downloads {list-style:none;padding:0}
+.downloads .btn {display:inline-flex;align-items:center;margin-top:0}
