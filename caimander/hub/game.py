@@ -157,7 +157,7 @@ def player(game, L):
                      % ("" if i == len(states) - 1 else " hidden", board(f, m, label), e(label))
                      for i, (f, m, label) in enumerate(states))
     buttons = "".join('<button type="button" data-step="%s">%s</button>' % (k, e(w[k])) for k in ("first", "prev", "next", "last"))
-    return ('<svg class="xq-defs" width="0" height="0" aria-hidden="true"><defs><g id="xq-lines">%s</g></defs></svg>'
+    return ('<svg class="xq-defs" width="0" height="0" aria-hidden="true"><defs><g id="xq-lines" class="xq-grid">%s</g></defs></svg>'
             '<div class="xq-player"><div class="xq-buttons" role="group" aria-label="%s" hidden>%s</div><div aria-live="polite">%s</div>'
             '<p class="src">%s</p></div>' % (_lines(), e(w["controls"]), buttons, frames, e(w["legend"])))
 

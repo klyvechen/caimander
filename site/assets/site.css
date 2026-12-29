@@ -157,10 +157,10 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 /* Research */
 .xq-defs {position:absolute}
 .xq {display:block;width:min(100%,420px);height:auto;margin:0 auto;font:600 20px "Songti TC","PMingLiU",serif;text-anchor:middle}
-.xq .paper {fill:#f6e7c1}
-.xq line,.xq path {stroke:#6b5330;stroke-width:1.2;fill:none}
-.xq text {fill:#3b2a12}
-.xq .file {font-size:14px}
+.xq-grid .paper {fill:#f6e7c1}
+.xq-grid line,.xq-grid path {stroke:#6b5330;stroke-width:1.2;fill:none}
+.xq-grid text {fill:#3b2a12}
+.xq-grid .file {font-size:14px}
 .xq .red circle {fill:#fffaf0;stroke:#b3200f;stroke-width:2.5}
 .xq .red text {fill:#b3200f}
 .xq .black circle {fill:#1c1c1c;stroke:#1c1c1c}
