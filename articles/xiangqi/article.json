@@ -9,7 +9,7 @@
  "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi/game.json",
  "title": {
   "en": "Two AIs at xiangqi: do their reasons match their moves?",
-  "zh": "兩個 AI 下象棋：理由和棋對得上嗎？"
+  "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
  },
  "summary": {
   "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with explanations beside the moves, and compared it with a chess engine. Claude twice (moves 17 and 27) and GPT twice (moves 14 and 22) left a major piece to be taken at once, and once GPT did not see such a capture (move 28). It is one unfinished game, so it cannot say which model is stronger or how either usually plays.",
