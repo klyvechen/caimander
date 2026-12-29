@@ -79,6 +79,12 @@ class GameArticleTest(unittest.TestCase):
             self.assertTrue(p["explanation"] in self.zh, p["n"])
         self.assertEqual(sum(not p["explanation"] for p in self.data["plies"]), self.zh.count("無解說（"))
 
+    def test_the_title_and_the_place_of_the_rule(self):
+        self.assertIn('<span class="phrase">走法</span>', self.zh)
+        player = self.zh[self.zh.index('<div class="xq-player" data-note="這一步的解說">'):]
+        self.assertNotIn("固定規則", player[:player.index("</div><p ")])      # the explanation, added inside, comes before the rule
+        self.assertIn("固定規則", player)
+
     def test_the_time_and_token_caveat(self):
         first = self.data["plies"][10]
         for part in (str(first["seconds"]), str(first["output_tokens"]), "不能拿來比快慢"):

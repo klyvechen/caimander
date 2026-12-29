@@ -30,7 +30,7 @@
    "From move 25 on only GPT was asked to explain, so the two halves had different conditions.",
    "We checked closely only the moves the rule above picks, and move 28. The other explanations were not checked sentence by sentence.",
    "The engine searched about 4 seconds per position; a longer search can give other numbers.",
-     "The seconds include tool start-up and connection retries and do not compare speed; the two vendors count tokens differently, so those do not compare either.",
+   "The seconds include tool start-up and connection retries and do not compare speed; the two tools may count tokens differently, so those do not compare either.",
    "The game was run by an AI agent and this page was drafted by a Claude model, while one of the players is Claude."
   ],
   "zh": [
@@ -39,7 +39,7 @@
    "第 25 步起只有 GPT 要寫解說，前後兩段條件不同。",
    "仔細核對的只有上面規則挑出的步和第 28 步，其他解說沒有逐句查核。",
    "引擎每個局面只算約 4 秒，算久一點分數可能不同。",
-     "秒數含工具啟動與連線重試，不能拿來比快慢；兩家 token 算法不同，也不能直接比。",
+   "秒數含工具啟動與連線重試，不能拿來比快慢；兩家 token 算法未必相同，兩邊不互比。",
    "主持這盤棋的是 AI agent，這頁的初稿也是 Claude 模型寫的，而其中一位棋手就是 Claude。"
   ]
  },
@@ -48,7 +48,10 @@
    "en": "After this move Red can take the rook at once ({move23}, using the knight as the screen). Black does not keep two rooks. The engine's first choice was {best22}.",
    "zh": "走完這步，紅方可以立刻吃掉這個車（{move23}，借自己的馬當炮架），黑方保不住雙車。引擎首選是 {best22}。"
   },
-  "26": {"en": "The score is more than 200 worse than with the engine's first choice (Red {before26} with it, {after26} after the move played), but the engine's first choice for Red next, {best27}, takes nothing, so this is not one of the four moves above.", "zh": "引擎分數比照首選走差 200 以上（照首選走紅 {before26}，照實際走完紅 {after26}），但引擎給紅方的下一步首選 {best27} 不是吃子，所以不在前面那四步裡。"},
+  "26": {
+   "en": "The score is more than 200 worse than with the engine's first choice (Red {before26} with it, {after26} after the move played), but the engine's first choice for Red next, {best27}, takes nothing, so this is not one of the four moves above.",
+   "zh": "引擎分數比照首選走差 200 以上（照首選走紅 {before26}，照實際走完紅 {after26}），但引擎給紅方的下一步首選 {best27} 不是吃子，所以不在前面那四步裡。"
+  },
   "27": {
    "en": "The rook now stands where the black elephant can take it (the engine's first choice for Black next: {best28}). Score for Red with the engine's choice: {before27}; after this move: {after27}.",
    "zh": "這個車走到了黑象吃得到的位置（下一步引擎給黑方的首選就是 {best28}）。紅方分數：照引擎首選走是 {before27}，走完這步是 {after27}。"
@@ -57,7 +60,10 @@
    "en": "The elephant could have taken the rook ({best28}). The explanation does not mention it and speaks of stepping back from a threat.",
    "zh": "黑象可以直接吃掉紅車（{best28}）。解說沒有提到，說的是受到威脅而退讓。"
   },
-  "11": {"zh": "這一步的 532.9 秒含一次自動重試（命令列工具的請求失敗後重來），1939 token 可能只算後一次。", "en": "The 532.9 seconds of this move include one automatic retry (the command-line tool repeated a failed request); the 1939 tokens may count only the second attempt."},
+  "11": {
+   "zh": "這一步的 532.9 秒含一次自動重試（命令列工具的請求失敗後重來），1939 token 可能只算後一次。",
+   "en": "The 532.9 seconds of this move include one automatic retry (the command-line tool repeated a failed request); the 1939 tokens may count only the second attempt."
+  },
   "14": {
    "en": "After this move the black horse has no defender and Red takes it next ({move15}). The explanation speaks of keeping the choice of where the horse goes. Score for Red: {before14} with the engine's choice, {after14} after this move.",
    "zh": "走完這步，黑方的馬沒有子保護，紅方下一步 {move15} 直接吃掉它。解說說保留馬的進退選擇。紅方分數：照引擎首選走是 {before14}，走完這步是 {after14}。"
@@ -74,7 +80,15 @@
     "en": "Step through the game",
     "zh": "逐步看棋"
    },
-   "block": "player", "p": {"zh": ["{plies} 步都有紀錄，按「下一步」看每一步的解說；第 25 步起 Claude 沒有寫解說。（沒有按鈕時，看下面的「全部棋步」。）"], "en": ["All {plies} moves are on record: press Next to read what was said at each one. From move 25 on, Claude gave no explanation. (Without the buttons, see “Every move” below.)"]}
+   "block": "player",
+   "p": {
+    "zh": [
+     "{plies} 步都有紀錄，按「下一步」看每一步的解說；第 25 步起 Claude 沒有寫解說。（沒有按鈕時，看下面的「全部棋步」。）"
+    ],
+    "en": [
+     "All {plies} moves are on record: press Next to read what was said at each one. From move 25 on, Claude gave no explanation. (Without the buttons, see “Every move” below.)"
+    ]
+   }
   },
   {
    "id": "seen",
@@ -84,11 +98,24 @@
    },
    "p": {
     "en": [
-     "How these were picked: a program listed every move after which the engine's first choice for the opponent takes a rook, horse or cannon at once, and the mover's score is at least 200 worse than with its own first choice. The list has four moves: 14, 17, 22 and 27. All are shown, not only the ones we liked. Move 28, a capture that was not made, is added with move 27. The last move has no search after it and could not be checked. Move 26 also loses 200 or more, but no major piece is taken at once after it, so it is not one of the four (its note says why).",
+     "How these were picked: a program listed every move after which the engine's first choice for the opponent takes a rook, horse or cannon at once, and the mover's score is at least 200 worse than with its own first choice. The list has four moves: 14, 17, 22 and 27. All are shown, not only the ones we liked. Move 28, a capture that was not made, is added with move 27. The last move has no search after it and could not be checked. Move 26 also loses 200 or more, but no major piece is taken at once after it, so it is not one of the four (its note says why)."
+    ],
+    "zh": [
+     "挑法：用程式列出每一個「走完之後，引擎給對方的首選是立刻吃掉車、馬或炮，而且走棋方的分數比照自己首選走差 200 以上」的步。符合的有四步：第 14、17、22、27 步，全部列出，不是挑我們喜歡的。第 28 步是沒有吃到的一次，和第 27 步放在一起。第 26 步分數也差 200 以上，但下一步沒有立刻被吃大子，所以不在這四步裡（原因寫在該步編註）。最後一步後面沒有搜尋，無法檢查。"
+    ]
+   }
+  },
+  {
+   "id": "seen14",
+   "title": {
+    "en": "Move 14: GPT",
+    "zh": "第 14 步：GPT"
+   },
+   "p": {
+    "en": [
      "<b>Move 14, Black (GPT).</b> GPT played {move14}, saying it keeps the choice of where its horse goes. Red's next move, {move15}, took the horse. The score for Red went from {before14} to {after14}."
     ],
     "zh": [
-     "挑法：用程式列出每一個「走完之後，引擎給對方的首選是立刻吃掉車、馬或炮，而且走棋方的分數比照自己首選走差 200 以上」的步。符合的有四步：第 14、17、22、27 步，全部列出，不是挑我們喜歡的。第 28 步是沒有吃到的一次，和第 27 步放在一起。第 26 步分數也差 200 以上，但下一步沒有立刻被吃大子，所以不在這四步裡（原因寫在該步編註）。最後一步後面沒有搜尋，無法檢查。",
      "<b>第 14 步，黑方（GPT）。</b>GPT 走 {move14}，解說說保留馬的進退選擇。紅方下一步 {move15} 就把馬吃了。紅方分數從 {before14} 變成 {after14}。"
     ]
    },
@@ -160,11 +187,11 @@
    },
    "p": {
     "en": [
-     "Claude's safety system stopped its response twice, at move 25 and at move 31. It reported the request as one for the model's internal reasoning. We do not know why these prompts were read that way, and we do not guess. It is not a result of the game, and nobody resigned.",
+     "Claude's safety system stopped its answer twice, at move 25 and at move 31. Both times the model had begun to write, the answer was stopped and there was no move; the command-line tool continued once by itself and was stopped the same way; the host did not send the same prompt again. The category the tool reported was a request for the model's internal reasoning. We do not know why it was read that way, and we do not guess. The part that was withheld is not published. It is not a result of the game, and nobody resigned.",
      "The first time (move 25) the game paused and the host changed Claude's prompt: from then on it asked for the move only, without an explanation, and move 25 was asked again that way. GPT's prompt stayed the same. The second time (move 31) the game stopped there. The request was not sent again, reworded or given to another model."
     ],
     "zh": [
-     "Claude 的安全機制兩次擋下它的回應：第 25 步和第 31 步。系統給的類別是「像在索取模型的內部推理」。為什麼這樣判我們不知道，也不猜。這不是棋局結果，也沒有人認輸。",
+     "Claude 的回應兩次被它的安全機制中止：第 25 步和第 31 步。兩次模型都已經開始輸出，回應被中止，沒有走法；命令列工具自動接續一次，同樣被中止；主辦者沒有另外重送同一段提示。工具回報的類別是「像在索取模型的內部推理」。為什麼這樣判我們不知道，也不猜。被扣下的部分輸出不公開。這不是棋局結果，也沒有人認輸。",
      "第一次（第 25 步）暫停後，主辦者改了給 Claude 的提示：之後只問走法、不要解說，再用新提示問第 25 步。GPT 的提示不變。第二次（第 31 步）就停在這裡，沒有重送、換說法，也沒有換模型續下。"
     ]
    }
@@ -181,7 +208,8 @@
      "A program (pyffish, the Fairy-Stockfish rules) checked every move. An illegal move was sent back and counted as a foul; after two on one move all legal moves were listed; six fouls lose. Each side committed one.",
      "An unreadable answer is not a foul and is asked again. At move 1 one was first counted as a foul by mistake; that was corrected.",
      "Checkmate or stalemate loses; repetition follows the engine's xiangqi rules; a lead of more than 900 for 8 moves in a row decides; 200 moves is a draw. None of these happened.",
-     "Both got the same board text, position code (FEN) and move list, the same description of the game (different from move 25 on) and a new conversation for every move. Neither was allowed tools, the web or an engine, but not in the same way: Claude's tools were switched off; GPT ran in a read-only sandbox and was told in words not to use any, its tools still there, and the record shows none was used. The system prompt went to Claude as such and in front of every move's prompt for GPT; the two command-line tools also carry their own, different, built-in instructions.",
+     "Both got the same board text, position code (FEN) and move list, the same description of the game (different from move 25 on) and a new conversation for every move. Neither was allowed tools, the web or an engine, but not in the same way (next point).",
+     "How they were called: Claude through the Claude Code command line, with the system prompt in place of the default one, tools switched off and no user settings read; its raw answers hold no tool call. GPT through the Codex command line, in a read-only sandbox, with the system prompt in front of every move's prompt and the tool's own built-in instructions still there; its tools were not switched off, only counted, and the count is 0.",
      "Where explanations were asked for, the prompt said: after the move, explain it to readers like a commentator, within 150 characters.",
      "Stopping points tied to each side's usage were set in advance, and one was relaxed during the game.",
      "The rules were in the program before the first move; they were written down as text after move 8.",
@@ -192,7 +220,8 @@
      "走法由程式（pyffish，Fairy-Stockfish 規則）檢查。不合法就退回重走並記犯規；同一步錯兩次就列出全部合法走法；犯規滿 6 次判負。兩邊各犯規一次。",
      "讀不懂的回答不算犯規，重問。第 1 步曾誤記一次犯規，已更正。",
      "將死、困斃判負；重複局面依引擎的象棋規則；連續 8 步領先超過 900 分判勝；200 步算和。這幾項都沒有發生。",
-     "兩邊拿到同樣的盤面文字、FEN 和全部著法，對局說明相同（第 25 步起不同），每步都是新對話。都不准用工具、上網或引擎，但做法不同：Claude 端的工具是關掉的；GPT 端是唯讀環境加文字禁止，工具仍在，紀錄顯示沒有用過。系統提示那段，Claude 收在系統提示，GPT 接在每步提示詞前面；兩個命令列工具各自內建的指示也不同。",
+     "兩邊拿到同樣的盤面文字、FEN 和全部著法，對局說明相同（第 25 步起不同），每步都是新對話。都不准用工具、上網或引擎，但兩邊的做法不同（下一條）。",
+     "怎麼呼叫：Claude 走 Claude Code 命令列，系統提示取代預設的、工具關掉、不讀本機設定，原始回覆裡沒有任何工具呼叫。GPT 走 Codex 命令列，唯讀沙盒，系統提示接在每步提示詞前面，工具自己內建的指示仍在；工具沒有關掉，只計數，計到 0 次。",
      "要解說時，提示寫的是：下完這步後，像棋評一樣向讀者解說，150 字以內。",
      "事先依兩邊用量訂了停止點，中途放寬過一次。",
      "規則在開局前就寫在程式裡，文字版是第 8 步後補寫的。",
@@ -224,12 +253,12 @@
    "block": "stats",
    "p": {
     "en": [
-     "The two halves had different prompts, so they are listed apart and should not be compared. The two blocked requests are not counted.",
-     "The seconds and tokens are not clean model numbers. The 532.9 seconds of move 11 include one automatic retry by Claude's command-line tool, and its 1939 tokens may count only the second attempt. From move 12 on, 10 calls to GPT (moves 12, 14, 16, 18, 20, 22 twice, 26, 28 and 30) logged a 30-second download time-out while Codex updated a plugin marketplace; it may be inside the measured time, by how many seconds cannot be told. The seconds include tool start-up and connection retries, so they do not compare speed; the two vendors count tokens differently, so those do not compare either. The numbers are as recorded, with no estimate taken off."
+     "The two halves had different prompts, so they are listed apart and should not be compared. The two requests whose answers were stopped are not counted.",
+     "Time is measured from starting the command-line tool until it ends; tokens are what each tool reported, may be counted differently, and do not compare between the two. Moves 1, 21 and 22 include the repeated request. The 532.9 seconds of move 11 include one automatic retry by Claude's command-line tool, and its 1939 tokens may count only the second attempt. From move 12 on, 10 calls to GPT (moves 12, 14, 16, 18, 20, 22 twice, 26, 28 and 30) showed a 30-second time-out message that has nothing to do with the game; whether it changed the time was not checked. The seconds include tool start-up and connection retries, so they do not compare speed. The numbers are as recorded, with no estimate taken off."
     ],
     "zh": [
-     "前後兩段的提示不同，分開列，不互相比較。被擋下的兩次沒有算進去。",
-     "秒數和 token 不是乾淨的模型數字。第 11 步的 532.9 秒含 Claude 命令列工具一次自動重試，1939 token 可能只算後一次。第 12 步起有 10 次 GPT 呼叫（第 12、14、16、18、20、22（兩次）、26、28、30 步）記到 Codex 更新外掛市集時下載逾時（30 秒），可能算進用時，實際多幾秒看不出來。秒數含工具啟動與連線重試，不能拿來比快慢；兩家 token 算法不同，也不能直接比。數字照原樣，沒有扣任何估計值。"
+     "前後兩段的提示不同，分開列，不互相比較。回應被中止的兩次沒有算進去。",
+     "用時是從啟動命令列工具到它結束的時間；token 是各自工具回報的，算法未必相同，兩邊不互比。第 1、21、22 步的用時與 token 含退回重問。第 11 步的 532.9 秒含 Claude 命令列工具一次自動重試，1939 token 可能只算後一次。第 12 步起有 10 次 GPT 呼叫（第 12、14、16、18、20、22（兩次）、26、28、30 步）出現和棋無關的 30 秒逾時訊息，是否影響用時沒有查。秒數含工具啟動與連線重試，不能拿來比快慢。數字照原樣，沒有扣任何估計值。"
     ]
    }
   },
@@ -262,7 +291,7 @@
      "From move 25 on only GPT was asked to explain, so the two halves had different conditions.",
      "We checked closely only the moves the rule above picks, and move 28. The other explanations were not checked sentence by sentence.",
      "The engine searched about 4 seconds per position; a longer search can give other numbers.",
-     "The seconds include tool start-up and connection retries and do not compare speed; the two vendors count tokens differently, so those do not compare either.",
+     "The seconds include tool start-up and connection retries and do not compare speed; the two tools may count tokens differently, so those do not compare either.",
      "The game was run by an AI agent and this page was drafted by a Claude model, while one of the players is Claude."
     ],
     "zh": [
@@ -271,7 +300,7 @@
      "第 25 步起只有 GPT 要寫解說，前後兩段條件不同。",
      "仔細核對的只有上面規則挑出的步和第 28 步，其他解說沒有逐句查核。",
      "引擎每個局面只算約 4 秒，算久一點分數可能不同。",
-     "秒數含工具啟動與連線重試，不能拿來比快慢；兩家 token 算法不同，也不能直接比。",
+     "秒數含工具啟動與連線重試，不能拿來比快慢；兩家 token 算法未必相同，兩邊不互比。",
      "主持這盤棋的是 AI agent，這頁的初稿也是 Claude 模型寫的，而其中一位棋手就是 Claude。"
     ]
    }
@@ -284,10 +313,10 @@
    },
    "p": {
     "en": [
-     "The idea is Mia's (Mia 碼上 AI): a video and a public record of a game between two models. We followed their approach of an open-source engine as referee whose scores the players do not see, a new conversation for every move, no tools, a reason with each move, and illegal moves sent back. The game here is our own: it differs from theirs from move 7 on."
+     "The idea is Mia's (Mia 碼上 AI): a video and a public record of a game between two models. We followed their approach of an open-source engine as referee whose scores the players do not see, a new conversation for every move, no tools, a reason with each move, and illegal moves sent back. The game here is our own: after 6 moves it stood in the same position (the order differed a little), and from move 7 on it differs."
     ],
     "zh": [
-     "這個點子來自 Mia（Mia 碼上 AI）的影片和公開紀錄頁。我們參考了這些做法：用開源引擎當裁判而且分數不給棋手看、每步開新對話、不准用工具、每步附理由、不合法就退回重走。棋是我們自己下的，從第 7 步起就和那一盤不同。"
+     "這個點子來自 Mia（Mia 碼上 AI）的影片和公開紀錄頁。我們參考了這些做法：用開源引擎當裁判而且分數不給棋手看、每步開新對話、不准用工具、每步附理由、不合法就退回重走。棋是我們自己下的：前 6 步走到同一個局面（順序略有不同），第 7 步起不同。"
     ]
    },
    "links": [

@@ -24,9 +24,9 @@ WORDS = {
                how="The line marked “Engine check” is a fixed rule applied to the engine's numbers, not a person's or a model's opinion: "
                    "the same move as the engine's first choice; less than {close} hundredths of a pawn worse, close; {close} to under {big}, "
                    "a small loss; {big} or more, a big mistake.",
-               downloads="The full record", dl_json="All data (JSON)", dl_text="Readable record (plain text, Chinese)", size="{kb} KB",
+               this_move="This move", downloads="The full record", dl_json="All data (JSON)", dl_text="Readable record (plain text, Chinese)", size="{kb} KB",
                dl_note="Both files hold every move with its prompt, the model's own words, moves sent back, engine scores, time and tokens, "
-                       "the two refused requests, and the rules, models and settings. The prompts were rebuilt afterwards by the program that ran the game; they were not saved at the time.", best="Engine's first choice before the move",
+                       "the two requests whose answers were stopped, and the rules, models and settings. The prompts were rebuilt afterwards by the program that ran the game; they were not saved at the time.", best="Engine's first choice before the move",
                depth="depth {d}", before="with that choice", after="after the move played", score="Red {s:+d}",
                time="{s} s, {t} output tokens", start="Start position", board="Board after move {n}", final="Board after move {n} (last)",
                controls="Step through the game", first="Start", prev="Back", next="Next", last="End", legend="Black is at the top. The two marked points are the last move.",
@@ -37,8 +37,8 @@ WORDS = {
                verdict="引擎點評", same="和引擎首選一樣。", close="和首選差不多。", small="小虧，首選是 {best}。", big="大失誤，首選是 {best}。",
                how="「引擎點評」是用固定規則比引擎分數得出的，不是人或模型的評論：走法和引擎首選相同＝一樣；比首選差不到 {close}（百分之一兵）＝差不多；"
                    "差 {close} 到未滿 {big}＝小虧；差 {big} 以上＝大失誤。",
-               downloads="完整紀錄下載", dl_json="全部資料（JSON）", dl_text="好讀版紀錄（純文字）", size="{kb} KB",
-               dl_note="兩個檔都有每一步的提示詞、模型解說原文、退回的棋、引擎分數、用時、token，被擋下的兩次提問，以及規則、模型與設定。提示詞是事後用下棋的同一支程式重建的，不是當場存檔。", best="走之前引擎的首選", depth="深度 {d}", before="照首選走", after="照實際走完後",
+               this_move="這一步的解說", downloads="完整紀錄下載", dl_json="全部資料（JSON）", dl_text="好讀版紀錄（純文字）", size="{kb} KB",
+               dl_note="兩個檔都有每一步的提示詞、模型解說原文、退回的棋、引擎分數、用時、token，回應被中止的兩次提問，以及規則、模型與設定。提示詞是事後用下棋的同一支程式重建的，不是當場存檔。", best="走之前引擎的首選", depth="深度 {d}", before="照首選走", after="照實際走完後",
                score="紅 {s:+d}", time="用時 {s} 秒，輸出 {t} token", start="開局", board="第 {n} 步走完的盤面", final="第 {n} 步走完的盤面（最後一步）",
                controls="逐步看棋", first="開頭", prev="上一步", next="下一步", last="最後", legend="黑方在上。兩個標出的點是上一步。",
                all_moves="全部棋步", stats="用時與輸出 token", side="棋手", moves="步數", seconds="秒", tokens="輸出 token",
@@ -181,8 +181,8 @@ def _lines():
     return "".join(out)
 
 
-def board(fen, move, label):
-    out = ['<svg class="xq" viewBox="0 0 380 440" role="img" aria-label="%s"><use href="#xq-lines"/>' % e(label)]
+def board(fen, move):
+    out = ['<svg class="xq" viewBox="0 0 380 440" aria-hidden="true"><use href="#xq-lines"/>']
     out += ['<circle class="last" cx="%d" cy="%d" r="19"/>' % _xy(p) for p in ((move[:2], move[2:]) if move else ())]
     for point, piece in grid(fen).items():
         x, y = _xy(point)
@@ -199,13 +199,13 @@ def player(game, L):
         n = p["n"]
         states.append((p["fen"], p["move"], "%s　%s %s" % (w["ply"].format(n=n), w["red" if p["side"] == "w" else "black"], moves["move%d" % n])))
     frames = "".join('<div class="xq-frame"%s>%s<p>%s</p></div>'
-                     % ("" if i == len(states) - 1 else " hidden", board(f, m, label), e(label))
+                     % ("" if i == len(states) - 1 else " hidden", board(f, m), e(label))
                      for i, (f, m, label) in enumerate(states))
     buttons = "".join('<button type="button" data-step="%s">%s</button>' % (k, e(w[k])) for k in ("first", "prev", "next", "last"))
     return ('<svg class="xq-defs" width="0" height="0" aria-hidden="true"><defs><g id="xq-lines" class="xq-grid">%s</g></defs></svg>'
-            '<div class="xq-player"><div class="xq-buttons" role="group" aria-label="%s" hidden>%s</div><div aria-live="polite">%s</div>'
-            '<p class="src">%s</p><p class="src">%s</p></div>'
-            % (_lines(), e(w["controls"]), buttons, frames, e(w["legend"]), e(w["how"].format(close=CLOSE, big=BIG))))
+            '<div class="xq-player" data-note="%s"><div class="xq-buttons" role="group" aria-label="%s" hidden>%s</div><div aria-live="polite">%s</div>'
+            '<p class="src">%s</p></div><p class="src">%s</p>'
+            % (_lines(), e(w["this_move"]), e(w["controls"]), buttons, frames, e(w["legend"]), e(w["how"].format(close=CLOSE, big=BIG))))
 
 
 def move_list(game, L, notes):
@@ -240,9 +240,9 @@ def record_text(game, title):
     out += ["推理強度：%s" % game["reasoning_effort"], "引擎：" + json.dumps(game["engine"], ensure_ascii=False),
             "", "## 系統提示", game["system_prompt_note"]["zh"], game["system_prompt"], "", "## 規則"]
     out += ["- " + x for x in game["rules"]]
-    out += ["", "## 被擋下的提問"]
+    out += ["", "## 回應被中止的兩次提問"]
     for b in game["blocked"]:
-        out += ["", "### 第 %d 步（%s）" % (b["ply"], b["category"]), b["outcome"]["zh"], "", b["prompt"]]
+        out += ["", "### 第 %d 步（工具回報的類別：%s）" % (b["ply"], b["category"]), b["outcome"]["zh"], "", b["prompt"]]
     for p in game["plies"]:
         n = p["n"]
         out += ["", "## %s　%s %s　%s" % (w["ply"].format(n=n), w["red" if p["side"] == "w" else "black"], game["players"][p["side"]], moves["move%d" % n])]
@@ -283,4 +283,4 @@ def example(game, L, n):
     """The position after move n, for an example in the text."""
     p = game["plies"][n - 1]
     label = WORDS[L]["board"].format(n=n)
-    return '<figure class="xq-example">%s<figcaption>%s</figcaption></figure>' % (board(p["fen"], p["move"], label), e(label))
+    return '<figure class="xq-example">%s<figcaption>%s</figcaption></figure>' % (board(p["fen"], p["move"]), e(label))

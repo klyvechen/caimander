@@ -4,6 +4,9 @@ for (const player of document.querySelectorAll('.xq-player')) {
   // what was said at the shown move: a copy of its entry in the full record below, without its heading and id
   const note = document.createElement('div');
   note.className = 'plies xq-note';
+  note.setAttribute('role', 'region');          // findable by landmark; not live, so a step does not read all of it out
+  note.setAttribute('aria-label', player.dataset.note);
+  note.hidden = true;
   player.append(note);
   let at = 0;
   const show = step => {
@@ -11,6 +14,7 @@ for (const player of document.querySelectorAll('.xq-player')) {
     at = Math.max(0, Math.min(frames.length - 1, step));
     frames[at].hidden = false;
     const move = document.getElementById('m' + at);
+    note.hidden = !move;
     note.replaceChildren(...(move ? [...move.cloneNode(true).children].slice(1) : []));
   };
   frames.forEach(frame => { frame.hidden = true; });
