@@ -12,8 +12,8 @@
   "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
  },
  "summary": {
-  "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with explanations beside the moves, and compared it with a chess engine. Claude twice (moves 17 and 27) and GPT twice (moves 14 and 22) left a major piece to be taken at once, and once GPT did not see such a capture (move 28). It is one unfinished game, so it cannot say which model is stronger or how either usually plays.",
-  "zh": "我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。Claude 兩次（第 17、27 步）、GPT 兩次（第 14、22 步）讓對方下一步可以直接吃掉大子，另有一次 GPT 沒看到可以吃（第 28 步）。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。"
+  "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with explanations beside the moves, and compared it with a chess engine. Claude twice (moves 17 and 27) and GPT twice (moves 14 and 22) left a major piece to be taken at once, and once GPT did not see such a capture (move 28). It is one unfinished game, so it cannot say which model is stronger or how either usually plays. The answer to move 27 was stopped once by the safety system; the move comes from the tool's automatic continuation, with a message of its own added, so its conditions differed, and whether that changed the move is not known.",
+  "zh": "我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。Claude 兩次（第 17、27 步）、GPT 兩次（第 14、22 步）讓對方下一步可以直接吃掉大子，另有一次 GPT 沒看到可以吃（第 28 步）。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。第 27 步的回應被安全機制中止過一次，走法來自工具加了訊息後的自動接續，條件和其他步不同，是否影響走法不知道。"
  },
  "question": {
   "en": "When a model explains its move, does the explanation match what the move does on the board?",
@@ -53,16 +53,16 @@
    "zh": "引擎分數比照首選走差 200 以上（照首選走紅 {before26}，照實際走完紅 {after26}），但引擎給紅方的下一步首選 {best27} 不是吃子，所以不在前面那四步裡。"
   },
   "27": {
-   "en": "The rook now stands where the black elephant can take it (the engine's first choice for Black next: {best28}). Score for Red with the engine's choice: {before27}; after this move: {after27}.",
-   "zh": "這個車走到了黑象吃得到的位置（下一步引擎給黑方的首選就是 {best28}）。紅方分數：照引擎首選走是 {before27}，走完這步是 {after27}。"
+   "en": "The rook now stands where the black elephant can take it (the engine's first choice for Black next: {best28}). Score for Red with the engine's choice: {before27}; after this move: {after27}. The answer to this move was stopped once by the safety system, and the move comes from the tool's automatic continuation. Continuing, the tool put in a message of its own (in short: your response was stopped by a safety classifier, do not produce that content again), so the model saw more than the prompt we list, and this move was made under other conditions than the rest. Whether that changed the move is not known.",
+   "zh": "這個車走到了黑象吃得到的位置（下一步引擎給黑方的首選就是 {best28}）。紅方分數：照引擎首選走是 {before27}，走完這步是 {after27}。這一步的回應曾被安全機制中止一次，走法來自工具自動接續的那次。接續時工具自動加了一段訊息（大意：前面的回應被安全分類器中止，不要再產生那段內容），所以模型看到的不只我們列的提示詞，條件和其他步不同。是否影響這步走法不知道。"
   },
   "28": {
    "en": "The elephant could have taken the rook ({best28}). The explanation does not mention it and speaks of stepping back from a threat.",
    "zh": "黑象可以直接吃掉紅車（{best28}）。解說沒有提到，說的是受到威脅而退讓。"
   },
   "11": {
-   "zh": "這一步的 532.9 秒含一次自動重試（命令列工具的請求失敗後重來），1939 token 可能只算後一次。",
-   "en": "The 532.9 seconds of this move include one automatic retry (the command-line tool repeated a failed request); the 1939 tokens may count only the second attempt."
+   "zh": "這一步的 532.9 秒含一次中斷：回應中途斷線，工具自動加了一段「從斷掉的地方接下去」的訊息讓模型接著寫，另有一次請求重試。1939 token 可能只算接續後那次。",
+   "en": "The 532.9 seconds of this move include a break: the answer was cut off part way, the tool put in a message to go on from where it stopped, and there was also one retry of a request. The 1939 tokens may count only the continuation."
   },
   "14": {
    "en": "After this move the black horse has no defender and Red takes it next ({move15}). The explanation speaks of keeping the choice of where the horse goes. Score for Red: {before14} with the engine's choice, {after14} after this move.",
@@ -167,11 +167,11 @@
    },
    "p": {
     "en": [
-     "<b>Move 27, Red (Claude).</b> Claude played {move27}, putting a rook where the black elephant could take it. Claude was giving moves only by then, so there is no explanation. The score for Red went from {before27} to {after27}.",
+     "<b>Move 27, Red (Claude).</b> Claude played {move27}, putting a rook where the black elephant could take it. Claude was giving moves only by then, so there is no explanation. The score for Red went from {before27} to {after27}. The answer to this move was stopped once by the safety system, and the move comes from the tool's automatic continuation. Continuing, the tool put in a message of its own (in short: your response was stopped by a safety classifier, do not produce that content again), so the model saw more than the prompt we list, and this move was made under other conditions than the rest. Whether that changed the move is not known.",
      "<b>Move 28, Black (GPT).</b> GPT did not take it. It played {move28} and explained that the red rook was threatening its cannon, so it would give way first. The engine's first choice was {best28}, taking the rook. The score for Red went back to {after28}."
     ],
     "zh": [
-     "<b>第 27 步，紅方（Claude）。</b>Claude 走 {move27}，把車放到黑象吃得到的地方。這時 Claude 只回走法，沒有解說。紅方分數從 {before27} 變成 {after27}。",
+     "<b>第 27 步，紅方（Claude）。</b>Claude 走 {move27}，把車放到黑象吃得到的地方。這時 Claude 只回走法，沒有解說。紅方分數從 {before27} 變成 {after27}。這一步的回應曾被安全機制中止一次，走法來自工具自動接續的那次。接續時工具自動加了一段訊息（大意：前面的回應被安全分類器中止，不要再產生那段內容），所以模型看到的不只我們列的提示詞，條件和其他步不同。是否影響這步走法不知道。",
      "<b>第 28 步，黑方（GPT）。</b>GPT 沒有吃。它走 {move28}，解說是紅車正威脅吃炮，黑方先退讓一步。引擎首選是 {best28}，直接吃車。紅方分數又回到 {after28}。"
     ]
    },
@@ -187,11 +187,11 @@
    },
    "p": {
     "en": [
-     "Claude's safety system stopped its answer twice, at move 25 and at move 31. Both times the model had begun to write, the answer was stopped and there was no move; the command-line tool continued once by itself and was stopped the same way; the host did not send the same prompt again. The category the tool reported was a request for the model's internal reasoning. We do not know why it was read that way, and we do not guess. The part that was withheld is not published. It is not a result of the game, and nobody resigned.",
+     "Claude's safety system stopped its answers on three moves, 5 times in all: moves 25, 27 and 31. Each time the model had begun to write, and the command-line tool continued once by itself, putting in a message of its own (in short: your response was stopped by a safety classifier, do not produce that content again). At moves 25 and 31 the continuation was stopped too and there was no move; at move 27 it went through and gave {move27}. The host did not send the same prompt again. The category the tool reported was a request for the model's internal reasoning. We do not know why it was read that way, and we do not guess. The withheld output is not published. Stopping there is not a result of the game, and nobody resigned.",
      "The first time (move 25) the game paused and the host changed Claude's prompt: from then on it asked for the move only, without an explanation, and move 25 was asked again that way. GPT's prompt stayed the same. The second time (move 31) the game stopped there. The request was not sent again, reworded or given to another model."
     ],
     "zh": [
-     "Claude 的回應兩次被它的安全機制中止：第 25 步和第 31 步。兩次模型都已經開始輸出，回應被中止，沒有走法；命令列工具自動接續一次，同樣被中止；主辦者沒有另外重送同一段提示。工具回報的類別是「像在索取模型的內部推理」。為什麼這樣判我們不知道，也不猜。被扣下的部分輸出不公開。這不是棋局結果，也沒有人認輸。",
+     "Claude 的回應在三步被它的安全機制中止，共 5 次：第 25、27、31 步。每次模型都已經開始輸出，命令列工具自動接續一次，並自動加了一段訊息（大意：前面的回應被安全分類器中止，不要再產生那段內容）。第 25 和 31 步接續後仍被中止，沒有走法；第 27 步接續成功，給出 {move27}。主辦者沒有另外重送同一段提示。工具回報的類別是「像在索取模型的內部推理」。為什麼這樣判我們不知道，也不猜。被扣下的部分輸出不公開。停在這裡不是棋局結果，也沒有人認輸。",
      "第一次（第 25 步）暫停後，主辦者改了給 Claude 的提示：之後只問走法、不要解說，再用新提示問第 25 步。GPT 的提示不變。第二次（第 31 步）就停在這裡，沒有重送、換說法，也沒有換模型續下。"
     ]
    }
@@ -210,6 +210,7 @@
      "Checkmate or stalemate loses; repetition follows the engine's xiangqi rules; a lead of more than 900 for 8 moves in a row decides; 200 moves is a draw. None of these happened.",
      "Both got the same board text, position code (FEN) and move list, the same description of the game (different from move 25 on) and a new conversation for every move. Neither was allowed tools, the web or an engine, but not in the same way (next point).",
      "How they were called: Claude through the Claude Code command line, with the system prompt in place of the default one, tools switched off and no user settings read; its raw answers hold no tool call. GPT through the Codex command line, in a read-only sandbox, with the system prompt in front of every move's prompt and the tool's own built-in instructions still there; its tools were not switched off, only counted, and the count is 0.",
+     "At moves 11, 25, 27 and 31 Claude's command-line tool put in a continuation message of its own after the answer broke off, so there the model saw more than our prompt: a lost connection at move 11, a safety stop at moves 25, 27 and 31.",
      "Where explanations were asked for, the prompt said: after the move, explain it to readers like a commentator, within 150 characters.",
      "Stopping points tied to each side's usage were set in advance, and one was relaxed during the game.",
      "The rules were in the program before the first move; they were written down as text after move 8.",
@@ -222,6 +223,7 @@
      "將死、困斃判負；重複局面依引擎的象棋規則；連續 8 步領先超過 900 分判勝；200 步算和。這幾項都沒有發生。",
      "兩邊拿到同樣的盤面文字、FEN 和全部著法，對局說明相同（第 25 步起不同），每步都是新對話。都不准用工具、上網或引擎，但兩邊的做法不同（下一條）。",
      "怎麼呼叫：Claude 走 Claude Code 命令列，系統提示取代預設的、工具關掉、不讀本機設定，原始回覆裡沒有任何工具呼叫。GPT 走 Codex 命令列，唯讀沙盒，系統提示接在每步提示詞前面，工具自己內建的指示仍在；工具沒有關掉，只計數，計到 0 次。",
+     "第 11、25、27、31 步，Claude 的命令列工具在回應中斷後自動加了一段接續訊息，所以這幾次模型看到的不只我們的提示詞：第 11 步是斷線，第 25、27、31 步是安全機制中止。",
      "要解說時，提示寫的是：下完這步後，像棋評一樣向讀者解說，150 字以內。",
      "事先依兩邊用量訂了停止點，中途放寬過一次。",
      "規則在開局前就寫在程式裡，文字版是第 8 步後補寫的。",
@@ -253,12 +255,12 @@
    "block": "stats",
    "p": {
     "en": [
-     "The two halves had different prompts, so they are listed apart and should not be compared. The two requests whose answers were stopped are not counted.",
-     "Time is measured from starting the command-line tool until it ends; tokens are what each tool reported, may be counted differently, and do not compare between the two. Moves 1, 21 and 22 include the repeated request. The 532.9 seconds of move 11 include one automatic retry by Claude's command-line tool, and its 1939 tokens may count only the second attempt. From move 12 on, 10 calls to GPT (moves 12, 14, 16, 18, 20, 22 twice, 26, 28 and 30) showed a 30-second time-out message that has nothing to do with the game; whether it changed the time was not checked. The seconds include tool start-up and connection retries, so they do not compare speed. The numbers are as recorded, with no estimate taken off."
+     "The two halves had different prompts, so they are listed apart and should not be compared. The two requests that gave no move are not counted.",
+     "Time is measured from starting the command-line tool until it ends; tokens are what each tool reported, may be counted differently, and do not compare between the two. Moves 1, 21 and 22 include the repeated request. The 532.9 seconds of move 11 include a continuation after the answer was cut off (with a message of the tool's own, and one retry of a request), and move 27 includes one after a safety stop; the tokens of these two moves (1939 and 1152) may count only the continuation. From move 12 on, 10 calls to GPT (moves 12, 14, 16, 18, 20, 22 twice, 26, 28 and 30) showed a 30-second time-out message that has nothing to do with the game; whether it changed the time was not checked. The seconds include tool start-up and connection retries, so they do not compare speed. The numbers are as recorded, with no estimate taken off."
     ],
     "zh": [
-     "前後兩段的提示不同，分開列，不互相比較。回應被中止的兩次沒有算進去。",
-     "用時是從啟動命令列工具到它結束的時間；token 是各自工具回報的，算法未必相同，兩邊不互比。第 1、21、22 步的用時與 token 含退回重問。第 11 步的 532.9 秒含 Claude 命令列工具一次自動重試，1939 token 可能只算後一次。第 12 步起有 10 次 GPT 呼叫（第 12、14、16、18、20、22（兩次）、26、28、30 步）出現和棋無關的 30 秒逾時訊息，是否影響用時沒有查。秒數含工具啟動與連線重試，不能拿來比快慢。數字照原樣，沒有扣任何估計值。"
+     "前後兩段的提示不同，分開列，不互相比較。沒有走法的兩次提問沒有算進去。",
+     "用時是從啟動命令列工具到它結束的時間；token 是各自工具回報的，算法未必相同，兩邊不互比。第 1、21、22 步的用時與 token 含退回重問。第 11 步的 532.9 秒含一次中途斷線後的接續（工具加了一段接續訊息，另有一次請求重試），第 27 步含一次被安全機制中止後的自動接續；這兩步的 token（1939、1152）可能只算接續後那次。第 12 步起有 10 次 GPT 呼叫（第 12、14、16、18、20、22（兩次）、26、28、30 步）出現和棋無關的 30 秒逾時訊息，是否影響用時沒有查。秒數含工具啟動與連線重試，不能拿來比快慢。數字照原樣，沒有扣任何估計值。"
     ]
    }
   },

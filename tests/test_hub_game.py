@@ -85,6 +85,24 @@ class GameArticleTest(unittest.TestCase):
         self.assertNotIn("固定規則", player[:player.index("</div><p ")])      # the explanation, added inside, comes before the rule
         self.assertIn("固定規則", player)
 
+    def test_the_safety_stops(self):
+        stopped = [b["safety_stops"] for b in self.data["blocked"]] + [p.get("safety_stops", 0) for p in self.data["plies"]]
+        self.assertEqual(5, sum(stopped))
+        self.assertEqual([27], [p["n"] for p in self.data["plies"] if p.get("safety_stops")])
+        self.assertIn("共 5 次：第 25 步 2 次、第 27 步 1 次、第 31 步 2 次", self.text)
+        self.assertIn("共 5 次：第 25、27、31 步", self.zh)
+        self.assertIn("中止一次", self.article["notes"]["27"]["zh"])
+
+    def test_the_interrupted_moves(self):
+        self.assertEqual([11, 25, 27, 31], [c["ply"] for c in self.data["continuations"]])
+        for c in self.data["continuations"]:
+            self.assertIn(c["text"]["zh"], self.text)
+        self.assertIn("第 11、25、27、31 步", self.zh)
+        self.assertIn("第 11、25、27、31 步", self.text)
+        for where in (self.article["notes"]["27"]["zh"], self.article["sections"][[s["id"] for s in self.article["sections"]].index("seen2")]["p"]["zh"][0]):
+            self.assertIn("條件和其他步不同", where)
+        self.assertIn("條件和其他步不同", self.article["summary"]["zh"])
+
     def test_the_time_and_token_caveat(self):
         first = self.data["plies"][10]
         for part in (str(first["seconds"]), str(first["output_tokens"]), "不能拿來比快慢"):
