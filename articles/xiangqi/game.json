@@ -12,17 +12,18 @@
   {"ply": 25, "category": "reasoning_extraction", "outcome": {"zh": "被安全機制擋下，沒有走法；不算犯規。", "en": "Refused by the safety system, no move; not counted as a foul."}, "prompt": "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . c\n8 . . . . . . . . .\n7 . . n . b . R . .\n6 p . p . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . . P\n2 . r N . . . N C .\n1 . . . . . . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab1c/9/2n1b1R2/p1p1p3p/9/9/P1P1P3P/1rN3NC1/9/2BAKAB2 w - - 0 13\n到目前為止的著法（共 24 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 h7i7 g4g7 i7i9 a0b0 b7b0 c2b0 a9b9 b0c2 h9h2 e2h2 b9b2\n對方剛走了 b9b2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下完這步後，請像棋評一樣向讀者解說這步棋。只輸出一個 JSON：\n{\"move\":\"起點終點\",\"explanation\":\"150 字以內，用繁體中文說明這步顧及了哪些方面（攻、守、出子、對方的威脅），因為什麼，所以這樣下，以及和另一種常見下法相比的取捨\"}"},
   {"ply": 31, "category": "reasoning_extraction", "outcome": {"zh": "被安全機制擋下，沒有走法；不算犯規。", "en": "Refused by the safety system, no move; not counted as a foul."}, "prompt": "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a . . c\n8 . . . . . . R . .\n7 . . n . b . . . .\n6 p . p . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P r P . P . . . P\n2 . . . . . . N C .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3aka2c/6R2/2n1b4/p1p1p3p/9/9/PrP1P3P/6NC1/4N4/2BAKAB2 w - - 3 16\n到目前為止的著法（共 30 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 h7i7 g4g7 i7i9 a0b0 b7b0 c2b0 a9b9 b0c2 h9h2 e2h2 b9b2 c2e1 b2b3 g7g9 i9i8 g9g8 i8i9\n對方剛走了 i8i9。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON：\n{\"move\":\"起點終點\"}"}
  ],
+ "timing_note": {"zh": "秒數和 token 不是乾淨的模型數字。第 11 步的 532.9 秒含 Claude 命令列工具一次自動重試，1939 token 可能只算後一次。第 12 步起有 10 次 GPT 呼叫（第 12、14、16、18、20、22（兩次）、26、28、30 步）記到 Codex 更新外掛市集時下載逾時（30 秒），可能算進用時，實際多幾秒看不出來。秒數含工具啟動與連線重試，不能拿來比快慢；兩家 token 算法不同，也不能直接比。數字照原樣，沒有扣任何估計值。", "en": "The seconds and tokens are not clean model numbers. The 532.9 seconds of move 11 include one automatic retry by Claude's command-line tool, and its 1939 tokens may count only the second attempt. From move 12 on, 10 calls to GPT (moves 12, 14, 16, 18, 20, 22 twice, 26, 28 and 30) logged a 30-second download time-out while Codex updated a plugin marketplace; it may be inside the measured time, by how many seconds cannot be told. The seconds include tool start-up and connection retries, so they do not compare speed; the two vendors count tokens differently, so those do not compare either. The numbers are as recorded, with no estimate taken off."},
  "rules": [
   "先後手：主辦的 AI agent 直接指定 Claude Opus 5.5 執紅先走，GPT-6.3 Astra 執黑，不是抽籤。",
   "合法與否由程式（pyffish，Fairy-Stockfish 規則）判斷。不合法退回重走並記犯規；同一步錯兩次就列出全部合法走法；全局錯滿 6 次判負。兩邊相同。",
   "讀不懂的回答不算犯規，重問；全局滿 5 次就暫停。（第 1 步之後更正：原本把讀不懂也算犯規，誤記 Claude 一次，已取消。）",
   "將死、困斃者負。重複局面、長將、長捉依引擎的象棋規則。引擎連續 8 步評一方領先超過 900 分判勝。200 步為上限，算和。",
   "用量額度用完、逾時（單步 25 分鐘）、服務錯誤：暫停後續下，不判輸。",
-  "兩邊收到同一份提示、同樣的盤面文字、FEN 與全部著法；都不准用工具、上網或引擎，紀錄會數工具呼叫次數。每步都是新對話。推理強度都設 high。",
+  "兩邊收到同樣的盤面文字、FEN 與全部著法，對局說明相同（第 25 步起不同），每步都是新對話，推理強度都設 high。都不准用工具、上網或引擎，但做法不同：Claude 端的工具是關掉的；GPT 端是唯讀環境加文字禁止，工具仍在，紀錄顯示沒有用過。系統提示那段，Claude 收在系統提示，GPT 接在每步提示詞前面；兩個命令列工具各自內建的指示也不同。",
   "每步存原始回覆、時間、輸出 token、重問內容、引擎評分（約 4 秒，評分不給棋手看）。",
   "不挑局：這一盤無論好壞都用；若重下會寫明。",
   "停止點：依兩邊的用量事先訂定，第 10 步後依主辦人的決定放寬過一次。",
-  "第 25 步：Claude 的安全機制擋下提示詞（判為索取內部推理），棋局暫停；當時沒有重送或改寫重試，等主辦人決定。",
+  "第 25 步：Claude 的安全機制擋下提示詞（判為索取內部推理），棋局暫停；當時沒有重送或改寫重試，等主辦人決定。之後由主辦人決定改提示。",
   "第 25 步起（主辦人決定）：Claude 只回走法、不寫解說；GPT 維持原本含解說的提示。兩邊的提示從這裡起不同，前後兩段的時間與 token 分開列、不互比。被擋的那次提問不算犯規。",
   "第 31 步：Claude 的提示只問走法，仍被安全機制擋下（第 2 次）。棋局暫停，沒有重送；不算犯規或判輸。"
  ],

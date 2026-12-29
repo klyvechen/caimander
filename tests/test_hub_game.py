@@ -79,6 +79,14 @@ class GameArticleTest(unittest.TestCase):
             self.assertTrue(p["explanation"] in self.zh, p["n"])
         self.assertEqual(sum(not p["explanation"] for p in self.data["plies"]), self.zh.count("無解說（"))
 
+    def test_the_time_and_token_caveat(self):
+        first = self.data["plies"][10]
+        for part in (str(first["seconds"]), str(first["output_tokens"]), "不能拿來比快慢"):
+            self.assertIn(part, self.data["timing_note"]["zh"])
+            self.assertIn(part, self.article["notes"]["11"]["zh"] if part[0].isdigit() else self.zh)
+        self.assertIn(self.data["timing_note"]["zh"], self.text)
+        self.assertEqual(0, sum(p["tool_calls"] for p in self.data["plies"]))     # "the record shows none was used"
+
     def test_the_sentence_over_the_board(self):
         # "from move 25 on Claude gave no explanation", and only those moves have none
         silent = [p["n"] for p in self.data["plies"] if not p["explanation"]]

@@ -91,7 +91,7 @@ def check(game):
     texts = lambda v: isinstance(v, list) and len(v) > 0 and all(isinstance(x, str) for x in v)
     both = lambda v: isinstance(v, dict) and all(isinstance(v.get(k), str) for k in WORDS)
     ok = (ok and texts(game.get("rules")) and all(isinstance(game.get(k), str) for k in ("system_prompt", "reasoning_effort"))
-          and all(both(game.get(k)) for k in ("status", "system_prompt_note", "prompts_note"))
+          and all(both(game.get(k)) for k in ("status", "system_prompt_note", "prompts_note", "timing_note"))
           and isinstance(game.get("engine"), dict) and isinstance(game.get("fouls"), dict)
           and set(game.get("model_ids", {})) == {"w", "b"} and all(isinstance(v, str) for v in game["model_ids"].values()))
     before = START
@@ -235,7 +235,7 @@ def move_list(game, L, notes):
 def record_text(game, title):
     """The whole game as one plain text file (Chinese, as the game was played)."""
     moves, w = values(game, "zh"), WORDS["zh"]
-    out = [title, game["status"]["zh"], game["prompts_note"]["zh"], "", "## 模型與設定"]
+    out = [title, game["status"]["zh"], game["prompts_note"]["zh"], game["timing_note"]["zh"], "", "## 模型與設定"]
     out += ["%s：%s（%s）" % (w["red" if x == "w" else "black"], game["players"][x], game["model_ids"][x]) for x in "wb"]
     out += ["推理強度：%s" % game["reasoning_effort"], "引擎：" + json.dumps(game["engine"], ensure_ascii=False),
             "", "## 系統提示", game["system_prompt_note"]["zh"], game["system_prompt"], "", "## 規則"]
