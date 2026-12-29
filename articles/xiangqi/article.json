@@ -188,11 +188,11 @@
    "p": {
     "en": [
      "Claude's safety system stopped its answers on three moves, 5 times in all: moves 25, 27 and 31. Each time the model had begun to write, and the command-line tool continued once by itself, putting in a message of its own (in short: your response was stopped by a safety classifier, do not produce that content again). At moves 25 and 31 the continuation was stopped too and there was no move; at move 27 it went through and gave {move27}. The host did not send the same prompt again. The category the tool reported was a request for the model's internal reasoning. We do not know why it was read that way, and we do not guess. The withheld output is not published. Stopping there is not a result of the game, and nobody resigned.",
-     "The first time (move 25) the game paused and the host changed Claude's prompt: from then on it asked for the move only, without an explanation, and move 25 was asked again that way. GPT's prompt stayed the same. The second time (move 31) the game stopped there. The request was not sent again, reworded or given to another model."
+     "At move 25 the game paused and the host changed Claude's prompt: from then on it asked for the move only, without an explanation, and move 25 was asked again that way. GPT's prompt stayed the same. At move 31 the game stopped. The request was not sent again, reworded or given to another model."
     ],
     "zh": [
      "Claude 的回應在三步被它的安全機制中止，共 5 次：第 25、27、31 步。每次模型都已經開始輸出，命令列工具自動接續一次，並自動加了一段訊息（大意：前面的回應被安全分類器中止，不要再產生那段內容）。第 25 和 31 步接續後仍被中止，沒有走法；第 27 步接續成功，給出 {move27}。主辦者沒有另外重送同一段提示。工具回報的類別是「像在索取模型的內部推理」。為什麼這樣判我們不知道，也不猜。被扣下的部分輸出不公開。停在這裡不是棋局結果，也沒有人認輸。",
-     "第一次（第 25 步）暫停後，主辦者改了給 Claude 的提示：之後只問走法、不要解說，再用新提示問第 25 步。GPT 的提示不變。第二次（第 31 步）就停在這裡，沒有重送、換說法，也沒有換模型續下。"
+     "第 25 步暫停後，主辦者改了給 Claude 的提示：之後只問走法、不要解說，再用新提示問第 25 步。GPT 的提示不變。第 31 步就停在這裡，沒有重送、換說法，也沒有換模型續下。"
     ]
    }
   },
