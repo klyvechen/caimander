@@ -70,6 +70,7 @@ class GameArticleTest(unittest.TestCase):
         for page in (self.zh, self.en):
             self.assertEqual(len(self.data["plies"]), page.count('<li id="m'))     # every move is text, with or without JS
             self.assertEqual(1, page.count('<div class="xq-frame">'))            # without JS one board shows: the last
+            self.assertEqual(1, page.count('class="tag-sample"'))                 # the line under the title, once
             self.assertNotIn(" style=", page)                                     # the site's CSP has no inline style
             self.assertNotRegex(page, r"\{(move|best|before|after)[0-9]")
         for p in self.data["plies"]:
