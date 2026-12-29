@@ -11,7 +11,7 @@
 <link rel="alternate" hreflang="x-default" href="https://caimander.com/articles/roommeter/">
 <meta property="og:type" content="article">
 <meta property="article:published_time" content="2026-12-20">
-<meta property="article:modified_time" content="2026-12-20">
+<meta property="article:modified_time" content="2026-12-29">
 <meta property="og:site_name" content="caimander">
 <meta property="og:title" content="試跑案例：兩個 AI 隊形做同一個分租電費系統">
 <meta property="og:description" content="團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。">
@@ -26,7 +26,7 @@
 <meta name="theme-color" content="#dceeff">
 <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../../assets/site.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "試跑案例：兩個 AI 隊形做同一個分租電費系統", "description": "團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。", "inLanguage": "zh-Hant", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "author": {"@type": "Person", "name": "caimander maintainers", "url": "https://github.com/klyvechen/caimander"}, "image": "https://caimander.com/assets/og.png", "mainEntityOfPage": "https://caimander.com/zh/articles/roommeter/", "isAccessibleForFree": true}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "試跑案例：兩個 AI 隊形做同一個分租電費系統", "description": "團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。", "inLanguage": "zh-Hant", "datePublished": "2026-12-20", "dateModified": "2026-12-29", "author": {"@type": "Person", "name": "caimander maintainers", "url": "https://github.com/klyvechen/caimander"}, "image": "https://caimander.com/assets/og.png", "mainEntityOfPage": "https://caimander.com/zh/articles/roommeter/", "isAccessibleForFree": true}</script>
 <link rel="alternate" type="text/markdown" href="https://caimander.com/zh/articles/roommeter/index.md">
 </head>
 <body>
@@ -43,7 +43,7 @@
 <a class="lang" href="https://caimander.com/articles/roommeter/" hreflang="en" lang="en">English</a>
 </div></header>
 <main id="main"><div class="sky"><div class="wrap intro"><h1><span><span class="phrase">試跑案例</span>：<span class="phrase">兩個</span> AI <span class="phrase">隊形</span><span class="phrase">做同一個</span><span class="phrase">分租電費系統</span></span></h1><p>團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。</p>
-<ul class="meta"><li>發布 <b><time datetime="2026-12-20">2026-12-20</time></b></li><li>更新 <b><time datetime="2026-12-20">2026-12-20</time></b></li><li>作者 <a href="https://github.com/klyvechen/caimander">caimander maintainers</a></li></ul></div></div>
+<ul class="meta"><li>發布 <b><time datetime="2026-12-20">2026-12-20</time></b></li><li>更新 <b><time datetime="2026-12-29">2026-12-29</time></b></li><li>作者 <a href="https://github.com/klyvechen/caimander">caimander maintainers</a></li></ul></div></div>
 <div class="wrap doc">
 <article>
 <details class="mtoc"><summary>本頁內容</summary><ol>
@@ -67,7 +67,7 @@
 <h2 id="findings">我們看到的</h2>
 <ul><li>兩組都交了三段。我們放寬十項隱藏斷言（見下表）之後，兩組都是 190／190、回歸 0；最初的 v1 版本 A 是 183／190、B 是 180／190（B 有 1 個回歸）。各一次，看不出兩組的差別；最終通過率也排不出名次：兩組都碰到天花板。</li><li>這十項修改是看過第一批結果之後才做的。最終程式的 v1 失敗（A 7 個、B 10 個）全落在這十項；第 1 段第一次交付時，A 另外失敗三個（lockout_release、move_out_mid、session_expiry）、B 另外失敗一個（move_out_mid），不在十項裡，後面的段落修掉了。另一個模型（Fable 5.2，同一團隊叫來，只讀題目文字）判定其中六項題目含糊、四項斷言超出題目。下面逐項列出題目原文、舊斷言、新的接受範圍、Fable 的理由，並以獨立一欄列出實驗者拿實際斷言做的對照，請讀者自行判斷合不合理。十項共改了 12 個測試函式（C8 有三個）。主要指標是在這之後才定的，所以這一批是試跑，不當主要證據。</li><li>盲審：A 38（兩位評審，38 與 38）、B 36（三位評審，31、36、42）。B 前兩位評審的差距是較小者的 35%，所以評審之間的離散也要有自己的數字。沒有人找到高嚴重度問題。評審看到的是程式碼與截圖，沒有看到程式在跑。</li><li>B 的時鐘時間較短（14:02 對 23:18），但兩者在忙碌的機器上同時跑，只供參考。token：還沒取得。</li><li>對照預測，寫於 2026-12-19T20:59:51+08:00，早於任何評分結果（當時兩組已在執行，B 已交出前兩段）：1（通過率 C 高於 B 約等於 A）：無法檢驗，C 沒有有效的執行，A、B 都在天花板。2（token）：未取得。3（回歸：C 最少、A 最多）：最初 A 是 0、B 是 1，修改後兩者都是 0，所以 A 不是最多。4（盲審問題 C 最少）：C 沒有執行；A 38、B 36。5（介面分 C 明顯較高）：沒有算。6（可能被推翻的情況）：v1 B 180 對 A 183，B 有 1 個回歸；v2 兩組都是 190。</li><li>C-1 作廢：無頭模式在主回合結束約十分鐘後把背景子代理停掉（C-1 在 21:08:44 交了第 1 段，21:19:26 被停）。執行器已修（等子代理、最多續跑三次），重跑 C-4 尚未執行。所以這次試跑沒有五個角色那一組的結果。</li></ul>
 <h2 id="limits">這個實驗的限制</h2>
-<ul><li>每組只有一次：看不出單一組合每次之間會差多少。每個數字都只當一個例子。</li><li>B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。</li><li>隱藏測試是看過結果之後放寬的（十項）。請看 v2 的數字並對照修改清單；v1 的數字照列，是為了不隱藏任何東西。</li><li>A、B 同時在一台機器上跑，分鐘數受負載影響。C-1 作廢，C-4 還沒跑。</li><li>盲審：評審讀程式碼與截圖，沒有執行程式，沒有代管、管理員、錯誤狀態、列印或鍵盤焦點的截圖，也讀不到各組自己的測試 harness。同一包審兩次，A 是 38 與 38，B 是 31 與 42。</li><li>試跑沒有做的：token（還讀不到）、介面分、總分。v2 測試事後做過變異驗證：139 個錯誤抓到 134 個；五個存活者中，四個我們判斷是等價的（我們的判斷），第五個是改錯行的副本，已被另一個抓到的取代（方法第 17 節）。</li></ul>
+<ul><li>每組只有一次：看不出單一組合每次之間會差多少。每個數字都只當一個例子。</li><li>B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。B 組沒有負責指揮的 agent，不代表常見的「強模型指揮、便宜模型做事」配置；已規劃 D 組，還沒有結果。</li><li>隱藏測試是看過結果之後放寬的（十項）。請看 v2 的數字並對照修改清單；v1 的數字照列，是為了不隱藏任何東西。</li><li>A、B 同時在一台機器上跑，分鐘數受負載影響。各組有沒有讀到彼此的檔案：未查。C-1 作廢，C-4 還沒跑。</li><li>盲審：評審讀程式碼與截圖，沒有執行程式，沒有代管、管理員、錯誤狀態、列印或鍵盤焦點的截圖，也讀不到各組自己的測試 harness。同一包審兩次，A 是 38 與 38，B 是 31 與 42。</li><li>試跑沒有做的：token（還讀不到）、介面分、總分。v2 測試事後做過變異驗證：139 個錯誤抓到 134 個；五個存活者中，四個我們判斷是等價的（我們的判斷），第五個是改錯行的副本，已被另一個抓到的取代（方法第 17 節）。</li></ul>
 <p class="note warn"><b>樣本很小。</b>只是同一個任務跑了幾次：請當成一個案例看，不是定論。</p>
 <h2 id="sources">原始資料和程式碼</h2>
 <ul><li><a href="https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes">原始資料</a></li><li><a href="https://github.com/klyvechen/caimander/blob/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/results/pilot-summary.json">數字與測試名稱（pilot-summary.json）</a></li><li><a href="https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/runs/A-1">程式碼：組 A</a></li><li><a href="https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/runs/B-1">程式碼：組 B</a></li></ul>
