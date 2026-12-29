@@ -72,7 +72,7 @@ class BuildTest(Case):
 
     def test_the_real_article_builds_in_both_languages_with_a_list_and_a_sitemap(self):
         arts = articles.load(os.path.join(ROOT, "articles"))
-        self.assertEqual(["decision-placement", "roommeter"], [a["id"] for a in arts])
+        self.assertEqual(["decision-placement", "roommeter", "xiangqi"], [a["id"] for a in arts])
         out = os.path.join(self.tmp, "site")
         site.build([], out, TEMPLATES, REPO, BASE, arts)
         for rel in ("articles/index.html", "articles/roommeter/index.html", "zh/articles/index.html",
