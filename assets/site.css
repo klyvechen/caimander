@@ -155,6 +155,30 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .btn:hover {text-decoration:underline}
 
 /* Research */
+.xq-defs {position:absolute}
+.xq {display:block;width:min(100%,420px);height:auto;margin:0 auto;font:600 20px "Songti TC","PMingLiU",serif;text-anchor:middle}
+.xq-grid .paper {fill:#f6e7c1}
+.xq-grid line,.xq-grid path {stroke:#6b5330;stroke-width:1.2;fill:none}
+.xq-grid text {fill:#3b2a12}
+.xq-grid .file {font-size:14px}
+.xq .red circle {fill:#fffaf0;stroke:#b3200f;stroke-width:2.5}
+.xq .red text {fill:#b3200f}
+.xq .black circle {fill:#1c1c1c;stroke:#1c1c1c}
+.xq .black text {fill:#fff}
+.xq .last {fill:none;stroke:#1749bd;stroke-width:3;stroke-dasharray:6 3}
+.xq-player {margin:20px 0}
+.xq-frame p,.xq-example figcaption {text-align:center;font-weight:650;margin-top:8px}
+.xq-buttons:not([hidden]) {display:flex;justify-content:center;gap:8px;margin-bottom:4px;position:sticky;top:0;z-index:1;padding:8px 0;background:#fff}
+.xq-buttons button {margin:0;justify-content:center}
+.xq-example {margin:20px 0}
+.doc .plies {list-style:none;padding:0}
+.doc .plies>li {border-top:1px solid var(--line);padding:16px 0;margin:0}
+.plies h3 {margin:0 0 8px;font-size:19px;letter-spacing:0}
+.plies h3 span {font-weight:500;color:var(--muted);font-size:16px}
+.plies blockquote {margin:4px 0 8px;padding-left:14px;border-left:3px solid var(--line)}
+.plies .eng {font-size:15px;color:var(--muted);margin:2px 0}
+.plies .ed {background:#ffecad;border-radius:6px;padding:10px 14px;margin:8px 0}
+
 .stagekey {display:flex;gap:20px;flex-wrap:wrap}
 .stagekey li {flex:1 1 175px;font-size:16px;border-top:3px solid var(--blue);padding-top:10px}
 .doc .stagekey li {margin:0}
@@ -252,3 +276,5 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
   header nav a {justify-content:center}
   .lang {padding-inline:12px}
 }
+.doc .downloads {list-style:none;padding:0}
+.downloads .btn {display:inline-flex;align-items:center;margin-top:0}

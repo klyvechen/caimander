@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Contribute a workflow to caimander</title>
-<meta name="description" content="Share how your AI agent team works: add a workflow file by pull request. Content is CC BY 4.0; each entry passes automatic checks and maintainer review.">
+<meta name="description" content="Share how your AI agent team works: add a workflow file by pull request. Content is CC BY 4.0; new entries need votes, automatic checks and a safety review.">
 <link rel="canonical" href="https://caimander.com/contribute/">
 <link rel="alternate" hreflang="en" href="https://caimander.com/contribute/">
 <link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/contribute/">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="caimander">
 <meta property="og:title" content="Contribute a workflow to caimander">
-<meta property="og:description" content="Share how your AI agent team works: add a workflow file by pull request. Content is CC BY 4.0; each entry passes automatic checks and maintainer review.">
+<meta property="og:description" content="Share how your AI agent team works: add a workflow file by pull request. Content is CC BY 4.0; new entries need votes, automatic checks and a safety review.">
 <meta property="og:url" content="https://caimander.com/contribute/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_TW">
@@ -56,10 +56,15 @@
 <li>Open a pull request.</li>
 </ol>
 <h2 id="review">What happens next</h2>
+<p>A pull request that adds one new workflow is merged when all of this is true:</p>
 <ol>
-<li><b>Automatic checks</b> run on every pull request: the format, the lengths, and the rules in CONTRIBUTING.md.</li>
-<li><b>A maintainer reads every entry</b> before it is merged. Reviews happen when maintainers have time; there is no promised turnaround.</li>
+<li>It has <b>5 👍</b> and has been public for <b>7 days</b>. To vote, sign in to GitHub and press 👍 on the pull request.</li>
+<li>The author, bots, accounts that can write to the repository (the maintainer's and its agents') and accounts less than 30 days old do not count.</li>
+<li>The automatic check passes, and a safety review says OK. <b>An AI model does that review; possibly no person has read the text.</b></li>
+<li>Change the file and the votes and the 7 days start again: whoever had voted removes the 👍 and presses it again.</li>
 </ol>
+<p>Anything else (editing a workflow, more files) is for a maintainer, with no promised turnaround. A maintainer may refuse or remove any workflow. <b>Passing these checks does not make a workflow safe or up to date.</b></p>
+<p><b>We may change these criteria at any time.</b> What this website says at the moment applies, also to submissions already being voted on.</p>
 <h2 id="safe">Keep it safe to share</h2>
 <ul>
 <li>Use made-up names such as <code>demo-pm</code> or <code>acme-web</code>. No real project, customer or machine names, private links, keys or personal data.</li>
