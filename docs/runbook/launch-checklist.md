@@ -74,6 +74,7 @@ Order: A to E can be done as the host is built; F (the drills) and G (the real-a
 | E13 | **The approval cannot be got round by what runs on the Mac, and only by the listed means.** | (a) An unapproved commit whose builder is hostile does not go live. (b) Approve A, push B before the updater runs: A goes live or the old pages stay, never B. (c) From the phone: `ssh hub-approve@<VM> 'id'` shows the screen, not `id`; `sftp` and `-L` are refused. (d) The Mac holds no copy of the phone's key and no sudo password of the VM; the steps for a lost phone were walked through. The limits are those of the plan section 10 (root on the host and the Cloudflare account are not stopped). |
 | E14 | **Read in full before it is installed** on the VM or the restore machine: the hub units changed to start from `/opt/hub`, `deploy/hub/hub-site` (with `hub-approve`, `00-hub.conf` and the site's units) and the two services of `deploy/restore`. | The reviewer's (fable's) answer names the commit that is installed; nothing later is installed without the same. |
 | E15 | **Tailscale in the VM is updated in a safe, tried way** (must be settled before the launch). Decided: the package is downloaded on a Linux machine that has the official source and sent in from the user's device (`docs/runbook/vm-build-steps.md` section 6); the VM's firewall is not touched. | It was done once for real: the console login checked first, the new version shown by `tailscale version`, SSH works again; the monthly routine compares the version. |
+| E16 | **Every page that writes is sent once from a real browser** (before the app opens). The browser sets `Origin` and `Referrer-Policy` applies; a test's request does neither. | Send every page that has a form or a `fetch` write once in a real browser; on the VM do one real GitHub sign-in there and back (in the test so far the session cookie was added by hand). | |
 
 ## F. Drills (each written up in `drills.md`, with its date and result; named DR1 to DR7 so that they are not mixed up with the rows of this page or with the manual test's F1 to F5)
 
@@ -138,12 +139,12 @@ written in this repository by the developer**; the lines above that depend on th
 - **E4 for this stage:** GitHub's private vulnerability reporting turned on, plus `SECURITY.md`; a mailbox is not needed yet.
 - **Not required yet:** A4, B3, B4, C, D, E3, E8, G.
 - **Drills:** only the static-site part of DR6.
-- **On the day the site opens:** set `published` and `updated` of `articles/decision-placement/article.json` to that day and the same date on both home pages (they hold 2026-12-28 until then).
+- **The date of the opening** (2026-12-29) is `published` and `updated` of `articles/decision-placement/article.json` and its date on both home pages.
 
 ## J. Cloudflare Pages first (the static site only, before the VM)
 
 Section I stays for the VM. This section is the other way to open `https://caimander.com`: Cloudflare Pages takes the files from the branch
-`site-live` of this repository (Git integration: production branch `site-live`, preview branches None, no build command, the root as output). The branch
+`site-live` of this repository (Git integration: production branch `site-live`, preview branches left on (the owner's decision of 2026-12-29: a pushed branch can get a public preview address; to be narrowed to `preview/*` once submission previews exist), no build command, the root as output). The branch
 has a history of its own and holds only built static files; **a push to `main` publishes nothing**. `scripts/site-release.py` makes each commit on it
 from one SHA of `main`. No API token exists. The app is not part of this. The owner's phone steps: `pages-connect.zh-TW.md`.
 

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from caimander.hub import schema
 
@@ -162,8 +163,11 @@ class Votes(unittest.TestCase):
         os.remove(self.pause)
         self.gh = Fake()
         self.merge_that_raises(happened=False)
-        self.assertIsNone(self.merge())
+        with mock.patch.object(vote_merge.time, "sleep") as sleep:
+            self.assertIsNone(self.merge())
+        sleep.assert_called_once_with(20)
         self.assertIn("was NOT merged", self.out)
+        self.assertIn("run the list again", self.out)
         self.assertFalse(os.path.exists(self.pause))
 
     def test_a_pause_file_that_cannot_be_written_is_said_and_ends_with_an_error(self):

@@ -305,7 +305,7 @@ def _check_game(d, folder):
           and all(isinstance(d.get(k), str) and DATE.fullmatch(d[k]) for k in ("published", "updated"))
           and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
           and all(both(d.get(k)) for k in ("title", "summary", "question", "task"))
-          and both(d.get("badge")) and all(both(n) for n in d.get("notes", {}).values())
+          and both(d.get("badge")) and ("card" not in d or both(d["card"])) and all(both(n) for n in d.get("notes", {}).values())
           and all(isinstance(s, dict) and KEY.fullmatch(s["id"]) and both(s["title"]) and s.get("block") in (None, "player", "moves", "stats")
                   and all(URL.fullmatch(x["url"]) and both(x["text"]) for x in s.get("links", []))
                   for s in d["sections"]))
@@ -506,7 +506,7 @@ def build_list(arts, L, templates, base):
         return sample + '<span class="tag">%s</span>' % e(game.WORDS[L]["tag"] if d.get("kind") == "game" else t["experiment_tag"])
 
     items = "".join(templates["article-item"].substitute(
-        href=d["id"] + "/", title=e(txt(d["title"], L)), title_html=_heading_html(txt(d["title"], L)), summary=e(txt(d["summary"], L)), published=d["published"],
+        href=d["id"] + "/", title=e(txt(d["title"], L)), title_html=_heading_html(txt(d["title"], L)), summary=e(txt(d.get("card", d["summary"]), L)), published=d["published"],
         sample_html=labels(d)) for d in arts)
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": t["list_title"],
           "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": "%s/%sarticles/%s/" % (base, prefix, d["id"])}

@@ -44,6 +44,7 @@
     if (onFormFail) onFormFail(text); else banner(text);
   }
 
+  // These writes use fetch: as a form POST the browser would send Origin: null (our Referrer-Policy is no-referrer) and get 403.
   function api(method, path, body) {
     var headers = { "X-CSRF-Token": token, "Content-Type": "application/json" };       // always: the service takes JSON only
     var init = { method: method, headers: headers, credentials: "same-origin" };

@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import re
@@ -28,6 +29,16 @@ class GameArticleTest(unittest.TestCase):
         cls.en = read(out, "articles", "xiangqi", "index.html")
         cls.json = read(out, "articles", "xiangqi", "game.json")
         cls.text = read(out, "articles", "xiangqi", "record.txt")
+        cls.listed = {"en": read(out, "articles", "index.html"), "zh": read(out, "zh", "articles", "index.html")}
+
+    def test_the_list_shows_the_short_card_and_the_article_keeps_its_summary(self):
+        for lang, page, one in (("en", self.en, "One unfinished game"), ("zh", self.zh, "只有一盤、沒有下完")):
+            card, full = self.article["card"][lang], self.article["summary"][lang]
+            self.assertIn(one, card)
+            self.assertLess(len(card), len(full))
+            self.assertIn(html.escape(card), self.listed[lang])
+            self.assertNotIn(html.escape(full), self.listed[lang])
+            self.assertIn(html.escape(full), page)
 
     def test_notation(self):
         # every recorded WXF move (pyffish wrote them) comes out of our own converter

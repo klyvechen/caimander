@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.parse
 
@@ -416,13 +417,20 @@ def run(gh, record, now, local, merge=False, mark=False, agent="caimander-pm", p
     if not still_open(gh, number, sha):
         print("#%d changed while this ran: nothing was merged" % number)
         return None
+    failed = False
     try:
         gh.merge(number, sha, "[vote-merge] add workflow %s (#%d)" % (wid, number), "Agent: %s\n" % agent)
     except ApiError as error:                    # a time limit or an error does not say that nothing happened
+        failed = True
         print("#%d: the merge command failed or did not answer (%s): looking at what happened" % (number, clean(error)))
     landed = merged_as_expected(gh, number, wid)
+    if landed is None and failed:                # GitHub may still be doing it: read once more
+        time.sleep(20)
+        landed = merged_as_expected(gh, number, wid)
     if landed is None:
         print("#%d was NOT merged" % number)
+        if failed:
+            print("  in a few minutes, run the list again and look at main: the merge may still arrive")
         return None
     if not landed:
         stop(pause, number, wid)

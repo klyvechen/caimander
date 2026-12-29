@@ -19,6 +19,7 @@ from .app import Reject, Route
 HEX = re.compile(r"[0-9a-f]{64}")
 
 
+# The pages call these with fetch: a form POST would send Origin: null (Referrer-Policy no-referrer) and get 403.
 def guard(ctx, method):
     """In this order: the `Host` is the admin interface's own name (`bad_host`, so a page that rebinds a name to this machine gets
     nothing); an `Origin`, when there is one, is its own (`bad_origin`, so another site's page cannot make a browser call it, a

@@ -4,9 +4,7 @@
 
 ## 先看：這一版長什麼樣
 
-（中文首頁截圖放這裡，由 pm 附上）
-
-（英文首頁截圖放這裡，由 pm 附上）
+截圖由 pm 用私人頁面給你。
 
 ## 會公開的內容（中英兩版）
 
@@ -19,7 +17,7 @@
 ## 開始前
 
 - pm 回覆「可以接了」（代表 `site-live` 分支已經推上去）。沒有這個分支就不要做。
-- 你做第 1–8 步的時候，pm 會讓全隊暫停推任何分支：第 8 步改好之前，別的分支可能也會產生公開的預覽網址。
+- 預覽分支開著（使用者 2026-12-29 決定）：推上這個 repo 的其他分支也可能得到公開的預覽網址，內容是那個分支的檔案原樣（未實測）。
 - Cloudflare 與 GitHub 帳號都開了兩步驟驗證。
 - 之後每一段做完，順手用手機打開網址看一下首頁、安裝頁和一篇文章（手機的 Safari 我們沒有自動測過）。
 - 用手機瀏覽器開 Cloudflare 後台；畫面太窄就切「電腦版網站」。
@@ -38,7 +36,7 @@
 | 5 | **Project name** 填 `caimander`（被用掉就換一個，告訴 pm）。**Production branch** 選 `site-live`。 | 下拉選單裡有 `site-live`。沒有就停。 |
 | 6 | Framework preset 不要選任何框架（選項名稱未查證，通常是 None）。**Build command** 留空。**Build output directory** 填 `/`（填 `/` 未查證；欄位不接受就留空白，並告訴 pm）。不要加環境變數。 | 三格如上。 |
 | 7 | 按 **Save and Deploy**。**這一下就公開了。** | 部署成功，出現 `https://<專案名>.pages.dev` 網址。 |
-| 8 | 專案 → **Settings** → **Build** → **Branch control**：**Production branch** 是 `site-live`；預覽分支選 **None**。 | 存檔後仍是 None。 |
+| 8 | 專案 → **Settings** → **Build** → **Branch control**：**Production branch** 是 `site-live`；預覽分支**不關**（不要改成 None）。投稿預覽做好後會再請你改成 **Custom**、只含 `preview/*`。 | 存檔後 Production branch 仍是 `site-live`。 |
 | 9 | 回 pm「接好了」和 pages.dev 網址。**先不要綁網域。** | pm 跑完檢查（上線清單 J 節 Q1–Q4）回「可以綁」。 |
 
 ## 第二段：綁 caimander.com（pm 回「可以綁」之後才做）

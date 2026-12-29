@@ -34,6 +34,7 @@ checked alone.
 | `<FILLED_DIR>` | the folder on the host with the filled-in files (not in the repository) |
 | `<PHONE_ADDR>` | the tailnet address of the phone that approves (leave it out while there is none) |
 | `<DOWNLOAD_HOST>` | the Linux machine the Tailscale package is downloaded on (same architecture as the VM) |
+| `<DOWNLOAD_DIR>` | the new, empty folder on that machine the package is downloaded into (a full path) |
 | `<MIRROR_HOST>` | the name of the package mirror listed as `mirror` in `nftables-vm.conf` |
 | `<HEALTHCHECK>` | the existing services' health checks (one or more), exit 0 when healthy |
 | `<GPU_CHECK>` | a command that shows the graphics card and its driver are fine (only when the host has one) |
@@ -736,6 +737,7 @@ On a Linux machine that already has Tailscale's official package source and has 
 There and on the user's device, **take a new, empty folder each time and delete it afterwards**, or next month `tailscale_*.deb` matches the old file too:
 
 ```sh
+mkdir <DOWNLOAD_DIR> && cd <DOWNLOAD_DIR>
 sudo apt-get update
 apt-get download tailscale
 sha256sum tailscale_*.deb
@@ -743,7 +745,8 @@ sha256sum tailscale_*.deb
 On the user's device, fetch it from that machine, compare the hash, then send it into the VM:
 
 ```sh
-scp <DOWNLOAD_HOST>:'tailscale_*.deb' .
+mkdir tailscale-update && cd tailscale-update
+scp <DOWNLOAD_HOST>:'<DOWNLOAD_DIR>/tailscale_*.deb' .
 shasum -a 256 tailscale_*.deb
 scp tailscale_*.deb hub-operator@<VM_TAILNET_ADDR>:
 ```

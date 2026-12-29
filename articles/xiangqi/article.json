@@ -11,6 +11,7 @@
   "en": "Two AIs at xiangqi: do their reasons match their moves?",
   "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
  },
+ "card": {"en": "Claude Opus 5.5 and GPT-6.3 Astra play Chinese chess and explain their moves; a chess engine checks both. One unfinished game, so it cannot say which is stronger.", "zh": "Claude Opus 5.5 和 GPT-6.3 Astra 下中國象棋，邊走邊解說，再用引擎對照。只有一盤、沒有下完，不能說明誰比較強。"},
  "summary": {
   "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with explanations beside the moves, and compared it with a chess engine. Claude twice (moves 17 and 27) and GPT twice (moves 14 and 22) left a major piece to be taken at once, and once GPT did not see such a capture (move 28). It is one unfinished game, so it cannot say which model is stronger or how either usually plays. The answer to move 27 was stopped once by the safety system; the move comes from the tool's automatic continuation, with a message of its own added, so its conditions differed, and whether that changed the move is not known.",
   "zh": "我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。Claude 兩次（第 17、27 步）、GPT 兩次（第 14、22 步）讓對方下一步可以直接吃掉大子，另有一次 GPT 沒看到可以吃（第 28 步）。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。第 27 步的回應被安全機制中止過一次，走法來自工具加了訊息後的自動接續，條件和其他步不同，是否影響走法不知道。"

@@ -38,6 +38,7 @@ English: `vm-build-steps.md`。
 | `<FILLED_DIR>` | 主機上放填好的檔的資料夾（不在 repo 裡） |
 | `<PHONE_ADDR>` | 放行用手機的 tailnet 位址（還沒設手機就不填） |
 | `<DOWNLOAD_HOST>` | 下載 Tailscale 套件用的那台 Linux（和 VM 同架構） |
+| `<DOWNLOAD_DIR>` | 那台機器上這次下載用的新空資料夾（完整路徑） |
 | `<MIRROR_HOST>` | `nftables-vm.conf` 的 `mirror` 裡那台套件鏡像的名稱 |
 | `<HEALTHCHECK>` | 現有服務的健康檢查指令（一個或多個），成功時 exit 0 |
 | `<GPU_CHECK>` | 確認顯示卡與驅動正常的指令（主機有顯示卡才需要） |
@@ -663,6 +664,7 @@ apt 來源在 VM 裡是停用的，所以它不會自己更新。**每月**和�
 在一台本來就有 Tailscale 官方套件來源、**和 VM 同架構**（兩邊 `dpkg --print-architecture` 相同）的 Linux 機器上（apt 會照簽章驗）。這台和使用者的裝置**每次都用新的空資料夾，做完刪掉**，不然下個月 `tailscale_*.deb` 會同時抓到新舊兩個：
 
 ```sh
+mkdir <DOWNLOAD_DIR> && cd <DOWNLOAD_DIR>
 sudo apt-get update
 apt-get download tailscale
 sha256sum tailscale_*.deb
@@ -670,7 +672,8 @@ sha256sum tailscale_*.deb
 使用者的裝置上，先從那台 Linux 拿過來、比雜湊，再傳進 VM：
 
 ```sh
-scp <DOWNLOAD_HOST>:'tailscale_*.deb' .
+mkdir tailscale-update && cd tailscale-update
+scp <DOWNLOAD_HOST>:'<DOWNLOAD_DIR>/tailscale_*.deb' .
 shasum -a 256 tailscale_*.deb
 scp tailscale_*.deb hub-operator@<VM_TAILNET_ADDR>:
 ```
