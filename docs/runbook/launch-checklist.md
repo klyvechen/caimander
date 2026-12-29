@@ -139,7 +139,7 @@ written in this repository by the developer**; the lines above that depend on th
 - **E4 for this stage:** GitHub's private vulnerability reporting turned on, plus `SECURITY.md`; a mailbox is not needed yet.
 - **Not required yet:** A4, B3, B4, C, D, E3, E8, G.
 - **Drills:** only the static-site part of DR6.
-- **The date of the opening** (2026-12-29) is `published` and `updated` of `articles/decision-placement/article.json` and its date on both home pages.
+- **The date of the opening** (2026-12-28) is `published` and `updated` of `articles/decision-placement/article.json` and its date on both home pages.
 
 ## J. Cloudflare Pages first (the static site only, before the VM)
 

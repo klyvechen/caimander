@@ -53,7 +53,7 @@ class BuildTest(Case):
         for lang, prefix in (("en", ""), ("zh", "zh")):
             with open(os.path.join(ROOT, "site", prefix, "index.html"), encoding="utf-8") as f:
                 entries = re.findall(r'<article class="entry"[^>]*>(.*?)</article>', f.read(), re.S)
-            self.assertEqual(2, len(entries))
+            self.assertEqual(3, len(entries))
             linked = []
             for entry in entries:
                 link = re.search(r'<a href="articles/([a-z0-9-]+)/">([^<]+)<svg', re.sub(r"</?span[^>]*>", "", entry))
@@ -65,10 +65,10 @@ class BuildTest(Case):
                     self.assertEqual(data["title"][lang], html.unescape(title))
                     self.assertIn(f'<time>{data["published"]}</time>', entry)
                     calc = data.get("kind") == "calculation"
-                    label = articles.L10N[lang]["calc_tag" if calc else "experiment_tag"]
+                    label = {"en": "Unfinished game", "zh": "未下完的棋局"}[lang] if data.get("kind") == "game" else articles.L10N[lang]["calc_tag" if calc else "experiment_tag"]
                     css = "tag calculation" if calc else "tag"
                     self.assertIn(f'<b class="{css}">{label}</b>', entry)
-            self.assertCountEqual(["decision-placement", "roommeter"], linked)
+            self.assertEqual(["xiangqi", "roommeter", "decision-placement"], linked)
 
     def test_the_real_article_builds_in_both_languages_with_a_list_and_a_sitemap(self):
         arts = articles.load(os.path.join(ROOT, "articles"))
