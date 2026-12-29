@@ -1,0 +1,206 @@
+"""The "game" kind of article (SPEC section 15.6): a xiangqi game, move by move, from articles/<id>/game.json.
+Boards are inline SVG, every move is in the page as text, and site/assets/board.js only steps through the boards.
+Standard library only."""
+import html
+import json
+import re
+
+from ..files import read_regular
+
+e = html.escape
+START = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR"
+MOVE = re.compile(r"[a-i][0-9][a-i][0-9]")
+FEN = re.compile(r"([rnbakcpRNBAKCP1-9]{1,9}/){9}[rnbakcpRNBAKCP1-9]{1,9}( [wb0-9 -]*)?")
+GLYPH = dict(zip("KABNRCPkabnrcp", "帥仕相馬車炮兵將士象馬車炮卒"))
+LETTER = dict(zip("KABNRCP", "KAEHRCP"))            # WXF writes N as H and B as E
+NUMBER = {"w": "一二三四五六七八九", "b": "１２３４５６７８９"}
+OPS = {"+": "進", "-": "退", "=": "平"}
+
+WORDS = {
+    "en": dict(red="Red", black="Black", ply="Move {n}", said="What the model wrote (original Chinese)", none="No explanation (moves only from move 25 on)",
+               note="Editor's note", sent_back="Sent back as illegal", best="Engine's first choice before the move",
+               depth="depth {d}", before="with that choice", after="after the move played", score="Red {s:+d}",
+               time="{s} s, {t} output tokens", start="Start position", board="Board after move {n}", final="Board after move {n} (last)",
+               controls="Step through the game", first="Start", prev="Back", next="Next", last="End", legend="Black is at the top. The two marked points are the last move.",
+               all_moves="Every move", stats="Time and output tokens", side="Player", moves="Moves", seconds="Seconds", tokens="Output tokens",
+               phase="Moves {a} to {b}", tag="Game record"),
+    "zh": dict(red="紅", black="黑", ply="第 {n} 步", said="模型寫的解說（原文）", none="無解說（第 25 步起只回走法）",
+               note="編註", sent_back="不合法，退回重走", best="走之前引擎的首選", depth="深度 {d}", before="照首選走", after="照實際走完後",
+               score="紅 {s:+d}", time="用時 {s} 秒，輸出 {t} token", start="開局", board="第 {n} 步走完的盤面", final="第 {n} 步走完的盤面（最後一步）",
+               controls="逐步看棋", first="開頭", prev="上一步", next="下一步", last="最後", legend="黑方在上。兩個標出的點是上一步。",
+               all_moves="全部棋步", stats="用時與輸出 token", side="棋手", moves="步數", seconds="秒", tokens="輸出 token",
+               phase="第 {a} 到 {b} 步", tag="對局紀錄"),
+}
+
+
+def grid(fen):
+    """{"e2": "C", ...}"""
+    out = {}
+    for row, text in enumerate(fen.split()[0].split("/")):
+        col = 0
+        for c in text:
+            if c.isdigit():
+                col += int(c)
+            else:
+                out["abcdefghi"[col] + str(9 - row)] = c
+                col += 1
+    return out
+
+
+def notation(fen, move, L):
+    """A move in the usual notation: 炮二平五, or WXF (C2=5) for "en". `fen` is the position before the move."""
+    board = grid(fen)
+    piece, a, b = board[move[:2]], move[:2], move[2:]
+    side = "w" if piece.isupper() else "b"
+    column = lambda point: (9 - "abcdefghi".index(point[0])) if side == "w" else "abcdefghi".index(point[0]) + 1
+    forward = (int(b[1]) - int(a[1])) * (1 if side == "w" else -1)
+    op = "=" if forward == 0 else "+" if forward > 0 else "-"
+    number = column(b) if op == "=" or piece.upper() in "NBA" else abs(forward)
+    twins = [p for p, c in board.items() if c == piece and p[0] == a[0] and p != a]
+    front = None
+    if twins:   # two of a kind on one file: front or rear instead of the file number
+        front = (int(a[1]) > int(twins[0][1])) == (side == "w")
+    if L == "en":
+        letter = LETTER[piece.upper()]
+        head = letter + str(column(a)) if front is None else ("+" if front else "-") + letter
+        return head + op + str(number)
+    digits = NUMBER[side]
+    head = GLYPH[piece] + digits[column(a) - 1] if front is None else ("前" if front else "後") + GLYPH[piece]
+    return head + OPS[op] + digits[number - 1]
+
+
+def check(game):
+    """True when every field that reaches a page is of the kind the page expects."""
+    ok = isinstance(game, dict) and set(game.get("players", {})) == {"w", "b"} and isinstance(game.get("plies"), list)
+    ok = ok and 0 < len(game["plies"]) <= 400 and all(isinstance(n, int) for n in game.get("blocked", []))
+    before = START
+    for i, p in enumerate(game["plies"] if ok else []):
+        ok = (ok and isinstance(p, dict) and p.get("n") == i + 1 and p.get("side") == "wb"[i % 2]
+              and all(isinstance(p.get(k), str) and MOVE.fullmatch(p[k]) for k in ("move", "engine_best"))
+              and isinstance(p.get("fen"), str) and FEN.fullmatch(p["fen"]) is not None
+              and isinstance(p.get("explanation"), str) and isinstance(p.get("seconds"), (int, float))
+              and all(isinstance(p.get(k), int) for k in ("output_tokens", "depth", "score_best", "red_score"))
+              and isinstance(p.get("rejected"), list)
+              and all(isinstance(r, dict) and isinstance(r.get("move"), str) and isinstance(r.get("explanation"), str) for r in p["rejected"])
+              and p["move"][:2] in grid(before) and p["engine_best"][:2] in grid(before))
+        before = p.get("fen") if ok else before
+    return bool(ok)
+
+
+def load(path):
+    return json.loads(read_regular(path, 512 * 1024).decode("utf-8"))
+
+
+def values(game, L):
+    """The numbers and moves an article's text may name, all from game.json: {plies}, {move22}, {best22}, {depth22},
+    {before22}, {after22} (engine scores from Red's side)."""
+    out, before = {"plies": len(game["plies"])}, START
+    for p in game["plies"]:
+        n = p["n"]
+        out["move%d" % n] = notation(before, p["move"], L)
+        out["best%d" % n] = notation(before, p["engine_best"], L)
+        out["depth%d" % n] = p["depth"]
+        out["before%d" % n] = "%+d" % (p["score_best"] if p["side"] == "w" else -p["score_best"])
+        out["after%d" % n] = "%+d" % p["red_score"]
+        before = p["fen"]
+    return out
+
+
+def stats(game, first_moves_only=25):
+    """[(first ply, last ply, {side: (moves, seconds, tokens)})] for the two halves, which had different prompts."""
+    out = []
+    for a, b in ((1, first_moves_only - 1), (first_moves_only, len(game["plies"]))):
+        part = game["plies"][a - 1:b]
+        if part:
+            sides = {s: [p for p in part if p["side"] == s] for s in "wb"}
+            out.append((a, b, {s: (len(v), round(sum(p["seconds"] for p in v), 1), sum(p["output_tokens"] for p in v))
+                               for s, v in sides.items()}))
+    return out
+
+
+def _xy(point):
+    return 30 + 40 * "abcdefghi".index(point[0]), 40 + 40 * (9 - int(point[1]))
+
+
+def _lines():
+    out = ['<rect class="paper" x="0" y="0" width="380" height="440" rx="8"/>']
+    out += ['<line x1="30" y1="%d" x2="350" y2="%d"/>' % (y, y) for y in range(40, 401, 40)]
+    for x in range(30, 351, 40):
+        spans = [(40, 400)] if x in (30, 350) else [(40, 200), (240, 400)]
+        out += ['<line x1="%d" y1="%d" x2="%d" y2="%d"/>' % (x, a, x, b) for a, b in spans]
+    out += ['<path d="M150 40l80 80m0-80l-80 80M150 320l80 80m0-80l-80 80" fill="none"/>',
+            '<text x="110" y="227">楚河</text><text x="270" y="227">漢界</text>']
+    for i in range(9):
+        out += ['<text class="file" x="%d" y="16">%s</text>' % (30 + 40 * i, NUMBER["b"][i]),
+                '<text class="file" x="%d" y="432">%s</text>' % (30 + 40 * i, NUMBER["w"][8 - i])]
+    return "".join(out)
+
+
+def board(fen, move, label):
+    out = ['<svg class="xq" viewBox="0 0 380 440" role="img" aria-label="%s"><use href="#xq-lines"/>' % e(label)]
+    out += ['<circle class="last" cx="%d" cy="%d" r="19"/>' % _xy(p) for p in ((move[:2], move[2:]) if move else ())]
+    for point, piece in grid(fen).items():
+        x, y = _xy(point)
+        out.append('<g class="%s"><circle cx="%d" cy="%d" r="16"/><text x="%d" y="%d">%s</text></g>'
+                   % ("red" if piece.isupper() else "black", x, y, x, y + 7, GLYPH[piece]))
+    return "".join(out) + "</svg>"
+
+
+def player(game, L):
+    w = WORDS[L]
+    moves = values(game, L)
+    states = [(START, None, w["start"])]
+    for p in game["plies"]:
+        n = p["n"]
+        states.append((p["fen"], p["move"], "%s　%s %s" % (w["ply"].format(n=n), w["red" if p["side"] == "w" else "black"], moves["move%d" % n])))
+    frames = "".join('<div class="xq-frame"%s>%s<p>%s</p></div>'
+                     % ("" if i == len(states) - 1 else " hidden", board(f, m, label), e(label))
+                     for i, (f, m, label) in enumerate(states))
+    buttons = "".join('<button type="button" data-step="%s">%s</button>' % (k, e(w[k])) for k in ("first", "prev", "next", "last"))
+    return ('<svg class="xq-defs" width="0" height="0" aria-hidden="true"><defs><g id="xq-lines">%s</g></defs></svg>'
+            '<div class="xq-player"><div class="xq-buttons" role="group" aria-label="%s" hidden>%s</div><div aria-live="polite">%s</div>'
+            '<p class="src">%s</p></div>' % (_lines(), e(w["controls"]), buttons, frames, e(w["legend"])))
+
+
+def move_list(game, L, notes):
+    w, moves, out, before = WORDS[L], values(game, L), [], START
+    for p in game["plies"]:
+        n = p["n"]
+        who = "%s %s" % (w["red" if p["side"] == "w" else "black"], game["players"][p["side"]])
+        parts = ['<li id="m%d"><h3>%s<span> %s</span> <b>%s</b></h3>' % (n, e(w["ply"].format(n=n)), e(who), e(moves["move%d" % n]))]
+        for r in p["rejected"]:
+            sent = r["move"]
+            if MOVE.fullmatch(sent) and sent[:2] in grid(before):
+                sent = notation(before, sent, L)
+            parts.append('<div class="sent"><p><b>%s</b>　%s</p><blockquote lang="zh-Hant">%s</blockquote></div>' % (e(w["sent_back"]), e(sent), e(r["explanation"])))
+        if p["explanation"]:
+            parts.append('<p class="src">%s</p><blockquote lang="zh-Hant">%s</blockquote>' % (e(w["said"]), e(p["explanation"])))
+        else:
+            parts.append('<p class="src">%s</p>' % e(w["none"]))
+        if str(n) in notes:
+            parts.append('<p class="ed"><b>%s</b> %s</p>' % (e(w["note"]), e(notes[str(n)][L].format_map(moves))))
+        sep, colon = ("；", "：") if L == "zh" else ("; ", ": ")
+        best = w["best"] + colon + moves["best%d" % n] + ("（%s）" if L == "zh" else " (%s)") % w["depth"].format(d=p["depth"])
+        scores = sep.join("%s%s%s" % (w[k], colon, w["score"].format(s=int(moves["%s%d" % (k, n)]))) for k in ("before", "after"))
+        parts.append('<p class="eng">%s</p><p class="eng">%s</p><p class="eng">%s</p></li>'
+                     % (e(best), e(scores), e(w["time"].format(s=p["seconds"], t=p["output_tokens"]))))
+        out.append("".join(parts))
+        before = p["fen"]
+    return '<ol class="plies">%s</ol>' % "".join(out)
+
+
+def stats_table(game, L):
+    w = WORDS[L]
+    rows = "".join('<tr><th scope="row">%s · %s</th><td>%d</td><td>%s</td><td>%d</td></tr>'
+                   % (e(w["phase"].format(a=a, b=b)), e(game["players"][s]), *sides[s])
+                   for a, b, sides in stats(game) for s in "wb")
+    head = "".join('<th scope="col">%s</th>' % e(w[k]) for k in ("side", "moves", "seconds", "tokens"))
+    return ('<div class="tbl" tabindex="0" role="region" aria-label="%s"><table class="data numbers"><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>'
+            % (e(w["stats"]), head, rows))
+
+
+def example(game, L, n):
+    """The position after move n, for an example in the text."""
+    p = game["plies"][n - 1]
+    label = WORDS[L]["board"].format(n=n)
+    return '<figure class="xq-example">%s<figcaption>%s</figcaption></figure>' % (board(p["fen"], p["move"], label), e(label))

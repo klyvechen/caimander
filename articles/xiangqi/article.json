@@ -1,0 +1,264 @@
+{
+ "id": "xiangqi",
+ "kind": "game",
+ "sample": false,
+ "published": "2026-12-29",
+ "updated": "2026-12-29",
+ "author": "klyvechen",
+ "author_url": "https://github.com/klyvechen",
+ "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi/game.json",
+ "title": {
+  "en": "Two AIs at xiangqi: do the reasons they give match the moves? (unfinished, stopped after move {plies})",
+  "zh": "兩個 AI 下象棋：說的理由和下的棋對得上嗎？（未下完，第 {plies} 步停）"
+ },
+ "summary": {
+  "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with an explanation beside the moves, and compared it with a chess engine. We saw each side put a rook where it could simply be taken: once the explanation spoke of keeping two rooks, and once the opponent did not see the capture. It is one unfinished game, so it cannot say which model is stronger or how either usually plays.",
+  "zh": "我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。兩邊各有一次把車走到對方直接吃得到的地方：一次解說還說保留了雙車優勢，一次是對方沒看到可以吃。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。"
+ },
+ "question": {
+  "en": "When a model explains its move, does the explanation match what the move does on the board?",
+  "zh": "模型解說自己的棋時，說的理由和棋盤上實際發生的事對得上嗎？"
+ },
+ "task": {
+  "en": "One game of xiangqi between Claude Opus 5.5 and GPT-6.3 Astra, both at high reasoning effort, without tools; stopped after move {plies}.",
+  "zh": "Claude Opus 5.5 對 GPT-6.3 Astra 一盤中國象棋，推理強度都是 high、不用工具；第 {plies} 步後停止。"
+ },
+ "limits": {
+  "en": [
+   "One game, unfinished. Nothing here says which model is stronger.",
+   "An explanation is a text the model writes for a reader. It is not a record of how it chose the move.",
+   "From move 25 on only GPT was asked to explain, so the two halves had different conditions.",
+   "We looked closely at two positions. The other explanations were not checked sentence by sentence.",
+   "The engine searched about 4 seconds per position; a longer search can give other numbers.",
+   "The game was run by an AI agent and this page was drafted by a Claude model, while one of the players is Claude."
+  ],
+  "zh": [
+   "只有一盤，而且沒下完，看不出哪個模型比較強。",
+   "解說是模型寫給讀者的說法，不等於它實際怎麼決定這步棋。",
+   "第 25 步起只有 GPT 要寫解說，前後兩段條件不同。",
+   "我們只仔細核對了兩個局面，其他解說沒有逐句查核。",
+   "引擎每個局面只算約 4 秒，算久一點分數可能不同。",
+   "主持這盤棋的是 AI agent，這頁的初稿也是 Claude 模型寫的，而其中一位棋手就是 Claude。"
+  ]
+ },
+ "notes": {
+  "22": {
+   "en": "After this move Red can take the rook at once ({move23}, using the knight as the screen). Black does not keep two rooks. The engine's first choice was {best22}.",
+   "zh": "走完這步，紅方可以立刻吃掉這個車（{move23}，借自己的馬當炮架），黑方保不住雙車。引擎首選是 {best22}。"
+  },
+  "27": {
+   "en": "The rook now stands where the black elephant can take it (the engine's first choice for Black next: {best28}). Score for Red with the engine's choice: {before27}; after this move: {after27}.",
+   "zh": "這個車走到了黑象吃得到的位置（下一步引擎給黑方的首選就是 {best28}）。紅方分數：照引擎首選走是 {before27}，走完這步是 {after27}。"
+  },
+  "28": {
+   "en": "The elephant could have taken the rook ({best28}). The explanation does not mention it and speaks of stepping back from a threat.",
+   "zh": "黑象可以直接吃掉紅車（{best28}）。解說沒有提到，說的是受到威脅而退讓。"
+  }
+ },
+ "sections": [
+  {
+   "id": "board",
+   "title": {
+    "en": "Step through the game",
+    "zh": "逐步看棋"
+   },
+   "block": "player"
+  },
+  {
+   "id": "seen",
+   "title": {
+    "en": "Two places where words and board differ",
+    "zh": "兩個對不上的地方"
+   },
+   "p": {
+    "en": [
+     "<b>Move 22, Black (GPT).</b> GPT played {move22} and wrote that, compared with taking the cannon and being recaptured, this “keeps the two-rook advantage”. Red's next move, {move23}, took that rook. The engine score for Red went from {before22} with its first choice ({best22}) to {after22}."
+    ],
+    "zh": [
+     "<b>第 22 步，黑方（GPT）。</b>GPT 走 {move22}，解說寫：比起吃掉左炮再被中炮吃回，「這步保留雙車優勢」。紅方下一步 {move23} 就把這個車吃了。引擎分數（紅方角度）：照首選 {best22} 走是 {before22}，照實際走完是 {after22}。"
+    ]
+   },
+   "positions": [
+    22
+   ]
+  },
+  {
+   "id": "seen2",
+   "title": {
+    "en": "Moves 27 and 28: both sides",
+    "zh": "第 27、28 步：兩邊都錯"
+   },
+   "p": {
+    "en": [
+     "<b>Move 27, Red (Claude).</b> Claude played {move27}, putting a rook where the black elephant could take it. Claude was giving moves only by then, so there is no explanation. The score for Red went from {before27} to {after27}.",
+     "<b>Move 28, Black (GPT).</b> GPT did not take it. It played {move28} and explained that the red rook was threatening its cannon, so it would give way first. The engine's first choice was {best28}, taking the rook. The score for Red went back to {after28}."
+    ],
+    "zh": [
+     "<b>第 27 步，紅方（Claude）。</b>Claude 走 {move27}，把車放到黑象吃得到的地方。這時 Claude 只回走法，沒有解說。紅方分數從 {before27} 變成 {after27}。",
+     "<b>第 28 步，黑方（GPT）。</b>GPT 沒有吃。它走 {move28}，解說是紅車正威脅吃炮，黑方先退讓一步。引擎首選是 {best28}，直接吃車。紅方分數又回到 {after28}。"
+    ]
+   },
+   "positions": [
+    27
+   ]
+  },
+  {
+   "id": "stop",
+   "title": {
+    "en": "Why it stopped",
+    "zh": "為什麼停在這裡"
+   },
+   "p": {
+    "en": [
+     "Claude's safety system stopped its response twice, at move 25 and at move 31. It reported the request as one for the model's internal reasoning. We do not know why these prompts were read that way, and we do not guess. It is not a result of the game, and nobody resigned.",
+     "The first time (move 25) the game paused and the host changed Claude's prompt: from then on it asked for the move only, without an explanation, and move 25 was asked again that way. GPT's prompt stayed the same. The second time (move 31) the game stopped there. The request was not sent again, reworded or given to another model."
+    ],
+    "zh": [
+     "Claude 的安全機制兩次擋下它的回應：第 25 步和第 31 步。系統給的類別是「像在索取模型的內部推理」。為什麼這樣判我們不知道，也不猜。這不是棋局結果，也沒有人認輸。",
+     "第一次（第 25 步）暫停後，主辦者改了給 Claude 的提示：之後只問走法、不要解說，再用新提示問第 25 步。GPT 的提示不變。第二次（第 31 步）就停在這裡，沒有重送、換說法，也沒有換模型續下。"
+    ]
+   }
+  },
+  {
+   "id": "rules",
+   "title": {
+    "en": "How the game was run",
+    "zh": "這盤棋怎麼下的"
+   },
+   "list": {
+    "en": [
+     "The host, an AI agent, gave Red (the first move) to Claude by choice, not by lot.",
+     "A program (pyffish, the Fairy-Stockfish rules) checked every move. An illegal move was sent back and counted as a foul; after two on one move all legal moves were listed; six fouls lose. Each side committed one.",
+     "An unreadable answer is not a foul and is asked again. At move 1 one was first counted as a foul by mistake; that was corrected.",
+     "Checkmate or stalemate loses; repetition follows the engine's xiangqi rules; a lead of more than 900 for 8 moves in a row decides; 200 moves is a draw. None of these happened.",
+     "Both got the same prompt, board text, position code (FEN) and move list, a new conversation for every move, no tools, no web, no engine. From move 25 on the two prompts differ.",
+     "Where explanations were asked for, the prompt said: after the move, explain it to readers like a commentator, within 150 characters.",
+     "Stopping points tied to each side's usage were set in advance, and one was relaxed during the game.",
+     "The rules were in the program before the first move; they were written down as text after move 8.",
+     "This is the only game played; it was not picked from several."
+    ],
+    "zh": [
+     "先手是主辦的 AI agent 直接指定 Claude 執紅先走，不是抽籤。",
+     "走法由程式（pyffish，Fairy-Stockfish 規則）檢查。不合法就退回重走並記犯規；同一步錯兩次就列出全部合法走法；犯規滿 6 次判負。兩邊各犯規一次。",
+     "讀不懂的回答不算犯規，重問。第 1 步曾誤記一次犯規，已更正。",
+     "將死、困斃判負；重複局面依引擎的象棋規則；連續 8 步領先超過 900 分判勝；200 步算和。這幾項都沒有發生。",
+     "兩邊拿到同樣的提示、盤面文字、FEN 和全部著法，每步都是新對話，不准用工具、上網或引擎。第 25 步起兩邊提示不同。",
+     "要解說時，提示寫的是：下完這步後，像棋評一樣向讀者解說，150 字以內。",
+     "事先依兩邊用量訂了停止點，中途放寬過一次。",
+     "規則在開局前就寫在程式裡，文字版是第 8 步後補寫的。",
+     "只下了這一盤，不是從多盤裡挑的。"
+    ]
+   }
+  },
+  {
+   "id": "engine",
+   "title": {
+    "en": "The engine scores",
+    "zh": "引擎分數怎麼來的"
+   },
+   "p": {
+    "en": [
+     "Fairy-Stockfish 14 (source tag fairy_sf_14), classical evaluation without NNUE, about 4 seconds per position. Scores are in hundredths of a pawn from Red's side. A program computed them around each move and neither player saw them: they are not the players' own judgement. The depth of the search before each move is listed with the move."
+    ],
+    "zh": [
+     "Fairy-Stockfish 14（原始碼 tag fairy_sf_14），傳統評估、沒開 NNUE，每個局面約 4 秒。分數單位是百分之一兵，一律從紅方角度看。分數由程式在每步前後計算，兩位棋手都看不到，不是棋手自己的判斷。每步附上走之前那次搜尋的深度。"
+    ]
+   }
+  },
+  {
+   "id": "time",
+   "title": {
+    "en": "Time and tokens",
+    "zh": "用時與輸出 token"
+   },
+   "block": "stats",
+   "p": {
+    "en": [
+     "The two halves had different prompts, so they are listed apart and should not be compared. The two blocked requests are not counted."
+    ],
+    "zh": [
+     "前後兩段的提示不同，分開列，不互相比較。被擋下的兩次沒有算進去。"
+    ]
+   }
+  },
+  {
+   "id": "moves",
+   "title": {
+    "en": "Every move",
+    "zh": "全部棋步"
+   },
+   "block": "moves",
+   "p": {
+    "en": [
+     "The explanations are the models' own words in Chinese, unchanged. Notes by us are marked."
+    ],
+    "zh": [
+     "解說是模型原文，一字不改。我們加的說明標為「編註」。"
+    ]
+   }
+  },
+  {
+   "id": "limits",
+   "title": {
+    "en": "Limits",
+    "zh": "限制"
+   },
+   "list": {
+    "en": [
+     "One game, unfinished. Nothing here says which model is stronger.",
+     "An explanation is a text the model writes for a reader. It is not a record of how it chose the move.",
+     "From move 25 on only GPT was asked to explain, so the two halves had different conditions.",
+     "We looked closely at two positions. The other explanations were not checked sentence by sentence.",
+     "The engine searched about 4 seconds per position; a longer search can give other numbers.",
+     "The game was run by an AI agent and this page was drafted by a Claude model, while one of the players is Claude."
+    ],
+    "zh": [
+     "只有一盤，而且沒下完，看不出哪個模型比較強。",
+     "解說是模型寫給讀者的說法，不等於它實際怎麼決定這步棋。",
+     "第 25 步起只有 GPT 要寫解說，前後兩段條件不同。",
+     "我們只仔細核對了兩個局面，其他解說沒有逐句查核。",
+     "引擎每個局面只算約 4 秒，算久一點分數可能不同。",
+     "主持這盤棋的是 AI agent，這頁的初稿也是 Claude 模型寫的，而其中一位棋手就是 Claude。"
+    ]
+   }
+  },
+  {
+   "id": "sources",
+   "title": {
+    "en": "Source of the idea, and the data",
+    "zh": "靈感來源與原始資料"
+   },
+   "p": {
+    "en": [
+     "The idea is Mia's (Mia 碼上 AI): a video and a public record of a game between two models. We followed their approach of an open-source engine as referee whose scores the players do not see, a new conversation for every move, no tools, a reason with each move, and illegal moves sent back. The game here is our own: it differs from theirs from move 7 on."
+    ],
+    "zh": [
+     "這個點子來自 Mia（Mia 碼上 AI）的影片和公開紀錄頁。我們參考了這些做法：用開源引擎當裁判而且分數不給棋手看、每步開新對話、不准用工具、每步附理由、不合法就退回重走。棋是我們自己下的，從第 7 步起就和那一盤不同。"
+    ]
+   },
+   "links": [
+    {
+     "url": "https://www.youtube.com/watch?v=5zQDVt5rRWg",
+     "text": {
+      "en": "Mia's video",
+      "zh": "Mia 的影片"
+     }
+    },
+    {
+     "url": "https://miaainow.com/ai-xiangqi-match/",
+     "text": {
+      "en": "Mia's public record",
+      "zh": "Mia 的公開紀錄頁"
+     }
+    },
+    {
+     "url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi/game.json",
+     "text": {
+      "en": "Our game record (JSON)",
+      "zh": "本局棋譜資料（JSON）"
+     }
+    }
+   ]
+  }
+ ]
+}

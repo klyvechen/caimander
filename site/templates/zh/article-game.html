@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} · caimander</title>
+<meta name="description" content="${summary}">
+<link rel="canonical" href="${canonical}">
+<link rel="alternate" hreflang="${lang}" href="${canonical}">
+<link rel="alternate" hreflang="${alt_lang}" href="${alt_url}">
+<link rel="alternate" hreflang="x-default" href="${alt_url}">
+<meta property="og:type" content="article">
+<meta property="article:published_time" content="${published}">
+<meta property="article:modified_time" content="${updated}">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${summary}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="${og_image}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: which agent is waiting on you? One local board for your AI coding agents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dceeff">
+<link rel="icon" href="${root}favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${root}assets/site.css">
+<script type="application/ld+json">${jsonld}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header><div class="wrap">
+<a class="brand" href="${root}zh/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="主選單">
+<a href="${root}zh/articles/" aria-current="page">研究</a>
+<a href="${root}zh/workflows/">工作流程</a>
+<a href="${root}zh/install/">安裝</a>
+<a href="${root}zh/contribute/">貢獻</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
+<a class="lang" href="${alt_url}" hreflang="${alt_lang}" lang="${alt_lang}">${alt_label}</a>
+</div></header>
+<main id="main"><div class="sky"><div class="wrap intro"><h1>${heading_html}</h1><p>${summary}</p>
+<ul class="meta"><li>發布 <b><time datetime="${published}">${published}</time></b></li><li>更新 <b><time datetime="${updated}">${updated}</time></b></li><li>作者 <a href="${author_url}">${author}</a></li></ul></div></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>本頁內容</summary><ol>
+${toc_html}</ol></details>
+${note_html}
+${sample_html}
+${body_html}
+<h2 id="discuss">討論</h2>
+<div class="disc"><p>跑過類似的實驗，或看到方法上的漏洞？歡迎到公開討論區說。</p><a class="btn" href="${discuss_url}">到 GitHub Discussions 討論</a></div>
+</article>
+<nav class="toc" aria-label="本頁內容"><b>本頁內容</b><ol>
+${toc_html}</ol></nav>
+</div></main>
+<footer><div class="wrap">
+<a class="brand" href="${root}zh/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<div><p>caimander 是開源軟體。程式碼採 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授權</a>；工作流程內容採 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站沒有 cookie、追蹤或任何第三方腳本。範例裡的名稱都是虛構的。</p></div>
+<p><a href="${root}zh/what-is/">caimander 是什麼</a> · <a href="${root}zh/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div></footer>
+<script src="${root}assets/board.js"></script>
+</body>
+</html>
