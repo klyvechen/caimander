@@ -251,7 +251,7 @@ NAMES = {"article": {"heading_html", "lang", "root", "og_image", "title", "summa
                      "corrections_block_html", "setups_title", "results_toc", "results_title", "findings_title", "limits_title"},
          "articles": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "items_html", "jsonld"},
          "article-game": {"heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
-                          "updated", "author", "author_url", "sample_html", "note_html", "toc_html", "body_html", "discuss_url"},
+                          "updated", "author", "author_url", "sample_html", "note_html", "badge_html", "toc_html", "body_html", "discuss_url"},
          "article-item": {"href", "title", "title_html", "summary", "published", "sample_html"}}
 SAMPLE = {"en": '<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>',
           "zh": '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>'}
@@ -305,7 +305,7 @@ def _check_game(d, folder):
           and all(isinstance(d.get(k), str) and DATE.fullmatch(d[k]) for k in ("published", "updated"))
           and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
           and all(both(d.get(k)) for k in ("title", "summary", "question", "task"))
-          and all(both(n) for n in d.get("notes", {}).values())
+          and both(d.get("badge")) and all(both(n) for n in d.get("notes", {}).values())
           and all(isinstance(s, dict) and KEY.fullmatch(s["id"]) and both(s["title"]) and s.get("block") in (None, "player", "moves", "stats")
                   and all(URL.fullmatch(x["url"]) and both(x["text"]) for x in s.get("links", []))
                   for s in d["sections"]))
@@ -487,7 +487,7 @@ def build_game(d, L, templates, repo, base):
         title=e(title), summary=e(summary), canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]),
         alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]], jsonld=_json(ld), published=d["published"], updated=d["updated"],
         author=e(d["author"]), author_url=e(d["author_url"]), sample_html="", note_html='<p class="note warn">%s</p>' % NOTE[("game", L)],
-        toc_html="".join(toc), body_html="\n".join(body), discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
+        toc_html="".join(toc), badge_html='<p><span class="tag-sample">%s</span></p>' % say(d["badge"][L]), body_html="\n".join(body), discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
 
 
 def build_list(arts, L, templates, base):

@@ -106,6 +106,18 @@ def values(game, L):
     return out
 
 
+def given_away(game, drop=200):
+    """The plies after which the engine's first choice for the opponent takes a rook, horse or cannon at once, and the
+    mover's score is at least `drop` worse than with the mover's own first choice. The last ply has no next search."""
+    out = []
+    for p, after in zip(game["plies"], game["plies"][1:]):
+        sign = 1 if p["side"] == "w" else -1
+        taken = grid(p["fen"]).get(after["engine_best"][2:], "")
+        if taken.upper() in ("R", "N", "C") and p["score_best"] - sign * p["red_score"] >= drop:
+            out.append(p["n"])
+    return out
+
+
 def stats(game, first_moves_only=25):
     """[(first ply, last ply, {side: (moves, seconds, tokens)})] for the two halves, which had different prompts."""
     out = []

@@ -4,16 +4,16 @@
  "sample": false,
  "published": "2026-12-29",
  "updated": "2026-12-29",
- "author": "klyvechen",
- "author_url": "https://github.com/klyvechen",
+ "author": "caimander maintainers",
+ "author_url": "https://github.com/klyvechen/caimander",
  "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi/game.json",
  "title": {
-  "en": "Two AIs at xiangqi: do the reasons they give match the moves? (unfinished, stopped after move {plies})",
-  "zh": "兩個 AI 下象棋：說的理由和下的棋對得上嗎？（未下完，第 {plies} 步停）"
+  "en": "Two AIs at xiangqi: do their reasons match their moves?",
+  "zh": "兩個 AI 下象棋：理由和棋對得上嗎？"
  },
  "summary": {
-  "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with an explanation beside the moves, and compared it with a chess engine. We saw each side put a rook where it could simply be taken: once the explanation spoke of keeping two rooks, and once the opponent did not see the capture. It is one unfinished game, so it cannot say which model is stronger or how either usually plays.",
-  "zh": "我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。兩邊各有一次把車走到對方直接吃得到的地方：一次解說還說保留了雙車優勢，一次是對方沒看到可以吃。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。"
+  "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with explanations beside the moves, and compared it with a chess engine. Claude twice (moves 17 and 27) and GPT twice (moves 14 and 22) left a major piece to be taken at once, and once GPT did not see such a capture (move 28). It is one unfinished game, so it cannot say which model is stronger or how either usually plays.",
+  "zh": "我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。Claude 兩次（第 17、27 步）、GPT 兩次（第 14、22 步）讓對方下一步可以直接吃掉大子，另有一次 GPT 沒看到可以吃（第 28 步）。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。"
  },
  "question": {
   "en": "When a model explains its move, does the explanation match what the move does on the board?",
@@ -28,7 +28,7 @@
    "One game, unfinished. Nothing here says which model is stronger.",
    "An explanation is a text the model writes for a reader. It is not a record of how it chose the move.",
    "From move 25 on only GPT was asked to explain, so the two halves had different conditions.",
-   "We looked closely at two positions. The other explanations were not checked sentence by sentence.",
+   "We checked closely only the moves the rule above picks, and move 28. The other explanations were not checked sentence by sentence.",
    "The engine searched about 4 seconds per position; a longer search can give other numbers.",
    "The game was run by an AI agent and this page was drafted by a Claude model, while one of the players is Claude."
   ],
@@ -36,7 +36,7 @@
    "只有一盤，而且沒下完，看不出哪個模型比較強。",
    "解說是模型寫給讀者的說法，不等於它實際怎麼決定這步棋。",
    "第 25 步起只有 GPT 要寫解說，前後兩段條件不同。",
-   "我們只仔細核對了兩個局面，其他解說沒有逐句查核。",
+   "仔細核對的只有上面規則挑出的步和第 28 步，其他解說沒有逐句查核。",
    "引擎每個局面只算約 4 秒，算久一點分數可能不同。",
    "主持這盤棋的是 AI agent，這頁的初稿也是 Claude 模型寫的，而其中一位棋手就是 Claude。"
   ]
@@ -53,6 +53,14 @@
   "28": {
    "en": "The elephant could have taken the rook ({best28}). The explanation does not mention it and speaks of stepping back from a threat.",
    "zh": "黑象可以直接吃掉紅車（{best28}）。解說沒有提到，說的是受到威脅而退讓。"
+  },
+  "14": {
+   "en": "After this move the black horse has no defender and Red takes it next ({move15}). The explanation speaks of keeping the choice of where the horse goes. Score for Red: {before14} with the engine's choice, {after14} after this move.",
+   "zh": "走完這步，黑方的馬沒有子保護，紅方下一步 {move15} 直接吃掉它。解說說保留馬的進退選擇。紅方分數：照引擎首選走是 {before14}，走完這步是 {after14}。"
+  },
+  "17": {
+   "en": "After this move the black cannon can take the rook at once ({move18}, over the red cannon); Red's horse then takes the cannon, so it is a rook for a cannon. The explanation says Black's threats are small. Score for Red: {before17} with the engine's choice, {after17} after this move.",
+   "zh": "走完這步，黑炮可以直接吃掉這個車（{move18}，隔著紅炮），之後紅馬吃回黑炮，等於用車換炮。解說寫「黑方威脅不大」。紅方分數：照引擎首選走是 {before17}，走完這步是 {after17}。"
   }
  },
  "sections": [
@@ -67,8 +75,46 @@
   {
    "id": "seen",
    "title": {
-    "en": "Two places where words and board differ",
-    "zh": "兩個對不上的地方"
+    "en": "Where words and board differ",
+    "zh": "對不上的地方"
+   },
+   "p": {
+    "en": [
+     "How these were picked: a program listed every move after which the engine's first choice for the opponent takes a rook, horse or cannon at once, and the mover's score is at least 200 worse than with its own first choice. The list has four moves: 14, 17, 22 and 27. All are shown, not only the ones we liked. Move 28, a capture that was not made, is added with move 27. The last move has no search after it and could not be checked.",
+     "<b>Move 14, Black (GPT).</b> GPT played {move14}, saying it keeps the choice of where its horse goes. Red's next move, {move15}, took the horse. The score for Red went from {before14} to {after14}."
+    ],
+    "zh": [
+     "挑法：用程式列出每一個「走完之後，引擎給對方的首選是立刻吃掉車、馬或炮，而且走棋方的分數比照自己首選走差 200 以上」的步。符合的有四步：第 14、17、22、27 步，全部列出，不是挑我們喜歡的。第 28 步是沒有吃到的一次，和第 27 步放在一起。最後一步後面沒有搜尋，無法檢查。",
+     "<b>第 14 步，黑方（GPT）。</b>GPT 走 {move14}，解說說保留馬的進退選擇。紅方下一步 {move15} 就把馬吃了。紅方分數從 {before14} 變成 {after14}。"
+    ]
+   },
+   "positions": [
+    14
+   ]
+  },
+  {
+   "id": "seen17",
+   "title": {
+    "en": "Move 17: Claude",
+    "zh": "第 17 步：Claude"
+   },
+   "p": {
+    "en": [
+     "<b>Move 17, Red (Claude).</b> Claude played {move17} and wrote that Black's threats were small. Black's next move, {move18}, took that rook with a cannon; Red's horse took the cannon back, a rook for a cannon. The score for Red went from {before17} to {after17}."
+    ],
+    "zh": [
+     "<b>第 17 步，紅方（Claude）。</b>Claude 走 {move17}，解說寫「黑方威脅不大」。黑方下一步 {move18} 用炮吃掉這個車；紅馬再吃回黑炮，是車換炮。紅方分數從 {before17} 變成 {after17}。"
+    ]
+   },
+   "positions": [
+    17
+   ]
+  },
+  {
+   "id": "seen22",
+   "title": {
+    "en": "Move 22: GPT",
+    "zh": "第 22 步：GPT"
    },
    "p": {
     "en": [
@@ -208,7 +254,7 @@
      "One game, unfinished. Nothing here says which model is stronger.",
      "An explanation is a text the model writes for a reader. It is not a record of how it chose the move.",
      "From move 25 on only GPT was asked to explain, so the two halves had different conditions.",
-     "We looked closely at two positions. The other explanations were not checked sentence by sentence.",
+     "We checked closely only the moves the rule above picks, and move 28. The other explanations were not checked sentence by sentence.",
      "The engine searched about 4 seconds per position; a longer search can give other numbers.",
      "The game was run by an AI agent and this page was drafted by a Claude model, while one of the players is Claude."
     ],
@@ -216,7 +262,7 @@
      "只有一盤，而且沒下完，看不出哪個模型比較強。",
      "解說是模型寫給讀者的說法，不等於它實際怎麼決定這步棋。",
      "第 25 步起只有 GPT 要寫解說，前後兩段條件不同。",
-     "我們只仔細核對了兩個局面，其他解說沒有逐句查核。",
+     "仔細核對的只有上面規則挑出的步和第 28 步，其他解說沒有逐句查核。",
      "引擎每個局面只算約 4 秒，算久一點分數可能不同。",
      "主持這盤棋的是 AI agent，這頁的初稿也是 Claude 模型寫的，而其中一位棋手就是 Claude。"
     ]
@@ -260,5 +306,9 @@
     }
    ]
   }
- ]
+ ],
+ "badge": {
+  "en": "Unfinished, stopped after move {plies}",
+  "zh": "未下完，第 {plies} 步停"
+ }
 }

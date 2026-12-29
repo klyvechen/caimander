@@ -50,6 +50,14 @@ class GameArticleTest(unittest.TestCase):
         self.assertNotEqual(at(28)["move"], at(28)["engine_best"])
         self.assertEqual("", at(27)["explanation"])
 
+    def test_every_given_away_piece_has_a_note(self):
+        picked = game.given_away(self.data)
+        self.assertEqual([14, 17, 22, 27], picked)
+        self.assertLessEqual({str(n) for n in picked}, set(self.article["notes"]))
+        summary = self.article["summary"]["zh"]
+        for n in picked:
+            self.assertRegex(summary, r"第 [0-9、]*\b%d\b[0-9、]* 步" % n)
+
     def test_numbers_in_the_text_come_from_the_record(self):
         # no score or move is typed into the article: they are {placeholders}
         text = json.dumps([self.article[k] for k in ("title", "summary", "sections", "notes")], ensure_ascii=False)
