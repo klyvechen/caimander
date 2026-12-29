@@ -168,7 +168,7 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .xq .last {fill:none;stroke:#1749bd;stroke-width:3;stroke-dasharray:6 3}
 .xq-player {margin:20px 0}
 .xq-frame p,.xq-example figcaption {text-align:center;font-weight:650;margin-top:8px}
-.xq-buttons:not([hidden]) {display:flex;justify-content:center;gap:8px;margin-bottom:12px}
+.xq-buttons:not([hidden]) {display:flex;justify-content:center;gap:8px;margin-bottom:4px;position:sticky;top:0;z-index:1;padding:8px 0;background:#fff}
 .xq-buttons button {margin:0;justify-content:center}
 .xq-example {margin:20px 0}
 .doc .plies {list-style:none;padding:0}

@@ -70,7 +70,7 @@
     "en": "Step through the game",
     "zh": "逐步看棋"
    },
-   "block": "player"
+   "block": "player", "p": {"zh": ["{plies} 步都有紀錄，按「下一步」看每一步的解說；第 25 步起 Claude 沒有寫解說。（沒有按鈕時，看下面的「全部棋步」。）"], "en": ["All {plies} moves are on record: press Next to read what was said at each one. From move 25 on, Claude gave no explanation. (Without the buttons, see “Every move” below.)"]}
   },
   {
    "id": "seen",

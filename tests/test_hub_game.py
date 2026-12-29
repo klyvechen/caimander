@@ -77,6 +77,12 @@ class GameArticleTest(unittest.TestCase):
             self.assertTrue(p["explanation"] in self.zh, p["n"])
         self.assertEqual(sum(not p["explanation"] for p in self.data["plies"]), self.zh.count("無解說（"))
 
+    def test_the_sentence_over_the_board(self):
+        # "from move 25 on Claude gave no explanation", and only those moves have none
+        silent = [p["n"] for p in self.data["plies"] if not p["explanation"]]
+        self.assertEqual([p["n"] for p in self.data["plies"] if p["side"] == "w" and p["n"] >= 25], silent)
+        self.assertIn("第 25 步起 Claude 沒有寫解說", self.zh)
+
     def test_the_record_has_nothing_private(self):
         text = read(FOLDER, "game.json")
         for word in ("/Users", "/home/", "session", "codex_used", "rate_limit"):
