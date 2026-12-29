@@ -46,6 +46,7 @@
    "en": "After this move Red can take the rook at once ({move23}, using the knight as the screen). Black does not keep two rooks. The engine's first choice was {best22}.",
    "zh": "走完這步，紅方可以立刻吃掉這個車（{move23}，借自己的馬當炮架），黑方保不住雙車。引擎首選是 {best22}。"
   },
+  "26": {"en": "The score is more than 200 worse than with the engine's first choice (Red {before26} with it, {after26} after the move played), but the engine's first choice for Red next, {best27}, takes nothing, so this is not one of the four moves above.", "zh": "引擎分數比照首選走差 200 以上（照首選走紅 {before26}，照實際走完紅 {after26}），但引擎給紅方的下一步首選 {best27} 不是吃子，所以不在前面那四步裡。"},
   "27": {
    "en": "The rook now stands where the black elephant can take it (the engine's first choice for Black next: {best28}). Score for Red with the engine's choice: {before27}; after this move: {after27}.",
    "zh": "這個車走到了黑象吃得到的位置（下一步引擎給黑方的首選就是 {best28}）。紅方分數：照引擎首選走是 {before27}，走完這步是 {after27}。"
@@ -80,11 +81,11 @@
    },
    "p": {
     "en": [
-     "How these were picked: a program listed every move after which the engine's first choice for the opponent takes a rook, horse or cannon at once, and the mover's score is at least 200 worse than with its own first choice. The list has four moves: 14, 17, 22 and 27. All are shown, not only the ones we liked. Move 28, a capture that was not made, is added with move 27. The last move has no search after it and could not be checked.",
+     "How these were picked: a program listed every move after which the engine's first choice for the opponent takes a rook, horse or cannon at once, and the mover's score is at least 200 worse than with its own first choice. The list has four moves: 14, 17, 22 and 27. All are shown, not only the ones we liked. Move 28, a capture that was not made, is added with move 27. The last move has no search after it and could not be checked. Move 26 also loses 200 or more, but no major piece is taken at once after it, so it is not one of the four (its note says why).",
      "<b>Move 14, Black (GPT).</b> GPT played {move14}, saying it keeps the choice of where its horse goes. Red's next move, {move15}, took the horse. The score for Red went from {before14} to {after14}."
     ],
     "zh": [
-     "挑法：用程式列出每一個「走完之後，引擎給對方的首選是立刻吃掉車、馬或炮，而且走棋方的分數比照自己首選走差 200 以上」的步。符合的有四步：第 14、17、22、27 步，全部列出，不是挑我們喜歡的。第 28 步是沒有吃到的一次，和第 27 步放在一起。最後一步後面沒有搜尋，無法檢查。",
+     "挑法：用程式列出每一個「走完之後，引擎給對方的首選是立刻吃掉車、馬或炮，而且走棋方的分數比照自己首選走差 200 以上」的步。符合的有四步：第 14、17、22、27 步，全部列出，不是挑我們喜歡的。第 28 步是沒有吃到的一次，和第 27 步放在一起。第 26 步分數也差 200 以上，但下一步沒有立刻被吃大子，所以不在這四步裡（原因寫在該步編註）。最後一步後面沒有搜尋，無法檢查。",
      "<b>第 14 步，黑方（GPT）。</b>GPT 走 {move14}，解說說保留馬的進退選擇。紅方下一步 {move15} 就把馬吃了。紅方分數從 {before14} 變成 {after14}。"
     ]
    },

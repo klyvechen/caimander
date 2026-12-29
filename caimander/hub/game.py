@@ -26,7 +26,7 @@ WORDS = {
                    "a small loss; {big} or more, a big mistake.",
                downloads="The full record", dl_json="All data (JSON)", dl_text="Readable record (plain text, Chinese)", size="{kb} KB",
                dl_note="Both files hold every move with its prompt, the model's own words, moves sent back, engine scores, time and tokens, "
-                       "and the rules, models and settings. The prompts were rebuilt afterwards by the program that ran the game; they were not saved at the time.", best="Engine's first choice before the move",
+                       "the two refused requests, and the rules, models and settings. The prompts were rebuilt afterwards by the program that ran the game; they were not saved at the time.", best="Engine's first choice before the move",
                depth="depth {d}", before="with that choice", after="after the move played", score="Red {s:+d}",
                time="{s} s, {t} output tokens", start="Start position", board="Board after move {n}", final="Board after move {n} (last)",
                controls="Step through the game", first="Start", prev="Back", next="Next", last="End", legend="Black is at the top. The two marked points are the last move.",
@@ -38,7 +38,7 @@ WORDS = {
                how="「引擎點評」是用固定規則比引擎分數得出的，不是人或模型的評論：走法和引擎首選相同＝一樣；比首選差不到 {close}（百分之一兵）＝差不多；"
                    "差 {close} 到未滿 {big}＝小虧；差 {big} 以上＝大失誤。",
                downloads="完整紀錄下載", dl_json="全部資料（JSON）", dl_text="好讀版紀錄（純文字）", size="{kb} KB",
-               dl_note="兩個檔都有每一步的提示詞、模型解說原文、退回的棋、引擎分數、用時、token，以及規則、模型與設定。提示詞是事後用下棋的同一支程式重建的，不是當場存檔。", best="走之前引擎的首選", depth="深度 {d}", before="照首選走", after="照實際走完後",
+               dl_note="兩個檔都有每一步的提示詞、模型解說原文、退回的棋、引擎分數、用時、token，被擋下的兩次提問，以及規則、模型與設定。提示詞是事後用下棋的同一支程式重建的，不是當場存檔。", best="走之前引擎的首選", depth="深度 {d}", before="照首選走", after="照實際走完後",
                score="紅 {s:+d}", time="用時 {s} 秒，輸出 {t} token", start="開局", board="第 {n} 步走完的盤面", final="第 {n} 步走完的盤面（最後一步）",
                controls="逐步看棋", first="開頭", prev="上一步", next="下一步", last="最後", legend="黑方在上。兩個標出的點是上一步。",
                all_moves="全部棋步", stats="用時與輸出 token", side="棋手", moves="步數", seconds="秒", tokens="輸出 token",
@@ -86,6 +86,7 @@ def check(game):
     """True when every field that reaches a page is of the kind the page expects."""
     ok = isinstance(game, dict) and set(game.get("players", {})) == {"w", "b"} and isinstance(game.get("plies"), list)
     ok = ok and 0 < len(game["plies"]) <= 400 and all(isinstance(b, dict) and isinstance(b.get("ply"), int) and isinstance(b.get("category"), str)
+                    and isinstance(b.get("prompt"), str) and isinstance(b.get("outcome"), dict) and isinstance(b["outcome"].get("zh"), str)
                     for b in game.get("blocked", []))
     texts = lambda v: isinstance(v, list) and len(v) > 0 and all(isinstance(x, str) for x in v)
     both = lambda v: isinstance(v, dict) and all(isinstance(v.get(k), str) for k in WORDS)
@@ -237,9 +238,11 @@ def record_text(game, title):
     out = [title, game["status"]["zh"], game["prompts_note"]["zh"], "", "## 模型與設定"]
     out += ["%s：%s（%s）" % (w["red" if x == "w" else "black"], game["players"][x], game["model_ids"][x]) for x in "wb"]
     out += ["推理強度：%s" % game["reasoning_effort"], "引擎：" + json.dumps(game["engine"], ensure_ascii=False),
-            "被擋下的回應：" + "、".join("第 %d 步（%s）" % (b["ply"], b["category"]) for b in game["blocked"]),
             "", "## 系統提示", game["system_prompt_note"]["zh"], game["system_prompt"], "", "## 規則"]
     out += ["- " + x for x in game["rules"]]
+    out += ["", "## 被擋下的提問"]
+    for b in game["blocked"]:
+        out += ["", "### 第 %d 步（%s）" % (b["ply"], b["category"]), b["outcome"]["zh"], "", b["prompt"]]
     for p in game["plies"]:
         n = p["n"]
         out += ["", "## %s　%s %s　%s" % (w["ply"].format(n=n), w["red" if p["side"] == "w" else "black"], game["players"][p["side"]], moves["move%d" % n])]

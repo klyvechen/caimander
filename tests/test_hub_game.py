@@ -104,6 +104,21 @@ class GameArticleTest(unittest.TestCase):
             moves.append(p["move"])
             before = p["fen"]
         self.assertEqual(30, len(moves))
+        self.assertEqual([25, 31], [b["ply"] for b in self.data["blocked"]])
+        for b in self.data["blocked"]:      # asked of the position after the move before
+            fen = self.data["plies"][b["ply"] - 2]["fen"]
+            self.assertIn("FEN: %s " % fen.split()[0], b["prompt"])
+            self.assertIn("（共 %d 步）：%s\n" % (b["ply"] - 1, " ".join(moves[:b["ply"] - 1])), b["prompt"])
+            self.assertIn(b["prompt"], self.text)
+            self.assertNotIn(b["prompt"].split("\n")[0], self.zh)
+
+    def test_every_big_mistake_has_a_note(self):
+        moves = game.values(self.data, "zh")
+        big = [p["n"] for p in self.data["plies"] if game.comment(p, moves, "zh").startswith("大失誤")]
+        self.assertEqual([14, 17, 22, 26, 27, 28], big)
+        self.assertLessEqual({str(n) for n in big}, set(self.article["notes"]))
+        ply27 = self.data["plies"][26]             # the note on 26: Red's first choice next takes nothing
+        self.assertNotIn(ply27["engine_best"][2:], game.grid(self.data["plies"][25]["fen"]))
 
     def test_the_comment_is_the_rule(self):
         moves = game.values(self.data, "zh")
