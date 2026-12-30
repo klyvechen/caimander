@@ -145,7 +145,7 @@ def _text(out, where, value, limit, lines=False):
         out.append(Problem(where, "hub.bad_text"))
     elif len(value) > limit:
         out.append(Problem(where, "hub.too_long", limit=limit))
-    elif _CONTROL.search(value) or (not lines and ("\n" in value or "\t" in value)):
+    elif _CONTROL.search(value) or (not lines and ("\n" in value or "\t" in value)) or any(unicodedata.category(c) == "Co" for c in value):
         out.append(Problem(where, "hub.bad_chars"))
     elif lines and (value.count("\n") >= MAX_LINES or _blank_run(value) > 2):
         out.append(Problem(where, "hub.blank_lines"))

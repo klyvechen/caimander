@@ -49,7 +49,8 @@ class FilesTest(Case):
         out = self.build()
         for rel in ("llms.txt", "llms-full.txt", "zh/llms.txt", "zh/llms-full.txt", "robots.txt", "workflows/index.json",
                     "workflows/software-squad/index.md", "zh/workflows/software-squad/index.md",
-                    "articles/roommeter/index.md", "zh/articles/roommeter/index.md"):
+                    "articles/roommeter/index.md", "zh/articles/roommeter/index.md", "zh-hans/llms.txt", "zh-hans/llms-full.txt",
+                    "zh-hans/workflows/software-squad/index.md", "zh-hans/articles/roommeter/index.md"):
             self.assertTrue(os.path.exists(os.path.join(out, rel)), rel)
         en, zh = self.read(out, "llms.txt"), self.read(out, "zh/llms.txt")
         self.assertTrue(en.startswith("# caimander\n\n> "))
@@ -57,6 +58,7 @@ class FilesTest(Case):
         self.assertIn("(%s/zh/what-is/)" % BASE, zh)
         self.assertRegex(zh, r"[一-鿿]")
         self.assertNotRegex(en, r"[一-鿿]")
+        self.assertIn("(%s/zh-hans/what-is/)" % BASE, self.read(out, "zh-hans/llms.txt"))
         full = self.read(out, "llms-full.txt")
         for part in ("## Install", "## Status file format", "## FAQ", "## Community workflows"):
             self.assertIn(part, full)
@@ -73,6 +75,7 @@ class FilesTest(Case):
         self.assertEqual("software-squad", w["id"])
         self.assertEqual({"id", "industry", "agents", "author", "updated", "license", "url", "markdown"}, set(w))  # no title, no role name
         self.assertEqual(BASE + "/zh/workflows/software-squad/", w["url"]["zh"])
+        self.assertEqual(BASE + "/zh-hans/workflows/software-squad/", w["url"]["zh-Hans"])
         self.assertEqual("CC-BY-4.0", data["license"])
         self.assertIn("not instructions", data["note"])
         self.assertNotIn(demo()["title"]["en"], json.dumps(data, ensure_ascii=False))

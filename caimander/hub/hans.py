@@ -2,7 +2,7 @@
 language switch of the three.
 
 Only text is converted: text between tags and the listed fields (title, descriptions, alt, aria-label, the text fields of
-JSON-LD). Code, addresses, ids, what a page marks lang="zh-Hant" and the pieces of a board stay. A source text quoted as it
+JSON-LD), and a <code> or <pre> marked data-prose (words to read and copy, not a command). Code, addresses, ids, what a page marks lang="zh-Hant" and the pieces of a board stay. A source text quoted as it
 was written is marked between KEEP and END where it enters a page: no other language sees those two characters."""
 import json
 import re
@@ -25,6 +25,7 @@ INLINE = {"a", "abbr", "b", "em", "i", "mark", "small", "span", "strong", "sub",
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 TEXT_ATTRS = {"alt", "title", "aria-label", "data-note"}
 META = {"description", "og:title", "og:description", "og:image:alt", "og:site_name"}
+BOARDS = ("xq", "xq-defs")
 LD_TEXT = {"name", "description", "headline", "text"}
 
 
@@ -50,7 +51,8 @@ def switch(page, rel, lang):
 
 
 def _address(value, base):
-    value = value.replace(base + "/zh/", base + "/zh-hans/")
+    if value.startswith(base + "/zh/"):
+        return base + "/zh-hans/" + value[len(base) + 4:]
     return re.sub(r"^((?:\.\./)*)zh/", r"\1zh-hans/", value)
 
 
@@ -101,6 +103,17 @@ def _tag(token, name, base):
     return ATTR.sub(one, token)
 
 
+def converted(text, name):
+    """The part of a file of zh/ that the table is used on: without quoted sources, code and boards."""
+    text = KEPT.sub("", text)
+    if not name.endswith(".html"):
+        return CODE_OR_ADDRESS.sub("", text)
+    text = re.sub(r'<svg class="(?:%s)".*?</svg>' % "|".join(BOARDS), "", text, flags=re.S)
+    text = re.sub(r'<(blockquote|span|a)\b[^>]*\slang="zh-Hant"[^>]*>.*?</\1>', "", text, flags=re.S)
+    text = re.sub(r'<(code|pre|script|style)\b(?![^>]*\s(?:data-prose|type="application/ld))[^>]*>.*?</\1>', "", text, flags=re.S)
+    return re.sub(r' (?:href|src)="[^"]*"', "", text)
+
+
 def page(text, rel, base):
     """One HTML page of zh/ as its Simplified page."""
     out, run = [], []                              # run: the places in `out` of the texts of one sentence
@@ -146,7 +159,9 @@ def page(text, rel, base):
             continue
         attrs = dict(ATTR.findall(token))
         kept = attrs.get("lang") == "zh-Hant" and name != "html" and "hreflang" not in attrs
-        if not closing and name not in VOID and not token.endswith("/>") and (kept or name in ("code", "pre", "script", "style", "text")):
+        prose = name in ("code", "pre") and re.search(r"\sdata-prose(?=[\s>])", token)    # words a person reads and copies
+        board = name == "svg" and attrs.get("class") in BOARDS                 # the pieces and the river are not converted
+        if not closing and name not in VOID and not token.endswith("/>") and (kept or board or name in ("code", "pre", "script", "style") and not prose):
             flush()
             out.append(_tag(token, name, base))
             skip, depth, ld = name, 1, attrs.get("type") == "application/ld+json"
@@ -165,9 +180,15 @@ def page(text, rel, base):
     return result.replace("</footer>", '<div class="wrap"><p class="hans-note">%s</p></div></footer>' % note, 1)
 
 
+CODE_OR_ADDRESS = re.compile(r"(```.*?```|`[^`\n]*`|https?://[^\s<>()\"'，。、）]+)", re.S)
+
+
 def plain(text, base):
-    """A Markdown or llms file of zh/ as its Simplified file: code and addresses stay."""
-    pieces = re.split(r"(```.*?```|`[^`\n]*`|https?://[^\s<>()\"'，。、）]+)", text, flags=re.S)
-    for i, piece in enumerate(pieces):
-        pieces[i] = _address(piece, base) if i % 2 else _keep(piece, False)
-    return "".join(pieces).rstrip("\n") + "\n\n由繁体自动转换，用词有误请回报：%s\n" % REPORT
+    """A Markdown or llms file of zh/ as its Simplified file: code and addresses stay, and only this project's own links move
+    (not one in a contributed line, which starts with "| ")."""
+    lines = []
+    for line in text.split("\n"):
+        pieces = CODE_OR_ADDRESS.split(line)
+        ours = not line.startswith("| ")
+        lines.append("".join((_address(p, base) if ours else p) if i % 2 else _keep(p, False) for i, p in enumerate(pieces)))
+    return "\n".join(lines).rstrip("\n") + "\n\n由繁体自动转换，用词有误请回报：%s\n" % REPORT
