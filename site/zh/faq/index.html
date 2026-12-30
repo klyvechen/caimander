@@ -67,7 +67,7 @@
 <p>可以。在設定的 <code>remotes</code> 列出其他機器，caimander 會透過 ssh 唯讀地讀它們的進度檔目錄。那台機器要能免密碼 ssh 登入，也要有 <code>python3</code>。加上 <code>"usage": true</code> 還會算那台機器的 token，這需要那台也裝 caimander。</p>
 <p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#其他機器">README: Other machines</a></p></section>
 <section class="qa" aria-labelledby="tokens-per-task"><h2 id="tokens-per-task"><span>token 怎麼對到<span class="phrase">任務</span>上？</span></h2>
-<p>把任務 id 放進 git 分支名稱（例如 <code>feat/login-page</code>），在那條分支上用掉的 token 就算在那個任務。分支沒有任務 id、而那個 agent 剛好只有一張 <code>doing</code> 卡時，算在那張卡。再不行，caimander 會看接下來的 commit：第一行開頭是 <code>[任務id]</code>、訊息最後有 <code>Agent: &lt;agent 名稱&gt;</code>。對不到的 token 顯示為未分類，不會用猜的。</p>
+<p>把任務 id 放進 git 分支名稱（例如 <code>feat/login-page</code>），在那條分支上用掉的 token 就算在那個任務。分支沒有任務 id、而那個 agent 剛好只有一張 <code>doing</code> 卡時，算在那張卡。再不行，caimander 會看接下來的 commit：第一行開頭是 <code data-prose>[任務id]</code>、訊息最後有 <code data-prose>Agent: &lt;agent 名稱&gt;</code>。對不到的 token 顯示為未分類，不會用猜的。</p>
 <p class="src-line">出處: <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#7-matching-token-usage-to-tasks">SPEC: 7. Matching token usage to tasks</a> · <a href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用-commit-對-token">README: Tokens by commit</a></p></section>
 <section class="qa" aria-labelledby="phone-access"><h2 id="phone-access"><span>可以用<span class="phrase">手機</span>看<span class="phrase">看板</span>嗎？</span></h2>
 <p>caimander 只聽 127.0.0.1，而且要用帶 token 的私人連結才看得到，連結就是密碼。要從手機看，請自己在前面架一層通道，例如 Tailscale Serve；它也可以設定成讓你自己的 Tailscale 帳號免 token 進來。</p>

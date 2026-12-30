@@ -1,7 +1,9 @@
 """Traditional Chinese (as written in Taiwan) to Simplified Chinese: words first, then characters, in one pass.
 
 Simplified pages are never written by hand: they are made from the Traditional ones with this table. Standard library only.
-The character pairs were checked against OpenCC (https://github.com/BYVoid/OpenCC, Apache-2.0); the word list is this project's own.
+The character pairs in CHARS are taken from OpenCC's Traditional-to-Simplified data (https://github.com/BYVoid/OpenCC, as packaged
+in opencc-python-reimplemented 0.1.7), Apache License 2.0, cut to the characters this project uses, with a few changed by hand
+(zhhans-LICENSE.txt). The word list is this project's own.
 CHARS holds pairs "traditional, simplified"; SAME holds the characters that are written alike. Both cover this project's own
 text (tests/test_zhhans.py fails when a new character is in neither): add it to one of the two."""
 import re
@@ -61,13 +63,16 @@ WORDS = {
     "名著": "名著", "編著": "编著", "卓著": "卓著", "專著": "专著", "著稱": "著称", "著述": "著述",
     "著者": "著者", "譯著": "译著",
     "回覆": "回复", "答覆": "答复", "套件": "软件包", "每檔": "每个文件",
+    "檔": "文件", "存檔": "存档", "記錄檔": "日志文件", "紀錄檔": "日志文件", "改檔": "改文件", "內文": "正文", "埠": "端口", "唯讀": "只读", "紀錄": "记录",
+    "合約": "合同", "註解": "注释", "跳脫": "转义", "實作": "实现", "產業": "行业", "採 ": "采用 ",
+    "回應": "回复", "沒回應": "没响应", "沒有回應": "没有响应", "範例": "示例", "印出": "打印出",
     "「": "“", "」": "”", "『": "‘", "』": "’"}
 
 TABLE = dict((CHARS[i], CHARS[i + 1]) for i in range(0, len(CHARS), 2))
 TABLE.update(WORDS)
 # one pass, the longest word at a place first; what was converted is not looked at again
 PATTERN = re.compile("|".join(sorted(map(re.escape, TABLE), key=len, reverse=True)))
-HAN = re.compile("[\u3400-\u9fff]")
+HAN = re.compile("[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]")
 KNOWN = frozenset(SAME) | frozenset(CHARS[::2]) | frozenset(CHARS[1::2])
 
 

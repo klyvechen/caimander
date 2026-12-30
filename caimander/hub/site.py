@@ -184,7 +184,7 @@ def _simplified(out, base, untranslated):
                 text = f.read()
             made = hans.page(text, rel, base) if name.endswith(".html") else hans.plain(text, base)
             if untranslated is not None:
-                untranslated.update(zhhans.unknown(hans.KEPT.sub("", text)))
+                untranslated.update(zhhans.unknown(hans.converted(text, name)))
             if hans.KEEP in text:
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(hans.strip(text))

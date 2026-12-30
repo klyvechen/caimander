@@ -416,8 +416,11 @@ An API error, a rate limit, a list too long to read whole or an unexpected answe
 Every page, Markdown file and llms file under `zh/` has a twin under `zh-hans/`, made by the build from the Traditional one with the table of `caimander/zhhans.py` (words first, the longest first, in one pass, then characters). The twins are never written by hand and are not in git. The three languages link to each other (the switch and `hreflang` `en`, `zh-Hant`, `zh-Hans`, `x-default`); each page is its own canonical address; nothing redirects by the browser's language.
 
 - **Converted:** text between tags and `<title>`, the description and social text fields, `alt`, `title`, `aria-label`, `data-note`, the text fields of JSON-LD, and in Markdown and llms files everything but code and addresses. Contributed workflows are converted too.
+- **A `<code>` or `<pre>` marked `data-prose`** holds words a person reads and copies (prompts, the suggested cards) and is converted; every other one is code.
+- **Links:** in `.md` and llms files only this project's own `/zh/` addresses move to `/zh-hans/`; an address a contributor wrote stays. `workflows/index.json` has a `zh-Hans` key beside `en` and `zh` in `url` and `markdown`.
+- **Quoted sources cannot be forged:** a submission may not hold private-use characters (the build uses two of them as marks).
 - **Not converted:** code, addresses, ids, what a page marks `lang="zh-Hant"`, and the quoted source texts: a model's explanations, and whatever an `article.json` writes between `⟦` and `⟧`.
-- **Xiangqi:** move names (車 馬 帥 將 士 仕 象 相 進 退 ...) are the record's own wording, wherever an article names a move; the characters on a board stay as drawn. `game.json` and `record.txt` are one Traditional file for all three languages.
+- **Xiangqi:** move names (車 馬 帥 將 士 仕 象 相 進 退 ...) are the record's own wording, wherever an article names a move; the characters on a board stay as drawn (the text of a chart is converted). `game.json` and `record.txt` are one Traditional file for all three languages.
 - A character the table does not know is left as written and named in the build's output; it never fails a build. Each Simplified page says it was converted automatically and where to report a wrong word.
 
 ### 15.5 Not covered

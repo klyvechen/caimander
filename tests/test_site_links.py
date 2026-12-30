@@ -18,6 +18,7 @@ class SiteLinksTest(unittest.TestCase):
         shutil.copytree(os.path.join(ROOT, "site"), out)   # the folder as it is deployed: its own files, then the built pages
         site.build([demo()], out, TEMPLATES, REPO, BASE, articles.load(os.path.join(ROOT, "articles")), faq())
         missing, checked = set(), 0
+        self.assertTrue(os.path.exists(os.path.join(out, "zh-hans", "articles", "xiangqi", "index.html")))
         for folder, _, files in os.walk(out):
             if os.path.relpath(folder, out).split(os.sep)[0] == "templates":   # the build's own source, not a served page
                 continue
