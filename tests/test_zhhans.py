@@ -34,7 +34,7 @@ def outside_originals(text):
 class TableTest(unittest.TestCase):
     def test_words_are_matched_once_the_longest_first(self):
         for said, meant in (("資料夾裡的檔案和文件", "文件夹里的文件和文档"), ("個人資料、給人讀的資料", "个人资料、给人读的资料"),
-                            ("訊息", "消息"), ("照著做的著作很顯著", "照着做的著作很显著"), ("程式碼與寫程式", "代码与写代码"),
+                            ("訊息", "消息"), ("進度檔、改檔、存檔、內文", "进度文件、改文件、存档、正文"), ("照著做的著作很顯著", "照着做的著作很显著"), ("程式碼與寫程式", "代码与写代码"),
                             ("「帳號」{n} klyvechen/caimander", "“账号”{n} klyvechen/caimander")):
             self.assertEqual(meant, zhhans.convert(said), said)
         self.assertEqual(["代码", "里"], zhhans.convert_parts(["程", "式碼裡"]))       # a word cut apart by markup
