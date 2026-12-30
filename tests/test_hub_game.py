@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import unittest
 
-from caimander.hub import articles, game, site
+from caimander.hub import articles, game, hans, site
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = os.path.join(ROOT, "articles", "xiangqi")
@@ -46,8 +46,8 @@ class GameArticleTest(unittest.TestCase):
         for p in self.data["plies"]:
             self.assertEqual(p["wxf"], game.notation(before, p["move"], "en"), p["n"])
             before = p["fen"]
-        self.assertEqual("炮二平五", game.values(self.data, "zh")["move1"])
-        self.assertEqual("馬８進７", game.values(self.data, "zh")["move2"])
+        self.assertEqual("炮二平五", hans.strip(game.values(self.data, "zh")["move1"]))
+        self.assertEqual("馬８進７", hans.strip(game.values(self.data, "zh")["move2"]))
 
     def test_the_positions_follow_the_moves(self):
         before = game.grid(game.START)

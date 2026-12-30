@@ -411,6 +411,15 @@ An article of `kind` `"game"` is one played xiangqi game and takes other fields:
 
 An API error, a rate limit, a list too long to read whole or an unexpected answer count as "not met". The merge is always a squash with a message the script writes, bound to the commit (`--match-head-commit`), after reading everything a second time; at most one a day; a pause file stops it. A waiting CI run of a fork is approved only by the separate command `approve-ci`, never by the daily run, and only when the files of that run's own commit are the one new workflow. Labels, merging and `approve-ci` all refuse unless the repository makes every outside contributor's CI wait for approval. After a merge the new commit is compared with its parent; anything but the one added file creates the pause file. It does not publish the website.
 
+### 15.10 Simplified Chinese (informative)
+
+Every page, Markdown file and llms file under `zh/` has a twin under `zh-hans/`, made by the build from the Traditional one with the table of `caimander/zhhans.py` (words first, the longest first, in one pass, then characters). The twins are never written by hand and are not in git. The three languages link to each other (the switch and `hreflang` `en`, `zh-Hant`, `zh-Hans`, `x-default`); each page is its own canonical address; nothing redirects by the browser's language.
+
+- **Converted:** text between tags and `<title>`, the description and social text fields, `alt`, `title`, `aria-label`, `data-note`, the text fields of JSON-LD, and in Markdown and llms files everything but code and addresses. Contributed workflows are converted too.
+- **Not converted:** code, addresses, ids, what a page marks `lang="zh-Hant"`, and the quoted source texts: a model's explanations, and whatever an `article.json` writes between `⟦` and `⟧`.
+- **Xiangqi:** move names (車 馬 帥 將 士 仕 象 相 進 退 ...) are the record's own wording, wherever an article names a move; the characters on a board stay as drawn. `game.json` and `record.txt` are one Traditional file for all three languages.
+- A character the table does not know is left as written and named in the build's output; it never fails a build. Each Simplified page says it was converted automatically and where to report a wrong word.
+
 ### 15.5 Not covered
 
 No one-click install, no ratings, no accounts. A workflow is not a CSF file (sections 1 to 6) and is not read by the board.

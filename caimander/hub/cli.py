@@ -157,10 +157,13 @@ def main(argv):
         return 0
     folder = args.templates or (os.path.join(args.out, "templates") if os.path.isdir(os.path.join(args.out, "templates"))
                                 else site.BUILTIN)
+    untranslated = set()
     try:
-        pages = site.build(workflows, args.out, folder, args.repo, args.base_url, articles.load(args.articles), aiseo.load_faq(args.faq))
+        pages = site.build(workflows, args.out, folder, args.repo, args.base_url, articles.load(args.articles), aiseo.load_faq(args.faq), untranslated)
     except site.BuildError as error:
         print(error.args[0], file=sys.stderr)
         return 1
     print(t("hub.built", n=len(workflows), pages=pages))
+    if untranslated:
+        print(t("hub.hans_unknown", chars="".join(sorted(untranslated))))
     return 0

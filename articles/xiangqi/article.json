@@ -71,7 +71,7 @@
   },
   "17": {
    "en": "After this move the black cannon can take the rook at once ({move18}, over the red cannon); Red's horse then takes the cannon, so it is a rook for a cannon. The explanation says Black's threats are small. Score for Red: {before17} with the engine's choice, {after17} after this move.",
-   "zh": "走完這步，黑炮可以直接吃掉這個車（{move18}，隔著紅炮），之後紅馬吃回黑炮，等於用車換炮。解說寫「黑方威脅不大」。紅方分數：照引擎首選走是 {before17}，走完這步是 {after17}。"
+   "zh": "走完這步，黑炮可以直接吃掉這個車（{move18}，隔著紅炮），之後紅馬吃回黑炮，等於用車換炮。解說寫「⟦黑方威脅不大⟧」。紅方分數：照引擎首選走是 {before17}，走完這步是 {after17}。"
   }
  },
  "sections": [
@@ -135,7 +135,7 @@
      "<b>Move 17, Red (Claude).</b> Claude played {move17} and wrote that Black's threats were small. Black's next move, {move18}, took that rook with a cannon; Red's horse took the cannon back, a rook for a cannon. The score for Red went from {before17} to {after17}."
     ],
     "zh": [
-     "<b>第 17 步，紅方（Claude）。</b>Claude 走 {move17}，解說寫「黑方威脅不大」。黑方下一步 {move18} 用炮吃掉這個車；紅馬再吃回黑炮，是車換炮。紅方分數從 {before17} 變成 {after17}。"
+     "<b>第 17 步，紅方（Claude）。</b>Claude 走 {move17}，解說寫「⟦黑方威脅不大⟧」。黑方下一步 {move18} 用炮吃掉這個車；紅馬再吃回黑炮，是車換炮。紅方分數從 {before17} 變成 {after17}。"
     ]
    },
    "positions": [
@@ -153,7 +153,7 @@
      "<b>Move 22, Black (GPT).</b> GPT played {move22} and wrote that, compared with taking the cannon and being recaptured, this “keeps the two-rook advantage”. Red's next move, {move23}, took that rook. The engine score for Red went from {before22} with its first choice ({best22}) to {after22}."
     ],
     "zh": [
-     "<b>第 22 步，黑方（GPT）。</b>GPT 走 {move22}，解說寫：比起吃掉左炮再被中炮吃回，「這步保留雙車優勢」。紅方下一步 {move23} 就把這個車吃了。引擎分數（紅方角度）：照首選 {best22} 走是 {before22}，照實際走完是 {after22}。"
+     "<b>第 22 步，黑方（GPT）。</b>GPT 走 {move22}，解說寫：比起吃掉左炮再被中炮吃回，「⟦這步保留雙車優勢⟧」。紅方下一步 {move23} 就把這個車吃了。引擎分數（紅方角度）：照首選 {best22} 走是 {before22}，照實際走完是 {after22}。"
     ]
    },
    "positions": [

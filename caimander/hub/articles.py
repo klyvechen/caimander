@@ -11,6 +11,7 @@ import string
 
 from ..files import read_regular
 from . import game
+from .hans import END, KEEP
 from .site import ALT_LABEL, BuildError, _heading_html, _json, _read_template, MAX_TEMPLATE
 from .. import i18n
 
@@ -363,6 +364,15 @@ def _safe(text):
     return re.sub(r"[^A-Za-z0-9._\-]", "?", str(text))[:60]
 
 
+def _marked(value):
+    """In the article's source a text quoted as it was written stands between ⟦ and ⟧."""
+    if isinstance(value, dict):
+        return {k: _marked(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_marked(v) for v in value]
+    return value.replace("⟦", KEEP).replace("⟧", END) if isinstance(value, str) else value
+
+
 def load(folder):
     """[article dicts] from <folder>/<id>/article.json, in id order; [] when the folder is not there."""
     if not os.path.isdir(folder):
@@ -373,7 +383,7 @@ def load(folder):
         if not os.path.isdir(os.path.join(folder, name)):
             continue
         try:
-            data = json.loads(read_regular(path, 512 * 1024).decode("utf-8"), parse_constant=_refuse_constant)
+            data = _marked(json.loads(read_regular(path, 512 * 1024).decode("utf-8"), parse_constant=_refuse_constant))
         except (OSError, ValueError):
             raise BuildError(i18n.t("hub.article_bad", name=_safe(name)))
         try:

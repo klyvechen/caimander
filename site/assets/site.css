@@ -10,6 +10,9 @@
 * {box-sizing:border-box;min-width:0}
 body {margin:0;font:18px/1.62 system-ui,sans-serif;background:white;color:var(--ink);overflow-wrap:anywhere}
 html:lang(zh) body {font-family:"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.75}
+html:lang(zh-Hans) body {font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
+html:lang(zh-Hans) [lang="zh-Hant"] {font-family:"PingFang TC","Microsoft JhengHei",sans-serif}
+.hans-note {font-size:14px;margin:0;padding:0 0 24px}
 .wrap {width:min(1200px,90%);margin:auto}
 a,summary,button {min-height:44px;min-width:44px;cursor:pointer;text-underline-offset:4px}
 a {display:inline-flex;align-items:center;max-width:100%;gap:10px;color:var(--blue);font-weight:650;vertical-align:middle}
@@ -38,7 +41,9 @@ header .wrap {min-height:88px;border-bottom:1px solid #a5bad3;gap:30px}
 header nav {gap:30px;flex-wrap:wrap}
 header nav a,footer .wrap>p a {min-width:24px}
 header a:hover,header a[aria-current],.entry a:hover,.items a:hover {color:var(--blue);text-decoration:underline}
-.lang {border:1.5px solid;border-radius:30px;padding:7px 16px;font-size:16px}
+.langs {display:flex;flex-wrap:wrap;justify-content:flex-end;border:1.5px solid;border-radius:24px;padding:2px;font-size:15px}
+.langs a {justify-content:center;padding:0 11px;border-radius:22px}
+.langs a[aria-current],.langs a[aria-current]:hover {background:var(--ink);color:white;text-decoration:none}
 footer {font-size:15px}
 footer .wrap {padding:32px 0;gap:16px 32px;flex-wrap:wrap}
 footer .wrap>p {flex-basis:100%;border-top:1px solid var(--line);padding-top:12px;display:flex;align-items:center;flex-wrap:wrap;column-gap:8px}
@@ -274,7 +279,8 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 @media(max-width:480px) {
   header nav {font-size:14px;gap:0 4px}
   header nav a {justify-content:center}
-  .lang {padding-inline:12px}
+  .langs {font-size:13px}
+  .langs a {padding:0 6px}
 }
 .doc .downloads {list-style:none;padding:0}
 .downloads .btn {display:inline-flex;align-items:center;margin-top:0}

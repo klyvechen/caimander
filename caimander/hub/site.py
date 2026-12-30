@@ -168,6 +168,32 @@ def list_page(workflows, key, lang, templates, repo, base):
     })
 
 
+def _simplified(out, base, untranslated):
+    """out/zh-hans from every page and text file of out/zh (also the ones written by hand), then the marks leave out/zh."""
+    from . import hans
+    from .. import zhhans
+    source = os.path.join(out, "zh")
+    for root, dirs, files in os.walk(source):
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            if not name.endswith((".html", ".md", ".txt")) or os.path.islink(path):
+                continue
+            rel = os.path.relpath(path, source).replace(os.sep, "/")
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            made = hans.page(text, rel, base) if name.endswith(".html") else hans.plain(text, base)
+            if untranslated is not None:
+                untranslated.update(zhhans.unknown(hans.KEPT.sub("", text)))
+            if hans.KEEP in text:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(hans.strip(text))
+            target = os.path.join(out, "zh-hans", *rel.split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(made)
+
+
 def sitemap(out, base, dated, skip=()):
     """sitemap.xml over every .html under out except the templates and 404.html, with the other language where it exists."""
     rels = []
@@ -187,14 +213,15 @@ def sitemap(out, base, dated, skip=()):
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
     for rel in rels:
-        zh = rel.startswith("zh/")
-        twin = rel[3:] if zh else "zh/" + rel
+        folder = next((f for f in ("zh-hans/", "zh/") if rel.startswith(f)), "")
+        same = rel[len(folder):]
+        twins = [(lang, f + same) for lang, f in (("en", ""), ("zh-Hant", "zh/"), ("zh-Hans", "zh-hans/")) if f + same in have]
         lines.append("<url><loc>%s</loc>" % xml_escape(url(rel)))
-        if rel in dated:
-            lines.append("<lastmod>%s</lastmod>" % dated[rel])
-        if twin in have:
-            en, cn = (twin, rel) if zh else (rel, twin)
-            for hreflang, target in (("en", en), ("zh-Hant", cn), ("x-default", en)):
+        dates = [dated[r] for r in (rel, "zh/" + same) if r in dated]
+        if dates:
+            lines.append("<lastmod>%s</lastmod>" % dates[0])
+        if len(twins) > 1:
+            for hreflang, target in twins + [("x-default", twins[0][1])]:
                 lines.append('<xhtml:link rel="alternate" hreflang="%s" href="%s"/>' % (hreflang, xml_escape(url(target))))
         lines.append("</url>")
     lines.append("</urlset>")
@@ -216,10 +243,11 @@ def _follow_base(source, path, base):
         f.write(text)
 
 
-def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None):
+def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None, untranslated=None):
     """Writes the pages of the (already checked) workflows under out; returns the number of pages.
 
-    out/workflows, out/articles and their zh/ twins are made again every time and are for these pages only."""
+    out/workflows, out/articles, their zh/ twins and all of out/zh-hans are made again every time and are for these pages only.
+    The characters the Simplified table does not know are added to `untranslated`."""
     if not REPO.fullmatch(repo):
         raise BuildError(i18n.t("hub.bad_repo"))
     if not BASE.fullmatch(base):
@@ -238,24 +266,27 @@ def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None):
     more, more_dated, skip = articles.pages(sorted(article_list, key=lambda a: a["id"]), templates_dir, repo, base)
     pages.update(more)
     dated.update(more_dated)
-    from . import aiseo
+    from . import aiseo, hans
     pages = aiseo.decorate(pages, base)
     pages.update(aiseo.files(ordered, sorted(article_list, key=lambda a: a["id"]), base, faq))
     for a in article_list:                              # the files a game article offers for download, written beside its page
         pages.update({"articles/%s/%s" % (a["id"], name): text for name, text in a.get("files", {}).items()})
-    for prefix in ("", "zh/"):
-        for part in ("workflows", "articles"):
-            target = os.path.join(out, prefix + part)
-            if os.path.islink(target):
-                raise BuildError(i18n.t("hub.stray"))
-            if os.path.isdir(target):
-                shutil.rmtree(target)
+    for rel, text in pages.items():                     # the three-way switch; the marks of quoted source texts stay for zh-hans
+        if rel.endswith(".html"):
+            zh = rel.startswith("zh/")
+            pages[rel] = hans.switch(text, rel[3:] if zh else rel, "zh-Hant" if zh else "en")
+    for target in [os.path.join(out, "zh-hans")] + [os.path.join(out, p + part) for p in ("", "zh/") for part in ("workflows", "articles")]:
+        if os.path.islink(target):
+            raise BuildError(i18n.t("hub.stray"))
+        if os.path.isdir(target):
+            shutil.rmtree(target)
     try:
         for rel, text in pages.items():
             path = os.path.join(out, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
+                f.write(hans.strip(text) if not rel.startswith("zh/") else text)
+        _simplified(out, base, untranslated)
         _follow_base(os.path.join(templates_dir, "404.html"), os.path.join(out, "404.html"), base)
         with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
             f.write(sitemap(out, base, dated, skip))

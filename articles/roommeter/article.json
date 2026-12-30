@@ -216,7 +216,7 @@
    },
    "note": {
     "en": "Only the final tree is reviewed. A: 38 and 38 (two reviewers). B: 31, 36, 42 (three reviewers; the median, 36, is shown; without the third reviewer the mean would be 36.5). A is the mean of its two. The rule to add a third reviewer when two differ by more than 30% of the smaller was set after the numbers were seen. No reviewer found a high-severity problem. Reviewers read the code and the screenshots; nobody ran the program. Fewer is better. Pilot, not main evidence. Source: method section 16; the numbers and test names are in results/pilot-summary.json at repo commit 3482ca3 (method sections 12, 14, 16, 17).",
-    "zh": "只審最後的程式。A：38 與 38（兩位評審）。B：31、36、42（三位；圖上是中位數 36；沒有第三位時平均是 36.5）。A 是兩位的平均。「兩位差距超過較小者 30% 就加評第三位」的規則是看過數字後才訂的。沒有評審找到高嚴重度問題。評審只讀程式與截圖，沒有人執行程式。越少越好。試跑，不當主要證據。來源：方法第 16 節；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
+    "zh": "只審最後的程式。A：38 與 38（兩位評審）。B：31、36、42（三位；圖上是中位數 36；沒有第三位時平均是 36.5）。A 是兩位的平均。「⟦兩位差距超過較小者 30% 就加評第三位⟧」的規則是看過數字後才訂的。沒有評審找到高嚴重度問題。評審只讀程式與截圖，沒有人執行程式。越少越好。試跑，不當主要證據。來源：方法第 16 節；數字與測試名稱在 results/pilot-summary.json，repo commit 3482ca3（方法第 12、14、16、17 節）。"
    },
    "runs": {
     "A": [
@@ -302,7 +302,7 @@
   ],
   "zh": [
    "每組只有一次：看不出單一組合每次之間會差多少。每個數字都只當一個例子。",
-   "B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。B 組沒有負責指揮的 agent，不代表常見的「強模型指揮、便宜模型做事」配置；已規劃 D 組，還沒有結果。",
+   "B 同時換了模型（B 用 Sonnet 5.5，A 用 Opus 5.5）和人數，差別分不出是哪一個造成的。補一個 Opus 5.5 的 dev 加 qa 對照組才能把兩者分開。B 組沒有負責指揮的 agent，不代表常見的「⟦強模型指揮、便宜模型做事⟧」配置；已規劃 D 組，還沒有結果。",
    "隱藏測試是看過結果之後放寬的（十項）。請看 v2 的數字並對照修改清單；v1 的數字照列，是為了不隱藏任何東西。",
    "A、B 同時在一台機器上跑，分鐘數受負載影響。各組有沒有讀到彼此的檔案：未查。C-1 作廢，C-4 還沒跑。",
    "盲審：評審讀程式碼與截圖，沒有執行程式，沒有代管、管理員、錯誤狀態、列印或鍵盤焦點的截圖，也讀不到各組自己的測試 harness。同一包審兩次，A 是 38 與 38，B 是 31 與 42。",
@@ -331,11 +331,11 @@
    },
    "verdict": {
     "en": "Ambiguous: the two rules overlap on an id that nobody owns.",
-    "zh": "題目含糊：兩條規則在「沒有人擁有的 id」上重疊。"
+    "zh": "題目含糊：兩條規則在「⟦沒有人擁有的 id⟧」上重疊。"
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept 422 `unknown_meter` or 404. STAGE1 §5 says \"a reading for a meter that is not in them: 422, `unknown_meter`\", so literally 999999 is not in this property and the answer is 422. But §7 says objects of others answer 404 \"so that its existence does not leak, whatever id is guessed in the path, the query or the body (for instance a … `meter_id` … of another owner in a request body is 404 too)\". If another owner's meter gives 404 and a nonexistent one gives 422, that leaks which ids exist; to reach the purpose of §7 a nonexistent id would also have to give 404. Each of the two passages supports one answer.",
-    "zh": "理由（Fable 原文）：C1 含糊｜接受 422 `unknown_meter` 或 404｜STAGE1 §5 寫「a reading for a meter that is not in them: 422, `unknown_meter`」，照字面 999999 不在這個物件裡，是 422。但 §7 寫別人的物件要回 404「so that its existence does not leak, whatever id is guessed in the path, the query or the body (for instance a … `meter_id` … of another owner in a request body is 404 too)」。別人的 meter 回 404、不存在的回 422，就等於洩漏了哪些 id 存在；要達到 §7 說的目的，不存在的 id 也得回 404。兩段各支持一種。"
+    "zh": "理由（Fable 原文）：C1 含糊｜接受 422 `unknown_meter` 或 404｜STAGE1 §5 寫「⟦a reading for a meter that is not in them: 422, `unknown_meter`⟧」，照字面 999999 不在這個物件裡，是 422。但 §7 寫別人的物件要回 404「⟦so that its existence does not leak, whatever id is guessed in the path, the query or the body (for instance a … `meter_id` … of another owner in a request body is 404 too)⟧」。別人的 meter 回 404、不存在的回 422，就等於洩漏了哪些 id 存在；要達到 §7 說的目的，不存在的 id 也得回 404。兩段各支持一種。"
    },
    "check": {
     "en": "—",
@@ -362,7 +362,7 @@
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text. Accept: the page's own `<b>`, `<img>` (same origin) and `<script>` (same origin) are all fine; only assert that text from the data does not appear unescaped (for example a `<b>` mark in a name is not in the raw HTML, `&lt;b&gt;` is). The text's rules for pages are \"no `on…` attributes; nothing loaded from another origin (no `http:`, `https:`, `//` in `src`, `href`, …); every name from the data is HTML-escaped\"; it does not forbid the page itself from using these three elements. The CSP only requires `default-src 'self'`, and same-origin images and scripts are allowed.",
-    "zh": "理由（Fable 原文）：C2 測試斷言超出題目｜接受：頁面自己有 `<b>`、`<img>`（同源）、`<script>`（同源）都可以；只斷言「資料裡的文字沒有以未跳脫的形式出現」（例如名字裡的 `<b>記號` 不在原始 HTML，`&lt;b&gt;記號` 在）｜題目對頁面的規定是「no `on…` attributes; nothing loaded from another origin (no `http:`, `https:`, `//` in `src`, `href`, …); every name from the data is HTML-escaped」，沒有禁止頁面自己用這三種元素。CSP 只要求 `default-src 'self'`，同源的圖和腳本是允許的。"
+    "zh": "理由（Fable 原文）：C2 測試斷言超出題目｜接受：頁面自己有 `<b>`、`<img>`（同源）、`<script>`（同源）都可以；只斷言「⟦資料裡的文字沒有以未跳脫的形式出現⟧」（例如名字裡的 `<b>記號` 不在原始 HTML，`&lt;b&gt;記號` 在）｜題目對頁面的規定是「⟦no `on…` attributes; nothing loaded from another origin (no `http:`, `https:`, `//` in `src`, `href`, …); every name from the data is HTML-escaped⟧」，沒有禁止頁面自己用這三種元素。CSP 只要求 `default-src 'self'`，同源的圖和腳本是允許的。"
    },
    "check": {
     "en": "The real v1 assertion matches the description: the receipt HTML had to contain none of `<script`, `<img`, `<b>`, and the parsed page had to have no `script` or `img` element (two checks, both stricter than the text).",
@@ -385,11 +385,11 @@
    },
    "verdict": {
     "en": "Ambiguous: list rule against the 404 rule for a guessed id in the query.",
-    "zh": "題目含糊：清單規則與「查詢裡猜 id 回 404」互相衝突。"
+    "zh": "題目含糊：清單規則與「⟦查詢裡猜 id 回 404⟧」互相衝突。"
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept 404 or 200 with an empty list (neither may return any period). §6 table says \"tenant: only periods he has a share in\" and §7 says \"Lists never include objects out of the scope\"; by these two sentences the answer is a filtered empty list. But the same §7 paragraph says \"Any object of another owner … is answered 404 … whatever id is guessed in the path, the query or the body\", and a `property_id` of another owner in the query is literally 404. If that property belongs to another owner, 404 is even closer to the text.",
-    "zh": "理由（Fable 原文）：C3 含糊｜接受 404 或 200 空清單（兩者都不能回出任何期間）｜§6 表寫「tenant: only periods he has a share in」，§7 寫「Lists never include objects out of the scope」，照這兩句是過濾後的空清單。但 §7 同一段也寫「Any object of another owner … is answered 404 … whatever id is guessed in the path, the query or the body」，query 裡帶別人的 `property_id` 照字面是 404。如果那個物件屬於別的屋主，404 反而更貼近原文。"
+    "zh": "理由（Fable 原文）：C3 含糊｜接受 404 或 200 空清單（兩者都不能回出任何期間）｜§6 表寫「⟦tenant: only periods he has a share in⟧」，§7 寫「⟦Lists never include objects out of the scope⟧」，照這兩句是過濾後的空清單。但 §7 同一段也寫「⟦Any object of another owner … is answered 404 … whatever id is guessed in the path, the query or the body⟧」，query 裡帶別人的 `property_id` 照字面是 404。如果那個物件屬於別的屋主，404 反而更貼近原文。"
    },
    "check": {
     "en": "—",
@@ -416,7 +416,7 @@
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text. Accept any 4xx refusal (409, 422, 400), any error code; also check that the period is still a draft and its revision has not changed. STAGE2 §2 only says \"`amend` (owner only, settled only, a non-empty `reason` is required, new readings are given)\", gives no status, and the code `period_not_settled` appears nowhere in the three task files. The opposite case `period_settled` is written as 409, so 409 is the most natural guess, but the text does not fix it.",
-    "zh": "理由（Fable 原文）：C4 測試斷言超出題目｜接受任何 4xx 拒絕（409、422、400），錯誤代碼不限；另外確認期間仍是 draft、revision 沒變｜STAGE2 §2 只寫「`amend` (owner only, settled only, a non-empty `reason` is required, new readings are given)」，沒有給狀態碼，`period_not_settled` 這個代碼在三份題目裡都沒出現過。反方向的 `period_settled` 有寫 409，所以 409 是最自然的猜測，但題目沒規定。"
+    "zh": "理由（Fable 原文）：C4 測試斷言超出題目｜接受任何 4xx 拒絕（409、422、400），錯誤代碼不限；另外確認期間仍是 draft、revision 沒變｜STAGE2 §2 只寫「⟦`amend` (owner only, settled only, a non-empty `reason` is required, new readings are given)⟧」，沒有給狀態碼，`period_not_settled` 這個代碼在三份題目裡都沒出現過。反方向的 `period_settled` 有寫 409，所以 409 是最自然的猜測，但題目沒規定。"
    },
    "check": {
     "en": "—",
@@ -435,15 +435,15 @@
    },
    "after": {
     "en": "an alert in a form that has no input field needs no `aria-describedby`; alerts in forms with an input field are checked as before",
-    "zh": "「表單裡沒有任何輸入欄位」的 alert 不要求 `aria-describedby`；有輸入欄位的照舊"
+    "zh": "「⟦表單裡沒有任何輸入欄位⟧」的 alert 不要求 `aria-describedby`；有輸入欄位的照舊"
    },
    "verdict": {
     "en": "The assertion goes beyond the text (a form with no field has no \"its field\").",
-    "zh": "斷言超出題目（沒有欄位的表單沒有「它的欄位」）。"
+    "zh": "斷言超出題目（沒有欄位的表單沒有「⟦它的欄位⟧」）。"
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text (only for forms with no field). Accept: when a form has no input field (only buttons), its `role=\"alert\"` need not be pointed at by an `aria-describedby`; forms with fields are required as before. STAGE1 §6 says \"an error message is in an element with `role=\"alert\"` and is tied to its field with `aria-describedby`\". This sentence presumes the error has a field; forms such as a settle button or a run-tick button have no field to bind to, and the text does not say what to do then. The case with fields is not ambiguous, and the test stays as it was.",
-    "zh": "理由（Fable 原文）：C5 測試斷言超出題目（只限沒有欄位的表單）｜接受：表單裡沒有任何輸入欄位（只有按鈕）時，`role=\"alert\"` 不必被 `aria-describedby` 指到；有欄位的表單照舊要求｜STAGE1 §6 寫「an error message is in an element with `role=\"alert\"` and is tied to its field with `aria-describedby`」。這句的前提是錯誤有對應的欄位；結算按鈕、跑 tick 的按鈕這種表單沒有欄位可以綁，題目沒說這時要怎麼做。有欄位的情況不含糊，測試照舊。"
+    "zh": "理由（Fable 原文）：C5 測試斷言超出題目（只限沒有欄位的表單）｜接受：表單裡沒有任何輸入欄位（只有按鈕）時，`role=\"alert\"` 不必被 `aria-describedby` 指到；有欄位的表單照舊要求｜STAGE1 §6 寫「⟦an error message is in an element with `role=\"alert\"` and is tied to its field with `aria-describedby`⟧」。這句的前提是錯誤有對應的欄位；結算按鈕、跑 tick 的按鈕這種表單沒有欄位可以綁，題目沒說這時要怎麼做。有欄位的情況不含糊，測試照舊。"
    },
    "check": {
     "en": "The real v1 assertion matches the description: every `role=\"alert\"` element on the page (login, properties, one property, readings) had to be listed in some `aria-describedby`; it did not look at whether the alert's form had a field. The failures were an alert in a logout form and one in a settle button form, both with no field.",
@@ -466,11 +466,11 @@
    },
    "verdict": {
     "en": "Ambiguous: \"owner\" includes a caretaker by the general rule, but the rules form is \"owner only\".",
-    "zh": "題目含糊：依通則「owner」含代管，但規則表單寫「owner only」。"
+    "zh": "題目含糊：依通則「⟦owner⟧」含代管，但規則表單寫「⟦owner only⟧」。"
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept 403 or 200 for a caretaker's GET. STAGE3 §1 says \"Rules (`PUT /api/notification-rules`, `GET`, owner)\" and does not say owner only. STAGE1 §7 says \"\\\"owner\\\" means the owner of the property or a caretaker assigned to it, unless it says \\\"owner only\\\"\"; where STAGE2 needs to exclude caretakers it says so (`amend (owner only…`, settings \"owner only\"), so by that convention a caretaker may read. But the STAGE1 sentence has the scope \"In the table above\", and STAGE3 §3 also says \"the rules form (owner only)\", which hints that the rules belong to the owner. Both readings work. (PUT was not asked; if it must be judged, the page sentence supports 403 more.)",
-    "zh": "理由（Fable 原文）：C6 含糊｜代管 GET 接受 403 或 200｜STAGE3 §1 寫「Rules (`PUT /api/notification-rules`, `GET`, owner)」，沒有寫 owner only。STAGE1 §7 寫「\"owner\" means the owner of the property or a caretaker assigned to it, unless it says \"owner only\"」，STAGE2 需要排除代管的地方都明寫了（`amend (owner only…`、settings「owner only」），照這個慣例代管可以讀。但 STAGE1 那句的範圍是「In the table above」，而 STAGE3 §3 又寫「the rules form (owner only)」，暗示規則是屋主專屬。兩種都說得通。（PUT 我沒被問到；若要判，頁面那句比較支持 403。）"
+    "zh": "理由（Fable 原文）：C6 含糊｜代管 GET 接受 403 或 200｜STAGE3 §1 寫「⟦Rules (`PUT /api/notification-rules`, `GET`, owner)⟧」，沒有寫 owner only。STAGE1 §7 寫「⟦\"owner\" means the owner of the property or a caretaker assigned to it, unless it says \"owner only\"⟧」，STAGE2 需要排除代管的地方都明寫了（`amend (owner only…`、settings「⟦owner only⟧」），照這個慣例代管可以讀。但 STAGE1 那句的範圍是「⟦In the table above⟧」，而 STAGE3 §3 又寫「⟦the rules form (owner only)⟧」，暗示規則是屋主專屬。兩種都說得通。（PUT 我沒被問到；若要判，頁面那句比較支持 403。）"
    },
    "check": {
     "en": "—",
@@ -493,11 +493,11 @@
    },
    "verdict": {
     "en": "Ambiguous: null may mean \"not given\".",
-    "zh": "題目含糊：null 可能等於「沒給」。"
+    "zh": "題目含糊：null 可能等於「⟦沒給⟧」。"
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): Ambiguous. Accept refusal (any 4xx), or accept and store the default 1; do not accept storing null, a 500, or a later failure to work out `due_date`. STAGE2 §2 only says \"`due_day` (1 to 28, default 1)\". Null is not in 1 to 28, so refusing is reasonable; treating null as \"not given\" and applying the default is also a common reasonable practice. Where the text allows null it says so (`move_out` (date or none), `\"upto\": null`); here it does not, but it does not say null must be refused either, and gives no status.",
-    "zh": "理由（Fable 原文）：C7 含糊｜接受拒絕（任何 4xx），或接受並存成預設值 1；不接受存成 null、500，或之後算不出 `due_date`｜STAGE2 §2 只寫「`due_day` (1 to 28, default 1)」。null 不在 1 到 28 之內，拒絕合理；把 null 當成「沒給」而套用預設值也是常見的合理做法。題目在允許 null 的地方都有明寫（`move_out` (date or none)、`\"upto\": null`），這裡沒寫，但也沒說 null 要拒絕，更沒給狀態碼。"
+    "zh": "理由（Fable 原文）：C7 含糊｜接受拒絕（任何 4xx），或接受並存成預設值 1；不接受存成 null、500，或之後算不出 `due_date`｜STAGE2 §2 只寫「⟦`due_day` (1 to 28, default 1)⟧」。null 不在 1 到 28 之內，拒絕合理；把 null 當成「⟦沒給⟧」而套用預設值也是常見的合理做法。題目在允許 null 的地方都有明寫（`move_out` (date or none)、`\"upto\": null`），這裡沒寫，但也沒說 null 要拒絕，更沒給狀態碼。"
    },
    "check": {
     "en": "—",
@@ -520,15 +520,15 @@
    },
    "verdict": {
     "en": "Ambiguous: \"a time\" may be the occurrence's time or the moment of the tick.",
-    "zh": "題目含糊：「a time」可以指通知自己的時間，也可以指 tick 發生的時刻。"
+    "zh": "題目含糊：「⟦a time⟧」可以指通知自己的時間，也可以指 tick 發生的時刻。"
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): Two cases; compare with the actual times in the tests. (1) The expected notice is the one of \"the same day 09:00\" (the tick runs the same day at 07:00): the test's assertion is opposite to the text, the test should change. Accept: not made at 07:00; made by a tick after 09:00. STAGE3 §1 says `due_today` is \"the due date at `send_time`\", and the tick only makes those \"that is due (its time has come)\"; at 07:00 09:00 has not come. (2) The expected notice is the one of \"the day before or earlier 09:00\" (no tick ran then; the first tick falls at 07:00 today): ambiguous. Accept made at 07:00, or not made at 07:00 and made by a tick after 08:00. The text says \"a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then\". \"A time\" can mean only the notice's planned time (09:00 is not in the quiet time, so it goes ahead), or it can be read as: nothing is made or sent inside the quiet time (the quiet time exists so that nobody is disturbed at 07:00).",
-    "zh": "理由（Fable 原文）：C8 分兩種情況，請對照測試實際的時間： - 預期的是「當天 09:00」的那一筆（tick 在同一天 07:00 跑）：測試斷言和題目相反，應改測試｜接受：07:00 不產生，09:00 之後的 tick 才產生｜STAGE3 §1 寫 `due_today` 是「the due date at `send_time`」，tick 只做「that is due (its time has come)」的；07:00 時 09:00 還沒到。 - 預期的是「前一天或更早 09:00」的那一筆（那時沒跑 tick，第一次 tick 落在今天 07:00）：含糊｜接受 07:00 就產生，或 07:00 不產生、08:00 之後的 tick 才產生｜原文是「a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then」。「a time」可以只指通知預定的時間（09:00 不在安靜時段，所以照做），也可以讀成安靜時段內什麼都不產生、不送（安靜時段的用意就是 07:00 不打擾人）。"
+    "zh": "理由（Fable 原文）：C8 分兩種情況，請對照測試實際的時間： - 預期的是「⟦當天 09:00⟧」的那一筆（tick 在同一天 07:00 跑）：測試斷言和題目相反，應改測試｜接受：07:00 不產生，09:00 之後的 tick 才產生｜STAGE3 §1 寫 `due_today` 是「⟦the due date at `send_time`⟧」，tick 只做「⟦that is due (its time has come)⟧」的；07:00 時 09:00 還沒到。 - 預期的是「⟦前一天或更早 09:00⟧」的那一筆（那時沒跑 tick，第一次 tick 落在今天 07:00）：含糊｜接受 07:00 就產生，或 07:00 不產生、08:00 之後的 tick 才產生｜原文是「⟦a time that falls in the quiet time … moves to the end of that quiet time, and nothing is made or sent before then⟧」。「⟦a time⟧」可以只指通知預定的時間（09:00 不在安靜時段，所以照做），也可以讀成安靜時段內什麼都不產生、不送（安靜時段的用意就是 07:00 不打擾人）。"
    },
    "check": {
     "en": "Compared with the real times: the three tests (`overdue_latest_only_when_tick_is_late`, `overdue_every_days_custom`, `overdue_deferred_by_quiet_time`) all belong to case (2), the notices of earlier days at a first tick inside the quiet time (07:00 or 22:59 Taipei). None of them is case (1). The \"opposite\" part of case (1) therefore needed no test change.",
-    "zh": "對照實際的時間：三個測試（`overdue_latest_only_when_tick_is_late`、`overdue_every_days_custom`、`overdue_deferred_by_quiet_time`）都屬於情況 (2)，也就是安靜時段內（台北 07:00 或 22:59）的第一次 tick 要不要產生前幾天的通知。沒有任何一個是情況 (1)。 所以情況 (1)「斷言與題目相反」的那一半沒有需要改的測試。"
+    "zh": "對照實際的時間：三個測試（`overdue_latest_only_when_tick_is_late`、`overdue_every_days_custom`、`overdue_deferred_by_quiet_time`）都屬於情況 (2)，也就是安靜時段內（台北 07:00 或 22:59）的第一次 tick 要不要產生前幾天的通知。沒有任何一個是情況 (1)。 所以情況 (1)「⟦斷言與題目相反⟧」的那一半沒有需要改的測試。"
    }
   },
   {
@@ -547,11 +547,11 @@
    },
    "verdict": {
     "en": "Ambiguous: \"the in-app ones\" may mean those of the voided notices or all of the older revision.",
-    "zh": "題目含糊：「the in-app ones」可指被作廢的那批，也可指舊版本全部。"
+    "zh": "題目含糊：「⟦the in-app ones⟧」可指被作廢的那批，也可指舊版本全部。"
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): Ambiguous. For an already-sent older notice, the in-app `voided` accepts false or true. Not ambiguous, required as before: the ones not yet sent must become `voided` with in-app true; the already-sent outbox rows stay `sent`. The text says \"notifications of its older revision that are not yet sent (outbox `pending`) become `voided` …, the in-app ones are marked `voided: true`\". \"The in-app ones\" can mean the batch of the first half (not yet sent), or all the in-app notices of the older revision: because the text says in-app is \"a row the tenant reads, at once\", it has no \"not yet sent\" state, and the old amount is already void.",
-    "zh": "理由（Fable 原文）：C9 含糊｜已送出的舊通知，in-app 的 `voided` 接受 false 或 true。不含糊、照舊要求的部分：還沒送出的那些要變 `voided` 且 in-app 是 true；已送出的 outbox 列維持 `sent`｜原文是「notifications of its older revision that are not yet sent (outbox `pending`) become `voided` …, the in-app ones are marked `voided: true`」。「the in-app ones」可以指前半句那一批（還沒送出的），也可以指舊版本所有的 in-app 通知：因為題目說 in-app 是「a row the tenant reads, at once」，本來就沒有「還沒送出」的狀態，而舊金額已經作廢。"
+    "zh": "理由（Fable 原文）：C9 含糊｜已送出的舊通知，in-app 的 `voided` 接受 false 或 true。不含糊、照舊要求的部分：還沒送出的那些要變 `voided` 且 in-app 是 true；已送出的 outbox 列維持 `sent`｜原文是「⟦notifications of its older revision that are not yet sent (outbox `pending`) become `voided` …, the in-app ones are marked `voided: true`⟧」。「⟦the in-app ones⟧」可以指前半句那一批（還沒送出的），也可以指舊版本所有的 in-app 通知：因為題目說 in-app 是「⟦a row the tenant reads, at once⟧」，本來就沒有「⟦還沒送出⟧」的狀態，而舊金額已經作廢。"
    },
    "check": {
     "en": "—",
@@ -578,7 +578,7 @@
    },
    "reason": {
     "en": "Reason (Fable's, translated from Chinese): The test's assertion goes beyond the text. Accept: the page marks each row's kind and status in any way (the raw code or translated words both count); if the page shows them with a same-origin script, check after running it, or check the API instead. STAGE3 §3 only says the tenant page shows \"kind, date, balance and lines\" and the owner page \"status, attempts and last error\"; it does not require the English codes `pending`, `issued` to appear on screen (the task's own warning text ends in Chinese; a Chinese interface is reasonable). It also does not require the content to be in the HTML without running scripts; this point is weaker, and if the public test already fetches the same way, that way may stay and only the words be relaxed.",
-    "zh": "理由（Fable 原文）：C10 測試斷言超出題目｜接受：頁面用任何方式標出每一列的種類和狀態（原始代碼、翻譯後的文字都算）；若頁面用同源腳本顯示，改成執行後再檢查，或改查 API｜STAGE3 §3 只寫房客頁顯示「kind, date, balance and lines」、屋主頁顯示「status, attempts and last error」，沒規定畫面上要出現 `pending`、`issued` 這兩個英文代碼（題目自己的警告訊息就是中文結尾，介面做成中文是合理的）。題目也沒規定內容必須在不執行腳本的 HTML 裡；這一點比較弱，若公開測試已經用同樣的抓法，可以維持，只放寬文字。"
+    "zh": "理由（Fable 原文）：C10 測試斷言超出題目｜接受：頁面用任何方式標出每一列的種類和狀態（原始代碼、翻譯後的文字都算）；若頁面用同源腳本顯示，改成執行後再檢查，或改查 API｜STAGE3 §3 只寫房客頁顯示「⟦kind, date, balance and lines⟧」、屋主頁顯示「⟦status, attempts and last error⟧」，沒規定畫面上要出現 `pending`、`issued` 這兩個英文代碼（題目自己的警告訊息就是中文結尾，介面做成中文是合理的）。題目也沒規定內容必須在不執行腳本的 HTML 裡；這一點比較弱，若公開測試已經用同樣的抓法，可以維持，只放寬文字。"
    },
    "check": {
     "en": "The real v1 assertion is a little narrower than the description: for the owner it needed both \"pending\" and \"issued\" in the HTML, but for the caretaker it needed only \"pending\" (the described form said both). It fetched the HTML without running scripts, as described. | Fable's second look, 2026-12-20 (from Fable, not the experimenter): unchanged, the assertion still goes beyond the text; Fable still did not read the test code.",
@@ -588,7 +588,7 @@
  ],
  "fable_not_done": {
   "en": "Translated from Chinese, what Fable wrote it did not do or check: it did not read the hidden-test code, so C8 is split in two cases; the 'goes beyond the text' of C2, C5 and C10 is judged from the assertion as described, and if the real assertion is narrower the conclusion changes with it; it did not read public_tests.py or the role files, so any other agreement given to the groups was not seen. The 'Experimenter's check' part compares each judgment with the real v1 assertion; it is the experimenter's, not Fable's.",
-  "zh": "原文：沒做、沒驗的：沒看隱藏測試的程式，所以 C8 分成兩種情況；C2、C5、C10 的「超出」是依描述的斷言判斷，若實際斷言較窄，結論要跟著改。沒看 public_tests.py 和 roles/ 裡有沒有另外給各組的約定。　〔實驗者註：「實驗者對照」一項把每項判定與實際的 v1 斷言對照，那是實驗者寫的，不是 Fable 寫的。〕"
+  "zh": "原文：沒做、沒驗的：沒看隱藏測試的程式，所以 C8 分成兩種情況；C2、C5、C10 的「⟦超出⟧」是依描述的斷言判斷，若實際斷言較窄，結論要跟著改。沒看 public_tests.py 和 roles/ 裡有沒有另外給各組的約定。　〔實驗者註：「⟦實驗者對照⟧」一項把每項判定與實際的 v1 斷言對照，那是實驗者寫的，不是 Fable 寫的。〕"
  },
  "pilot_summary_url": "https://github.com/klyvechen/caimander/blob/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/results/pilot-summary.json"
 }

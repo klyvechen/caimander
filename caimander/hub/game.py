@@ -5,6 +5,7 @@ import html
 import json
 import re
 
+from . import hans
 from ..files import read_regular
 
 e = html.escape
@@ -115,14 +116,19 @@ def load(path):
     return json.loads(read_regular(path, 512 * 1024).decode("utf-8"))
 
 
+def _as_written(move, L):
+    """A Chinese move name is the record's own wording: the Simplified pages keep it (SPEC section 15.10)."""
+    return hans.KEEP + move + hans.END if L == "zh" else move
+
+
 def values(game, L):
     """The numbers and moves an article's text may name, all from game.json: {plies}, {move22}, {best22}, {depth22},
     {before22}, {after22} (engine scores from Red's side)."""
     out, before = {"plies": len(game["plies"])}, START
     for p in game["plies"]:
         n = p["n"]
-        out["move%d" % n] = notation(before, p["move"], L)
-        out["best%d" % n] = notation(before, p["engine_best"], L)
+        out["move%d" % n] = _as_written(notation(before, p["move"], L), L)
+        out["best%d" % n] = _as_written(notation(before, p["engine_best"], L), L)
         out["depth%d" % n] = p["depth"]
         out["before%d" % n] = "%+d" % (p["score_best"] if p["side"] == "w" else -p["score_best"])
         out["after%d" % n] = "%+d" % p["red_score"]
@@ -220,7 +226,7 @@ def move_list(game, L, notes):
             sent = r["move"]
             if MOVE.fullmatch(sent) and sent[:2] in grid(before):
                 sent = notation(before, sent, L)
-            parts.append('<p class="src">%s　%s</p>' % (e(w["sent_back"]), e(sent)))
+            parts.append('<p class="src">%s　%s</p>' % (e(w["sent_back"]), e(_as_written(sent, L))))
         if p["explanation"]:
             parts.append('<p class="src">%s</p><blockquote lang="zh-Hant">%s</blockquote>' % (e(w["said"]), e(p["explanation"])))
         else:
@@ -266,7 +272,7 @@ def record_text(game, title):
         out += ["FEN: " + p["fen"], "", "引擎首選：%s（深度 %d）" % (moves["best%d" % n], p["depth"]),
                 "照首選走：紅 %s；照實際走完後：紅 %s" % (moves["before%d" % n], moves["after%d" % n]),
                 "%s：%s" % (w["verdict"], comment(p, moves, "zh")), w["time"].format(s=p["seconds"], t=p["output_tokens"])]
-    return "\n".join(out) + "\n"
+    return hans.strip("\n".join(out) + "\n")
 
 
 def download_links(files, L, base):

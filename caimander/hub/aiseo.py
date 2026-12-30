@@ -14,6 +14,7 @@ from . import schema
 
 BOTS = ("GPTBot", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "OAI-SearchBot", "CCBot")
 LANGS = (("en", "en", ""), ("zh", "zh-Hant", "zh/"))  # (key in a file, html lang, folder prefix)
+JSON_LANGS = (("en", ""), ("zh", "zh/"), ("zh-Hans", "zh-hans/"))
 DETAIL = re.compile(r"((?:zh/)?(?:workflows|articles)/[a-z0-9-]+/)index\.html")
 EDGE = "===="
 
@@ -137,8 +138,8 @@ def index_json(workflows, base):
         "workflows": [{
             "id": w["id"], "industry": w["industry"], "agents": w["agents"],
             "author": w["author"], "updated": w["updated"], "license": w["license"],
-            "url": {k: _url(base, p, "workflows/%s/" % w["id"]) for k, _, p in LANGS},
-            "markdown": {k: _url(base, p, "workflows/%s/index.md" % w["id"]) for k, _, p in LANGS}} for w in workflows]},
+            "url": {k: _url(base, p, "workflows/%s/" % w["id"]) for k, p in JSON_LANGS},
+            "markdown": {k: _url(base, p, "workflows/%s/index.md" % w["id"]) for k, p in JSON_LANGS}} for w in workflows]},
         ensure_ascii=False, indent=1) + "\n"
 
 
