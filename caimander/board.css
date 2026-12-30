@@ -10,6 +10,7 @@
   }
 }
 * {box-sizing:border-box; min-width:0}
+html:lang(zh-Hans) body {font-family:system-ui,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
 body {margin:0; background:var(--paper); color:var(--ink); font:16px/1.55 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
 header,footer {background:var(--sky)}
 .wrap {width:min(92%,1120px); margin:auto}

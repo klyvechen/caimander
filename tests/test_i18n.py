@@ -95,10 +95,20 @@ class I18nTest(unittest.TestCase):
         self.assertEqual("中" * 19, board.cut("中" * 19, 38))
         self.assertEqual("中" * 18 + "…", board.cut("中" * 20, 38))
 
+    def test_simplified_is_made_from_traditional_and_never_converts_what_is_filled_in(self):
+        self.addCleanup(i18n.set_lang, "en")
+        i18n.set_lang("zh-Hans")
+        self.assertEqual("到 專案檔案 回复", i18n.t("card.reply_to", who="專案檔案"))       # the name stays as written
+        self.assertEqual("config: 最外层必须是对象", i18n.t("config.top"))
+
     def test_language_choice(self):
         self.assertEqual("zh-Hant", i18n.from_env({"LANG": "zh_TW.UTF-8"}))
         self.assertEqual("en", i18n.from_env({"LANG": "ja_JP.UTF-8"}))
         self.assertEqual("en", i18n.from_env({}))
+        for value in ("zh_CN.UTF-8", "zh_SG.UTF-8", "zh-Hans", "zh_Hans_CN"):
+            self.assertEqual("zh-Hans", i18n.from_env({"LANG": value}), value)
+        for value in ("zh_HK.UTF-8", "zh_Hant_TW", "zh"):
+            self.assertEqual("zh-Hant", i18n.from_env({"LANG": value}), value)
         i18n.set_lang("zh-Hant")
         self.assertEqual("最外層必須是物件", spec.parse(b"[]", "a").error)
         i18n.set_lang("en")

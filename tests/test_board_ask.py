@@ -107,6 +107,19 @@ class AskTest(unittest.TestCase):
         return os.path.join(self.root, "demo-dev", card_id + ".json")
 
     # ---- what the page shows
+    def test_an_answer_written_from_the_simplified_board_is_the_same_bytes(self):
+        written = []
+        for lang in ("zh-Hant", "zh-Hans"):
+            i18n.set_lang(lang)                      # setUp's cleanup sets "en" again
+            self.assertIn('<html lang="%s">' % lang, self.page())
+            status, _, _ = self.post({"card": "say", "text": "這個專案的檔案"})
+            self.assertEqual(303, status)
+            with open(self.answer_file("say"), "rb") as f:
+                written.append(re.sub(rb'"at": "[^"]*"', b"", f.read()))          # only the time may differ
+            os.remove(self.answer_file("say"))
+        self.assertEqual(written[0], written[1])
+        self.assertIn("這個專案的檔案".encode("utf-8"), written[0])
+
     def test_the_forms_the_counts_and_the_policy(self):
         text = self.page()
         self.assertIn('<button type="submit" name="option" value="teal">Teal</button>', text)

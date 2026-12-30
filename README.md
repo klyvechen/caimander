@@ -89,7 +89,7 @@ Optional, in `~/.config/caimander/config.json` (never in the repo). See [config.
 
 | Key | What it does |
 |---|---|
-| `lang` | `"en"` (default) or `"zh-Hant"`: the board's language. |
+| `lang` | `"en"` (default), `"zh-Hant"` or `"zh-Hans"`: the language of the board and of the messages. Without a config the commands follow `LANG`: `zh_CN`, `zh_SG` and `*Hans*` give Simplified Chinese (before, every `zh` gave Traditional), other `zh` Traditional. What agents write on their cards is never converted. |
 | `status_required` | Agent name patterns (`a-z 0-9 . _ -` plus `*` and `?`), default `["*-pm", "ceo"]`. Only an agent matching one of them is listed under "Needs attention" when it runs (in herdr) but has no status file. `[]` never warns. Other agents show their herdr state as usual. |
 | `local_no_token` | `true`: open the board on this machine without the token, at `/` (off by default). Only requests from this machine whose address is `127.0.0.1`, `localhost` or `[::1]` with the right port. **Never with a tunnel or proxy in front** (see the warning above). |
 | `tailnet_logins` | Up to 8 Tailscale logins (usually an email; 1 to 254 visible ASCII characters, no spaces), default `[]`. Requests that come through Tailscale Serve from one of these accounts need no token. See "Phone over Tailscale". |

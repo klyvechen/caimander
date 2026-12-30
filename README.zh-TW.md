@@ -89,7 +89,7 @@ Serve 會加上 `Tailscale-User-Login` 標頭，內容是真正在連線的帳�
 
 | 欄位 | 用途 |
 |---|---|
-| `lang` | `"en"`（預設）或 `"zh-Hant"`：看板的語言。 |
+| `lang` | `"en"`（預設）、`"zh-Hant"` 或 `"zh-Hans"`：看板和訊息的語言。沒有設定檔時，指令依 `LANG`：`zh_CN`、`zh_SG`、含 `Hans` 的用簡體（以前所有 `zh` 都是繁體），其他 `zh` 用繁體。agent 寫在卡片上的內容一律不轉換。 |
 | `status_required` | agent 名稱樣式（`a-z 0-9 . _ -` 加上 `*` 和 `?`），預設 `["*-pm", "ceo"]`。只有符合樣式的 agent 在執行中（herdr）卻沒有進度檔時，才會列進「需要留意」。設成 `[]` 就完全不警告。其他 agent 的 herdr 狀態照常顯示。 |
 | `local_no_token` | `true`：在本機開看板不用 token，直接開 `/`（預設關閉）。只接受來自本機、而且網址是 `127.0.0.1`、`localhost` 或 `[::1]` 加上正確 port 的請求。**前面接了通道或代理就絕對不要開**（見上方警告）。 |
 | `tailnet_logins` | 最多 8 個 Tailscale 登入名稱（通常是 email；1 到 254 個可見 ASCII 字元，不含空白），預設 `[]`。經 Tailscale Serve 進來、帳號在這份名單裡的請求不用 token。見「用手機透過 Tailscale 看」。 |

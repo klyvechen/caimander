@@ -1,11 +1,13 @@
-"""Every text a person reads, in English and Traditional Chinese.
+"""Every text a person reads, in English, Traditional Chinese and Simplified Chinese (made from the Traditional texts).
 
 A key missing from one table is a test failure (tests/test_i18n.py), never a key on screen.
 "X.one" is used instead of "X" when n == 1.
 """
 import os
 
-LANGS = ("en", "zh-Hant")
+from . import zhhans
+
+LANGS = ("en", "zh-Hant", "zh-Hans")
 
 EN = {
     # board: sections and states
@@ -312,7 +314,7 @@ EN = {
     "config.tailnet_logins": "config: tailnet_logins must be an array of at most 8 login names "
                              "(1 to 254 visible ASCII characters, no spaces)",
     "config.bin": "config: {field} must be an absolute path (or start with ~/) using only a-z A-Z 0-9 . _ / -, without ..",
-    "config.top": "config: top level must be an object", "config.lang": 'config: lang must be "en" or "zh-Hant"',
+    "config.top": "config: top level must be an object", "config.lang": 'config: lang must be "en", "zh-Hant" or "zh-Hans"',
     "config.bool": "config: {field} must be true or false",
     "config.machines": "config: machine names must be unique",
     "config.images": 'config: images must look like {{"enabled": true, "max_kb": 500}}',
@@ -1132,7 +1134,7 @@ ZH = {
     "config.skills": 'config: skills 必須是 "all"、"none" 或 skill 名稱的陣列（a-z 0-9 . _ : -）',
     "config.tailnet_logins": "config: tailnet_logins 必須是最多 8 個登入名稱的陣列（1 到 254 個可見 ASCII 字元，不含空白）",
     "config.bin": "config: {field} 必須是絕對路徑（或以 ~/ 開頭），只能用 a-z A-Z 0-9 . _ / -，不能有 ..",
-    "config.top": "config: 最外層必須是物件", "config.lang": 'config: lang 只能是 "en" 或 "zh-Hant"',
+    "config.top": "config: 最外層必須是物件", "config.lang": 'config: lang 只能是 "en"、"zh-Hant" 或 "zh-Hans"',
     "config.bool": "config: {field} 必須是 true 或 false",
     "config.machines": "config: machine 名稱不能重複",
     "config.images": 'config: images 要寫成 {{"enabled": true, "max_kb": 500}}',
@@ -1672,7 +1674,11 @@ ZH = {
     "hub.industry.other": "其他",
 }
 
-TEXT = {"en": EN, "zh-Hant": ZH}
+# Simplified is never written by hand: what a person or an agent wrote never goes through this.
+ZH_HANS = {key: zhhans.convert(value) for key, value in ZH.items()}
+ZH_HANS["app.lang.self"] = "简体中文"
+
+TEXT = {"en": EN, "zh-Hant": ZH, "zh-Hans": ZH_HANS}
 # One language per process: the config's, or LANG's for commands that read no config.
 _lang = "en"
 
@@ -1689,7 +1695,10 @@ def lang():
 
 
 def from_env(env=None):
-    return "zh-Hant" if (os.environ if env is None else env).get("LANG", "").lower().startswith("zh") else "en"
+    value = (os.environ if env is None else env).get("LANG", "").lower()
+    if not value.startswith("zh"):
+        return "en"
+    return "zh-Hans" if value.startswith(("zh_cn", "zh_sg", "zh-cn", "zh-sg")) or "hans" in value else "zh-Hant"
 
 
 def t(key, /, **values):
