@@ -37,7 +37,7 @@ WORDS = {
                m_big="Big mistakes", m_mean="Mean loss", m_taken="Taken at once",
                m_fouls="Illegal moves", of="{k} of {n}", at="(moves {list})", in_game="Game", calls="Requests", t_in="Input tokens",
                t_out="Output tokens", t_think="of which reasoning", game1="First game", game3="This game",
-               out_both="Output tokens of each player", per_move="{name}, per move (repeats included)", per_call="{name}, per request",
+               out_both="Output tokens of each player", per_move="{name}, per move (repeats included)",
                full_rules="The full text, as written before the game (Chinese)", full_next="The full text, as written before the test (Chinese)",
                hashes="Hashes and times", h_set="Written for", h_time="Time", h_file="File", h_sha="sha256"),
     "zh": dict(red="紅", black="黑", ply="第 {n} 步", said="模型寫的解說（原文）", none="無解說（第 25 步起只回走法）",
@@ -55,7 +55,7 @@ WORDS = {
                m_big="大失誤", m_mean="平均虧分", m_taken="大子被吃", m_fouls="犯規",
                of="{k}／{n} 手", at="（第 {list} 步）", in_game="哪一局", calls="提問次數", t_in="輸入 token", t_out="輸出 token",
                t_think="其中思考", game1="第一局", game3="這局",
-               out_both="兩邊的輸出 token", per_move="{name}，平均每手（含退回重問）", per_call="{name}，平均每次提問",
+               out_both="兩邊的輸出 token", per_move="{name}，平均每手（含退回重問）",
                full_rules="全文（開局前寫定）", full_next="全文（開跑前寫定）", hashes="雜湊與時間", h_set="哪一份", h_time="時間", h_file="檔案", h_sha="sha256"),
 }
 
@@ -226,12 +226,12 @@ def tokens(game):
     return {key: dict(calls=len(rows), input=mean(rows, 0), output=mean(rows, 2), think=mean(rows, 3)) for key, rows in calls.items()}
 
 
-def red_output(game):
-    """The red player's mean output tokens a move over the same first moves of the two games (first game, this game)."""
+def output_per_move(game, side):
+    """One player's mean output tokens a move, repeated requests included, over the same first moves of the two games."""
     n = compared(game)["g1"][0]
     out = []
     for plies in (game["other"]["plies"], game["plies"]):
-        own = [p["output_tokens"] for p in plies[:n] if p["side"] == "w"]
+        own = [p["output_tokens"] for p in plies[:n] if p["side"] == side]
         out.append(round(sum(own) / len(own)))
     return out
 
@@ -268,8 +268,7 @@ def compare_table(game, L):
 
 def token_table(game, L):
     w, rows = WORDS[L], tokens(game)
-    both = [[w["per_move"].format(name=game["players"]["w"])] + ["{:,}".format(x) for x in red_output(game)],
-            [w["per_call"].format(name=game["players"]["b"])] + ["{:,}".format(rows[k]["output"]) for k in ("tok1", "tok3")]]
+    both = [[w["per_move"].format(name=game["players"][side])] + ["{:,}".format(x) for x in output_per_move(game, side)] for side in "wb"]
     return _table(w["out_both"], [w["out_both"], w["game1"], w["game3"]], both) + _table(w["t_in"], [w[k] for k in ("in_game", "calls", "t_in", "t_out", "t_think")],
                   [[w[name]] + ["{:,}".format(rows[key][k]) for k in ("calls", "input", "output", "think")]
                    for key, name in (("tok1", "game1"), ("tok3", "game3"))])

@@ -55,7 +55,14 @@ class SecondGameTest(unittest.TestCase):
     def test_the_token_tables(self):
         tokens = game.tokens(dict(game.load(os.path.join(ROOT, "articles", "xiangqi-look-ahead", "game.json")), other={"plies": plies("xiangqi")}))
         self.assertEqual((22475, 881, 775, 22453, 701, 687), tuple(tokens[k][x] for k in ("tok1", "tok3") for x in ("input", "output", "think")))
-        for number in ("2,155", "3,082", "881", "701", "22,475", "22,453"):
+        for side, name, numbers in (("w", "Claude Opus 5.5", ("2,155", "3,082")), ("b", "GPT-6.3 Astra", ("940", "701"))):
+            own = [[p["output_tokens"] for p in plies(g)[:30] if p["side"] == side] for g in ("xiangqi", "xiangqi-look-ahead")]
+            self.assertEqual(list(numbers), ["{:,}".format(round(sum(v) / len(v))) for v in own])
+            for lang, label in (("zh", "平均每手（含退回重問）"), ("en", "per move (repeats included)"), ("hans", "平均每手（含退回重问）")):
+                row = self.pages[lang].split("<th scope=\"row\">%s" % name)[1].split("</tr>")[0]
+                self.assertIn("<td>%s</td><td>%s</td>" % numbers, row, (lang, name))
+                self.assertIn(label, self.pages[lang])
+        for number in ("881", "22,475", "22,453"):                          # per request, in the larger table
             self.assertIn("<td>%s</td>" % number, self.pages["zh"])
 
     def test_newest_first_and_the_two_notes_link_each_other(self):

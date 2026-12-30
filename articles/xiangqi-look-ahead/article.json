@@ -97,11 +97,11 @@
    "block": "tokens",
    "p": {
     "zh": [
-     "下表是 GPT-6.3 Astra（黑方）前 30 步平均每次提問的 token，含退回重問。我們的提示只有 {prompt_min} 到 {prompt_max} 個字元，輸入幾乎都是命令列工具自己的固定指示。",
+     "第一張小表是兩邊前 30 步平均每手的輸出 token（含退回重問）；第二張大表只看 GPT-6.3 Astra（黑方），單位是平均每次提問，所以兩張的數字不同。第一局第 11、27 步 Claude 的 token 可能少算。兩局條件不同，不能直接比。我們的提示只有 {prompt_min} 到 {prompt_max} 個字元，輸入幾乎都是命令列工具自己的固定指示。",
      "<b>這一局沒有看到它想得比較多。</b>不過第一局 Astra 每步還要寫解說、局面也不同，兩邊不能直接比。token 多也不等於想得好。"
     ],
     "en": [
-     "The table is the mean tokens of one request to GPT-6.3 Astra (Black) over the first 30 moves, repeated requests included. Our prompt is only {prompt_min} to {prompt_max} characters; almost all the input is the command-line tool's own fixed instructions.",
+     "The small table is each player's mean output tokens a move over the first 30 moves, repeated requests included; the larger one is GPT-6.3 Astra (Black) only, per request, so its numbers differ. Claude's tokens at moves 11 and 27 of the first game may be counted short. The two games had different conditions and do not compare directly. Our prompt is only {prompt_min} to {prompt_max} characters; almost all the input is the command-line tool's own fixed instructions.",
      "<b>In this game we did not see it think more.</b> But in the first game Astra also had to write an explanation at each move, and the positions differ, so the two do not compare directly. More tokens also does not mean better thinking."
     ]
    }
