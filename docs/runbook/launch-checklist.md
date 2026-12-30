@@ -174,6 +174,7 @@ from one SHA of `main`. No API token exists. The app is not part of this. The ow
 | Q2 | The headers of the front page, a `.md` file and an unknown address. | Read what Q1 printed. Whether the unknown address gets the headers is written down as it is; it does not stop the opening. |
 | Q3 | An unknown address answers 404. | Q1. |
 | Q4 | pages.dev says `noindex`. | `X-Robots-Tag: noindex` in what Q1 printed. |
+| Q5 | The domain keeps the cache times of `_headers`. Its Browser Cache TTL setting overrides them (seen: `max-age=14400` on the domain, `300` on pages.dev, and the old stylesheet for up to 4 hours). Pages link `site.css` and the scripts with `?v=<hash of the file>`, so a new page gets the new file either way. | Not urgent: set Browser Cache TTL to "Respect Existing Headers" (owner). Q1 against the public address includes the stylesheet. |
 
 **After every publication:** wait until Cloudflare shows that deployment (its commit) as finished, then Q1 against the public address; compared too early, the old files look like a difference. If it differs or the front page is not 200, publish the previous source SHA again
 (`--push --rollback`, the command is printed by the script) and report it.

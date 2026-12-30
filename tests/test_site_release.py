@@ -1,6 +1,7 @@
 """scripts/site-release.py (the built site on the branch site-live), its _headers file, scripts/compare_site.py and the site's links into this
 repository."""
 import contextlib
+import hashlib
 import http.server
 import importlib.util
 import io
@@ -255,6 +256,13 @@ class Compare(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 code = compare_site.main([path, "http://127.0.0.1:%d" % server.server_address[1]])
         return code, out.getvalue()
+
+    def test_a_stylesheet_is_asked_for_as_the_pages_link_it(self):
+        """The plain address may still hold an older copy in a cache; the pages do not ask for that one."""
+        self.FILES = {"index.html": b"front", "404.html": b"gone", "assets/site.css": b"new"}
+        stamped = "/assets/site.css?v=" + hashlib.sha256(b"new").hexdigest()[:10]
+        code, out = self.run_against({"/": b"front", "/assets/site.css": b"old", stamped: b"new", "missing": b"gone"})
+        self.assertEqual(0, code, out)
 
     def test_the_same_site_and_a_changed_one(self):
         good = {"/": b"front", "/zh/": b"zh", "/a.md": b"# a", "missing": b"gone"}

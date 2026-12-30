@@ -1,7 +1,9 @@
 """Every internal link on the deployed site (the static pages plus the built ones) has a page behind it."""
+import hashlib
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -26,7 +28,7 @@ class SiteLinksTest(unittest.TestCase):
                 if not name.endswith(".html"):
                     continue
                 text = open(os.path.join(folder, name), encoding="utf-8").read()
-                for ref in re.findall(r'href="([^"#?]*)"', text):
+                for ref in re.findall(r'href="([^"#?]*)(?:\?v=[0-9a-f]+)?"', text):
                     if ref.startswith(BASE):
                         ref = ref[len(BASE):]
                     elif re.match(r"[a-z]+:", ref) or ref.startswith("//") or not ref:
@@ -41,6 +43,50 @@ class SiteLinksTest(unittest.TestCase):
                         missing.add("%s -> %s" % (os.path.relpath(os.path.join(folder, name), out), os.path.relpath(target, out)))
         self.assertGreater(checked, 50)
         self.assertEqual(set(), missing)
+
+
+class AssetVersionTest(unittest.TestCase):
+    def test_every_page_asks_for_the_stylesheet_and_scripts_by_their_content(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        out = os.path.join(tmp, "site")
+        shutil.copytree(os.path.join(ROOT, "site"), out, ignore=shutil.ignore_patterns("templates"))
+
+        def build():
+            """The css and js links of every page: {(page, file): version}."""
+            site.build([demo()], out, TEMPLATES, REPO, BASE, articles.load(os.path.join(ROOT, "articles")), faq())
+            found = {}
+            for folder, _, files in os.walk(out):
+                for name in (n for n in files if n.endswith(".html")):
+                    page = os.path.relpath(os.path.join(folder, name), out).replace(os.sep, "/")
+                    text = open(os.path.join(folder, name), encoding="utf-8").read()
+                    for asset, version in re.findall(r'(?:href|src)="[^"]*?assets/([\w.-]+\.(?:css|js))([^"]*)"', text):
+                        found[page, asset] = version
+            return found
+
+        def version(asset):
+            with open(os.path.join(out, "assets", asset), "rb") as f:
+                return "?v=" + hashlib.sha256(f.read()).hexdigest()[:10]
+
+        first = build()
+        for page in ("index.html", "zh/index.html", "zh-hans/index.html", "404.html", "workflows/index.html"):
+            self.assertIn((page, "site.css"), first)
+        self.assertEqual({k: version(k[1]) for k in first}, first)
+        self.assertEqual(first, build())                     # nothing changed, nothing changes, and no second ?v=
+        with open(os.path.join(out, "assets", "site.css"), "a", encoding="utf-8") as f:
+            f.write("/* changed */")
+        after = build()
+        self.assertEqual({k: version(k[1]) for k in first}, after)
+        self.assertNotEqual(first["index.html", "site.css"], after["index.html", "site.css"])
+
+    def test_the_tracked_pages_carry_no_version(self):
+        """A build into site/ writes it into them; that is not to be committed."""
+        for folder, _, files in os.walk(os.path.join(ROOT, "site")):
+            for name in (n for n in files if n.endswith(".html")):
+                rel = os.path.relpath(os.path.join(folder, name), ROOT)
+                if subprocess.run(["git", "-C", ROOT, "ls-files", "--error-unmatch", rel], capture_output=True).returncode == 0:
+                    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+                        self.assertNotRegex(f.read(), r"\.(css|js)\?v=", rel)
 
 
 class HeadingBoxTest(unittest.TestCase):
