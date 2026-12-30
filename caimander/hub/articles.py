@@ -312,7 +312,7 @@ def reproduce(d, L):
     items = lambda key: "<ul>%s</ul>" % "".join("<li>%s</li>" % _bold(x) for x in r[key][L]) if r[key][L] else ""
     part = lambda key: "<h3>%s</h3>%s" % (e(t["redo_" + key]), items(key)) if r[key][L] else ""
     def command(n, run):          # a block that scrolls sideways: it can be reached by keyboard, and each has its own name
-        return ('<pre class="cmd" tabindex="0" role="region" aria-label="%s"><code>%s</code></pre>' % (e(t["redo_command"] % n), e(run))
+        return ('<pre class="rerun" tabindex="0" role="region" aria-label="%s"><code>%s</code></pre>' % (e(t["redo_command"] % n), e(run))
                 if run else "")
 
     steps = "".join("<li>%s%s</li>" % (_bold(x[L]), command(n, x.get("run"))) for n, x in enumerate(r["steps"], 1))

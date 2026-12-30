@@ -127,7 +127,8 @@ button:focus-visible {outline-color:white;outline-offset:2px}
 .mtoc {display:none}
 .note b {display:block}
 .sample,.is-sample {outline:2px dashed #8b5500;outline-offset:3px}
-.doc .steps,.doc .points,.intro .points {list-style:none;padding:0;counter-reset:step}
+.doc .steps,.doc .points {list-style:none;padding:0;counter-reset:step}
+.intro .points {list-style:none;padding:0;counter-reset:step}
 .intro .points li {margin:8px 0}
 .steps>li,.points>li {counter-increment:step}
 .steps h2::before,.points li::before,.qa h2::before {content:counter(step);display:inline-grid;place-items:center;width:1.6em;height:1.6em;margin-right:.5em;background:var(--gold);border-radius:6px;font-size:.85em;vertical-align:middle}
@@ -226,7 +227,7 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .data.compare :is(thead,tbody) :is(th,td) {white-space:normal;text-align:left;padding:8px 6px}
 .data.compare caption {text-align:left;font-weight:700}
 .data.ways th[scope=row] {min-width:7.5em;text-align:left}
-.doc pre.cmd {overflow-x:auto;max-width:100%;background:var(--sky);padding:12px 14px;border-radius:8px;font-size:14px;line-height:1.5}
+.doc pre.rerun {margin:8px 0;white-space:pre;overflow-x:auto;max-width:100%;background:var(--sky);padding:12px 14px;border-radius:8px;font-size:14px;line-height:1.5}
 .data .pilot {background:#ffecad}
 .corr>li {border-top:1px solid var(--line);padding:18px 0}
 .corr .cid {font:700 17px var(--mono);margin:0}

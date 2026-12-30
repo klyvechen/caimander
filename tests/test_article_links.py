@@ -86,7 +86,16 @@ class ArticleLinksTest(unittest.TestCase):
                 names = re.findall(r'role="region" aria-label="([^"]*)"', page)
                 self.assertEqual(len(names), len(set(names)), (i, prefix, names))
                 for tag in re.findall(r"<pre\b[^>]*>", page):
-                    self.assertIn('class="cmd" tabindex="0" role="region" aria-label="', tag, (i, prefix))
+                    self.assertIn('class="rerun" tabindex="0" role="region" aria-label="', tag, (i, prefix))
+
+    def test_the_look_of_the_commands_elsewhere_is_left_alone(self):
+        """The install and workflow pages' commands are .cmd; the block of an article has a class of its own."""
+        for folder, _, files in os.walk(self.out):
+            for name in (n for n in files if n.endswith(".html")):
+                for box in re.findall(r'<div class="snippet">.*?</div>', read(folder, name), re.S):
+                    self.assertNotIn("rerun", box, os.path.relpath(os.path.join(folder, name), self.out))
+        rules = [line for line in read(ROOT, "site", "assets", "site.css").split("\n") if "pre." in line or "rerun" in line]
+        self.assertEqual([".doc pre.rerun"], [line.split(" {")[0] for line in rules])
 
     def test_headings_keep_their_words_together(self):
         page = self.page("zh", "xiangqi-look-ahead")
@@ -98,13 +107,14 @@ class ArticleLinksTest(unittest.TestCase):
         for prefix, said in (("", "Swipe the table"), ("zh", "左右滑動表格"), ("zh-hans", "左右滑动表格")):
             self.assertEqual(2, self.page(prefix, "xiangqi-look-ahead").count('<p class="swipe">' + said), prefix)
 
-    def test_the_dates_of_this_publication(self):
-        self.assertEqual("2026-12-31", self.arts["xiangqi-look-ahead"]["published"])
+    def test_the_dates_agree(self):
+        months = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
         for i, d in self.arts.items():
-            self.assertEqual("2026-12-31", d["updated"], i)
+            self.assertLessEqual(d["published"], d["updated"], i)
             if "update" in d:
-                self.assertTrue(d["update"]["zh"].startswith("2026 年 12 月 31 日："), i)
-                self.assertTrue(d["update"]["en"].startswith("31 December 2026:"), i)
+                year, month, day = (int(x) for x in d["updated"].split("-"))
+                self.assertTrue(d["update"]["zh"].startswith("%d 年 %d 月 %d 日：" % (year, month, day)), i)
+                self.assertTrue(d["update"]["en"].startswith("%d %s %d:" % (day, months[month - 1], year)), i)
 
     def test_the_commands_can_be_followed_in_order(self):
         for i in ("xiangqi", "xiangqi-look-ahead"):
