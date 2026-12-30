@@ -1,0 +1,260 @@
+{
+ "id": "xiangqi-2",
+ "kind": "game",
+ "compare_with": "xiangqi",
+ "sample": false,
+ "published": "2026-12-30",
+ "updated": "2026-12-30",
+ "author": "caimander maintainers",
+ "author_url": "https://github.com/klyvechen/caimander",
+ "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi-2/game.json",
+ "title": {
+  "en": "Does telling an AI to look three moves ahead make it play better?",
+  "zh": "叫 AI 先往後推三步，棋會下得比較好嗎？"
+ },
+ "badge": {
+  "en": "One game, unfinished; a controlled test is still running",
+  "zh": "一局，沒下完；對照測試進行中"
+ },
+ "card": {
+  "zh": "提示加一句「先往後推三步」，這局前 30 步沒有大失誤。只有一局、沒下完，還不能說是那句話的功勞。",
+  "en": "With “look three moves ahead” added, no big mistake in the first 30 moves. One unfinished game, so the sentence cannot take the credit yet."
+ },
+ "summary": {
+  "zh": "提示加一句「先往後推三步」的這一局，前 30 步大失誤比第一局少：Claude {g1_w_big}→{g3_w_big} 次、Astra {g1_b_big}→{g3_b_big} 次，平均每步虧分 {g1_w_mean}→{g3_w_mean}、{g1_b_mean}→{g3_b_mean}。31 步以後兩邊又各有大失誤。兩局都是 Claude Opus 5.5 對 GPT-6.3 Astra 的中國象棋，各只有一局、沒下完，不只差這一句，還不能說是那句話的功勞。",
+  "en": "With one added sentence, “look three moves ahead”, big mistakes in the first 30 moves went from {g1_w_big} to {g3_w_big} for Claude and {g1_b_big} to {g3_b_big} for Astra, and the mean loss a move from {g1_w_mean} to {g3_w_mean} and from {g1_b_mean} to {g3_b_mean}. After move 30 both made big mistakes again. Two unfinished games of Chinese chess, one each, differing in more than that sentence: it cannot take the credit yet."
+ },
+ "question": {
+  "en": "When the prompt tells a model to look three moves ahead, does it make fewer big mistakes?",
+  "zh": "提示裡叫模型先往後推三步，下出來的棋會不會比較少大失誤？"
+ },
+ "task": {
+  "en": "One game of xiangqi between Claude Opus 5.5 and GPT-6.3 Astra, both at high reasoning effort, answering with moves only; it ended after move {plies} when a safety system stopped an answer.",
+  "zh": "Claude Opus 5.5 對 GPT-6.3 Astra 一盤中國象棋，推理強度都是 high、只回走法；第 {plies} 步後因安全機制中止而結束。"
+ },
+ "limits": {
+  "zh": [
+   "只有一局，沒下完，看不出那句話有沒有用，也看不出哪個模型比較強。",
+   "和第一盤不只差一句話：第一盤前 24 步要寫解說，之後條件又改過。",
+   "只看得到走法，無法確認模型是否真的先推了三步。"
+  ],
+  "en": [
+   "One unfinished game: it shows neither that the sentence works nor which model is stronger.",
+   "It differs from the first game in more than one sentence: that game asked for explanations for 24 moves and then changed its conditions.",
+   "Only the moves are visible; whether a model really looked ahead cannot be checked."
+  ]
+ },
+ "sections": [
+  {
+   "id": "seen",
+   "title": {
+    "en": "What we saw",
+    "zh": "看到什麼"
+   },
+   "block": "compare",
+   "p": {
+    "zh": [
+     "下面的算法在這局開局前就寫定了。大失誤＝一步虧 200 分（百分之一兵）以上；平均虧分每步最多算 1000；「大子馬上被吃」＝對方下一步真的吃掉車、馬或炮，而且這步虧 200 以上。",
+     "前 30 步（每方 15 手）：紅方大失誤 {g1_w_big} 次變 {g3_w_big} 次，黑方 {g1_b_big} 次變 {g3_b_big} 次。<b>前 30 步不代表整盤</b>：這局後段還有大失誤，紅方在第 {all_w_biglist} 步，黑方在第 {all_b_biglist} 步。"
+    ],
+    "en": [
+     "How the counts are made was written down before this game. A big mistake is a move that loses 200 or more (hundredths of a pawn); the mean loss counts each move at most 1000; “taken at once” means the opponent's next move really takes a rook, horse or cannon and the move lost 200 or more.",
+     "In the first 30 moves (15 a side), Red's big mistakes went from {g1_w_big} to {g3_w_big} and Black's from {g1_b_big} to {g3_b_big}. <b>The first 30 moves are not the whole game</b>: later in this one there were big mistakes, Red's at moves {all_w_biglist} and Black's at moves {all_b_biglist}."
+    ]
+   }
+  },
+  {
+   "id": "board",
+   "title": {
+    "en": "Step through the game",
+    "zh": "逐步看棋"
+   },
+   "block": "player",
+   "p": {
+    "zh": [
+     "{plies} 步都有紀錄。這局只回走法，沒有解說；每步顯示引擎點評。（沒有按鈕時，看下面的「全部棋步」。）"
+    ],
+    "en": [
+     "All {plies} moves are on record. This game asked for moves only, so there are no explanations; each move has the engine check. (Without the buttons, see “Every move” below.)"
+    ]
+   }
+  },
+  {
+   "id": "tokens",
+   "title": {
+    "en": "Did it think more?",
+    "zh": "有沒有想得比較多"
+   },
+   "block": "tokens",
+   "p": {
+    "zh": [
+     "下表是 GPT-6.3 Astra（黑方）前 30 步平均每次提問的 token，含退回重問。我們的提示只有 {prompt_min} 到 {prompt_max} 個字元，輸入幾乎都是命令列工具自己的固定指示。",
+     "<b>這一局沒有看到它想得比較多。</b>不過第一局 Astra 每步還要寫解說、局面也不同，兩邊不能直接比。token 多也不等於想得好。"
+    ],
+    "en": [
+     "The table is the mean tokens of one request to GPT-6.3 Astra (Black) over the first 30 moves, repeated requests included. Our prompt is only {prompt_min} to {prompt_max} characters; almost all the input is the command-line tool's own fixed instructions.",
+     "<b>In this game we did not see it think more.</b> But in the first game Astra also had to write an explanation at each move, and the positions differ, so the two do not compare directly. More tokens also does not mean better thinking."
+    ]
+   }
+  },
+  {
+   "id": "run",
+   "title": {
+    "en": "How this game was run",
+    "zh": "這局怎麼下的"
+   },
+   "block": "rules",
+   "p": {
+    "zh": [
+     "和第一局同樣的兩個模型、顏色、推理強度（high）、規則和引擎。兩邊從頭到尾同一份提示，每步新對話；引擎分數不給棋手看。提示比第一局的「只回走法」多了這一句：「⟦下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。⟧」"
+    ],
+    "en": [
+     "The same two models, colours, reasoning effort (high), rules and engine as the first game. Both got one prompt from start to end and a new conversation for every move; neither saw the engine's scores. Compared with the first game's moves-only prompt, this one added (in Chinese): “⟦下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。⟧”"
+    ]
+   }
+  },
+  {
+   "id": "cannot",
+   "title": {
+    "en": "Why the sentence cannot take the credit yet",
+    "zh": "為什麼還不能說是那句話的功勞"
+   },
+   "list": {
+    "zh": [
+     "兩盤不只差一句話：第一盤前 24 步要寫解說，第 25 步起給 Claude 的提示又改過；這局從頭到尾只回走法。",
+     "兩盤走出的局面不同，難易也可能不同。",
+     "各只有一局，差別可能只是運氣。",
+     "只看得到走法，看不到模型是不是真的先推了三步。測到的是「提示多了這句話的這一局」。",
+     "棋沒有下完，不寫誰贏。停下時引擎評分黑方領先約 {lead} 兵，沒到判勝要的 9 兵以上。也不說誰比較強。"
+    ],
+    "en": [
+     "The two games differ in more than one sentence: the first asked for explanations for 24 moves and changed Claude's prompt from move 25; this one asked for moves only throughout.",
+     "The two games reached different positions, which may be easier or harder.",
+     "There is one game of each; the difference may be luck.",
+     "Only the moves are visible, not whether a model really looked ahead. What was tested is one game in which the prompt held this sentence.",
+     "The game was not finished, so there is no winner. When it stopped the engine had Black about {lead} pawns ahead, short of the more than 9 needed to decide it. Nor does this say who is stronger."
+    ]
+   }
+  },
+  {
+   "id": "stops",
+   "title": {
+    "en": "Every game stopped the same way",
+    "zh": "每一局都停在同一種中止"
+   },
+   "p": {
+    "zh": [
+     "第一局：第 25 步 Claude 的回應被它的安全機制中止、沒有走法，主辦者改了提示後續下；第 27 步中止一次，工具自動接續後有走法；第 31 步又沒有走法，停止。",
+     "第二局（提示要求把推的三步寫進答案）：第 3 步中止、沒有走法，停止。只下了 2 步：紅 {two1}，黑 {two2}。",
+     "第三局（就是上面這局）：第 3 步中止一次，工具自動接續後有走法；第 55 步中止後接續仍沒有走法，照事先寫的規則結束。",
+     "延長賽（Claude 的提示已拿掉那一句）：第 59 步同樣中止、沒有走法。",
+     "這些是中止，不是認輸，也不算犯規。工具回報的訊息是「看起來像在索取 Claude 的內部推理」（原文 It looked like a request for Claude's internal reasoning）。這是工具的訊息；為什麼只有這幾步觸發，我們不知道。"
+    ],
+    "en": [
+     "Game one: at move 25 Claude's safety system stopped the answer with no move, and the host changed the prompt and went on; at move 27 it stopped once and the tool's automatic continuation gave a move; at move 31 there was again no move and the game stopped.",
+     "Game two (the prompt asked for the three moves to be written into the answer): stopped at move 3 with no move. It had 2 moves: Red {two1}, Black {two2}.",
+     "Game three (the one above): at move 3 it stopped once and the automatic continuation gave a move; at move 55 it stopped again after the continuation with no move, and the game ended by the rule set before it.",
+     "Playing on (the sentence already removed from Claude's prompt): stopped the same way at move 59, with no move.",
+     "These are interruptions, not resignations, and not fouls. The tool's message was “It looked like a request for Claude's internal reasoning.” That is the tool's message; why only these moves set it off we do not know."
+    ]
+   }
+  },
+  {
+   "id": "extra",
+   "title": {
+    "en": "Playing on after move 54",
+    "zh": "延長賽：從第 54 步接著下"
+   },
+   "p": {
+    "zh": [
+     "看過第三局結果後，又從第 54 步的局面接著下：Claude 的提示拿掉「先往後推三步」那句，Astra 的提示不變，開始時黑方已領先約 {lead} 兵，不是從平手開始。規則在開始前寫定。這是另一段，不併入上面的數字，也不和別局比。",
+     "下了第 55 到 58 步。第 57 步紅方 {x57} 是大失誤，走完後引擎算出黑方有殺棋。第 59 步 Claude 的回應被安全機制中止，接續後仍沒有走法，照規則結束；沒有勝負。紅方大失誤 {x_w_big} 次、平均虧分 {x_w_mean}（每步最多算 1000），黑方 {x_b_big} 次、{x_b_mean}，每方只有 2 手。"
+    ],
+    "en": [
+     "After seeing the result, play was taken up again from the position after move 54: the sentence was removed from Claude's prompt, Astra's was left as it was, and Black started about {lead} pawns ahead, so not from an even position. The rules were written down first. It is a separate piece, not added to the numbers above and not compared with other games.",
+     "Moves 55 to 58 were played. Red's move 57, {x57}, was a big mistake: after it the engine found a forced mate for Black. At move 59 the safety system stopped Claude's answer, again after the continuation, with no move; by the rule it ended there, with no result. Red: {x_w_big} big mistake, mean loss {x_w_mean} (each move at most 1000); Black: {x_b_big}, {x_b_mean}; only 2 moves each."
+    ]
+   }
+  },
+  {
+   "id": "next",
+   "title": {
+    "en": "Next: four methods on the same positions",
+    "zh": "接下來：四種方法的配對測試"
+   },
+   "block": "next_rules",
+   "p": {
+    "zh": [
+     "同樣 12 個局面，讓 Astra 用四種方法各下兩次，和沒有加任何一句的問法逐題比。判斷標準開跑前就寫定。題目只有 12 題，多半會是「看不出差別」。",
+     "結果出來會更新這篇，無論好壞；原文和日期保留，另加一段「更新」。"
+    ],
+    "en": [
+     "Astra plays the same 12 positions twice with each of four methods, compared position by position with the plain question. How it will be judged was written down before it started. With only 12 positions the likely answer is that no difference can be seen.",
+     "This note will be updated with the result, good or bad; the text and its date stay, and an “update” part is added."
+    ]
+   }
+  },
+  {
+   "id": "hashes",
+   "title": {
+    "en": "Hashes and times from before",
+    "zh": "開局前的雜湊與時間"
+   },
+   "block": "hashes",
+   "p": {
+    "zh": [
+     "規則和程式在開局（或開跑）前算過雜湊，下表的 xq2、xq3、xq5、xqab 依序是第二局、第三局、延長賽和配對測試。公開的規則全文拿掉了用量停止點的數字，所以雜湊對應的是原檔，不是這裡顯示的文字。第二局的補充說明事後加了暫停紀錄，雜湊對應加之前的內容。"
+    ],
+    "en": [
+     "The rules and programs were hashed before each start; xq2, xq3, xq5 and xqab below are game two, game three, playing on and the paired test. The texts shown here leave out the numbers of the usage stop points, so the hashes are of the original files, not of the text shown. A note on the pause was appended to game two's addendum afterwards; its hash is of the file before that."
+    ]
+   }
+  },
+  {
+   "id": "moves",
+   "title": {
+    "en": "Every move",
+    "zh": "全部棋步"
+   },
+   "block": "moves",
+   "p": {
+    "zh": [
+     "每步附引擎點評。"
+    ],
+    "en": [
+     "Each move with the engine check."
+    ]
+   }
+  },
+  {
+   "id": "first",
+   "title": {
+    "en": "The first note",
+    "zh": "第一篇"
+   },
+   "links": [
+    {
+     "url": "../xiangqi/",
+     "text": {
+      "en": "Two AIs at xiangqi: do their reasons match their moves?",
+      "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
+     }
+    }
+   ]
+  }
+ ],
+ "points": {
+  "zh": [
+   "<b>結果：</b>提示加一句「先往後推三步」的這一局，前 30 步大失誤 Claude {g1_w_big}→{g3_w_big}、Astra {g1_b_big}→{g3_b_big} 次；平均每步虧分 {g1_w_mean}→{g3_w_mean}、{g1_b_mean}→{g3_b_mean}。",
+   "<b>沒有撐到最後：</b>31 步以後兩邊各出現 {all_w_big}、{all_b_big} 次大失誤。",
+   "<b>還不能說是那句話的功勞：</b>各只有一局，第一局還要邊下邊寫解說。",
+   "正在用 12 題同題對照測試驗證，結果出來會更新。"
+  ],
+  "en": [
+   "<b>Adding “look three moves ahead”:</b> in the first 30 moves, big mistakes Claude {g1_w_big}→{g3_w_big}, Astra {g1_b_big}→{g3_b_big}; mean loss {g1_w_mean}→{g3_w_mean}, {g1_b_mean}→{g3_b_mean}.",
+   "<b>It did not last:</b> after move 30 the two made {all_w_big} and {all_b_big} big mistakes.",
+   "<b>No credit to the sentence yet:</b> one game each, and the first also asked for explanations.",
+   "A 12-position test is running; updates to follow."
+  ]
+ }
+}

@@ -32,7 +32,14 @@ WORDS = {
                time="{s} s, {t} output tokens", start="Start position", board="Board after move {n}", final="Board after move {n} (last)",
                controls="Step through the game", first="Start", prev="Back", next="Next", last="End", legend="Black is at the top. The two marked points are the last move.",
                all_moves="Every move", stats="Time and output tokens", side="Player", moves="Moves", seconds="Seconds", tokens="Output tokens",
-               phase="Moves {a} to {b}", tag="Game record"),
+               phase="Moves {a} to {b}", tag="Unfinished game",
+               measure="Measure", g1="First game, first {n} moves", g3="This game, first {n} moves", all="This game, all {n} moves",
+               m_big="Big mistakes", m_mean="Mean loss", m_taken="Taken at once",
+               m_fouls="Illegal moves", of="{k} of {n}", at="(moves {list})", in_game="Game", calls="Requests", t_in="Input tokens",
+               t_out="Output tokens", t_think="of which reasoning", game1="First game", game3="This game",
+               out_both="Output tokens of each player", per_move="{name}, per move (repeats included)", per_call="{name}, per request",
+               full_rules="The full text, as written before the game (Chinese)", full_next="The full text, as written before the test (Chinese)",
+               hashes="Hashes and times", h_set="Written for", h_time="Time", h_file="File", h_sha="sha256"),
     "zh": dict(red="紅", black="黑", ply="第 {n} 步", said="模型寫的解說（原文）", none="無解說（第 25 步起只回走法）",
                note="編註", sent_back="不合法，退回重走",
                verdict="引擎點評", same="和引擎首選一樣。", close="和首選差不多。", small="小虧，首選是 {best}。", big="大失誤，首選是 {best}。",
@@ -43,7 +50,13 @@ WORDS = {
                score="紅 {s:+d}", time="用時 {s} 秒，輸出 {t} token", start="開局", board="第 {n} 步走完的盤面", final="第 {n} 步走完的盤面（最後一步）",
                controls="逐步看棋", first="開頭", prev="上一步", next="下一步", last="最後", legend="黑方在上。兩個標出的點是上一步。",
                all_moves="全部棋步", stats="用時與輸出 token", side="棋手", moves="步數", seconds="秒", tokens="輸出 token",
-               phase="第 {a} 到 {b} 步", tag="對局紀錄"),
+               phase="第 {a} 到 {b} 步", tag="未下完的棋局",
+               measure="項目", g1="第一局前 {n} 步", g3="這局前 {n} 步", all="這局全部 {n} 步",
+               m_big="大失誤", m_mean="平均虧分", m_taken="大子被吃", m_fouls="犯規",
+               of="{k}／{n} 手", at="（第 {list} 步）", in_game="哪一局", calls="提問次數", t_in="輸入 token", t_out="輸出 token",
+               t_think="其中思考", game1="第一局", game3="這局",
+               out_both="兩邊的輸出 token", per_move="{name}，平均每手（含退回重問）", per_call="{name}，平均每次提問",
+               full_rules="全文（開局前寫定）", full_next="全文（開跑前寫定）", hashes="雜湊與時間", h_set="哪一份", h_time="時間", h_file="檔案", h_sha="sha256"),
 }
 
 
@@ -91,6 +104,21 @@ def check(game):
                     for b in game.get("blocked", []))
     texts = lambda v: isinstance(v, list) and len(v) > 0 and all(isinstance(x, str) for x in v)
     both = lambda v: isinstance(v, dict) and all(isinstance(v.get(k), str) for k in WORDS)
+    texts_ok = lambda v: isinstance(v, list) and len(v) > 0 and all(isinstance(t, str) for t in v)
+    tokens_ok = lambda calls: isinstance(calls, list) and all(isinstance(c, list) and len(c) == 4 and all(type(x) is int for x in c) for c in calls)
+    if not (isinstance(game, dict) and isinstance(game.get("plies"), list) and all(isinstance(p, dict) for p in game["plies"])):
+        return False
+    x = game.get("extra")
+    ok = ok and (x is None or (isinstance(x, dict) and isinstance(x.get("plies"), list) and isinstance(x.get("rules"), list) and isinstance(x.get("prompt"), str)
+                               and type(x.get("stopped_at")) is int and type(x.get("safety_stops")) is int
+                               and all(isinstance(p, dict) and p.get("side") in ("w", "b") and type(p.get("n")) is int and texts_ok(p.get("prompts"))
+                                       and all(MOVE.fullmatch(p.get(k, "")) for k in ("move", "engine_best")) and FEN.fullmatch(p.get("fen", ""))
+                                       and all(type(p.get(k)) is int for k in ("score_best", "red_score", "output_tokens")) for p in x["plies"])))
+    ok = ok and ("download_note" not in game or both(game["download_note"])) and isinstance(game.get("next_rules", ""), str)
+    ok = ok and all(tokens_ok(v) for v in game.get("first_game_usage", {}).values()) and all(tokens_ok(p.get("usage", [])) for p in game["plies"])
+    ok = ok and all(isinstance(r.get("name"), str) and isinstance(r.get("time"), str)
+                    and all(isinstance(f, list) and len(f) == 2 and all(isinstance(x, str) for x in f) for f in r["files"]) for r in game.get("prereg", []))
+    ok = ok and all(MOVE.fullmatch(p["move"]) and FEN.fullmatch(p["fen"]) and p["side"] in ("w", "b") for p in game.get("game2", {}).get("plies", []))
     ok = (ok and isinstance(game.get("continuations"), list)
           and all(isinstance(c, dict) and isinstance(c.get("ply"), int) and both(c.get("text")) for c in game["continuations"]))
     ok = (ok and texts(game.get("rules")) and all(isinstance(game.get(k), str) for k in ("system_prompt", "reasoning_effort"))
@@ -133,7 +161,124 @@ def values(game, L):
         out["before%d" % n] = "%+d" % (p["score_best"] if p["side"] == "w" else -p["score_best"])
         out["after%d" % n] = "%+d" % p["red_score"]
         before = p["fen"]
+    before = START
+    for p in game.get("game2", {}).get("plies", []):
+        out["two%d" % p["n"]] = _as_written(notation(before, p["move"], L), L)
+        before = p["fen"]
+    if "extra" in game:                                  # played on afterwards: counted on its own
+        before = game["plies"][-1]["fen"]
+        for p in game["extra"]["plies"]:
+            out["x%d" % p["n"]] = _as_written(notation(before, p["move"], L), L)
+            before = p["fen"]
+        for side, row in judged(game["extra"]["plies"], len(game["extra"]["plies"])).items():
+            out.update({"x_%s_big" % side: len(row["big"]), "x_%s_mean" % side: "%.1f" % row["mean"], "x_%s_biglist" % side: _numbers(row["big"], L)})
+    if "other" in game:                                  # this game beside another one (game["other"])
+        for key, (_, sides) in compared(game).items():
+            for side, row in sides.items():
+                out.update({"%s_%s_big" % (key, side): len(row["big"]), "%s_%s_mean" % (key, side): "%.1f" % row["mean"],
+                            "%s_%s_biglist" % (key, side): _numbers(row["big"], L)})
+        for key, row in tokens(game).items():
+            out.update({"%s_%s" % (key, name): "{:,}".format(v) for name, v in row.items()})
+        out["lead"] = "%.1f" % (abs(game["plies"][-1]["red_score"]) / 100)
+        out["prompt_min"] = min(len(p["prompts"][0]) for p in game["plies"])
+        out["prompt_max"] = max(len(p["prompts"][0]) for p in game["plies"])
     return out
+
+
+def _numbers(found, L):
+    return ("、" if L == "zh" else ", ").join(str(n) for n in found) or "—"
+
+
+def judged(plies, upto):
+    """The counts set before the game, for each side over the first `upto` moves. A move's loss is the engine's score before it,
+    with its own first choice, less the score after it (0 to 1000). "Taken": the opponent's next move really takes a rook,
+    horse or cannon and the loss is at least 200; the last move of a record has no next move to look at."""
+    out = {}
+    for side, sign in (("w", 1), ("b", -1)):
+        own = [p for p in plies[:upto] if p["side"] == side]
+        loss = {p["n"]: max(0, min(1000, p["score_best"] - sign * p["red_score"])) for p in own}
+        taken = [p["n"] for p, after in zip(plies, plies[1:]) if loss.get(p["n"], 0) >= BIG
+                 and grid(p["fen"]).get(after["move"][2:], "").upper() in ("R", "N", "C")]
+        out[side] = dict(moves=len(own), big=[n for n in loss if loss[n] >= BIG], mean=sum(loss.values()) / max(1, len(own)),
+                         taken=taken, fouls=sum(len(p["rejected"]) for p in own))
+    return out
+
+
+def compared(game):
+    """{"g1": (moves, the other game), "g3": (the same number of moves, this game), "all": (all, this game)}."""
+    other, own = game["other"]["plies"], game["plies"]
+    n = min(30, len(other), len(own))
+    return {"g1": (n, judged(other, n)), "g3": (n, judged(own, n)), "all": (len(own), judged(own, len(own)))}
+
+
+def tokens(game):
+    """The mean tokens of one request to the black player, over the same first moves of the two games."""
+    n = compared(game)["g1"][0]
+    calls = {"tok1": [c for k, v in game["first_game_usage"].items() if int(k) <= n for c in v],
+             "tok3": [c for p in game["plies"][:n] for c in p.get("usage", [])]}
+    mean = lambda rows, i: round(sum(c[i] for c in rows) / len(rows))
+    return {key: dict(calls=len(rows), input=mean(rows, 0), output=mean(rows, 2), think=mean(rows, 3)) for key, rows in calls.items()}
+
+
+def red_output(game):
+    """The red player's mean output tokens a move over the same first moves of the two games (first game, this game)."""
+    n = compared(game)["g1"][0]
+    out = []
+    for plies in (game["other"]["plies"], game["plies"]):
+        own = [p["output_tokens"] for p in plies[:n] if p["side"] == "w"]
+        out.append(round(sum(own) / len(own)))
+    return out
+
+
+def _table(label, head, rows, kind="", caption=""):
+    return ('<div class="tbl" tabindex="0" role="region" aria-label="%s"><table class="data numbers%s">%s<thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>'
+            % (e(label), " " + kind if kind else "", "<caption>%s</caption>" % e(caption) if caption else "", "".join('<th scope="col">%s</th>' % e(x) for x in head),
+               "".join('<tr><th scope="row">%s</th>%s</tr>' % (e(r[0]), "".join("<td>%s</td>" % e(str(x)) for x in r[1:])) for r in rows)))
+
+
+def compare_table(game, L):
+    """One table for each side: the first game, this one over the same moves, and all of this one."""
+    w, columns, out = WORDS[L], compared(game), []
+    head = [w["measure"]] + [w[key].format(n=n) for key, (n, _) in columns.items()]
+    for side in "wb":
+        rows = []
+        for key in ("m_big", "m_mean", "m_taken", "m_fouls"):
+            cells = [w[key]]
+            for _, sides in columns.values():
+                row = sides[side]
+                if key == "m_mean":
+                    cells.append("%.1f" % row["mean"])
+                elif key == "m_fouls":
+                    cells.append(row["fouls"])
+                else:
+                    found = row["big" if key == "m_big" else "taken"]
+                    text = w["of"].format(k=len(found), n=row["moves"])
+                    cells.append(text + (" " + w["at"].format(list=_numbers(found, L)) if found else ""))
+            rows.append(cells)
+        name = "%s %s" % (w["red" if side == "w" else "black"], game["players"][side])
+        out.append(_table(name, head, rows, "compare", name))
+    return "".join(out)
+
+
+def token_table(game, L):
+    w, rows = WORDS[L], tokens(game)
+    both = [[w["per_move"].format(name=game["players"]["w"])] + ["{:,}".format(x) for x in red_output(game)],
+            [w["per_call"].format(name=game["players"]["b"])] + ["{:,}".format(rows[k]["output"]) for k in ("tok1", "tok3")]]
+    return _table(w["out_both"], [w["out_both"], w["game1"], w["game3"]], both) + _table(w["t_in"], [w[k] for k in ("in_game", "calls", "t_in", "t_out", "t_think")],
+                  [[w[name]] + ["{:,}".format(rows[key][k]) for k in ("calls", "input", "output", "think")]
+                   for key, name in (("tok1", "game1"), ("tok3", "game3"))])
+
+
+def full_text(lines, summary, L):
+    """A text shown as it was written (Chinese), closed until asked for; the Simplified page keeps it Traditional."""
+    return '<details class="numbers"><summary>%s</summary><blockquote lang="zh-Hant">%s</blockquote></details>' % (
+        e(summary), "".join("<p>%s</p>" % e(x) for x in lines if x.strip()))
+
+
+def hash_table(game, L):
+    w = WORDS[L]
+    return _table(w["hashes"], [w[k] for k in ("h_set", "h_time", "h_file", "h_sha")],
+                  [[r["name"], r["time"], name, digest] for r in game["prereg"] for name, digest in r["files"]])
 
 
 CLOSE, BIG = 50, 200        # hundredths of a pawn lost against the engine's own first choice
@@ -218,6 +363,7 @@ def player(game, L):
 
 def move_list(game, L, notes):
     w, moves, out, before = WORDS[L], values(game, L), [], START
+    said_something = any(p["explanation"] for p in game["plies"])
     for p in game["plies"]:
         n = p["n"]
         who = "%s %s" % (w["red" if p["side"] == "w" else "black"], game["players"][p["side"]])
@@ -229,7 +375,7 @@ def move_list(game, L, notes):
             parts.append('<p class="src">%s　%s</p>' % (e(w["sent_back"]), e(_as_written(sent, L))))
         if p["explanation"]:
             parts.append('<p class="src">%s</p><blockquote lang="zh-Hant">%s</blockquote>' % (e(w["said"]), e(p["explanation"])))
-        else:
+        elif said_something:                             # a game of moves only says so once, in the text, not under every move
             parts.append('<p class="src">%s</p>' % e(w["none"]))
         parts.append('<p class="eng"><b>%s</b> %s</p>' % (e(w["verdict"]), e(comment(p, moves, L))))
         if str(n) in notes:
@@ -250,7 +396,7 @@ def record_text(game, title):
     out += ["- " + x for x in game["rules"]]
     stops = sorted([(b["ply"], b["safety_stops"]) for b in game["blocked"]] + [(p["n"], p["safety_stops"]) for p in game["plies"] if "safety_stops" in p])
     out += ["", "回應被安全機制中止共 %d 次：%s。" % (sum(n for _, n in stops), "、".join("第 %d 步 %d 次" % x for x in stops))]
-    out += ["", "## 回應被中止、沒有走法的兩次提問"]
+    out += ["", "## 回應被中止、沒有走法的%s次提問" % {1: "一", 2: "兩"}.get(len(game["blocked"]), len(game["blocked"]))]
     for b in game["blocked"]:
         out += ["", "### 第 %d 步（工具回報的類別：%s）" % (b["ply"], b["category"]), b["outcome"]["zh"], "", b["prompt"]]
     out += ["", "## 工具自動加的接續訊息（大意；不在提示詞裡）"]
@@ -267,21 +413,37 @@ def record_text(game, title):
             out += ["", "### 提示詞（第 %d 次）" % (i + 1), text]
         for r in p["rejected"]:
             out += ["", "### 退回的棋（不合法）：%s" % r["move"], r["explanation"]]
-        out += ["", "### 解說原文", p["explanation"] or w["none"], "", "### 走完的盤面（大寫紅、小寫黑）"]
+        if any(x["explanation"] for x in game["plies"]):
+            out += ["", "### 解說原文", p["explanation"] or w["none"]]
+        out += ["", "### 走完的盤面（大寫紅、小寫黑）"]
         out += [" ".join(re.sub(r"\d", lambda x: "." * int(x[0]), row)) for row in p["fen"].split()[0].split("/")]
         out += ["FEN: " + p["fen"], "", "引擎首選：%s（深度 %d）" % (moves["best%d" % n], p["depth"]),
                 "照首選走：紅 %s；照實際走完後：紅 %s" % (moves["before%d" % n], moves["after%d" % n]),
                 "%s：%s" % (w["verdict"], comment(p, moves, "zh")), w["time"].format(s=p["seconds"], t=p["output_tokens"])]
+    if "extra" in game:
+        x, fen = game["extra"], game["plies"][-1]["fen"]
+        out += ["", "## 延長賽（另一段，不併入上面的數字）"] + ["- " + line for line in x["rules"]]
+        for p in x["plies"]:
+            out += ["", "### %s　%s　%s" % (w["ply"].format(n=p["n"]), w["red" if p["side"] == "w" else "black"], notation(fen, p["move"], "zh")),
+                    "引擎首選：%s；走完後：紅 %+d" % (notation(fen, p["engine_best"], "zh"), p["red_score"]),
+                    w["time"].format(s=p["seconds"], t=p["output_tokens"]), "", p["prompts"][0]]
+            fen = p["fen"]
+        out += ["", "### 第 %d 步：回應被安全機制中止 %d 次，沒有走法" % (x["stopped_at"], x["safety_stops"]), "", x["prompt"]]
+    if "prereg" in game:
+        out += ["", "## 雜湊與時間"]
+        out += ["%s　%s　%s　%s" % (r["name"], r["time"], name, digest) for r in game["prereg"] for name, digest in r["files"]]
+    if "next_rules" in game:
+        out += ["", "## 接下來的配對測試規則", game["next_rules"]]
     return hans.strip("\n".join(out) + "\n")
 
 
-def download_links(files, L, base):
+def download_links(files, L, base, note=None):
     """`files` is {"game.json": text, "record.txt": text}; `base` is the folder that holds them, as a relative address."""
     w = WORDS[L]
     items = "".join('<li><a class="btn" href="%s%s" download>%s</a> <span class="src">%s</span></li>'
                     % (e(base), name, e(w[key]), e(w["size"].format(kb=round(len(files[name].encode("utf-8")) / 1024))))
                     for name, key in (("game.json", "dl_json"), ("record.txt", "dl_text")))
-    return '<h3>%s</h3><ul class="downloads">%s</ul><p>%s</p>' % (e(w["downloads"]), items, e(w["dl_note"]))
+    return '<h3>%s</h3><ul class="downloads">%s</ul><p>%s</p>' % (e(w["downloads"]), items, e(note or w["dl_note"]))
 
 
 def stats_table(game, L):

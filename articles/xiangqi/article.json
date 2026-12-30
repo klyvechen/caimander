@@ -3,7 +3,7 @@
  "kind": "game",
  "sample": false,
  "published": "2026-12-29",
- "updated": "2026-12-29",
+ "updated": "2026-12-30",
  "author": "caimander maintainers",
  "author_url": "https://github.com/klyvechen/caimander",
  "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi/game.json",
@@ -345,7 +345,8 @@
      }
     }
    ]
-  }
+  },
+  {"id": "update", "title": {"en": "Update", "zh": "更新"}, "p": {"zh": ["2026 年 12 月 30 日：我們又下了一盤，提示多加一句「先往後推三步」。"], "en": ["30 December 2026: we played another game, with one sentence added to the prompt: look three moves ahead."]}, "links": [{"url": "../xiangqi-2/", "text": {"en": "Does telling an AI to look three moves ahead make it play better?", "zh": "叫 AI 先往後推三步，棋會下得比較好嗎？"}}]}
  ],
  "badge": {
   "en": "Unfinished, stopped after move {plies}",

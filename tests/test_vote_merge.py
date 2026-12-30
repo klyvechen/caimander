@@ -148,6 +148,13 @@ class Votes(unittest.TestCase):
 
         self.gh.merge = merge
 
+    def test_a_merge_seen_only_at_the_second_look_is_reported_as_merged(self):
+        self.merge_that_raises(happened=False)
+        arrive = lambda _: self.gh.merged.append((7,))
+        with mock.patch.object(vote_merge.time, "sleep", side_effect=arrive):
+            self.assertEqual(7, self.merge(), self.out)
+        self.assertIn("merged #7", self.out)
+
     def test_a_merge_command_that_fails_is_still_looked_into(self):
         self.merge_that_raises(happened=True)
         self.assertEqual(7, self.merge(), self.out)

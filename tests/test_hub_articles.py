@@ -53,7 +53,7 @@ class BuildTest(Case):
         for lang, prefix in (("en", ""), ("zh", "zh")):
             with open(os.path.join(ROOT, "site", prefix, "index.html"), encoding="utf-8") as f:
                 entries = re.findall(r'<article class="entry"[^>]*>(.*?)</article>', f.read(), re.S)
-            self.assertEqual(3, len(entries))
+            self.assertEqual(4, len(entries))
             linked = []
             for entry in entries:
                 link = re.search(r'<a href="articles/([a-z0-9-]+)/">([^<]+)<svg', re.sub(r"</?span[^>]*>", "", entry))
@@ -68,11 +68,11 @@ class BuildTest(Case):
                     label = {"en": "Unfinished game", "zh": "未下完的棋局"}[lang] if data.get("kind") == "game" else articles.L10N[lang]["calc_tag" if calc else "experiment_tag"]
                     css = "tag calculation" if calc else "tag"
                     self.assertIn(f'<b class="{css}">{label}</b>', entry)
-            self.assertEqual(["xiangqi", "roommeter", "decision-placement"], linked)
+            self.assertEqual(["xiangqi-2", "xiangqi", "decision-placement", "roommeter"], linked)     # newest first
 
     def test_the_real_article_builds_in_both_languages_with_a_list_and_a_sitemap(self):
         arts = articles.load(os.path.join(ROOT, "articles"))
-        self.assertEqual(["decision-placement", "roommeter", "xiangqi"], [a["id"] for a in arts])
+        self.assertEqual(["decision-placement", "roommeter", "xiangqi", "xiangqi-2"], [a["id"] for a in arts])
         out = os.path.join(self.tmp, "site")
         site.build([], out, TEMPLATES, REPO, BASE, arts)
         for rel in ("articles/index.html", "articles/roommeter/index.html", "zh/articles/index.html",

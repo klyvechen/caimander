@@ -1674,7 +1674,7 @@ ZH = {
 
 class _Tables(dict):
     """The Simplified table is made when it is first asked for: the guard's hook runs on every tool call, and the other two
-    languages do not pay for it."""
+    languages do not pay for it. Read it as TEXT[lang]: .get() and `in` do not make it."""
     def __missing__(self, key):
         if key != "zh-Hans":
             raise KeyError(key)

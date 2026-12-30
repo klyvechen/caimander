@@ -252,7 +252,7 @@ NAMES = {"article": {"heading_html", "lang", "root", "og_image", "title", "summa
                      "corrections_block_html", "setups_title", "results_toc", "results_title", "findings_title", "limits_title"},
          "articles": {"lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "items_html", "jsonld"},
          "article-game": {"heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
-                          "updated", "author", "author_url", "sample_html", "note_html", "badge_html", "toc_html", "body_html", "discuss_url"},
+                          "updated", "author", "author_url", "lead_html", "sample_html", "note_html", "badge_html", "toc_html", "body_html", "discuss_url"},
          "article-item": {"href", "title", "title_html", "summary", "published", "sample_html"}}
 SAMPLE = {"en": '<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>',
           "zh": '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>'}
@@ -306,9 +306,13 @@ def _check_game(d, folder):
           and all(isinstance(d.get(k), str) and DATE.fullmatch(d[k]) for k in ("published", "updated"))
           and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
           and all(both(d.get(k)) for k in ("title", "summary", "question", "task"))
+          and ("compare_with" not in d or (isinstance(d["compare_with"], str) and ID.fullmatch(d["compare_with"])))
+          and ("points" not in d or (isinstance(d["points"], dict) and all(isinstance(d["points"].get(k), list) and 0 < len(d["points"][k]) <= 4
+                                     and all(isinstance(x, str) for x in d["points"][k]) for k, _ in LANGS)))
           and both(d.get("badge")) and ("card" not in d or both(d["card"])) and all(both(n) for n in d.get("notes", {}).values())
-          and all(isinstance(s, dict) and KEY.fullmatch(s["id"]) and both(s["title"]) and s.get("block") in (None, "player", "moves", "stats")
-                  and all(URL.fullmatch(x["url"]) and both(x["text"]) for x in s.get("links", []))
+          and all(isinstance(s, dict) and KEY.fullmatch(s["id"]) and both(s["title"]) and s.get("block") in (None, "player", "moves", "stats", "compare", "tokens", "rules", "next_rules", "hashes")
+                  and all((URL.fullmatch(x["url"]) or re.fullmatch(r"\.\./[a-z0-9-]{1,48}/", x["url"])) and both(x["text"])     # or another article
+                          for x in s.get("links", []))
                   for s in d["sections"]))
     if not ok:
         raise BuildError(i18n.t("hub.article_bad", name=_safe(folder)))
@@ -392,6 +396,10 @@ def load(folder):
                 data["game"] = game.load(os.path.join(folder, name, "game.json"))
                 if not game.check(data["game"]):
                     raise ValueError("game")
+                if "compare_with" in data:
+                    data["game"]["other"] = game.load(os.path.join(folder, data["compare_with"], "game.json"))
+                    if not game.check(data["game"]["other"]):
+                        raise ValueError("other game")
                 source = read_regular(os.path.join(folder, name, "game.json"), 1024 * 1024).decode("utf-8")
                 data["files"] = {"game.json": source, "record.txt": "\ufeff" + game.record_text(data["game"], data["title"]["zh"].format_map(
                     game.values(data["game"], "zh")))}
@@ -485,18 +493,33 @@ def build_game(d, L, templates, repo, base):
         body += [game.example(data, L, n) for n in s.get("positions", [])]
         if s.get("block") == "player":
             body.append(game.player(data, L))
-            body.append(game.download_links(d["files"], L, "%sarticles/%s/" % ("../" * (3 if prefix else 2), d["id"])))
+            body.append(game.download_links(d["files"], L, "%sarticles/%s/" % ("../" * (3 if prefix else 2), d["id"]),
+                                            data.get("download_note", {}).get(L)))
         elif s.get("block") == "moves":
             body.append(game.move_list(data, L, d.get("notes", {})))
         elif s.get("block") == "stats":
             body.append(game.stats_table(data, L))
+        elif s.get("block") == "compare":
+            body.append(game.compare_table(data, L))
+        elif s.get("block") == "tokens":
+            body.append(game.token_table(data, L))
+        elif s.get("block") == "rules":
+            body.append(game.full_text(data["rules"], game.WORDS[L]["full_rules"], L))
+        elif s.get("block") == "next_rules":
+            body.append(game.full_text(data["next_rules"].split("\n"), game.WORDS[L]["full_next"], L))
+        elif s.get("block") == "hashes":
+            body.append(game.hash_table(data, L))
         if s.get("links"):
             body.append("<ul>%s</ul>" % "".join('<li><a href="%s">%s</a></li>' % (e(x["url"]), e(x["text"][L])) for x in s["links"]))
     title, summary = d["title"][L].format_map(named), d["summary"][L].format_map(named)
     ld = {"@context": "https://schema.org", "@type": "Article", "headline": title, "description": summary, "inLanguage": t["lang"],
           "datePublished": d["published"], "dateModified": d["updated"], "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},
           "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
+    # the key points stand where the summary would, so they are read without scrolling; the summary stays the page's description
+    lead = ('<ul class="points">%s</ul>' % "".join("<li>%s</li>" % say(x) for x in d["points"][L]) if "points" in d
+            else "<p>%s</p>" % e(summary))
     return templates["article-game"].substitute(
+        lead_html=lead,
         heading_html=_heading_html(title), lang=t["lang"], root="../" * (3 if prefix else 2), og_image=base + "/assets/og.png",
         title=e(title), summary=e(summary), canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]),
         alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]], jsonld=_json(ld), published=d["published"], updated=d["updated"],
@@ -508,6 +531,8 @@ def build_list(arts, L, templates, base):
     t = L10N[L]
     prefix = dict(LANGS)[L]
     other = dict(LANGS)["zh" if L == "en" else "en"]
+
+    arts = sorted(arts, key=lambda d: (d["published"], d["id"]), reverse=True)     # newest first
 
     def labels(d):
         sample = '<span class="tag-sample">%s</span>' % e(t["sample_tag"]) if d["sample"] else ""
