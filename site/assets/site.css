@@ -280,7 +280,11 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
   header nav {font-size:14px;gap:0 4px}
   header nav a {justify-content:center}
   .langs {font-size:13px}
-  .langs a {padding:0 6px}
+  .langs a {padding:0 3px}
+}
+@media(max-width:374px) {
+  .brand {font-size:20px}
+  .brand svg {width:29px;height:28px}
 }
 .doc .downloads {list-style:none;padding:0}
 .downloads .btn {display:inline-flex;align-items:center;margin-top:0}
