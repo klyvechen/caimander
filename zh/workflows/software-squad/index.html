@@ -7,6 +7,7 @@
 <meta name="description" content="五個 agent 做同一個專案：PM 切卡、dev 開發、UI/UX 設計、QA 測試，審查員在合併前讀過每一個變更。">
 <link rel="canonical" href="https://caimander.com/zh/workflows/software-squad/">
 <link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/workflows/software-squad/">
+<link rel="alternate" hreflang="zh-Hans" href="https://caimander.com/zh-hans/workflows/software-squad/">
 <link rel="alternate" hreflang="en" href="https://caimander.com/workflows/software-squad/">
 <link rel="alternate" hreflang="x-default" href="https://caimander.com/workflows/software-squad/">
 <meta property="og:type" content="article">
@@ -41,7 +42,7 @@
 <a href="../../../zh/contribute/">貢獻</a>
 <a href="https://github.com/klyvechen/caimander">GitHub</a>
 </nav>
-<a class="lang" href="https://caimander.com/workflows/software-squad/" hreflang="en" lang="en">English</a>
+<div class="langs" role="group" aria-label="語言"><a href="../../../workflows/software-squad/" hreflang="en" lang="en">English</a><a href="../../../zh/workflows/software-squad/" hreflang="zh-Hant" lang="zh-Hant" aria-current="page">繁體中文</a><a href="../../../zh-hans/workflows/software-squad/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></div>
 </div></header>
 <main id="main"><div class="sky"><div class="wrap intro"><h1><span><span class="phrase">軟體開發小隊</span>：PM、<span class="phrase">開發</span>、UI/UX、QA 與<span class="phrase">審查員</span></span></h1><p>五個 agent 做同一個專案：PM 切卡、dev 開發、UI/UX 設計、QA 測試，審查員在合併前讀過每一個變更。</p>
 <ul class="meta"><li>agent 數 <b>5</b></li><li>產業 <b>軟體</b></li><li>作者 <a href="https://github.com/klyvechen">klyvechen</a></li><li>更新 <b><time datetime="2026-12-20">2026-12-20</time></b></li></ul></div></div>
@@ -76,13 +77,13 @@
 </ol>
 <h2 id="cards">建議的卡片</h2>
 <p class="note warn">貼給 agent 前，請先自己讀過。</p>
-<ul class="cards"><li><h3><span class="tag">demo-pm</span>寫下一張卡</h3><div class="snippet"><pre class="cmd">從待辦清單挑下一項。
+<ul class="cards"><li><h3><span class="tag">demo-pm</span>寫下一張卡</h3><div class="snippet"><pre class="cmd" data-prose>從待辦清單挑下一項。
 用一句話寫目標，並用三點列出完成的樣子。
 分支取名 feat/&lt;卡片 id&gt;，把卡片派給 demo-uiux。</pre><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">複製</span></button></div></li>
-<li><h3><span class="tag">demo-dev</span>做一張卡</h3><div class="snippet"><pre class="cmd">開卡片上寫的分支。
+<li><h3><span class="tag">demo-dev</span>做一張卡</h3><div class="snippet"><pre class="cmd" data-prose>開卡片上寫的分支。
 只做卡片和設計規格寫的內容，並附測試。
 測試通過後，把分支名稱告訴 demo-pm，然後停手。</pre><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">複製</span></button></div></li>
-<li><h3><span class="tag">reviewer</span>審查一個分支</h3><div class="snippet"><pre class="cmd">先讀完整個 diff，再讀測試。
+<li><h3><span class="tag">reviewer</span>審查一個分支</h3><div class="snippet"><pre class="cmd" data-prose>先讀完整個 diff，再讀測試。
 每個問題都寫成：在哪裡、哪裡不對、該怎麼改。
 最後一行寫結論：可以合併，或還不能合併。</pre><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">複製</span></button></div></li>
 </ul>

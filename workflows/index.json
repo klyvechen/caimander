@@ -12,11 +12,13 @@
    "license": "CC-BY-4.0",
    "url": {
     "en": "https://caimander.com/workflows/software-squad/",
-    "zh": "https://caimander.com/zh/workflows/software-squad/"
+    "zh": "https://caimander.com/zh/workflows/software-squad/",
+    "zh-Hans": "https://caimander.com/zh-hans/workflows/software-squad/"
    },
    "markdown": {
     "en": "https://caimander.com/workflows/software-squad/index.md",
-    "zh": "https://caimander.com/zh/workflows/software-squad/index.md"
+    "zh": "https://caimander.com/zh/workflows/software-squad/index.md",
+    "zh-Hans": "https://caimander.com/zh-hans/workflows/software-squad/index.md"
    }
   }
  ]

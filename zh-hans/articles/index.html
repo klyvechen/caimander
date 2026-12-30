@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>研究笔记 · caimander</title>
+<meta name="description" content="用 caimander 带 AI agent 团队的实验和笔记。">
+<link rel="canonical" href="https://caimander.com/zh-hans/articles/">
+<link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/articles/">
+<link rel="alternate" hreflang="zh-Hans" href="https://caimander.com/zh-hans/articles/">
+<link rel="alternate" hreflang="en" href="https://caimander.com/articles/">
+<link rel="alternate" hreflang="x-default" href="https://caimander.com/articles/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="研究笔记">
+<meta property="og:description" content="用 caimander 带 AI agent 团队的实验和笔记。">
+<meta property="og:url" content="https://caimander.com/zh-hans/articles/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://caimander.com/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: which agent is waiting on you? One local board for your AI coding agents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dceeff">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "ItemList", "name": "研究笔记", "itemListElement": [{"@type": "ListItem", "position": 1, "url": "https://caimander.com/zh-hans/articles/decision-placement/"}, {"@type": "ListItem", "position": 2, "url": "https://caimander.com/zh-hans/articles/roommeter/"}, {"@type": "ListItem", "position": 3, "url": "https://caimander.com/zh-hans/articles/xiangqi/"}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到内容</a>
+<header><div class="wrap">
+<a class="brand" href="../../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="主菜单">
+<a href="../../zh-hans/articles/" aria-current="page">研究</a>
+<a href="../../zh-hans/workflows/">工作流程</a>
+<a href="../../zh-hans/install/">安装</a>
+<a href="../../zh-hans/contribute/">贡献</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
+<div class="langs" role="group" aria-label="语言"><a href="../../articles/" hreflang="en" lang="en">English</a><a href="../../zh/articles/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../zh-hans/articles/" hreflang="zh-Hans" lang="zh-Hans" aria-current="page">简体中文</a></div>
+</div></header>
+<main id="main"><div class="sky"><div class="wrap intro"><h1>研究笔记</h1><p>用 caimander 带 AI agent 团队的实验和笔记。</p></div></div>
+<div class="wrap">
+<ul class="items"><li><div><span class="tag-sample">试算</span><time datetime="2026-12-28">2026-12-28</time></div>
+<div><h2><a href="decision-placement/"><span>试算：“<span class="phrase">为什么这样写</span>”<span class="phrase">该放在</span><span class="phrase">代码里</span>，<span class="phrase">还是分开放</span>？</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h2><p>用 token 算术比较三种放法，看怎么把代码背后的决策交给 AI agent。没有实际跑任何模型。每个文件 10 条决策时，全文写在代码里，和读进来的代码相比多 83%；一行警告加编号多 9%；完全分开多 2%，但前提是假设 agent 只有 30% 会去查。算了四种放法，图上只画三种：第四种是工具在改文件前自动送上决策，它不是“放在哪里”，而是要另外装的工具，数字写在正文。</p></div></li>
+<li><div><span class="tag">实验</span><time datetime="2026-12-20">2026-12-20</time></div>
+<div><h2><a href="roommeter/"><span><span class="phrase">试跑案例</span>：<span class="phrase">两个</span> AI <span class="phrase">队形</span><span class="phrase">做同一个</span><span class="phrase">分租电费系统</span></span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h2><p>团队组合实验的第一次试跑：单一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租电费系统 roommeter，分三段。每组只跑一次，这是案例，不是结论。我们放宽十项隐藏测试断言之后，两组都是 190／190，每一项怎么改都列在下面。五个角色的 C 组这次作废。</p></div></li>
+<li><div><span class="tag">对局记录</span><time datetime="2026-12-29">2026-12-29</time></div>
+<div><h2><a href="xiangqi/"><span><span class="phrase">两个</span> AI 下<span class="phrase">象棋</span>：<span class="phrase">理由</span>和<span class="phrase">走法</span><span class="phrase">对得上吗</span>？</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h2><p>Claude Opus 5.5 和 GPT-6.3 Astra 边下边解说。只有一盘、没有下完，不能说明谁比较强。</p></div></li>
+</ul>
+</div></main>
+<footer><div class="wrap">
+<a class="brand" href="../../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<div><p>caimander 是开源软件。代码采用 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授权</a>；工作流程内容采用 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站没有 cookie、追踪或任何第三方脚本。示例里的名称都是虚构的。</p></div>
+<p><a href="../../zh-hans/what-is/">caimander 是什么</a> · <a href="../../zh-hans/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div><div class="wrap"><p class="hans-note">由繁体自动转换，<a href="https://github.com/klyvechen/caimander/issues/new">用词有误请回报</a>。</p></div></footer>
+</body>
+</html>

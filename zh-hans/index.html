@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caimander：一个看板看懂所有 AI agent</title>
+<meta name="description" content="每个 AI agent 写一个小小的进度文件，caimander 读进来，告诉你每个 agent 在做什么、哪些事在等你拍板、token 花在哪里。">
+<link rel="canonical" href="https://caimander.com/zh-hans/">
+<link rel="alternate" hreflang="en" href="https://caimander.com/">
+<link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/">
+<link rel="alternate" hreflang="zh-Hans" href="https://caimander.com/zh-hans/">
+<link rel="alternate" hreflang="x-default" href="https://caimander.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="caimander：一个看板看懂所有 AI agent">
+<meta property="og:description" content="每个 AI agent 写一个小小的进度文件，caimander 读进来，告诉你每个 agent 在做什么、哪些事在等你拍板、token 花在哪里。">
+<meta property="og:url" content="https://caimander.com/zh-hans/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://caimander.com/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: which agent is waiting on you? One local board for your AI coding agents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dceeff">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "caimander", "description": "每个 AI agent 写一个小小的进度文件，caimander 读进来，告诉你每个 agent 在做什么、哪些事在等你拍板、token 花在哪里。", "url": "https://caimander.com/zh-hans/", "inLanguage": "zh-Hans", "applicationCategory": "DeveloperApplication", "softwareRequirements": "Python 3.9+", "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/klyvechen/caimander"}</script>
+<script defer src="../assets/copy.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到内容</a>
+<header><div class="wrap">
+<a class="brand" href="../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="主菜单">
+<a href="../zh-hans/articles/">研究</a>
+<a href="../zh-hans/workflows/">工作流程</a>
+<a href="../zh-hans/install/">安装</a>
+<a href="../zh-hans/contribute/">贡献</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
+<div class="langs" role="group" aria-label="语言"><a href="../" hreflang="en" lang="en">English</a><a href="../zh/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../zh-hans/" hreflang="zh-Hans" lang="zh-Hans" aria-current="page">简体中文</a></div>
+</div></header>
+<main id="main"><div class="sky"><div class="wrap hero"><div><h1>哪个 agent<br><em>在等你决定？</em></h1>
+ <p>同时开好几个 AI agent 写代码，很容易漏看某个终端里的提问。caimander 是在你电脑上运行的开源看板，把等你决定的事排在最前面。</p>
+ <div class="snippet"><code>pipx install git+https://github.com/klyvechen/caimander</code><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">复制</span></button></div>
+<p class="facts">MIT 开源 · 在自己的电脑上运行 · 不用账号或 API key · Python 3.9+，免装其他软件包</p>
+<a class="more" href="install/">安装步骤<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></div><figure><svg class="art" viewBox="0 0 580 422" role="img" aria-label="分工示意图。PM 有问题等你决定，开发和测试仍在进行。">
+ <g fill="#accbf0"><ellipse cx="141" cy="349" rx="112" ry="14"/><ellipse cx="460" cy="344" rx="107" ry="14"/><ellipse cx="300" cy="262" rx="116" ry="11"/></g>
+ <g stroke="#152342" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" fill="none">
+ <path d="M108 312C-34 340 82 413 224 376S319 317 281 337 330 414 476 373Q557 352 483 317M278 226C144 169 187 329 331 296S475 210 418 201"/>
+ <path d="M179 138l-21-12m34-4-11-18m223 33 21-17m-13 37 24-4"/>
+ <g transform="translate(286 152) rotate(-5) scale(1.21)">
+ <path fill="#e99a32" d="M-29 52h63l7 24h-78z"/><rect x="-54" y="74" width="108" height="12" rx="6" fill="#ffd04f"/>
+ <rect x="-79" y="-63" width="174" height="128" rx="22" fill="#e99a32"/>
+ <rect x="-85" y="-66" width="164" height="131" rx="21" fill="#ffd04f"/>
+ <path stroke="white" opacity=".72" d="M-75-39q0-17 15-17h58"/>
+ <rect x="-70" y="-49" width="132" height="87" rx="17" fill="#172442"/>
+ <path stroke="#415171" d="M-61-25q0-14 12-14h22"/>
+ <path d="M-61 51h22m8 0h5m62 0h15"/>
+ <g stroke="#fffdf4" stroke-width="7"><path d="M-29-17v15m48-15v15m-36 17q11-11 23 0"/></g>
+ </g><g transform="translate(117 267) rotate(7) scale(0.96)">
+ <path fill="#42b9af" d="M-29 52h63l7 24h-78z"/><rect x="-54" y="74" width="108" height="12" rx="6" fill="#77dfca"/>
+ <rect x="-79" y="-63" width="174" height="128" rx="22" fill="#42b9af"/>
+ <rect x="-85" y="-66" width="164" height="131" rx="21" fill="#77dfca"/>
+ <path stroke="white" opacity=".72" d="M-75-39q0-17 15-17h58"/>
+ <rect x="-70" y="-49" width="132" height="87" rx="17" fill="#172442"/>
+ <path stroke="#415171" d="M-61-25q0-14 12-14h22"/>
+ <path d="M-61 51h22m8 0h5m62 0h15"/>
+ <g stroke="#fffdf4" stroke-width="7"><path d="m-34-16 15 13-15 13m29 0h26"/></g>
+ </g><g transform="translate(461 260) rotate(-7) scale(0.99)">
+ <path fill="#717cdb" d="M-29 52h63l7 24h-78z"/><rect x="-54" y="74" width="108" height="12" rx="6" fill="#9fa9ff"/>
+ <rect x="-79" y="-63" width="174" height="128" rx="22" fill="#717cdb"/>
+ <rect x="-85" y="-66" width="164" height="131" rx="21" fill="#9fa9ff"/>
+ <path stroke="white" opacity=".72" d="M-75-39q0-17 15-17h58"/>
+ <rect x="-70" y="-49" width="132" height="87" rx="17" fill="#172442"/>
+ <path stroke="#415171" d="M-61-25q0-14 12-14h22"/>
+ <path d="M-61 51h22m8 0h5m62 0h15"/>
+ <g stroke="#fffdf4" stroke-width="7"><path d="m-36-4 10 10 17-21M2-4 12 6l17-21"/></g>
+ </g>
+ <path fill="#fffdf5" d="M333 72Q311 65 314 40Q317 8 360 8Q401 8 402 40Q403 73 358 75L332 92Z"/>
+ <path stroke-width="7" d="M346 34c0-16 26-16 24-1-1 9-13 8-13 16m0 11v.5"/>
+ <path fill="#fffdf5" d="M77 126q2 22 18 24-16 2-18 24-3-22-18-24 15-2 18-24ZM516 91q2 19 16 21-14 2-16 21-3-19-16-21 13-2 16-21Z"/>
+ <path d="M124 98v18m-9-9h18m361 51v14m-7-7h14M235 45v14m-7-7h14"/>
+ </g><g fill="#152342" font-family="Menlo,monospace" font-weight="bold" font-size="19" text-anchor="middle"><text x="116" y="403">demo-dev</text><text x="462" y="403">demo-qa</text><text x="276" y="287" stroke="#dceeff" stroke-width="6" paint-order="stroke">demo-pm</text></g></svg><figcaption>分工示意图 · acme-web</figcaption></figure></div></div>
+ <section class="wrap"><div class="heading"><h2>研究笔记</h2><a class="more" href="articles/">所有文章<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></div>
+<article class="entry" id="xiangqi"><div><b class="tag">未下完的棋局</b><time>2026-12-29</time></div><div><h3><a href="articles/xiangqi/"><span><span class="phrase">两个</span> AI 下<span class="phrase">象棋</span>：<span class="phrase">理由</span>和<span class="phrase">走法</span><span class="phrase">对得上吗</span>？</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h3><p>Claude Opus 5.5 和 GPT-6.3 Astra 边下边解说。只有一盘、没有下完，不能说明谁比较强。</p></div></article>
+<article class="entry" id="roommeter"><div><b class="tag">实验</b><time>2026-12-20</time></div><div><h3><a href="articles/roommeter/"><span><span class="phrase">试跑案例</span>：<span class="phrase">两个</span> AI <span class="phrase">队形</span><span class="phrase">做同一个</span><span class="phrase">分租电费系统</span></span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h3><p>一个 agent 独立开发，另一组由开发和测试分工。两组各做一次分租电费系统，还无法判断哪种分工比较好。</p></div></article>
+<article class="entry" id="decision-placement"><div><b class="tag calculation">试算</b><time>2026-12-28</time></div><div><h3><a href="articles/decision-placement/"><span>试算：“<span class="phrase">为什么这样写</span>”<span class="phrase">该放在</span><span class="phrase">代码里</span>，<span class="phrase">还是分开放</span>？</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></h3><p>把决策理由写进代码、只留一行索引，或另存文档，各需要多少 token？这篇只做试算，没有跑模型。</p></div></article>
+</section>
+ <section class="wrap" id="team"><h2><span>一张卡<span class="phrase">怎么交到</span><span class="phrase">下一个人</span><span class="phrase">手上</span></span></h2><ol class="flow"><li><strong>pm</strong>订出验收条件<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>uiux</strong>设计画面<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>dev</strong>实现并写测试<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>qa</strong>实际操作、跑检查<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li>
+<li><strong>reviewer</strong>审查完整变更<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></li></ol>
+<p class="return">审查员把结论交回 pm，说明可以合并，或哪些问题得先改。</p><aside><strong>由你决定</strong> 任何 agent 遇到只有你能决定的事，才把卡片标成 <code>waiting</code>。例如，定价要分两级还是三级？</aside><a class="more" href="workflows/software-squad/">看完整交接流程<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a></section>
+ <section class="wrap split" id="parts"><h2><span>自己的电脑，自己的<span class="phrase">看板</span></span></h2><div><p>每个 agent 各自更新一份 JSON 进度文件。caimander 读取不同项目与电脑上的文件，把每个项目等你决定的卡片排在前面，另从工具记录整理 token 用量。</p>
+<p>caimander 不调用模型。你在看板上回答卡片后，它会传一行通知给那个 agent。看板只监听 127.0.0.1。</p>
+<p>可选用“用量守门”。设好每周配额并开启后，默认用到 80% 时提醒，100% 时暂停新工作，110% 时停止工具调用。守门不能取代权限设置。</p><h3>把这句话贴给每个 agent</h3>
+<div class="snippet"><code data-prose>请依照 klyvechen/caimander 的 SPEC.md 的 CSF v0 格式，每次任务状态改变就更新你在默认进度目录里的 JSON 文件，只有需要我决定时才标成 waiting。</code><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">复制</span></button></div><h3 id="close">用 pipx 安装</h3>
+<div class="snippet"><code>pipx install git+https://github.com/klyvechen/caimander</code><button hidden type="button"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M13 5V4q0-2-2-2H4Q2 2 2 4v7q0 2 2 2h1"/></svg><span aria-live="polite">复制</span></button></div>
+<a class="more" href="install/">检查进度文件并开启看板<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a><details id="nots"><summary>看板会显示什么？</summary><p>每个项目一栏，等你确认的事排最前面。没有脚本。这台电脑上的 agent 在卡片附上问题时，你可以在这台电脑的看板上直接回答；别台机器的卡片，或从别处打开看板，都只能看。进度文件过期、格式错误或不见了，都会在那一栏写出来，不会藏起来。</p></details></div></section></main>
+<footer><div class="wrap">
+<a class="brand" href="../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<div><p>caimander 是开源软件。代码采用 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授权</a>；工作流程内容采用 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站没有 cookie、追踪或任何第三方脚本。示例里的名称都是虚构的。</p></div>
+<p><a href="../zh-hans/what-is/">caimander 是什么</a> · <a href="../zh-hans/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div><div class="wrap"><p class="hans-note">由繁体自动转换，<a href="https://github.com/klyvechen/caimander/issues/new">用词有误请回报</a>。</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>贡献一个工作流程给 caimander</title>
+<meta name="description" content="分享你的 AI agent 团队怎么分工：用 pull request 加一个工作流程文件。内容采用 CC BY 4.0，新投稿要经过投票、自动检查和安全初审。">
+<link rel="canonical" href="https://caimander.com/zh-hans/contribute/">
+<link rel="alternate" hreflang="en" href="https://caimander.com/contribute/">
+<link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/contribute/">
+<link rel="alternate" hreflang="zh-Hans" href="https://caimander.com/zh-hans/contribute/">
+<link rel="alternate" hreflang="x-default" href="https://caimander.com/contribute/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="贡献一个工作流程给 caimander">
+<meta property="og:description" content="分享你的 AI agent 团队怎么分工：用 pull request 加一个工作流程文件。内容采用 CC BY 4.0，新投稿要经过投票、自动检查和安全初审。">
+<meta property="og:url" content="https://caimander.com/zh-hans/contribute/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://caimander.com/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: which agent is waiting on you? One local board for your AI coding agents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dceeff">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到内容</a>
+<header><div class="wrap">
+<a class="brand" href="../../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="主菜单">
+<a href="../../zh-hans/articles/">研究</a>
+<a href="../../zh-hans/workflows/">工作流程</a>
+<a href="../../zh-hans/install/">安装</a>
+<a href="../../zh-hans/contribute/" aria-current="page">贡献</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
+<div class="langs" role="group" aria-label="语言"><a href="../../contribute/" hreflang="en" lang="en">English</a><a href="../../zh/contribute/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../zh-hans/contribute/" hreflang="zh-Hans" lang="zh-Hans" aria-current="page">简体中文</a></div>
+</div></header>
+<main id="main"><div class="sky"><div class="wrap intro"><h1>贡献一个工作流程</h1><p>写下你的团队怎么分工、怎么交接。用 pull request 送过来就好。</p></div></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>本页内容</summary><ol>
+<li><a href="#what">工作流程里有什么</a></li><li><a href="#how">怎么投稿</a></li><li><a href="#review">送出之后</a></li><li><a href="#safe">可以公开分享</a></li><li><a href="#licence">授权</a></li></ol></details>
+<h2 id="what">工作流程里有什么</h2>
+<ul>
+<li>要开几个 agent，以及每个角色做什么，依交接顺序排列。</li>
+<li>每次交接一句话：谁把什么交给谁。</li>
+<li>需要的角色各附一张建议卡，用纯文本写，让人直接复制。</li>
+</ul>
+<h2 id="how">怎么投稿</h2>
+<ol>
+<li>先读 <a href="https://github.com/klyvechen/caimander/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>，里面有完整的文件格式和下面这些规则。</li>
+<li>在你 fork 的 repo 里加上 <code>workflows/&lt;id&gt;/workflow.json</code>。</li>
+<li>开一个 pull request。</li>
+</ol>
+<h2 id="review">送出之后</h2>
+<p>只新增一个工作流程的 pull request，下面全部成立就会合并：</p>
+<ol>
+<li>拿到 <b>5 个 👍</b>，而且公开满 <b>7 天</b>。要投票：登录 GitHub，在那个 pull request 上按 👍。</li>
+<li>作者自己、机器人、对 repo 有写入权限的账号（维护者和它的 agent）、开不到 30 天的账号不算。</li>
+<li>自动检查通过，安全初审也给 OK。<b>初审是 AI 模型做的，可能没有真人逐字读过。</b></li>
+<li>文件一改，赞和 7 天重新算：按过的人要取消，再按一次才算。</li>
+</ol>
+<p>其他情况（修改工作流程、改到别的文件）由维护者处理，不保证多久。维护者随时可以不收或下架。<b>通过这些检查，不代表内容一定安全或最新。</b></p>
+<p><b>我们保有随时更改这些标准的权利。</b>以网站当下写的为准，已经在投票中的投稿也适用新标准。</p>
+<h2 id="safe">写成可以公开分享的样子</h2>
+<ul>
+<li>用 <code>demo-pm</code>、<code>acme-web</code> 这类虚构名称。不要写真实的项目、客户或机器名称，也不要放私人链接、密钥或个人资料。</li>
+<li>建议卡会被贴进别人的 agent。不要要求 agent 略过权限、下载并运行东西，或把数据送到别处。</li>
+</ul>
+<h2 id="licence">授权</h2>
+<p>工作流程内容以 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a> 发布：任何人都可以复制和改写，但要标明作者。投稿就代表你同意这个授权。caimander 的代码仍采用 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授权</a>。</p>
+<h2 id="ask">还不确定？</h2>
+<p>先到 <a href="https://github.com/klyvechen/caimander/discussions">GitHub Discussions</a> 开个讨论，描述你的团队。</p>
+</article>
+<nav class="toc" aria-label="本页内容"><b>本页内容</b><ol>
+<li><a href="#what">工作流程里有什么</a></li><li><a href="#how">怎么投稿</a></li><li><a href="#review">送出之后</a></li><li><a href="#safe">可以公开分享</a></li><li><a href="#licence">授权</a></li></ol></nav>
+</div></main>
+<footer><div class="wrap">
+<a class="brand" href="../../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<div><p>caimander 是开源软件。代码采用 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授权</a>；工作流程内容采用 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站没有 cookie、追踪或任何第三方脚本。示例里的名称都是虚构的。</p></div>
+<p><a href="../../zh-hans/what-is/">caimander 是什么</a> · <a href="../../zh-hans/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div><div class="wrap"><p class="hans-note">由繁体自动转换，<a href="https://github.com/klyvechen/caimander/issues/new">用词有误请回报</a>。</p></div></footer>
+</body>
+</html>

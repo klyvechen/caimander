@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caimander 是什么？ · caimander</title>
+<meta name="description" content="caimander 是一个开源的看板，显示你各个项目、各台机器上的每个 AI 写代码 agent 正在做什么、哪些任务在等你决定，以及每个任务用了多少 token。">
+<link rel="canonical" href="https://caimander.com/zh-hans/what-is/">
+<link rel="alternate" hreflang="en" href="https://caimander.com/what-is/">
+<link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/what-is/">
+<link rel="alternate" hreflang="zh-Hans" href="https://caimander.com/zh-hans/what-is/">
+<link rel="alternate" hreflang="x-default" href="https://caimander.com/what-is/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="caimander 是什么？ · caimander">
+<meta property="og:description" content="caimander 是一个开源的看板，显示你各个项目、各台机器上的每个 AI 写代码 agent 正在做什么、哪些任务在等你决定，以及每个任务用了多少 token。">
+<meta property="og:url" content="https://caimander.com/zh-hans/what-is/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://caimander.com/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: which agent is waiting on you? One local board for your AI coding agents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dceeff">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "caimander 是什么？", "description": "caimander 是一个开源的看板，显示你各个项目、各台机器上的每个 AI 写代码 agent 正在做什么、哪些任务在等你决定，以及每个任务用了多少 token。", "inLanguage": "zh-Hans", "dateModified": "2026-12-28", "url": "https://caimander.com/zh-hans/what-is/", "about": {"@type": "SoftwareApplication", "name": "caimander", "softwareVersion": "0.1.0", "applicationCategory": "DeveloperApplication", "license": "https://opensource.org/licenses/MIT", "codeRepository": "https://github.com/klyvechen/caimander", "url": "https://caimander.com/", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}}</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到内容</a>
+<header><div class="wrap">
+<a class="brand" href="../../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="主菜单">
+<a href="../../zh-hans/articles/">研究</a>
+<a href="../../zh-hans/workflows/">工作流程</a>
+<a href="../../zh-hans/install/">安装</a>
+<a href="../../zh-hans/contribute/">贡献</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
+<div class="langs" role="group" aria-label="语言"><a href="../../what-is/" hreflang="en" lang="en">English</a><a href="../../zh/what-is/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../zh-hans/what-is/" hreflang="zh-Hans" lang="zh-Hans" aria-current="page">简体中文</a></div>
+</div></header>
+<main id="main"><div class="sky"><div class="wrap intro"><h1>caimander 是什么？</h1></div></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>本页内容</summary><ol>
+<li><a href="#def">定义</a></li><li><a href="#points">三个重点</a></li><li><a href="#facts">基本资料</a></li><li><a href="#compare">差别</a></li></ol></details>
+<section class="defn" aria-labelledby="def"><h2 id="def">定义</h2>
+<p class="defline">caimander 是一个开源的看板，显示你各个项目、各台机器上的每个 AI 写代码 agent 正在做什么、哪些任务在等你决定，以及每个任务用了多少 token。</p>
+<p class="checked">依 caimander 0.1.0（main 上的 README.md 和 SPEC.md）核对，日期 <time datetime="2026-12-28">2026-12-28</time>。如果和 README 不同，以 README 为准。</p></section>
+<h2 id="points">三个重点</h2>
+<ol class="points"><li><b>一种格式。</b> Caimander Status Format（CSF v0）是每个 agent 一个的小 JSON 文件，任何 AI 工具或人都能写：项目、时间，以及标成 <code>todo</code>、<code>doing</code>、<code>waiting</code> 或 <code>done</code> 的任务清单。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">SPEC.md</a></li><li><b>一个看板。</b> 用 Python 3.9 以上写成、只用标准库的工具，读这些文件和 Claude Code、Codex 日志文件里的 token 数，在 127.0.0.1 上用私人链接提供一个看板。它不调用任何 AI 模型，也不需要 API key。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">README：快速开始</a></li><li><b>选用的用量守门。</b> 每个项目的每周 token 配额；给 Claude Code、Codex 和 Antigravity CLI 的 hook 默认在 80% 提醒、100% 挡新的指令、110% 连工具调用也挡。它是防手滑的提醒，不是锁。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用量守門">README：用量守门</a></li></ol>
+<h2 id="facts">基本资料</h2>
+<dl class="facts"><div><dt>授权</dt><dd>MIT（代码）；CC BY 4.0（本站的工作流程内容）</dd></div><div><dt>语言</dt><dd>Python 3.9 以上，只用标准库</dd></div><div><dt>在哪里跑</dt><dd>在你自己的机器上；只听 127.0.0.1</dd></div><div><dt>读什么</dt><dd>进度文件，以及 Claude Code、Codex 日志文件里的 token 数（只读数字）；其他机器通过 ssh 只读地读</dd></div><div><dt>不做什么</dt><dd>不调用 AI 模型、不需要账号或 API key、不分派工作给 agent</dd></div><div><dt>本页描述的版本</dt><dd>0.1.0，2026-12-28</dd></div></dl>
+<h2 id="compare"><span>和单一 agent <span class="phrase">工具</span>内置<span class="phrase">画面</span>的<span class="phrase">差别</span></span></h2>
+<p>AI 写代码工具自己的界面，显示的是你正在用的那个 session。caimander 从另一头出发：同时看很多 agent。以下差别都出自 caimander 自己的文档：</p>
+<div class="tbl" tabindex="0" role="region" aria-labelledby="compare"><table class="data cmp"><tbody><tr><th scope="row">范围</th><td>一个看板看很多 agent、多个项目、多台机器（其他机器通过 ssh 读）。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#其他機器">出处</a></td></tr><tr><th scope="row">工具</th><td>不绑定任何一种 AI 工具：能写进度文件的都能回报，所以 Claude Code、Codex 和其他 agent 会并排出现。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#快速開始">出处</a></td></tr><tr><th scope="row">你的决定</th><td>agent 没有你就做不下去的任务标成 <code>waiting</code>，在所有 agent 之间排最前面。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#4-status-values">出处</a></td></tr><tr><th scope="row">Token</th><td>token 用量会对到任务（依分支名称、agent 当时只有一张的 <code>doing</code> 卡，或 commit），也会对到项目的每周配额。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/SPEC.md#7-matching-token-usage-to-tasks">出处</a></td></tr><tr><th scope="row">控制</th><td>看板不会启动或停止 agent。你在看板上回答卡片后，它会传一行通知给那个 agent。选用的守门是另一个由你自己安装的 hook。 <a class="src" href="https://github.com/klyvechen/caimander/blob/main/README.zh-TW.md#用量守門">出处</a></td></tr></tbody></table></div>
+<p>如果你只在一个项目跑一个 agent，那个工具自己的画面大多已经够用；caimander 是给同时有好几个 agent 的时候用的。</p>
+<p class="more"><a href="../../zh-hans/faq/">常见问题</a> · <a href="../../zh-hans/install/">安装</a></p>
+</article>
+<nav class="toc" aria-label="本页内容"><b>本页内容</b><ol>
+<li><a href="#def">定义</a></li><li><a href="#points">三个重点</a></li><li><a href="#facts">基本资料</a></li><li><a href="#compare">差别</a></li></ol></nav>
+</div></main>
+<footer><div class="wrap">
+<a class="brand" href="../../zh-hans/"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<div><p>caimander 是开源软件。代码采用 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授权</a>；工作流程内容采用 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站没有 cookie、追踪或任何第三方脚本。示例里的名称都是虚构的。</p></div>
+<p><a href="../../zh-hans/what-is/">caimander 是什么</a> · <a href="../../zh-hans/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
+</div><div class="wrap"><p class="hans-note">由繁体自动转换，<a href="https://github.com/klyvechen/caimander/issues/new">用词有误请回报</a>。</p></div></footer>
+</body>
+</html>
