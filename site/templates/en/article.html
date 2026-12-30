@@ -41,14 +41,18 @@
 </nav>
 <a class="lang" href="${alt_url}" hreflang="${alt_lang}" lang="${alt_lang}">${alt_label}</a>
 </div></header>
-<main id="main"><div class="sky"><div class="wrap intro"><h1>${title}</h1><p>${summary}</p>
+<main id="main"><div class="sky"><div class="wrap intro"><h1>${title}</h1>${lead_html}
 <ul class="meta"><li>Published <b><time datetime="${published}">${published}</time></b></li><li>Updated <b><time datetime="${updated}">${updated}</time></b></li><li>By <a href="${author_url}">${author}</a></li></ul></div></div>
 <div class="wrap doc">
 <article>
 <details class="mtoc"><summary>On this page</summary><ol>
-<li><a href="#method">Method</a></li><li><a href="#setups">${setups_title}</a></li><li><a href="#results">${results_toc}</a></li>${corrections_nav_html}<li><a href="#findings">${findings_title}</a></li><li><a href="#limits">Limits</a></li><li><a href="#sources">Data and code</a></li><li><a href="#discuss">Discuss</a></li></ol></details>
-${note_html}
+<li><a href="#results">${results_toc}</a></li><li><a href="#findings">${findings_title}</a></li><li><a href="#method">Method</a></li><li><a href="#setups">${setups_title}</a></li>${corrections_nav_html}<li><a href="#limits">Limits</a></li><li><a href="#sources">Data and code</a></li>${tail_toc_html}<li><a href="#discuss">Discuss</a></li></ol></details>
+${top_note_html}
 ${sample_html}
+<h2 id="results">${results_title}</h2>
+${charts_html}
+<h2 id="findings">${findings_title}</h2>
+<ul>${findings_html}</ul>
 <section class="method" aria-labelledby="method"><h2 id="method">Method in short</h2>
 <dl>
 <div><dt>Question</dt><dd>${question}</dd></div>
@@ -58,21 +62,17 @@ ${sample_html}
 </dl></section>
 <h2 id="setups">${setups_title}</h2>
 ${groups_html}
-<h2 id="results">${results_title}</h2>
-${charts_html}
 ${corrections_block_html}
-<h2 id="findings">${findings_title}</h2>
-<ul>${findings_html}</ul>
 <h2 id="limits">${limits_title}</h2>
 <ul>${limits_html}</ul>
 ${note_html}
 <h2 id="sources">Data and code</h2>
 <ul>${links_html}</ul>
-<h2 id="discuss">Discuss</h2>
+${tail_html}<h2 id="discuss">Discuss</h2>
 <div class="disc"><p>Ran something similar, or see a flaw in the method? Say so in the open.</p><a class="btn" href="${discuss_url}">Discuss on GitHub</a></div>
 </article>
 <nav class="toc" aria-label="On this page"><b>On this page</b><ol>
-<li><a href="#method">Method</a></li><li><a href="#setups">${setups_title}</a></li><li><a href="#results">${results_toc}</a></li>${corrections_nav_html}<li><a href="#findings">${findings_title}</a></li><li><a href="#limits">Limits</a></li><li><a href="#sources">Data and code</a></li><li><a href="#discuss">Discuss</a></li></ol></nav>
+<li><a href="#results">${results_toc}</a></li><li><a href="#findings">${findings_title}</a></li><li><a href="#method">Method</a></li><li><a href="#setups">${setups_title}</a></li>${corrections_nav_html}<li><a href="#limits">Limits</a></li><li><a href="#sources">Data and code</a></li>${tail_toc_html}<li><a href="#discuss">Discuss</a></li></ol></nav>
 </div></main>
 <footer><div class="wrap">
 <a class="brand" href="${root}"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>

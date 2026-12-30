@@ -11,10 +11,13 @@
   "en": "Two AIs at xiangqi: do their reasons match their moves?",
   "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
  },
- "card": {"en": "Claude Opus 5.5 and GPT-6.3 Astra explain their moves; an engine checks. One unfinished game, so it cannot say which is stronger.", "zh": "Claude Opus 5.5 和 GPT-6.3 Astra 邊下邊解說。只有一盤、沒有下完，不能說明誰比較強。"},
+ "card": {
+  "en": "One unfinished game: two AIs explain their xiangqi moves, and each twice left a major piece to be taken.",
+  "zh": "只有一盤、沒有下完：兩個 AI 邊下象棋邊解說，各有兩次白白讓大子可被吃。"
+ },
  "summary": {
-  "en": "We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with explanations beside the moves, and compared it with a chess engine. Claude twice (moves 17 and 27) and GPT twice (moves 14 and 22) left a major piece to be taken at once, and once GPT did not see such a capture (move 28). It is one unfinished game, so it cannot say which model is stronger or how either usually plays. The answer to move 27 was stopped once by the safety system; the move comes from the tool's automatic continuation, with a message of its own added, so its conditions differed, and whether that changed the move is not known.",
-  "zh": "我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。Claude 兩次（第 17、27 步）、GPT 兩次（第 14、22 步）讓對方下一步可以直接吃掉大子，另有一次 GPT 沒看到可以吃（第 28 步）。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。第 27 步的回應被安全機制中止過一次，走法來自工具加了訊息後的自動接續，條件和其他步不同，是否影響走法不知道。"
+  "en": "One unfinished game only: Claude Opus 5.5 and GPT-6.3 Astra at Chinese chess each twice left a major piece to be taken at once. It cannot say which is stronger.",
+  "zh": "只有一盤、沒有下完：Claude Opus 5.5 和 GPT-6.3 Astra 下中國象棋，各有兩次讓大子下一步就能被吃掉。不能說明誰比較強。"
  },
  "question": {
   "en": "When a model explains its move, does the explanation match what the move does on the board?",
@@ -345,11 +348,31 @@
      }
     }
    ]
-  },
-  {"id": "update", "title": {"en": "Update", "zh": "更新"}, "p": {"zh": ["2026 年 12 月 30 日：我們又下了一盤，提示多加一句「先往後推三步」。"], "en": ["30 December 2026: we played another game, with one sentence added to the prompt: look three moves ahead."]}, "links": [{"url": "../xiangqi-2/", "text": {"en": "Does telling an AI to look three moves ahead make it play better?", "zh": "叫 AI 先往後推三步，棋會下得比較好嗎？"}}]}
+  }
  ],
  "badge": {
   "en": "Unfinished, stopped after move {plies}",
   "zh": "未下完，第 {plies} 步停"
+ },
+ "points": {
+  "zh": [
+   "<b>做了什麼：</b>Claude 和 GPT 下一盤中國象棋，邊下邊解說，再用象棋引擎對照。",
+   "<b>看到什麼：</b>兩邊各有兩次讓大子下一步就能被吃掉；GPT 另有一次沒看到可以吃。",
+   "<b>不能說明什麼：</b>只有一盤、沒有下完，不能說誰比較強，也不代表平常的表現。",
+   "第 27 步的回應被安全機制中止過一次，那一步的條件和其他步不同。"
+  ],
+  "en": [
+   "<b>What we did:</b> Claude and GPT played one game of Chinese chess, explaining their moves; a chess engine checked them.",
+   "<b>What we saw:</b> each side twice left a major piece to be taken at once; GPT once also missed a capture.",
+   "<b>What it cannot show:</b> one unfinished game says neither which is stronger nor how either usually plays.",
+   "Move 27 was stopped once by the safety system, so its conditions differed."
+  ]
+ },
+ "related": [
+  "xiangqi-look-ahead"
+ ],
+ "update": {
+  "en": "30 December 2026: the opening is now key points; we played more games with one sentence added to the prompt, look three moves ahead, written up separately. No number or conclusion changed.",
+  "zh": "2026 年 12 月 30 日：開頭改成重點；我們又下了幾盤，提示多加一句「先往後推三步」，寫在另一篇。數字和結論沒有改。"
  }
 }

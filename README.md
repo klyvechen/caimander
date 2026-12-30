@@ -230,6 +230,15 @@ python3 -m caimander hub build --repo owner/name --base-url https://owner.github
 
 `hub build` checks first, then writes `site/workflows/`, `site/zh/workflows/` and `site/sitemap.xml` from the templates in `site/templates/` (the generated folders are not committed; CI makes them). The pages are static: one small script of our own (the copy buttons), no tracker, no third-party file. Every workflow page says "read it yourself before you paste it to an agent" and links to the project's GitHub Discussions. The scan is a net with holes and a help for the reviewer, not a promise: a person reads every change, and you read a workflow yourself before you paste it.
 
+## Research notes
+
+What we tried and calculated, each with its limits:
+
+- [Does telling an AI to look three moves ahead make it play better?](https://caimander.com/articles/xiangqi-look-ahead/)
+- [Two AIs at xiangqi: do their reasons match their moves?](https://caimander.com/articles/xiangqi/)
+- [A calculation: should the "why" live in the code or beside it?](https://caimander.com/articles/decision-placement/)
+- [Pilot case: two AI team setups build the same shared-rent electricity app](https://caimander.com/articles/roommeter/)
+
 ## Safety
 
 - The board sends `Referrer-Policy: same-origin` so local forms keep their origin and outside links receive no referrer.

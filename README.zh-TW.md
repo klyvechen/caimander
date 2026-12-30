@@ -231,6 +231,15 @@ python3 -m caimander hub build --repo owner/name --base-url https://owner.github
 
 `hub build` 先檢查，再用 `site/templates/` 的模板產生 `site/workflows/`、`site/zh/workflows/` 和 `site/sitemap.xml`（產生出來的資料夾不進版控，由 CI 現場產生）。頁面是純靜態：只有一個我們自己的小腳本（複製按鈕）、沒有追蹤、沒有第三方檔案。每個流程頁都有「貼給 agent 前，請先自己讀過」，並連到本專案的 GitHub Discussions。掃描是有洞的網、給審查人幫忙，不是保證：每個變更都有人讀，你貼之前也要自己讀。
 
+## 研究筆記
+
+我們試過和算過的事，每篇都寫了限制：
+
+- [叫 AI 先往後推三步，棋會下得比較好嗎？](https://caimander.com/zh/articles/xiangqi-look-ahead/)
+- [兩個 AI 下象棋：理由和走法對得上嗎？](https://caimander.com/zh/articles/xiangqi/)
+- [試算：「為什麼這樣寫」該放在程式碼裡，還是分開放？](https://caimander.com/zh/articles/decision-placement/)
+- [試跑案例：兩個 AI 隊形做同一個分租電費系統](https://caimander.com/zh/articles/roommeter/)
+
 ## 安全
 
 - 看板送出 `Referrer-Policy: same-origin`，讓本機表單保留來源，外部網站收不到看板網址。

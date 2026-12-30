@@ -2,7 +2,7 @@
  "id": "roommeter",
  "sample": false,
  "published": "2026-12-20",
- "updated": "2026-12-29",
+ "updated": "2026-12-30",
  "author": "caimander maintainers",
  "author_url": "https://github.com/klyvechen/caimander",
  "data_url": "https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes",
@@ -11,8 +11,8 @@
   "zh": "試跑案例：兩個 AI 隊形做同一個分租電費系統"
  },
  "summary": {
-  "en": "The first pilot of the team-shape experiment: one Opus 5.5 agent (A) and a Sonnet 5.5 dev and qa pair (B) each built roommeter, a shared-rent electricity app, once, in three parts. One run per setup is a case, not a conclusion. After we relaxed ten hidden assertions, both reached 190 of 190; every change is listed below. The five-role setup (C) was voided this time.",
-  "zh": "團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。"
+  "en": "A pilot with one run per setup: after ten hidden tests were relaxed, a single agent and a two-agent team building the same electricity app both passed 190 of 190. It is one case and cannot rank them.",
+  "zh": "每組只跑一次的試跑：放寬十項隱藏測試後，單一 agent 和兩個 agent 的隊形做同一個分租電費系統，都通過 190／190。這是案例，分不出哪種分工比較好。"
  },
  "question": {
   "en": "Does splitting the work across roles buy better software, and what does it cost? This pilot only checks that the method works.",
@@ -590,5 +590,30 @@
   "en": "Translated from Chinese, what Fable wrote it did not do or check: it did not read the hidden-test code, so C8 is split in two cases; the 'goes beyond the text' of C2, C5 and C10 is judged from the assertion as described, and if the real assertion is narrower the conclusion changes with it; it did not read public_tests.py or the role files, so any other agreement given to the groups was not seen. The 'Experimenter's check' part compares each judgment with the real v1 assertion; it is the experimenter's, not Fable's.",
   "zh": "原文：⟦沒做、沒驗的：沒看隱藏測試的程式，所以 C8 分成兩種情況；C2、C5、C10 的「超出」是依描述的斷言判斷，若實際斷言較窄，結論要跟著改。沒看 public_tests.py 和 roles/ 裡有沒有另外給各組的約定。⟧　〔實驗者註：「實驗者對照」一項把每項判定與實際的 v1 斷言對照，那是實驗者寫的，不是 Fable 寫的。〕"
  },
- "pilot_summary_url": "https://github.com/klyvechen/caimander/blob/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/results/pilot-summary.json"
+ "pilot_summary_url": "https://github.com/klyvechen/caimander/blob/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes/results/pilot-summary.json",
+ "points": {
+  "zh": [
+   "<b>做了什麼：</b>一個 Opus 5.5 agent，和 Sonnet 5.5 的開發加測試兩個 agent，各做一次分租電費系統。",
+   "<b>看到什麼：</b>放寬十項隱藏測試（agent 看不到的檢查）後，兩組都通過 190／190。",
+   "<b>不能說明什麼：</b>每組只跑一次，是案例不是結論；分不出哪種分工比較好。",
+   "五個角色的那一組這次作廢。"
+  ],
+  "en": [
+   "<b>What we did:</b> one Opus 5.5 agent, and a Sonnet 5.5 developer and tester pair, each built one shared-rent electricity app.",
+   "<b>What we saw:</b> after relaxing ten hidden tests (checks the agents never saw), both passed 190 of 190.",
+   "<b>What it cannot show:</b> one run each, so a case, not a conclusion; it cannot rank the two.",
+   "The five-role setup was voided this time."
+  ]
+ },
+ "card": {
+  "en": "A pilot, one run each: after ten hidden tests were relaxed both setups passed 190 of 190, so it cannot rank them.",
+  "zh": "每組只跑一次的試跑：放寬十項隱藏測試後，兩組都通過 190／190，分不出高下。"
+ },
+ "related": [
+  "decision-placement"
+ ],
+ "update": {
+  "en": "30 December 2026: the opening is now key points and the results come before the method; no number or conclusion changed.",
+  "zh": "2026 年 12 月 30 日：開頭改成重點，結果移到方法前面；數字和結論沒有改。"
+ }
 }

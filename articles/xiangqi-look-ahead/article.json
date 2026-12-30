@@ -1,5 +1,5 @@
 {
- "id": "xiangqi-2",
+ "id": "xiangqi-look-ahead",
  "kind": "game",
  "compare_with": "xiangqi",
  "sample": false,
@@ -7,7 +7,7 @@
  "updated": "2026-12-30",
  "author": "caimander maintainers",
  "author_url": "https://github.com/klyvechen/caimander",
- "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi-2/game.json",
+ "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi-look-ahead/game.json",
  "title": {
   "en": "Does telling an AI to look three moves ahead make it play better?",
   "zh": "叫 AI 先往後推三步，棋會下得比較好嗎？"
@@ -17,12 +17,12 @@
   "zh": "一局，沒下完；對照測試進行中"
  },
  "card": {
-  "zh": "提示加一句「先往後推三步」，這局前 30 步沒有大失誤。只有一局、沒下完，還不能說是那句話的功勞。",
-  "en": "With “look three moves ahead” added, no big mistake in the first 30 moves. One unfinished game, so the sentence cannot take the credit yet."
+  "en": "One unfinished game: with “look three moves ahead” added, no big mistake in the first 30 moves; the sentence cannot take the credit yet.",
+  "zh": "只下了一局、沒下完：提示加一句「先往後推三步」，前 30 步沒有大失誤；還不能說是那句話的功勞。"
  },
  "summary": {
-  "zh": "提示加一句「先往後推三步」的這一局，前 30 步大失誤比第一局少：Claude {g1_w_big}→{g3_w_big} 次、Astra {g1_b_big}→{g3_b_big} 次，平均每步虧分 {g1_w_mean}→{g3_w_mean}、{g1_b_mean}→{g3_b_mean}。31 步以後兩邊又各有大失誤。兩局都是 Claude Opus 5.5 對 GPT-6.3 Astra 的中國象棋，各只有一局、沒下完，不只差這一句，還不能說是那句話的功勞。",
-  "en": "With one added sentence, “look three moves ahead”, big mistakes in the first 30 moves went from {g1_w_big} to {g3_w_big} for Claude and {g1_b_big} to {g3_b_big} for Astra, and the mean loss a move from {g1_w_mean} to {g3_w_mean} and from {g1_b_mean} to {g3_b_mean}. After move 30 both made big mistakes again. Two unfinished games of Chinese chess, one each, differing in more than that sentence: it cannot take the credit yet."
+  "en": "One unfinished game only: with “look three moves ahead” added to the prompt, big mistakes in the first 30 moves went from {g1_w_big} to {g3_w_big} for Claude and {g1_b_big} to {g3_b_big} for Astra. It differs from the first game in more than that and big mistakes came back after move 30, so the sentence cannot take the credit yet.",
+  "zh": "只下了一局、沒下完：提示加一句「先往後推三步」後，前 30 步大失誤 Claude {g1_w_big}→{g3_w_big}、Astra {g1_b_big}→{g3_b_big} 次。和第一局不只差這一句，31 步以後又出現大失誤，還不能說是那句話的功勞。"
  },
  "question": {
   "en": "When the prompt tells a model to look three moves ahead, does it make fewer big mistakes?",
@@ -61,7 +61,16 @@
      "How the counts are made was written down before this game. A big mistake is a move that loses 200 or more (hundredths of a pawn); the mean loss counts each move at most 1000; “taken at once” means the opponent's next move really takes a rook, horse or cannon and the move lost 200 or more.",
      "In the first 30 moves (15 a side), Red's big mistakes went from {g1_w_big} to {g3_w_big} and Black's from {g1_b_big} to {g3_b_big}. <b>The first 30 moves are not the whole game</b>: later in this one there were big mistakes, Red's at moves {all_w_biglist} and Black's at moves {all_b_biglist}."
     ]
-   }
+   },
+   "links": [
+    {
+     "url": "../xiangqi/#moves",
+     "text": {
+      "en": "Two AIs at xiangqi: do their reasons match their moves?",
+      "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
+     }
+    }
+   ]
   },
   {
    "id": "board",
@@ -252,22 +261,6 @@
      "Each move with the engine check."
     ]
    }
-  },
-  {
-   "id": "first",
-   "title": {
-    "en": "The first note",
-    "zh": "第一篇"
-   },
-   "links": [
-    {
-     "url": "../xiangqi/",
-     "text": {
-      "en": "Two AIs at xiangqi: do their reasons match their moves?",
-      "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
-     }
-    }
-   ]
   }
  ],
  "points": {
@@ -283,5 +276,8 @@
    "<b>No credit to the sentence yet:</b> one game each, and the first also asked for explanations.",
    "A 12-position test is running; updates to follow."
   ]
- }
+ },
+ "related": [
+  "xiangqi"
+ ]
 }

@@ -67,9 +67,9 @@ class GameArticleTest(unittest.TestCase):
         picked = game.given_away(self.data)
         self.assertEqual([14, 17, 22, 27], picked)
         self.assertLessEqual({str(n) for n in picked}, set(self.article["notes"]))
-        summary = self.article["summary"]["zh"]
+        said = next(s for s in self.article["sections"] if s["id"] == "seen")["p"]["zh"][0]
         for n in picked:
-            self.assertRegex(summary, r"第 [0-9、]*\b%d\b[0-9、]* 步" % n)
+            self.assertRegex(said, r"第 [0-9、]*\b%d\b[0-9、]* 步" % n)
 
     def test_numbers_in_the_text_come_from_the_record(self):
         # no score or move is typed into the article: they are {placeholders}
@@ -112,7 +112,7 @@ class GameArticleTest(unittest.TestCase):
         self.assertIn("第 11、25、27、31 步", self.text)
         for where in (self.article["notes"]["27"]["zh"], self.article["sections"][[s["id"] for s in self.article["sections"]].index("seen2")]["p"]["zh"][0]):
             self.assertIn("條件和其他步不同", where)
-        self.assertIn("條件和其他步不同", self.article["summary"]["zh"])
+        self.assertIn("條件和其他步不同", self.article["points"]["zh"][-1])
 
     def test_the_time_and_token_caveat(self):
         first = self.data["plies"][10]

@@ -25,6 +25,7 @@ L10N = {
                chart_note="Bars are the mean of each setup's runs; dots are the single runs.",
                data_link="Raw data", code_link="Code of setup", group_label="Setup",
                list_title="Research notes", swipe="Swipe the table sideways to see every column.", experiment_tag="Experiment", list_summary="Experiments and notes on running AI agent teams with caimander.",
+               update_title="Update", related_title="Related articles",
                published="Published", updated="Updated", by="By", model="Model", roles="Roles",
                table_caption="{m}: every run", show_numbers="Show the numbers", na="Does not apply", concurrent="Run at the same time",
                pilot="pilot", pilot_only_note="Each setup has only its pilot run so far. Each ring is that run; there is no mean, and one run cannot rank the setups.",
@@ -44,6 +45,7 @@ L10N = {
                chart_note="長條是每組各次的平均，圓點是每一次的結果。",
                data_link="原始資料", code_link="程式碼：組", group_label="組",
                list_title="研究筆記", swipe="左右滑動表格，可以看到所有欄位。", experiment_tag="實驗", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
+               update_title="更新", related_title="相關文章",
                published="發布", updated="更新", by="作者", model="模型", roles="角色",
                table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用", concurrent="同時執行",
                pilot="試跑", pilot_only_note="目前每組只有試跑。每個圓圈就是那一次的結果，沒有平均；只跑一次，不能拿來分高下。",
@@ -171,7 +173,7 @@ def _mean(r, pilot=0):
     return sum(main) / len(main) if main else None
 
 
-def table(m, stages, groups, means, L, sample=False, pilot=0, caveat="", calc=False):
+def table(m, stages, groups, means, L, sample=False, pilot=0, caveat="", calc=False, more=""):
     t = L10N[L]
     runs = len(next(r for r in m["runs"][groups[0]] if r))
     rl = (lambda i: f"{t['run']} {i}") if L == "en" else (lambda i: f"第 {i} 次")
@@ -192,7 +194,7 @@ def table(m, stages, groups, means, L, sample=False, pilot=0, caveat="", calc=Fa
     if sample:
         cap = t["sample_tag"] + ": " + cap
     return (f'<details class="numbers"><summary>{e(t["show_numbers"])}</summary><div class="tbl" tabindex="0" role="region" aria-label="{e(t["show_numbers"])}: {e(txt(m["title"], L))}"><table class="data"><caption>{e(cap)}</caption><thead><tr><th scope="col">{e(t["calc_stage" if calc else "stage"])} · {e(t["calc_setup" if calc else "setup"])}</th>{head}'
-            f'{"" if only else "<th scope=" + chr(34) + "col" + chr(34) + ">" + e(t["mean"]) + "</th>"}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
+            f'{"" if only else "<th scope=" + chr(34) + "col" + chr(34) + ">" + e(t["mean"]) + "</th>"}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>{more}</details>')
 
 
 def _lines(v, L):
@@ -246,7 +248,7 @@ NOTE = {("game", "en"): "<b>One game, and not finished.</b> It does not show whi
         ("experiment", "zh"): "<b>樣本很小。</b>只是同一個任務跑了幾次：請當成一個案例看，不是定論。",
         ("calculation", "en"): "<b>A calculation, not an experiment.</b> No model was run; the numbers are worked out from assumptions.",
         ("calculation", "zh"): "<b>這是試算，不是實驗：</b>沒有跑任何模型，數字由假設算出。"}
-NAMES = {"article": {"heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
+NAMES = {"article": {"lead_html", "top_note_html", "tail_html", "tail_toc_html", "heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
                      "updated", "author", "author_url", "sample_html", "question", "task", "measures", "fixed", "groups_html",
                      "charts_html", "findings_html", "limits_html", "links_html", "discuss_url", "note_html", "corrections_nav_html",
                      "corrections_block_html", "setups_title", "results_toc", "results_title", "findings_title", "limits_title"},
@@ -275,9 +277,45 @@ def _templates(folder, key):
     return out
 
 
+def _extras_ok(d):
+    """What any kind of article may also give: the key points over the article, related articles, and what an update changed."""
+    lines = lambda v, most: isinstance(v, list) and 0 < len(v) <= most and all(isinstance(x, str) for x in v)
+    return (("points" not in d or (isinstance(d["points"], dict) and all(lines(d["points"].get(k), 4) for k, _ in LANGS)))
+            and ("related" not in d or (lines(d["related"], 6) and all(ID.fullmatch(x) for x in d["related"])))
+            and ("update" not in d or (isinstance(d["update"], dict) and all(isinstance(d["update"].get(k), str) for k, _ in LANGS))))
+
+
+def _bold(text):
+    """Escaped, with bold as the one mark."""
+    return e(text).replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
+
+
+def _lead(d, L, summary, say=_bold):
+    """The key points stand where the summary would, so they are read without scrolling; the summary stays the page's
+    description. Without points, the summary."""
+    if "points" not in d:
+        return "<p>%s</p>" % e(summary)
+    return '<ul class="points">%s</ul>' % "".join("<li>%s</li>" % say(x) for x in d["points"][L])
+
+
+def _tail(d, L, titles):
+    """(the sections after the article's own: what an update changed, and related articles; their entries in the contents)."""
+    t, body, toc = L10N[L], "", ""
+    if "update" in d:
+        body += '<h2 id="update">%s</h2>\n<p>%s</p>\n' % (t["update_title"], e(d["update"][L]))
+        toc += '<li><a href="#update">%s</a></li>' % t["update_title"]
+    links = "".join('<li><a href="../%s/">%s</a></li>' % (x, e(titles[x][L])) for x in d.get("related", []) if x in titles)
+    if links:
+        body += '<h2 id="related">%s</h2>\n<ul>%s</ul>\n' % (t["related_title"], links)
+        toc += '<li><a href="#related">%s</a></li>' % t["related_title"]
+    return body, toc
+
+
 def _check(d, folder):
     """The fields that reach a page without e() or in a class, an id or a URL; anything else that is wrong raises when the
     page is made."""
+    if isinstance(d, dict) and not _extras_ok(d):
+        raise BuildError(i18n.t("hub.article_bad", name=_safe(folder)))
     if isinstance(d, dict) and d.get("kind") == "game":
         _check_game(d, folder)
         return
@@ -307,11 +345,9 @@ def _check_game(d, folder):
           and all(isinstance(d.get(k), str) and URL.fullmatch(d[k]) for k in ("author_url", "data_url"))
           and all(both(d.get(k)) for k in ("title", "summary", "question", "task"))
           and ("compare_with" not in d or (isinstance(d["compare_with"], str) and ID.fullmatch(d["compare_with"])))
-          and ("points" not in d or (isinstance(d["points"], dict) and all(isinstance(d["points"].get(k), list) and 0 < len(d["points"][k]) <= 4
-                                     and all(isinstance(x, str) for x in d["points"][k]) for k, _ in LANGS)))
           and both(d.get("badge")) and ("card" not in d or both(d["card"])) and all(both(n) for n in d.get("notes", {}).values())
           and all(isinstance(s, dict) and KEY.fullmatch(s["id"]) and both(s["title"]) and s.get("block") in (None, "player", "moves", "stats", "compare", "tokens", "rules", "next_rules", "hashes")
-                  and all((URL.fullmatch(x["url"]) or re.fullmatch(r"\.\./[a-z0-9-]{1,48}/", x["url"])) and both(x["text"])     # or another article
+                  and all((URL.fullmatch(x["url"]) or re.fullmatch(r"\.\./[a-z0-9-]{1,48}/(#[a-z][a-z0-9-]{0,30})?", x["url"])) and both(x["text"])     # or another article
                           for x in s.get("links", []))
                   for s in d["sections"]))
     if not ok:
@@ -409,13 +445,13 @@ def load(folder):
     return found
 
 
-def build_page(d, L, templates, repo, base):
+def build_page(d, L, templates, repo, base, titles):
     t = L10N[L]
     prefix = dict(LANGS)[L]
     other = dict(LANGS)["zh" if L == "en" else "en"]
     groups = [g["key"] for g in d["groups"]]
     calc = d.get("kind") == "calculation"
-    figs = []
+    figs, marks = [], {}
     for m in d["metrics"]:
         uid = "%s-%s" % (d["id"], m["key"])
         pilot = d.get("pilot_runs", 0)
@@ -424,11 +460,12 @@ def build_page(d, L, templates, repo, base):
         sp = "" if L == "zh" else " "
         # the limits come first, beside the numbers, not only at the end of the article
         only = pilot_only(m, pilot)
-        cap = (f'<b class="caveat">{e(caveat)}</b>' + sp if caveat else "") + e(t["calc_note"] if calc else note(t, pilot, only))
-        cap += (sp + e(txt(m["note"], L))) if m.get("note") else ""
+        cap = f'<b class="caveat">{e(caveat)}</b>' if caveat else ""
+        marks[t["calc_note"] if calc else note(t, pilot, only)] = None
+        more = f'<p>{e(txt(m["note"], L))}</p>' if m.get("note") else ""
         ctag = f' <span class="tag-concurrent">{e(t["concurrent"])}</span>' if m.get("concurrent") else ""
         figs.append(f'<figure class="fig{" is-sample" if d["sample"] else ""}" aria-labelledby="{uid}-h"><h3 id="{uid}-h">{e(txt(m["title"], L))}{ctag}</h3>'
-                    f'{legend(d, L, only, calc)}{svg}<figcaption>{cap}</figcaption>{table(m, d["stages"], groups, means, L, d["sample"], pilot, caveat, calc)}</figure>')
+                    f'{legend(d, L, only, calc)}{svg}{"<figcaption>" + cap + "</figcaption>" if cap else ""}{table(m, d["stages"], groups, means, L, d["sample"], pilot, caveat, calc, more)}</figure>')
     agents = (lambda g: "") if calc else (lambda g: f'<td>{g["agents"]}</td>')          # nobody ran in a calculation
     model = (lambda g: "") if calc else (lambda g: f'<td>{e(txt(g["model"], L))}</td>')
     code_link = t["calc_code_link" if calc else "code_link"]
@@ -455,12 +492,14 @@ def build_page(d, L, templates, repo, base):
     fields = dict(
         heading_html=_heading_html(txt(d["title"], L)),
         lang=t["lang"], root="../" * (3 if prefix else 2), og_image=base + "/assets/og.png", title=e(txt(d["title"], L)), summary=e(mark + txt(d["summary"], L)),
+        lead_html=_lead(d, L, mark + txt(d["summary"], L)),
+        top_note_html="" if "points" in d else '<p class="note warn">%s</p>' % NOTE[(d.get("kind", "experiment"), L)],
         canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]), alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]],
         jsonld=_json(ld), published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]),
         sample_html=SAMPLE[L] if d["sample"] else "", question=e(txt(d["question"], L)), task=e(txt(d["task"], L)),
         measures=e(txt(d["measures"], L)), fixed=e(txt(d["fixed"], L)),
         groups_html=("" if calc else '<p class="swipe">%s</p>' % e(t["swipe"])) + f'<div class="tbl" tabindex="0" role="region" aria-labelledby="setups"><table class="data cfg"><thead>{hdr}</thead><tbody>{grows}</tbody></table></div>',
-        charts_html='<ol class="stagekey">' + stagekey + "</ol>" + "".join(figs),
+        charts_html='<ol class="stagekey">' + stagekey + "</ol>" + "".join("<p>%s</p>" % e(x) for x in marks) + "".join(figs),
         note_html='<p class="note warn">%s</p>' % NOTE[(d.get("kind", "experiment"), L)],
         corrections_nav_html="" if calc else '<li><a href="#corrections">%s</a></li>' % t["corrections_toc"],
         corrections_block_html="" if calc else '<h2 id="corrections">%s</h2>\n<p>%s</p>\n%s' % (
@@ -470,13 +509,14 @@ def build_page(d, L, templates, repo, base):
         findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]),
         limits_html="".join(f"<li>{e(x)}</li>" for x in d.get("limits", {}).get(L, [])), links_html=links,
         discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
+    fields["tail_html"], fields["tail_toc_html"] = _tail(d, L, titles)
     page = templates["article"].substitute(fields)
     if d["sample"]:  # numbers made up for the layout are not for a search engine
         page = page.replace("</head>", '<meta name="robots" content="noindex">\n</head>', 1)
     return page
 
 
-def build_game(d, L, templates, repo, base):
+def build_game(d, L, templates, repo, base, titles):
     t, prefix = L10N[L], dict(LANGS)[L]
     other = dict(LANGS)["zh" if L == "en" else "en"]
     data = d["game"]
@@ -515,15 +555,15 @@ def build_game(d, L, templates, repo, base):
     ld = {"@context": "https://schema.org", "@type": "Article", "headline": title, "description": summary, "inLanguage": t["lang"],
           "datePublished": d["published"], "dateModified": d["updated"], "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},
           "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
-    # the key points stand where the summary would, so they are read without scrolling; the summary stays the page's description
-    lead = ('<ul class="points">%s</ul>' % "".join("<li>%s</li>" % say(x) for x in d["points"][L]) if "points" in d
-            else "<p>%s</p>" % e(summary))
+    tail, tail_toc = _tail(d, L, titles)
+    body.append(tail)
+    toc.append(tail_toc)
     return templates["article-game"].substitute(
-        lead_html=lead,
+        lead_html=_lead(d, L, summary, say),
         heading_html=_heading_html(title), lang=t["lang"], root="../" * (3 if prefix else 2), og_image=base + "/assets/og.png",
         title=e(title), summary=e(summary), canonical=canonical, alt_url="%s/%sarticles/%s/" % (base, other, d["id"]),
         alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]], jsonld=_json(ld), published=d["published"], updated=d["updated"],
-        author=e(d["author"]), author_url=e(d["author_url"]), sample_html="", note_html='<p class="note warn">%s</p>' % NOTE[("game", L)],
+        author=e(d["author"]), author_url=e(d["author_url"]), sample_html="", note_html="" if "points" in d else '<p class="note warn">%s</p>' % NOTE[("game", L)],
         toc_html="".join(toc), badge_html='<p><span class="tag-sample">%s</span></p>' % say(d["badge"][L]), body_html="\n".join(body), discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
 
 
@@ -552,6 +592,11 @@ def build_list(arts, L, templates, base):
         alt_label=ALT_LABEL[t["lang"]], items_html=items, jsonld=_json(ld))
 
 
+def _title(d, L):
+    """The title as its page shows it (a game's may name numbers of its record)."""
+    return txt(d["title"], L).format_map(game.values(d["game"], L)) if d.get("kind") == "game" else txt(d["title"], L)
+
+
 def pages(arts, templates_dir, repo, base):
     """({relative path: page text}, {relative path: date}, {paths to leave out of the sitemap}) for every article and the two
     list pages. A page of made-up numbers (sample) is noindex and not in the sitemap; neither is the list when every article is one."""
@@ -559,6 +604,7 @@ def pages(arts, templates_dir, repo, base):
     if not arts:
         return out, dated, skip
     all_sample = all(d["sample"] for d in arts)
+    titles = {d["id"]: {L: _title(d, L) for L, _ in LANGS} for d in arts}
     for L, prefix in LANGS:
         try:
             templates = _templates(templates_dir, L)
@@ -569,7 +615,7 @@ def pages(arts, templates_dir, repo, base):
                 skip.add(prefix + "articles/index.html")
             for d in arts:
                 rel = "%sarticles/%s/index.html" % (prefix, d["id"])
-                out[rel] = (build_game if d.get("kind") == "game" else build_page)(d, L, templates, repo, base)
+                out[rel] = (build_game if d.get("kind") == "game" else build_page)(d, L, templates, repo, base, titles)
                 dated[rel] = d["updated"]
                 if d["sample"]:
                     skip.add(rel)

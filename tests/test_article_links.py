@@ -1,0 +1,88 @@
+"""The four research notes: each opens with its key points, says its limit in the first sentence wherever only that is shown, keeps
+its own address, and every link between them leads somewhere."""
+import os
+import re
+import shutil
+import tempfile
+import unittest
+
+from caimander.hub import articles, game, site
+from tests.test_hub_game import ROOT, read
+
+BASE = "https://caimander.com"
+# the words of the limit that the first sentence must carry, by article and language
+LIMIT = {"xiangqi": {"en": "unfinished game", "zh": "只有一盤、沒有下完"},
+         "xiangqi-look-ahead": {"en": "unfinished game", "zh": "只下了一局、沒下完"},
+         "roommeter": {"en": "one run", "zh": "每組只跑一次"},
+         "decision-placement": {"en": "no model", "zh": "沒有跑"}}
+RELATED = {"xiangqi": "xiangqi-look-ahead", "xiangqi-look-ahead": "xiangqi", "roommeter": "decision-placement", "decision-placement": "roommeter"}
+
+
+class ArticleLinksTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.out)
+        cls.arts = {d["id"]: d for d in articles.load(os.path.join(ROOT, "articles"))}
+        shutil.copytree(os.path.join(ROOT, "site"), cls.out, dirs_exist_ok=True, ignore=shutil.ignore_patterns("templates"))
+        site.build([], cls.out, os.path.join(ROOT, "site", "templates"), "klyvechen/caimander", BASE, list(cls.arts.values()))
+
+    def page(self, prefix, i):
+        return read(self.out, prefix, "articles", i, "index.html")
+
+    def test_the_first_sentence_carries_the_limit(self):
+        self.assertEqual(set(self.arts), set(LIMIT))
+        for i, d in self.arts.items():
+            for lang, prefix in (("en", ""), ("zh", "zh")):
+                for field in ("summary", "card"):
+                    text = d.get(field, d["summary"])[lang]
+                    first = re.split(r"。|\.(?= )", text)[0]
+                    self.assertIn(LIMIT[i][lang], first.lower(), (i, lang, field))
+                page = self.page(prefix, i)
+                described = re.search(r'<meta name="description" content="([^"]*)"', page).group(1)
+                mark = {"en": "calculation", "zh": "試算"}[lang] if d.get("kind") == "calculation" else LIMIT[i][lang]     # its page opens with the label
+                self.assertIn(mark, re.split(r"。|\.(?= )", described)[0].lower(), (i, lang))
+
+    def test_key_points_over_the_article_and_related_at_its_end(self):
+        for i, d in self.arts.items():
+            for prefix in ("", "zh", "zh-hans"):
+                page = self.page(prefix, i)
+                head = page.split('class="mtoc"')[0]
+                points = re.search(r'<ul class="points">(.*?)</ul>', head, re.S)
+                self.assertIn(points.group(1).count("<li>"), (3, 4), (i, prefix))
+                self.assertNotIn('class="note warn"', head, (i, prefix))
+                self.assertNotIn("&lt;b&gt;", head, (i, prefix))
+                self.assertIn('href="../%s/"' % RELATED[i], page.split('id="related"')[1], (i, prefix))
+
+    def test_each_page_names_its_own_address(self):
+        sitemap = read(self.out, "sitemap.xml")
+        for i in self.arts:
+            urls = {lang: "%s/%sarticles/%s/" % (BASE, folder, i) for lang, folder in (("en", ""), ("zh-Hant", "zh/"), ("zh-Hans", "zh-hans/"))}
+            for lang, url in urls.items():
+                page = self.page(url[len(BASE) + 1:].split("articles/")[0].strip("/"), i)
+                self.assertIn('<link rel="canonical" href="%s">' % url, page)
+                for other, address in urls.items():
+                    self.assertIn('hreflang="%s" href="%s"' % (other, address), page, (url, other))
+                self.assertIn("<loc>%s</loc>" % url, sitemap)
+            with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f, open(os.path.join(ROOT, "README.zh-TW.md"), encoding="utf-8") as g:
+                self.assertIn(urls["en"], f.read())
+                self.assertIn(urls["zh-Hant"], g.read())
+
+    def test_every_link_to_an_article_and_its_section_exists(self):
+        found = 0
+        for folder, _, files in os.walk(self.out):
+            for name in (n for n in files if n.endswith(".html")):
+                text = read(folder, name)
+                for ref, anchor in re.findall(r'href="((?:\.\./|[a-z-]+/)*[a-z0-9-]+/)(#[a-z0-9-]+)?"', text):
+                    target = os.path.normpath(os.path.join(folder, ref))
+                    if os.path.basename(os.path.dirname(target)) != "articles":
+                        continue
+                    found += 1
+                    there = read(target, "index.html")
+                    if anchor:
+                        self.assertIn('id="%s"' % anchor[1:], there, (folder, ref, anchor))
+        self.assertGreater(found, 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -68,11 +68,11 @@ class BuildTest(Case):
                     label = {"en": "Unfinished game", "zh": "未下完的棋局"}[lang] if data.get("kind") == "game" else articles.L10N[lang]["calc_tag" if calc else "experiment_tag"]
                     css = "tag calculation" if calc else "tag"
                     self.assertIn(f'<b class="{css}">{label}</b>', entry)
-            self.assertEqual(["xiangqi-2", "xiangqi", "decision-placement", "roommeter"], linked)     # newest first
+            self.assertEqual(["xiangqi-look-ahead", "xiangqi", "decision-placement", "roommeter"], linked)     # newest first
 
     def test_the_real_article_builds_in_both_languages_with_a_list_and_a_sitemap(self):
         arts = articles.load(os.path.join(ROOT, "articles"))
-        self.assertEqual(["decision-placement", "roommeter", "xiangqi", "xiangqi-2"], [a["id"] for a in arts])
+        self.assertEqual(["decision-placement", "roommeter", "xiangqi", "xiangqi-look-ahead"], [a["id"] for a in arts])
         out = os.path.join(self.tmp, "site")
         site.build([], out, TEMPLATES, REPO, BASE, arts)
         for rel in ("articles/index.html", "articles/roommeter/index.html", "zh/articles/index.html",
@@ -371,7 +371,8 @@ class CalculationTest(Case):
         for rel, said, never in (("articles/decision-placement/index.html", "A calculation, not an experiment.", "Small sample"),
                                  ("zh/articles/decision-placement/index.html", "這是試算，不是實驗：", "樣本很小")):
             page = self.page(out, rel)
-            self.assertEqual(2, page.count(said), rel)
+            self.assertEqual(1, page.count(said), rel)              # after the limits; over the article the key points say it
+            self.assertIn("no model was run" if rel.startswith("articles") else "沒有跑模型", page.split('class="mtoc"')[0], rel)
             for title in (("Placements compared", "Results by case", "What the numbers say") if rel.startswith("articles") else ("比較的放法", "各情況的結果", "數字說什麼")):
                 self.assertIn(">%s</h2>" % title, page, (rel, title))
             for former in ("Setups<", "Results by stage", "What we saw", "參加的組合", "各階段結果", "我們看到的"):
@@ -395,7 +396,7 @@ class CalculationTest(Case):
             self.assertIn('<meta name="description" content="%s' % mark, page)
             self.assertIn('"description": "%s' % mark, page)
             self.assertNotIn('"headline": "%s' % mark, page)                  # the title says it already
-        self.assertIn("): Calculation. Token arithmetic", self.page(out, "llms.txt"))
+        self.assertIn("): Calculation. No model was run", self.page(out, "llms.txt"))
 
     def test_a_calculation_with_placeholder_numbers_still_says_so_in_its_headline(self):
         out = self.build(dict(self.real(), sample=True))
