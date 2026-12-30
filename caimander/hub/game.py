@@ -37,6 +37,7 @@ WORDS = {
                m_big="Big mistakes", m_mean="Mean loss", m_taken="Taken at once",
                m_fouls="Illegal moves", of="{k} of {n}", at="(moves {list})", in_game="Game", calls="Requests", t_in="Input tokens",
                t_out="Output tokens", t_think="of which reasoning", game1="First game", game3="This game",
+               then="(scores taken during play)", then_tables="The same tables with the scores taken during play",
                out_both="Output tokens of each player", per_move="{name}, per move (repeats included)",
                full_rules="The full text, as written before the game (Chinese)", full_next="The full text, as written before the test (Chinese)",
                hashes="Hashes and times", h_set="Written for", h_time="Time", h_file="File", h_sha="sha256"),
@@ -55,6 +56,7 @@ WORDS = {
                m_big="大失誤", m_mean="平均虧分", m_taken="大子被吃", m_fouls="犯規",
                of="{k}／{n} 手", at="（第 {list} 步）", in_game="哪一局", calls="提問次數", t_in="輸入 token", t_out="輸出 token",
                t_think="其中思考", game1="第一局", game3="這局",
+               then="（當時的分數）", then_tables="同一組表，用下棋當時的分數",
                out_both="兩邊的輸出 token", per_move="{name}，平均每手（含退回重問）",
                full_rules="全文（開局前寫定）", full_next="全文（開跑前寫定）", hashes="雜湊與時間", h_set="哪一份", h_time="時間", h_file="檔案", h_sha="sha256"),
 }
@@ -115,6 +117,11 @@ def check(game):
                                and all(MOVE.fullmatch(p.get(k, "")) for k in ("move", "engine_best")) and FEN.fullmatch(p.get("fen", ""))
                                and all(type(p.get(k)) is int for k in ("score_best", "red_score", "output_tokens")) for p in x["plies"]))
     ok = ok and all(piece(x) for x in game.get("extra", []))
+    r = game.get("rescore")
+    ok = ok and (r is None or (isinstance(r, dict) and type(r.get("nodes")) is int and isinstance(r.get("games"), dict)
+                               and {"game1", "game3", "extension", "game4", "game5"} <= set(r["games"])
+                               and all(isinstance(g, dict) and all(isinstance(v, list) and len(v) == 2 and all(type(x) is int for x in v)
+                                                                   for v in g.values()) for g in r["games"].values())))
     ok = ok and ("download_note" not in game or both(game["download_note"])) and isinstance(game.get("next_rules", ""), str)
     ok = ok and all(tokens_ok(v) for v in game.get("first_game_usage", {}).values()) and all(tokens_ok(p.get("usage", [])) for p in game["plies"])
     ok = ok and all(isinstance(r.get("name"), str) and isinstance(r.get("time"), str)
@@ -171,7 +178,7 @@ def values(game, L):
         for p in x["plies"]:
             out["%s_%d" % (key, p["n"])] = _as_written(notation(before, p["move"], L), L)
             before = p["fen"]
-        sides = judged(x["plies"], len(x["plies"]))
+        sides = judged(x["plies"], len(x["plies"]), scored_again(game, {"x": "extension", "g4": "game4", "g5": "game5"}[key]))
         for side, row in sides.items():
             out.update({"%s_%s_big" % (key, side): len(row["big"]), "%s_%s_mean" % (key, side): "%.1f" % row["mean"]})
         out.update({"%s_len" % key: len(x["plies"]), "%s_stop" % key: x["stopped_at"], "%s_big" % key: sum(len(r["big"]) for r in sides.values()),
@@ -185,7 +192,15 @@ def values(game, L):
         out["all_big_each"] = str(both[0]) if both[0] == both[1] else _numbers(both, L)
         for key, row in tokens(game).items():
             out.update({"%s_%s" % (key, name): "{:,}".format(v) for name, v in row.items()})
-        out["lead"] = "%.1f" % (abs(game["plies"][-1]["red_score"]) / 100)
+        for key, (_, sides) in compared(game, live=True).items():     # the figures taken during play, for "then"
+            for side, row in sides.items():
+                out.update({"then_%s_%s_big" % (key, side): len(row["big"]), "then_%s_%s_mean" % (key, side): "%.1f" % row["mean"]})
+        last = game["plies"][-1]
+        again = scored_again(game, "game3")
+        out["lead"] = "%.1f" % (abs(again[str(last["n"])][1] if again else last["red_score"]) / 100)
+        out["then_lead"] = "%.1f" % (abs(last["red_score"]) / 100)
+        for n, row in (again or {}).items():
+            out["again%s" % n] = row[0]
         out["prompt_min"] = min(len(p["prompts"][0]) for p in game["plies"])
         out["prompt_max"] = max(len(p["prompts"][0]) for p in game["plies"])
     return out
@@ -195,14 +210,14 @@ def _numbers(found, L):
     return ("、" if L == "zh" else ", ").join(str(n) for n in found) or "—"
 
 
-def judged(plies, upto):
+def judged(plies, upto, again=None):
     """The counts set before the game, for each side over the first `upto` moves. A move's loss is the engine's score before it,
     with its own first choice, less the score after it (0 to 1000). "Taken": the opponent's next move really takes a rook,
     horse or cannon and the loss is at least 200; the last move of a record has no next move to look at."""
     out = {}
     for side, sign in (("w", 1), ("b", -1)):
         own = [p for p in plies[:upto] if p["side"] == side]
-        loss = {p["n"]: max(0, min(1000, p["score_best"] - sign * p["red_score"])) for p in own}
+        loss = {p["n"]: max(0, min(1000, again[str(p["n"])][0] if again else p["score_best"] - sign * p["red_score"])) for p in own}
         taken = [p["n"] for p, after in zip(plies, plies[1:]) if loss.get(p["n"], 0) >= BIG
                  and grid(p["fen"]).get(after["move"][2:], "").upper() in ("R", "N", "C")]
         out[side] = dict(moves=len(own), big=[n for n in loss if loss[n] >= BIG], mean=sum(loss.values()) / max(1, len(own)),
@@ -210,11 +225,19 @@ def judged(plies, upto):
     return out
 
 
-def compared(game):
-    """{"g1": (moves, the other game), "g3": (the same number of moves, this game), "all": (all, this game)}."""
+def scored_again(game, name, live=False):
+    """The second scoring of one game, {"<move number>": [loss, Red's score after]}; None when there is none or the live
+    figures are asked for."""
+    return None if live or "rescore" not in game else game["rescore"]["games"][name]
+
+
+def compared(game, live=False):
+    """{"g1": (moves, the other game), "g3": (the same number of moves, this game), "all": (all, this game)}. From the second
+    scoring when the record has one; `live`: from the scores taken during play."""
     other, own = game["other"]["plies"], game["plies"]
     n = min(30, len(other), len(own))
-    return {"g1": (n, judged(other, n)), "g3": (n, judged(own, n)), "all": (len(own), judged(own, len(own)))}
+    first, this = scored_again(game, "game1", live), scored_again(game, "game3", live)
+    return {"g1": (n, judged(other, n, first)), "g3": (n, judged(own, n, this)), "all": (len(own), judged(own, len(own), this))}
 
 
 def tokens(game):
@@ -242,9 +265,9 @@ def _table(label, head, rows, kind="", caption=""):
                "".join('<tr><th scope="row">%s</th>%s</tr>' % (e(r[0]), "".join("<td>%s</td>" % e(str(x)) for x in r[1:])) for r in rows)))
 
 
-def compare_table(game, L):
+def compare_table(game, L, live=False):
     """One table for each side: the first game, this one over the same moves, and all of this one."""
-    w, columns, out = WORDS[L], compared(game), []
+    w, columns, out = WORDS[L], compared(game, live), []
     head = [w["measure"]] + [w[key].format(n=n) for key, (n, _) in columns.items()]
     for side in "wb":
         rows = []
@@ -262,7 +285,13 @@ def compare_table(game, L):
                     cells.append(text + (" " + w["at"].format(list=_numbers(found, L)) if found else ""))
             rows.append(cells)
         name = "%s %s" % (w["red" if side == "w" else "black"], game["players"][side])
+        if live:
+            name += "　" + w["then"]
         out.append(_table(name, head, rows, "compare", name))
+    if live:
+        return '<details class="numbers"><summary>%s</summary>%s</details>' % (e(w["then_tables"]), "".join(out))
+    if "rescore" in game:
+        out.append(compare_table(game, L, live=True))
     return "".join(out)
 
 

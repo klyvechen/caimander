@@ -29,24 +29,30 @@ class SecondGameTest(unittest.TestCase):
         cls.text = read(out, "articles", "xiangqi-look-ahead", "record.txt")
         cls.listed = read(out, "zh", "articles", "index.html")
 
-    def test_the_key_points_stand_first_with_the_numbers_of_the_records(self):
+    def test_the_key_points_stand_first_with_the_numbers_of_the_second_scoring(self):
+        again = json.loads(read(ROOT, "docs", "experiments", "xiangqi", "rescore.json"))["games"]
+        embedded = json.loads(read(ROOT, "articles", "xiangqi-look-ahead", "game.json"))["rescore"]["games"]
+        self.assertEqual({k: {str(r["n"]): [r["loss"], r["red_score"]] for r in v["plies"]} for k, v in again.items()}, embedded)
         head = self.pages["zh"].split('class="mtoc"')[0]
         self.assertEqual(4, head.count("<li><b>") + head.count("<li>正在"))
-        for name, side, big, mean in (("xiangqi", "w", 2, "106.5"), ("xiangqi", "b", 4, "151.6"), ("xiangqi-look-ahead", "w", 0, "24.3"), ("xiangqi-look-ahead", "b", 0, "19.6")):
-            found = losses(name, side, 30)
-            self.assertEqual((big, mean), (sum(v >= 200 for v in found.values()), "%.1f" % (sum(found.values()) / len(found))))
-        self.assertIn("Claude 2→0、Astra 4→0", head)
-        self.assertIn("106.5→24.3、151.6→19.6", head)
-        later = {side: [n for n, v in losses("xiangqi-look-ahead", side, 54).items() if v >= 200] for side in "wb"}
-        self.assertEqual({"w": [43, 53], "b": [50, 54]}, later)
-        self.assertIn("31 步以後兩邊各出現 2 次大失誤", head)
+        def figures(game, side, upto):
+            rows = [r for r in again[game]["plies"] if r["side"] == side and r["n"] <= upto]
+            return [r["n"] for r in rows if r["loss"] >= 200], "%.1f" % (sum(min(1000, r["loss"]) for r in rows) / len(rows))
+        self.assertEqual((([17, 27], "107.5"), ([14, 22, 26, 28], "153.1")), (figures("game1", "w", 30), figures("game1", "b", 30)))
+        self.assertEqual((([], "28.3"), ([], "23.1")), (figures("game3", "w", 30), figures("game3", "b", 30)))
+        self.assertEqual(([43, 49, 53], [50, 54]), (figures("game3", "w", 54)[0], figures("game3", "b", 54)[0]))
+        for said in ("Claude 2→0、Astra 4→0", "107.5→28.3、153.1→23.1", "Claude 出現 3 次、Astra 2 次大失誤（當時算是各 2 次）"):
+            self.assertIn(said, head)
+        page = self.pages["zh"]
+        for said in ("<td>106.5</td>", "<td>151.6</td>", "<td>107.5</td>", "約 4.5 兵（當時算 4.9）", "重算這步虧 251 分"):
+            self.assertIn(said, page)
 
     def test_later_play_is_counted_on_its_own(self):
         pieces = {x["key"]: x for x in json.loads(read(ROOT, "articles", "xiangqi-look-ahead", "game.json"))["extra"]}
         big = lambda x: sum(max(0, min(1000, p["score_best"] - (1 if p["side"] == "w" else -1) * p["red_score"])) >= 200 for p in x["plies"])
         self.assertEqual([(4, 59, 1), (10, 11, 0), (16, 17, 0)], [(len(pieces[k]["plies"]), pieces[k]["stopped_at"], big(pieces[k])) for k in ("x", "g4", "g5")])
         page = self.pages["zh"]
-        self.assertIn("紅方大失誤 1 次、平均虧分 503.5（每步最多算 1000），黑方 0 次、1.5", page)
+        self.assertIn("紅方大失誤 1 次、平均虧分 505.0（每步最多算 1000），黑方 0 次、0.0", page)
         self.assertIn("只下了 10 步，第 11 步中止；大失誤 0 次", page)
         self.assertIn("下了 16 步，第 17 步中止；大失誤 0 次", page)
         for title in ("延長賽", "第四局", "第五局"):

@@ -55,10 +55,12 @@
    "p": {
     "zh": [
      "下面的算法在這局開局前就寫定了。大失誤＝一步虧 200 分（百分之一兵）以上；平均虧分每步最多算 1000；「大子馬上被吃」＝對方下一步真的吃掉車、馬或炮，而且這步虧 200 以上。",
+     "表和上面的數字，是全部下完後用固定 300 萬節點、每次搜尋開新的引擎程序重算的（<b>以重算為準</b>，這在做任何跨局比較之前就寫定）。下棋當時每步算 4 秒的數字收在表下面。換處理器結果是否相同沒有驗過。",
      "前 30 步（每方 15 手）：紅方大失誤 {g1_w_big} 次變 {g3_w_big} 次，黑方 {g1_b_big} 次變 {g3_b_big} 次。<b>前 30 步不代表整盤</b>：這局後段還有大失誤，紅方在第 {all_w_biglist} 步，黑方在第 {all_b_biglist} 步。"
     ],
     "en": [
      "How the counts are made was written down before this game. A big mistake is a move that loses 200 or more (hundredths of a pawn); the mean loss counts each move at most 1000; “taken at once” means the opponent's next move really takes a rook, horse or cannon and the move lost 200 or more.",
+     "The table and the numbers above were worked out again after play, at a fixed 3,000,000 nodes with a new engine process for each search (<b>this second scoring decides</b>, written down before any comparison between games). The figures taken during play, four seconds a move, are under the tables. Whether another processor gives the same was not checked.",
      "In the first 30 moves (15 a side), Red's big mistakes went from {g1_w_big} to {g3_w_big} and Black's from {g1_b_big} to {g3_b_big}. <b>The first 30 moves are not the whole game</b>: later in this one there were big mistakes, Red's at moves {all_w_biglist} and Black's at moves {all_b_biglist}."
     ]
    },
@@ -135,8 +137,8 @@
      "各只有一局，差別可能只是運氣。",
      "每一局都是 Claude 執紅先走，沒有換過顏色：紅黑的差別和模型的差別分不開。",
      "只看得到走法，看不到模型是不是真的先推了三步。測到的是「提示多了這句話的這一局」。",
-     "棋沒有下完，不寫誰贏。停下時引擎評分黑方領先約 {lead} 兵，沒到判勝要的 9 兵以上。也不說誰比較強。",
-     "引擎每個局面固定算 4 秒，有幾局下的時候電腦同時在跑別的工作，分數的深淺可能受影響。之後會用固定節點數全部重算，跨局比較以重算的為準。"
+     "棋沒有下完，不寫誰贏。停下時引擎評分黑方領先約 {lead} 兵（當時算 {then_lead}），沒到判勝要的 9 兵以上。也不說誰比較強。",
+     "各局的逐步點評和棋盤上的分數，是下棋當時每步 4 秒的紀錄，有幾局下的時候電腦同時在跑別的工作；跨局比較用固定節點重算的值。"
     ],
     "en": [
      "The two games differ in more than one sentence: the first asked for explanations for 24 moves and changed Claude's prompt from move 25; this one asked for moves only throughout.",
@@ -144,8 +146,8 @@
      "There is one game of each; the difference may be luck.",
      "In every game Claude was Red and moved first; the colours were never swapped, so a difference between Red and Black cannot be told from a difference between the models.",
      "Only the moves are visible, not whether a model really looked ahead. What was tested is one game in which the prompt held this sentence.",
-     "The game was not finished, so there is no winner. When it stopped the engine had Black about {lead} pawns ahead, short of the more than 9 needed to decide it. Nor does this say who is stronger.",
-     "The engine had 4 seconds a position, and some games were played while the computer ran other work, which may change how deep it looked. All will be worked out again with a fixed number of nodes, and comparisons between games will go by that."
+     "The game was not finished, so there is no winner. When it stopped the engine had Black about {lead} pawns ahead ({then_lead} during play), short of the more than 9 needed to decide it. Nor does this say who is stronger.",
+     "The move-by-move checks and the scores on the board are the record from play, four seconds a move, and some games were played while the computer ran other work; comparisons between games use the second scoring."
     ]
    }
   },
@@ -182,11 +184,11 @@
    },
    "p": {
     "zh": [
-     "看過第三局結果後，又從第 54 步的局面接著下：Claude 的提示拿掉「先往後推三步」那句，Astra 的提示不變，開始時黑方已領先約 {lead} 兵，不是從平手開始。規則在開始前寫定。這是另一段，不併入上面的數字，也不和別局比。",
+     "看過第三局結果後，又從第 54 步的局面接著下：Claude 的提示拿掉「先往後推三步」那句，Astra 的提示不變，開始時黑方已領先約 {then_lead} 兵（當時的分數），不是從平手開始。規則在開始前寫定。這是另一段，不併入上面的數字，也不和別局比。",
      "下了第 55 到 58 步。第 57 步紅方走相（{x_57}）是大失誤：引擎算出黑方必勝，但沒下完，沒有真的走到將死。第 59 步 Claude 的回應被安全機制中止，接續後仍沒有走法，照規則結束；沒有勝負。紅方大失誤 {x_w_big} 次、平均虧分 {x_w_mean}（每步最多算 1000），黑方 {x_b_big} 次、{x_b_mean}，每方只有 2 手。"
     ],
     "en": [
-     "After seeing the result, play was taken up again from the position after move 54: the sentence was removed from Claude's prompt, Astra's was left as it was, and Black started about {lead} pawns ahead, so not from an even position. The rules were written down first. It is a separate piece, not added to the numbers above and not compared with other games.",
+     "After seeing the result, play was taken up again from the position after move 54: the sentence was removed from Claude's prompt, Astra's was left as it was, and Black started about {then_lead} pawns (scores of the time) ahead, so not from an even position. The rules were written down first. It is a separate piece, not added to the numbers above and not compared with other games.",
      "Moves 55 to 58 were played. Red's move 57, an elephant move ({x_57}), was a big mistake: the engine finds a forced win for Black, but the game was not played out and no checkmate was reached. At move 59 the safety system stopped Claude's answer, again after the continuation, with no move; by the rule it ended there, with no result. Red: {x_w_big} big mistake, mean loss {x_w_mean} (each move at most 1000); Black: {x_b_big}, {x_b_mean}; only 2 moves each."
     ]
    }
@@ -244,7 +246,16 @@
     "en": [
      "The rules and programs were hashed before each start; xq2, xq3, xq5, xq6, xq7 and xqab below are game two, game three, playing on, game four, game five and the paired test. The texts shown here leave out the numbers of the usage stop points, so the hashes are of the original files, not of the text shown. A note on the pause was appended to game two's addendum afterwards; its hash is of the file before that."
     ]
-   }
+   },
+   "links": [
+    {
+     "url": "https://github.com/klyvechen/caimander/blob/main/docs/experiments/xiangqi/rescore.json",
+     "text": {
+      "zh": "固定節點重算的結果（rescore.json）",
+      "en": "The second scoring (rescore.json)"
+     }
+    }
+   ]
   },
   {
    "id": "moves",
@@ -266,13 +277,13 @@
  "points": {
   "zh": [
    "<b>結果：</b>提示加一句「先往後推三步」的這一局，前 30 步大失誤 Claude {g1_w_big}→{g3_w_big}、Astra {g1_b_big}→{g3_b_big} 次；平均每步虧分 {g1_w_mean}→{g3_w_mean}、{g1_b_mean}→{g3_b_mean}。",
-   "<b>沒有撐到最後：</b>31 步以後兩邊各出現 {all_big_each} 次大失誤。",
+   "<b>沒有撐到最後：</b>31 步以後 Claude 出現 {all_w_big} 次、Astra {all_b_big} 次大失誤（當時算是各 {then_all_b_big} 次）。",
    "<b>還不能說是那句話的功勞：</b>各只有一局，第一局還要邊下邊寫解說。",
    "正在用 12 題同題對照測試驗證，結果出來會更新。"
   ],
   "en": [
    "<b>Adding “look three moves ahead”:</b> in the first 30 moves, big mistakes Claude {g1_w_big}→{g3_w_big}, Astra {g1_b_big}→{g3_b_big}; mean loss {g1_w_mean}→{g3_w_mean}, {g1_b_mean}→{g3_b_mean}.",
-   "<b>It did not last:</b> after move 30 each side made {all_big_each} big mistakes.",
+   "<b>It did not last:</b> after move 30, big mistakes: Claude {all_w_big}, Astra {all_b_big} (during play: {then_all_b_big} each).",
    "<b>No credit to the sentence yet:</b> one game each, and the first also asked for explanations.",
    "A 12-position test is running; updates to follow."
   ]
@@ -360,6 +371,12 @@
     "If a safety system stops Claude's answer and no move comes, the program ends the game there, by the rule. It is not reworded and sent again.",
     "There is no command for playing on after game three."
    ]
+  }
+ },
+ "notes": {
+  "49": {
+   "zh": "固定節點重算這步虧 {again49} 分，算大失誤；上面的引擎點評是當時的分數。",
+   "en": "In the second scoring this move lost {again49}, a big mistake; the engine check above is from the scores of the time."
   }
  }
 }

@@ -243,12 +243,23 @@
    },
    "p": {
     "en": [
-     "Fairy-Stockfish 14 (source tag fairy_sf_14), classical evaluation without NNUE, about 4 seconds per position. Scores are in hundredths of a pawn from Red's side. A program computed them around each move and neither player saw them: they are not the players' own judgement. Each move's two scores and search depth are in the downloads."
+     "Fairy-Stockfish 14 (source tag fairy_sf_14), classical evaluation without NNUE, about 4 seconds per position. Scores are in hundredths of a pawn from Red's side. A program computed them around each move and neither player saw them: they are not the players' own judgement. Each move's two scores and search depth are in the downloads.",
+     "The scores and checks here are those taken during play. A second scoring at a fixed number of nodes was made later; the big mistakes are the same moves."
     ],
     "zh": [
-     "Fairy-Stockfish 14（原始碼 tag fairy_sf_14），傳統評估、沒開 NNUE，每個局面約 4 秒。分數單位是百分之一兵，一律從紅方角度看。分數由程式在每步前後計算，兩位棋手都看不到，不是棋手自己的判斷。每步的兩個分數和搜尋深度在下載檔裡。"
+     "Fairy-Stockfish 14（原始碼 tag fairy_sf_14），傳統評估、沒開 NNUE，每個局面約 4 秒。分數單位是百分之一兵，一律從紅方角度看。分數由程式在每步前後計算，兩位棋手都看不到，不是棋手自己的判斷。每步的兩個分數和搜尋深度在下載檔裡。",
+     "這篇的分數和逐步點評是下棋當時的。之後用固定節點重算過一次，大失誤的步數相同。"
     ]
-   }
+   },
+   "links": [
+    {
+     "url": "https://github.com/klyvechen/caimander/blob/main/docs/experiments/xiangqi/rescore.json",
+     "text": {
+      "zh": "固定節點重算的結果（rescore.json）",
+      "en": "The second scoring (rescore.json)"
+     }
+    }
+   ]
   },
   {
    "id": "time",

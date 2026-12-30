@@ -68,6 +68,8 @@ def main(argv):
     for name, moves in checked.items():
         rows = []
         for i, p in enumerate(games[name]):
+            if name == "extension" and p["n"] <= 54:       # the first 54 moves are game three's and are counted there
+                continue
             before, after = at(moves[:i]), -at(moves[:i + 1])
             rows.append({"n": p["n"], "side": p["side"], "move": p["move"], "loss": max(0, before - after), "red_score": after if p["side"] == "w" else -after})
         out["games"][name] = {"plies": rows, "stats": {s: {"first30": stats([r for r in rows if r["side"] == s and r["n"] <= 30]),

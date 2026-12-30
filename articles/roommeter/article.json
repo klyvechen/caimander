@@ -642,7 +642,7 @@
    {
     "zh": "要重跑 agent：先照 scripts/exp/README.md 讀完限制，用假 agent 走一次流程，再在隔離帳號裡正式跑。",
     "en": "To run agents again: read scripts/exp/README.md first, walk the flow once with its fake agent, then run for real in the isolated account.",
-    "run": "cd ../../..\nscripts/exp/run-all.sh --dry-run"
+    "run": "cd ../../..\nmkdir -p ../dry/control\nscripts/exp/run-all.sh --exp docs/experiments/0001-team-shapes --runs ../dry/runs --control ../dry/control --dry-run"
    }
   ],
   "get": {
