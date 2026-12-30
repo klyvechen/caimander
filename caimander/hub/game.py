@@ -37,6 +37,10 @@ WORDS = {
                m_big="Big mistakes", m_mean="Mean loss", m_taken="Taken at once",
                m_fouls="Illegal moves", of="{k} of {n}", at="(moves {list})", in_game="Game", calls="Requests", t_in="Input tokens",
                t_out="Output tokens", t_think="of which reasoning", game1="First game", game3="This game",
+               p_way="Way of asking", p_n="Positions", p_mean="Mean loss", p_change="Against plain", p_better="Better / worse / same",
+               p_p="p", p_big="Losses of 200+ (of 24)", p_illegal="Illegal", p_position="Position before", p_positions="Position by position",
+               arm_base="Plain", arm_A="A: look three moves ahead", arm_B="B: check the captures", arm_C="C: think harder (xhigh)",
+               arm_D="D: given a list by the rules",
                then="(scores taken during play)", then_tables="The same tables with the scores taken during play",
                out_both="Output tokens of each player", per_move="{name}, per move (repeats included)",
                full_rules="The full text, as written before the game (Chinese)", full_next="The full text, as written before the test (Chinese)",
@@ -56,6 +60,9 @@ WORDS = {
                m_big="大失誤", m_mean="平均虧分", m_taken="大子被吃", m_fouls="犯規",
                of="{k}／{n} 手", at="（第 {list} 步）", in_game="哪一局", calls="提問次數", t_in="輸入 token", t_out="輸出 token",
                t_think="其中思考", game1="第一局", game3="這局",
+               p_way="問法", p_n="題數", p_mean="平均虧分", p_change="比原本", p_better="變好／變差／一樣", p_p="p", p_big="虧 200 以上（24 次中）",
+               p_illegal="不合法", p_position="哪一步之前", p_positions="逐題結果", arm_base="原本", arm_A="A：先推三步", arm_B="B：先檢查吃子",
+               arm_C="C：想更久（xhigh）", arm_D="D：附上規則清單",
                then="（當時的分數）", then_tables="同一組表，用下棋當時的分數",
                out_both="兩邊的輸出 token", per_move="{name}，平均每手（含退回重問）",
                full_rules="全文（開局前寫定）", full_next="全文（開跑前寫定）", hashes="雜湊與時間", h_set="哪一份", h_time="時間", h_file="檔案", h_sha="sha256"),
@@ -117,6 +124,14 @@ def check(game):
                                and all(MOVE.fullmatch(p.get(k, "")) for k in ("move", "engine_best")) and FEN.fullmatch(p.get("fen", ""))
                                and all(type(p.get(k)) is int for k in ("score_best", "red_score", "output_tokens")) for p in x["plies"]))
     ok = ok and all(piece(x) for x in game.get("extra", []))
+    y = game.get("pairs")
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    way = lambda v: (isinstance(v, dict) and isinstance(v.get("against_base"), dict) and isinstance(v.get("by_position"), dict)
+                     and all(number(x) for x in v["by_position"].values())
+                     and all(number(v.get(k)) for k in ("positions", "mean_loss", "big_losses_200", "illegal", "tokens_mean"))
+                     and all(number(v["against_base"].get(k)) for k in ("better", "worse", "same", "mean_change", "p")))
+    ok = ok and (y is None or (isinstance(y, dict) and all(isinstance(y.get(k), dict) and y[k] and all(way(v) for v in y[k].values())
+                                                          for k in ("all", "without_illegal"))))
     r = game.get("rescore")
     ok = ok and (r is None or (isinstance(r, dict) and type(r.get("nodes")) is int and isinstance(r.get("games"), dict)
                                and {"game1", "game3", "extension", "game4", "game5"} <= set(r["games"])
@@ -173,6 +188,8 @@ def values(game, L):
     for p in game.get("game2", {}).get("plies", []):
         out["two%d" % p["n"]] = _as_written(notation(before, p["move"], L), L)
         before = p["fen"]
+    if "pairs" in game:
+        out.update(pair_values(game))
     for x in game.get("extra", []):                      # play after the game ended: each piece is counted on its own
         before, key = START if x["from_start"] else game["plies"][-1]["fen"], x["key"]
         for p in x["plies"]:
@@ -247,6 +264,57 @@ def tokens(game):
              "tok3": [c for p in game["plies"][:n] for c in p.get("usage", [])]}
     mean = lambda rows, i: round(sum(c[i] for c in rows) / len(rows))
     return {key: dict(calls=len(rows), input=mean(rows, 0), output=mean(rows, 2), think=mean(rows, 3)) for key, rows in calls.items()}
+
+
+ARMS = (("base", "base"), ("A", "A_ahead"), ("B", "B_check"), ("C", "C_xhigh"), ("D", "D_list"))     # the paired test's ways of asking
+
+
+def _arm(game, variant, arm, model="GPT-6.3 Astra"):
+    return game["pairs"][variant]["%s %s" % (model, arm)]
+
+
+def _signed(v):
+    return "%+.1f" % v if v else "0.0"
+
+
+def pair_values(game):
+    """{p_A_change}, {p_D_tokens}, {ill_A_change}, {check_over} … from the paired test's scores."""
+    out = {}
+    for short, arm in ARMS:
+        for prefix, variant in (("p", "all"), ("ill", "without_illegal")):
+            row = _arm(game, variant, arm)
+            out.update({"%s_%s_%s" % (prefix, short, k): v for k, v in (
+                ("n", row["positions"]), ("mean", "%.1f" % row["mean_loss"]), ("change", _signed(row["against_base"]["mean_change"])),
+                ("p", "%.2f" % row["against_base"]["p"]), ("tokens", "{:,}".format(round(row["tokens_mean"]))),
+                ("noise", "%.0f" % row["noise_between_rounds"]["mean"]))})
+    claude = _arm(game, "all", "base", "Claude Opus 5.5")
+    out.update({"claude_stopped": claude["stopped_no_move"], "claude_continued": claude["stopped_then_continued"],
+                "claude_illegal": claude["illegal"], "claude_positions": claude["positions"],
+                "check_moves": game["pairs"]["engine_check"]["moves"], "check_over": game["pairs"]["engine_check"]["over_20"]})
+    return out
+
+
+def pairs_table(game, L, variant="all"):
+    """Each way of asking against the plain one: the main count, or the one with the illegal answers left out."""
+    w = WORDS[L]
+    head = [w[k] for k in ("p_way", "p_change", "p_p", "p_mean", "p_n", "p_better", "p_big", "p_illegal", "t_out")]     # a phone shows the first
+    rows = []
+    for short, arm in ARMS:
+        row, against = _arm(game, variant, arm), _arm(game, variant, arm)["against_base"]
+        base = arm == "base"
+        rows.append([w["arm_" + short], "—" if base else _signed(against["mean_change"]), "—" if base else "%.2f" % against["p"],
+                     "%.1f" % row["mean_loss"], row["positions"], "—" if base else "%d／%d／%d" % (against["better"], against["worse"], against["same"]),
+                     row["big_losses_200"], row["illegal"], "{:,}".format(round(row["tokens_mean"]))])
+    return _table(w["p_way"], head, rows, "ways")
+
+
+def pairs_positions(game, L):
+    """Each position's loss in each way (the mean of its two answers), closed until asked for."""
+    w = WORDS[L]
+    rows = [[w["ply"].format(n=n)] + ["%g" % _arm(game, "all", arm)["by_position"][str(n)] for _, arm in ARMS]
+            for n in sorted(int(p) for p in _arm(game, "all", "base")["by_position"])]
+    return '<details class="numbers"><summary>%s</summary>%s</details>' % (
+        e(w["p_positions"]), _table(w["p_positions"], [w["p_position"]] + [w["arm_" + s] for s, _ in ARMS], rows))
 
 
 def output_per_move(game, side):

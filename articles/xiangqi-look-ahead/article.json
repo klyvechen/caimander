@@ -13,20 +13,20 @@
   "zh": "叫 AI 先往後推三步，棋會下得比較好嗎？"
  },
  "badge": {
-  "en": "One game, unfinished; a controlled test is still running",
-  "zh": "一局，沒下完；對照測試進行中"
+  "en": "Controlled test: no difference to be seen",
+  "zh": "對照測試：看不出差別"
  },
  "card": {
-  "en": "One unfinished game: with “look three moves ahead” added, no big mistake in the first 30 moves; the sentence cannot take the credit yet.",
-  "zh": "只下了一局、沒下完：提示加一句「先往後推三步」，前 30 步沒有大失誤；還不能說是那句話的功勞。"
+  "en": "No difference to be seen on 12 positions: asking an AI to look three moves ahead could not be told apart from the plain question.",
+  "zh": "12 題對照測試看不出差別：叫 AI 下棋前先往後推三步，和原本的問法分不出高下。"
  },
  "summary": {
-  "en": "One unfinished game only: with “look three moves ahead” added to the prompt, big mistakes in the first 30 moves went from {g1_w_big} to {g3_w_big} for Claude and {g1_b_big} to {g3_b_big} for Astra. It differs from the first game in more than that and big mistakes came back after move 30, so the sentence cannot take the credit yet.",
-  "zh": "只下了一局、沒下完：提示加一句「先往後推三步」後，前 30 步大失誤 Claude {g1_w_big}→{g3_w_big}、Astra {g1_b_big}→{g3_b_big} 次。和第一局不只差這一句，31 步以後又出現大失誤，還不能說是那句話的功勞。"
+  "en": "No difference to be seen in a controlled test of 12 positions: asking GPT-6.3 Astra to look three moves ahead, to check captures, to think harder or giving it a list by the rules could not be told apart from the plain question. In one whole game with “look three moves ahead” there were fewer big mistakes in the first 30 moves, but it is one game under other conditions.",
+  "zh": "12 題對照測試看不出差別：同樣的局面，叫 GPT-6.3 Astra 先推三步、先檢查吃子、想更久或附上規則清單，和原本的問法比都分不出高下。另外下的一整局裡，加了「先推三步」前 30 步大失誤變少，但只有一局、條件不同。"
  },
  "question": {
-  "en": "When the prompt tells a model to look three moves ahead, does it make fewer big mistakes?",
-  "zh": "提示裡叫模型先往後推三步，下出來的棋會不會比較少大失誤？"
+  "en": "When a prompt tells a model to look three moves ahead (or one of three other ways), does it lose less?",
+  "zh": "提示裡叫模型先往後推三步（或用另外三種方法），下出來的棋會不會比較少虧分？"
  },
  "task": {
   "en": "One game of xiangqi between Claude Opus 5.5 and GPT-6.3 Astra, both at high reasoning effort, answering with moves only; it ended after move {plies} when a safety system stopped an answer.",
@@ -36,32 +36,112 @@
   "zh": [
    "只有一局，沒下完，看不出那句話有沒有用，也看不出哪個模型比較強。",
    "和第一盤不只差一句話：第一盤前 24 步要寫解說，之後條件又改過。",
-   "只看得到走法，無法確認模型是否真的先推了三步。"
+   "只看得到走法，無法確認模型是否真的先推了三步。",
+   "配對測試只有 12 題、一種棋、兩個模型，小的進步測不出來。"
   ],
   "en": [
    "One unfinished game: it shows neither that the sentence works nor which model is stronger.",
    "It differs from the first game in more than one sentence: that game asked for explanations for 24 moves and then changed its conditions.",
-   "Only the moves are visible; whether a model really looked ahead cannot be checked."
+   "Only the moves are visible; whether a model really looked ahead cannot be checked.",
+   "The paired test has 12 positions, one game and two models: a small gain would not show."
   ]
  },
  "sections": [
   {
+   "id": "pairs",
+   "title": {
+    "en": "Four ways on the same positions: no difference to be seen",
+    "zh": "四種方法的配對測試：看不出差別"
+   },
+   "block": "pairs",
+   "p": {
+    "zh": [
+     "從第一盤固定間隔取 12 個局面（紅黑各 6），Astra 每題用五種問法各下兩次：原本的問法、A 先推三步、B 先檢查吃子、C 想更久、D 附上規則清單。怎麼判斷在開跑前就寫定：逐題和原本比，雙尾檢定 p 小於 0.0125 才說看得出差別。虧分是和引擎首選差多少（百分之一兵），不合法算 1000。",
+     "<b>四種都看不出差別</b>：p 是 {p_A_p}、{p_B_p}、{p_C_p}、{p_D_p}，都遠大於 0.0125。<b>看不出差別不等於沒有用</b>：題目少、雜訊大，小的進步測不出來。"
+    ],
+    "en": [
+     "Twelve positions at fixed intervals of the first game (6 for each side); Astra answered each twice in five ways: plain, A look three moves ahead, B check the captures, C think harder, D with a list by the rules. How it would be judged was written down before: position by position against plain, and only a two-sided p under 0.0125 counts as a difference. Loss is how much worse than the engine's first choice (hundredths of a pawn); an illegal move counts 1000.",
+     "<b>None of the four shows a difference</b>: p is {p_A_p}, {p_B_p}, {p_C_p}, {p_D_p}, far above 0.0125. <b>No difference to be seen is not the same as no use</b>: with few positions and much noise a small gain would not show."
+    ]
+   }
+  },
+  {
+   "id": "pairs-reading",
+   "title": {
+    "en": "What to keep in mind with this table",
+    "zh": "讀這張表要注意什麼"
+   },
+   "block": "pairs_positions",
+   "p": {
+    "zh": [
+     "<b>D 給了什麼：</b>程式照規則列出現在能吃的子（會不會被吃回），以及所有合法走法，分成「走完對方下一步吃不到車馬炮」和「吃得到」兩組。沒有引擎、沒有評分。合法走法全列在上面，所以 D 沒有不合法，不算下得比較好。",
+     "<b>雜訊：</b>同一問法兩輪之間平均差，原本 {p_base_noise}、A {p_A_noise}、B {p_B_noise}、C {p_C_noise}、D {p_D_noise}。同一題再問一次的差，常比問法之間的差還大。D 最小是看到結果後才注意到的。",
+     "<b>引擎：</b>節點加倍重算時，{check_moves} 步有 {check_over} 步差超過 20。「差 20 以內算一樣」這條線偏窄，變好、變差、一樣的題數不穩，主要看平均差和 p。",
+     "<b>token：</b>同樣 12 題，每次回答平均輸出：原本 {p_base_tokens}、A {p_A_tokens}、B {p_B_tokens}、C {p_C_tokens}、D {p_D_tokens}。這是描述，沒有事先定檢定。",
+     "<b>Claude 只當參考</b>（只問原本的問法，不和 Astra 比）：24 次有 {claude_stopped} 次被中止、{claude_continued} 次接續後才有走法、{claude_illegal} 次不合法；{claude_positions} 題有兩輪。"
+    ],
+    "en": [
+     "<b>What D was given:</b> a program listed by the rules what could be captured now (and whether it would be taken back), and every legal move in two groups: after it the opponent cannot take a rook, horse or cannon, or can. No engine, no scores. All legal moves are in that list, so D's having no illegal answer is not better play.",
+     "<b>Noise:</b> the mean gap between the two rounds of one way is plain {p_base_noise}, A {p_A_noise}, B {p_B_noise}, C {p_C_noise}, D {p_D_noise}. Asking the same again often differs more than the ways differ. That D's is smallest was noticed only after seeing the results.",
+     "<b>Engine:</b> scored again with twice the nodes, {check_over} of {check_moves} moves differ by more than 20. The line “within 20 is the same” is narrow, so the better/worse/same counts are unsteady; the mean change and p matter.",
+     "<b>Tokens:</b> mean output per answer on the same 12 positions: plain {p_base_tokens}, A {p_A_tokens}, B {p_B_tokens}, C {p_C_tokens}, D {p_D_tokens}. A description; no test was set for it.",
+     "<b>Claude is for reference only</b> (asked the plain way, not paired with Astra): of 24, {claude_stopped} were stopped, {claude_continued} gave a move only after continuing, {claude_illegal} were illegal; {claude_positions} positions have both rounds."
+    ]
+   }
+  },
+  {
+   "id": "pairs-illegal",
+   "title": {
+    "en": "The other count, illegal answers left out",
+    "zh": "去掉不合法答案的另一種算法"
+   },
+   "block": "pairs_illegal",
+   "p": {
+    "zh": [
+     "一次不合法（算 1000）就能把 12 題的平均拉動約 40，所以另算一次把它們去掉。這個算法在看到任何分數前就寫定；執行它的程式是評分後才寫的。有題目因此少了一輪而不配對，所以各方法的題數不到 12。",
+     "仍然都看不出差別，但排名換了：A 變成 {ill_A_change}（p {ill_A_p}）、B {ill_B_change}（p {ill_B_p}）、C {ill_C_change}（p {ill_C_p}）、D {ill_D_change}（p {ill_D_p}），<b>A 最低</b>。GPT 沒有接續或用工具，「去掉接續與工具」那份和主要結果相同。"
+    ],
+    "en": [
+     "One illegal answer (counted 1000) can move a mean over 12 positions by about 40, so a second count leaves them out. That count was written down before any score was seen; the program that runs it was written afterwards. A position that loses a round is not paired, so the ways have fewer than 12.",
+     "Still no difference to be seen, but the order changes: A {ill_A_change} (p {ill_A_p}), B {ill_B_change} (p {ill_B_p}), C {ill_C_change} (p {ill_C_p}), D {ill_D_change} (p {ill_D_p}), so <b>A is lowest</b>. GPT never continued after a stop or used a tool, so the count without those equals the main one."
+    ]
+   }
+  },
+  {
+   "id": "pairs-rules",
+   "title": {
+    "en": "The rules of the paired test, written before",
+    "zh": "配對測試的事先規則"
+   },
+   "block": "next_rules",
+   "p": {
+    "zh": [
+     "下面是開跑前寫定的全文。其中「用最好的方法下第四局」後來改了：第四局改為正常的 Claude 對「先往後推三步」的 Astra，而且四種方法最後都看不出差別。"
+    ],
+    "en": [
+     "The full text written before the start. Its plan of a fourth game with the best way was changed: the fourth game became Claude without the sentence against Astra with it, and none of the four ways showed a difference in the end."
+    ]
+   }
+  },
+  {
    "id": "seen",
    "title": {
-    "en": "What we saw",
-    "zh": "看到什麼"
+    "en": "What one whole game showed",
+    "zh": "一整局看到什麼"
    },
    "block": "compare",
    "p": {
     "zh": [
      "下面的算法在這局開局前就寫定了。大失誤＝一步虧 200 分（百分之一兵）以上；平均虧分每步最多算 1000；「大子馬上被吃」＝對方下一步真的吃掉車、馬或炮，而且這步虧 200 以上。",
      "表和上面的數字，是全部下完後用固定 300 萬節點、每次搜尋開新的引擎程序重算的（<b>以重算為準</b>，這在做任何跨局比較之前就寫定）。下棋當時每步算 4 秒的數字收在表下面。換處理器結果是否相同沒有驗過。",
-     "前 30 步（每方 15 手）：紅方大失誤 {g1_w_big} 次變 {g3_w_big} 次，黑方 {g1_b_big} 次變 {g3_b_big} 次。<b>前 30 步不代表整盤</b>：這局後段還有大失誤，紅方在第 {all_w_biglist} 步，黑方在第 {all_b_biglist} 步。"
+     "前 30 步（每方 15 手）：紅方大失誤 {g1_w_big} 次變 {g3_w_big} 次，黑方 {g1_b_big} 次變 {g3_b_big} 次。<b>前 30 步不代表整盤</b>：這局後段還有大失誤，紅方在第 {all_w_biglist} 步，黑方在第 {all_b_biglist} 步。",
+     "前 30 步平均每步虧分：紅方 {g1_w_mean}→{g3_w_mean}，黑方 {g1_b_mean}→{g3_b_mean}。整局 31 步以後 Claude 有 {all_w_big} 次、Astra {all_b_big} 次大失誤（當時算是各 {then_all_b_big} 次）。"
     ],
     "en": [
      "How the counts are made was written down before this game. A big mistake is a move that loses 200 or more (hundredths of a pawn); the mean loss counts each move at most 1000; “taken at once” means the opponent's next move really takes a rook, horse or cannon and the move lost 200 or more.",
      "The table and the numbers above were worked out again after play, at a fixed 3,000,000 nodes with a new engine process for each search (<b>this second scoring decides</b>, written down before any comparison between games). The figures taken during play, four seconds a move, are under the tables. Whether another processor gives the same was not checked.",
-     "In the first 30 moves (15 a side), Red's big mistakes went from {g1_w_big} to {g3_w_big} and Black's from {g1_b_big} to {g3_b_big}. <b>The first 30 moves are not the whole game</b>: later in this one there were big mistakes, Red's at moves {all_w_biglist} and Black's at moves {all_b_biglist}."
+     "In the first 30 moves (15 a side), Red's big mistakes went from {g1_w_big} to {g3_w_big} and Black's from {g1_b_big} to {g3_b_big}. <b>The first 30 moves are not the whole game</b>: later in this one there were big mistakes, Red's at moves {all_w_biglist} and Black's at moves {all_b_biglist}.",
+     "Mean loss a move in the first 30: Red {g1_w_mean}→{g3_w_mean}, Black {g1_b_mean}→{g3_b_mean}. After move 30 Claude made {all_w_big} big mistakes and Astra {all_b_big} (during play: {then_all_b_big} each)."
     ]
    },
    "links": [
@@ -100,11 +180,13 @@
    "p": {
     "zh": [
      "第一張小表是兩邊前 30 步平均每手的輸出 token（含退回重問）；第二張大表只看 GPT-6.3 Astra（黑方），單位是平均每次提問，所以兩張的數字不同。第一局第 11、27 步 Claude 的 token 可能少算。兩局條件不同，不能直接比。我們的提示只有 {prompt_min} 到 {prompt_max} 個字元，輸入幾乎都是命令列工具自己的固定指示。",
-     "<b>這一局沒有看到它想得比較多。</b>不過第一局 Astra 每步還要寫解說、局面也不同，兩邊不能直接比。token 多也不等於想得好。"
+     "<b>這一局沒有看到它想得比較多。</b>不過第一局 Astra 每步還要寫解說、局面也不同，兩邊不能直接比。token 多也不等於想得好。",
+     "配對測試同樣 12 題裡，加了那句的輸出 token 比原本多（見上面的配對測試）。"
     ],
     "en": [
      "The small table is each player's mean output tokens a move over the first 30 moves, repeated requests included; the larger one is GPT-6.3 Astra (Black) only, per request, so its numbers differ. Claude's tokens at moves 11 and 27 of the first game may be counted short. The two games had different conditions and do not compare directly. Our prompt is only {prompt_min} to {prompt_max} characters; almost all the input is the command-line tool's own fixed instructions.",
-     "<b>In this game we did not see it think more.</b> But in the first game Astra also had to write an explanation at each move, and the positions differ, so the two do not compare directly. More tokens also does not mean better thinking."
+     "<b>In this game we did not see it think more.</b> But in the first game Astra also had to write an explanation at each move, and the positions differ, so the two do not compare directly. More tokens also does not mean better thinking.",
+     "On the same 12 positions of the paired test, the sentence did bring more output tokens than the plain question (see the paired test above)."
     ]
    }
   },
@@ -213,26 +295,6 @@
    }
   },
   {
-   "id": "next",
-   "title": {
-    "en": "Next: four methods on the same positions",
-    "zh": "接下來：四種方法的配對測試"
-   },
-   "block": "next_rules",
-   "p": {
-    "zh": [
-     "同樣 12 個局面，讓 Astra 用四種方法各下兩次，和沒有加任何一句的問法逐題比。判斷標準開跑前就寫定。題目只有 12 題，多半會是「看不出差別」。",
-     "結果出來會更新這篇，無論好壞；原文和日期保留，另加一段「更新」。",
-     "下面規則全文裡「用最好的方法下第四局」的安排後來改了：第四局改為正常的 Claude（不加那一句）對「先往後推三步」的 Astra。配對測試的題目、提示、評分不變。"
-    ],
-    "en": [
-     "Astra plays the same 12 positions twice with each of four methods, compared position by position with the plain question. How it will be judged was written down before it started. With only 12 positions the likely answer is that no difference can be seen.",
-     "This note will be updated with the result, good or bad; the text and its date stay, and an “update” part is added.",
-     "The full text below plans a fourth game with the best method; that was changed: the fourth game is Claude without the sentence against Astra with it. The positions, prompts and scoring of the paired test are unchanged."
-    ]
-   }
-  },
-  {
    "id": "hashes",
    "title": {
     "en": "Hashes and times from before",
@@ -276,16 +338,16 @@
  ],
  "points": {
   "zh": [
-   "<b>結果：</b>提示加一句「先往後推三步」的這一局，前 30 步大失誤 Claude {g1_w_big}→{g3_w_big}、Astra {g1_b_big}→{g3_b_big} 次；平均每步虧分 {g1_w_mean}→{g3_w_mean}、{g1_b_mean}→{g3_b_mean}。",
-   "<b>沒有撐到最後：</b>31 步以後 Claude 出現 {all_w_big} 次、Astra {all_b_big} 次大失誤（當時算是各 {then_all_b_big} 次）。",
-   "<b>還不能說是那句話的功勞：</b>各只有一局，第一局還要邊下邊寫解說。",
-   "正在用 12 題同題對照測試驗證，結果出來會更新。"
+   "<b>12 題同題對照：</b>四種提示和原本的問法比，都看不出差別。這是主要結論。",
+   "<b>整局：</b>加了「先推三步」那局，前 30 步大失誤 Claude {g1_w_big}→{g3_w_big}、Astra {g1_b_big}→{g3_b_big}。只有一局、條件不同。",
+   "<b>線索：</b>給它「能吃什麼」清單那組平均虧分和 token 最低，不代表有效；去掉不合法的答案後變成 A（先推三步）最低。",
+   "<b>限制：</b>只有 12 題、一種棋、兩個模型。"
   ],
   "en": [
-   "<b>Adding “look three moves ahead”:</b> in the first 30 moves, big mistakes Claude {g1_w_big}→{g3_w_big}, Astra {g1_b_big}→{g3_b_big}; mean loss {g1_w_mean}→{g3_w_mean}, {g1_b_mean}→{g3_b_mean}.",
-   "<b>It did not last:</b> after move 30, big mistakes: Claude {all_w_big}, Astra {all_b_big} (during play: {then_all_b_big} each).",
-   "<b>No credit to the sentence yet:</b> one game each, and the first also asked for explanations.",
-   "A 12-position test is running; updates to follow."
+   "<b>Same 12 positions:</b> none of four prompts shows a difference from the plain question. This is the main result.",
+   "<b>Whole game:</b> with “look three moves ahead”, big mistakes by move 30: Claude {g1_w_big}→{g3_w_big}, Astra {g1_b_big}→{g3_b_big}. One game, other conditions.",
+   "<b>A hint only:</b> the rules list scored lowest; with illegal answers left out, A (look ahead) does.",
+   "<b>Limits:</b> 12 positions, one game, two models."
   ]
  },
  "related": [
@@ -342,8 +404,13 @@
     "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --black ahead --dir game4 --moves 200"
    },
    {
-    "zh": "配對測試，先問 1 題。第一題是問 GPT 的，所以需要 codex。我們這次還沒跑完，答案和結果之後才放。",
-    "en": "The paired test: one question first. It goes to GPT, so it needs codex. Our own run is not finished; its answers and results will be added later.",
+    "zh": "不問模型，用我們的 144 個答案重算配對測試的表：引擎重新評分（原本和加倍節點各一次），並和公開的 pairs-scores.json 比。原始回覆沒有公開。",
+    "en": "Without asking any model, work the paired test's tables out again from our 144 answers: the engine scores them anew (at the nodes used and at twice as many) and the result is compared with the published pairs-scores.json. The raw replies are not published.",
+    "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py score --results docs/experiments/xiangqi/pairs-results.json --engine ../fsf/src/stockfish"
+   },
+   {
+    "zh": "配對測試，先問 1 題。第一題是問 GPT 的，所以需要 codex。",
+    "en": "The paired test: one question first. It goes to GPT, so it needs codex.",
     "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py ask"
    },
    {
@@ -360,11 +427,13 @@
   "get": {
    "zh": [
     "規則核對會列出五局各幾步、都合法且盤面相同。這部分換任何機器都應該一樣。第二局只下了 2 步、第 3 步中止，所以不在內。",
-    "重算分數會寫出 rescore-mine.json，並和公開的 docs/experiments/xiangqi/rescore.json 比。比的是這份固定節點的重算，不是每步 4 秒的當時紀錄（game.json 裡的分數只是當時紀錄，不會重現）。不同處理器結果是否相同沒有驗過。"
+    "重算分數會寫出 rescore-mine.json，並和公開的 docs/experiments/xiangqi/rescore.json 比。比的是這份固定節點的重算，不是每步 4 秒的當時紀錄（game.json 裡的分數只是當時紀錄，不會重現）。不同處理器結果是否相同沒有驗過。",
+    "配對測試的重算會寫出 pairs/scores.json，和公開的 pairs-scores.json 相同時印 same。"
    ],
    "en": [
     "The rules check lists the five games, their lengths, and that every move is legal and every position matches. This part should be the same on any machine. The second game had only 2 moves and stopped at move 3, so it is not among them.",
-    "The scoring writes rescore-mine.json and compares it with the published docs/experiments/xiangqi/rescore.json. That is the fixed-node scoring, not the four-seconds-a-move scores taken during play (those in game.json are a record of the time and will not come out again). Whether another processor gives the same numbers was not checked."
+    "The scoring writes rescore-mine.json and compares it with the published docs/experiments/xiangqi/rescore.json. That is the fixed-node scoring, not the four-seconds-a-move scores taken during play (those in game.json are a record of the time and will not come out again). Whether another processor gives the same numbers was not checked.",
+    "The paired test's rescoring writes pairs/scores.json and prints “same” when it matches the published pairs-scores.json."
    ]
   },
   "differs": {

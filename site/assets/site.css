@@ -225,6 +225,7 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .numbers :is(th,td):not(:first-child) {text-align:right;white-space:nowrap}
 .data.compare :is(thead,tbody) :is(th,td) {white-space:normal;text-align:left;padding:8px 6px}
 .data.compare caption {text-align:left;font-weight:700}
+.data.ways th[scope=row] {min-width:7.5em;text-align:left}
 .doc pre {overflow-x:auto;max-width:100%}
 .data .pilot {background:#ffecad}
 .corr>li {border-top:1px solid var(--line);padding:18px 0}

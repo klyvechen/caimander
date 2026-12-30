@@ -79,7 +79,7 @@ def main(argv):
         while True:
             text = prompt(c.fen_after(moves), past, c.in_check(moves), side, SENTENCE[o.red if side == "w" else o.black], note, o.first_game)
             try:
-                said, took, used, t = c.ask(side, text, o.dir, "%03d" % n)
+                said, took, used, t, _ = c.ask(side, text, o.dir, "%03d" % n)
             except c.Blocked as x:
                 g["ended"] = "move %d: %s" % (n, x)
                 save()

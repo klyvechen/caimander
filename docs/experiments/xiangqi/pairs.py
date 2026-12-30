@@ -19,6 +19,8 @@ ARMS = {"b": ("base", "A_ahead", "B_check", "C_xhigh", "D_list"), "w": ("base",)
 NAME = {"r": "車", "n": "馬", "c": "炮", "a": "士", "b": "象", "p": "兵卒", "k": "將帥"}
 NODES, CAP, SAME = 3000000, 1000, 20
 LIMIT = 0.05 / 4                                              # four ways are compared, so each has to pass this
+MODEL = {"w": "Claude Opus 5.5", "b": "GPT-6.3 Astra"}
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def game():
@@ -87,7 +89,7 @@ def ask(folder, everything):
         row = {"ply": n, "model": model, "arm": arm, "round": round_, "move": None, "legal": False, "errors": []}
         while True:
             try:
-                said, row["seconds"], row["output_tokens"], row["tool_calls"] = c.ask(
+                said, row["seconds"], row["output_tokens"], row["tool_calls"], row["safety_stops"] = c.ask(
                     model, text_for(all_moves, n, arm), folder, "%d-%03d-%s-%s" % (round_, n, model, arm), "xhigh" if arm == "C_xhigh" else "high")
             except c.Blocked:
                 row["blocked"] = True                          # not asked again: the pair is left out
@@ -142,37 +144,70 @@ def mean(v):
     return round(sum(v) / len(v), 1) if v else None
 
 
-def report(rows, loss):
-    """GPT in each of the four other ways against GPT as usual, position by position; Claude as usual for reference."""
+def report(rows, loss, skip=lambda r: False):
+    """GPT in each of the four other ways against GPT as usual, position by position; Claude as usual for reference. `skip`
+    leaves answers out; a position with one of its two rounds left out, stopped or unreadable is not paired."""
     cell = {}
     for r in rows:
-        if not r.get("blocked") and not r.get("unreadable"):
+        if not skip(r) and not r.get("blocked") and not r.get("unreadable"):
             cell.setdefault((r["model"], r["arm"], r["ply"]), {})[r["round"]] = loss[r["ply"], r["move"]] if r["legal"] else CAP
-    full = {k: v for k, v in cell.items() if len(v) == 2}                           # both rounds, or the position is left out
+    full = {k: v for k, v in cell.items() if len(v) == 2}
     out = {}
     for model in "bw":
         for arm in ARMS[model]:
+            mine = [r for r in rows if (r["model"], r["arm"]) == (model, arm)]
             got = {p: mean(list(full[model, arm, p].values())) for p in PLIES if (model, arm, p) in full}
             base = {p: mean(list(full[model, "base", p].values())) for p in PLIES if (model, "base", p) in full}
-            diff = [got[p] - base[p] for p in got if p in base]
-            flip = sign_flip(diff) if diff else None
-            out["%s %s" % (model, arm)] = {
-                "positions": len(diff), "mean_loss": mean(list(got.values())), "mean_change": mean(diff), "p": flip,
-                "better": sum(d < -SAME for d in diff), "worse": sum(d > SAME for d in diff), "same": sum(abs(d) <= SAME for d in diff),
-                "says": "a difference" if arm != "base" and diff and flip < LIMIT else "no difference to be seen"}
+            diff = {p: got[p] - base[p] for p in got if p in base}
+            values = list(diff.values())
+            room = [p for p in diff if base[p] >= SAME]
+            flip = sign_flip(values)
+            noise = [abs(v[1] - v[2]) for (m, a, _), v in full.items() if (m, a) == (model, arm)]
+            out[MODEL[model] + " " + arm] = {
+                "positions": len(diff), "left_out": [p for p in PLIES if p not in diff], "mean_loss": mean(list(got.values())),
+                "against_base": {"better": sum(d < -SAME for d in values), "worse": sum(d > SAME for d in values),
+                                 "same": sum(abs(d) <= SAME for d in values), "mean_change": mean(values), "p": flip,
+                                 "says": "a difference" if arm != "base" and values and flip < LIMIT else "no difference to be seen",
+                                 "with_room": len(room), "mean_change_with_room": mean([diff[p] for p in room])},
+                "noise_between_rounds": {"mean": mean(noise), "over_20": sum(x > SAME for x in noise), "n": len(noise)},
+                "big_losses_200": sum(x >= 200 for (m, a, _), v in full.items() if (m, a) == (model, arm) for x in v.values()),
+                "illegal": sum(bool(r["move"]) and not r["legal"] for r in mine), "stopped_no_move": sum(bool(r.get("blocked")) for r in mine),
+                "stopped_then_continued": sum(not r.get("blocked") and bool(r.get("safety_stops")) for r in mine),
+                "tokens_mean": mean([r["output_tokens"] for r in mine if r.get("output_tokens")]),
+                "seconds_mean": mean([r["seconds"] for r in mine if r.get("seconds")]),
+                "by_position": {str(p): v for p, v in got.items()}}
     return out
 
 
-def score(folder, engine_path):
-    with open(os.path.join(folder, "results.json"), encoding="utf-8") as f:
+def variants(rows, loss):
+    """The main count and the two further ones written down before any score was seen."""
+    return {"all": report(rows, loss),
+            "without_continued_or_tools": report(rows, loss, lambda r: bool(r.get("safety_stops") or r.get("tool_calls"))),
+            "without_illegal": report(rows, loss, lambda r: bool(r["move"]) and not r["legal"])}
+
+
+def score(path, folder, engine_path):
+    with open(path, encoding="utf-8") as f:
         rows = json.load(f)
     if len(rows) != len(jobs(1)) * 2:
         print("only %d of %d answers: nothing is scored" % (len(rows), len(jobs(1)) * 2))
         return 1
-    res = report(rows, losses(game(), {(r["ply"], r["move"]) for r in rows if r["legal"]}, NODES, engine_path))
+    all_moves = game()
+    wanted = {(r["ply"], r["move"]) for r in rows if r["legal"]}
+    one, two = losses(all_moves, wanted, NODES, engine_path), losses(all_moves, wanted, 2 * NODES, engine_path)
+    gap = [abs(one[k] - two[k]) for k in one]
+    res = dict(nodes=NODES, engine_check={"moves": len(gap), "mean_gap_N_2N": mean(gap), "over_20": sum(x > SAME for x in gap)},
+               losses={"%d %s" % k: v for k, v in one.items()}, **variants(rows, one))
+    os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "scores.json"), "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
-    print(json.dumps(res, ensure_ascii=False, indent=1))
+    print(json.dumps({k: res[k] for k in ("engine_check", "all")}, ensure_ascii=False, indent=1))
+    published = os.path.join(HERE, "pairs-scores.json")
+    if os.path.exists(published):
+        with open(published, encoding="utf-8") as f:
+            theirs = json.load(f)
+        differ = [k for k in res if theirs.get(k) != res[k]]
+        print("same as pairs-scores.json" if not differ else "differs from pairs-scores.json in: %s" % ", ".join(differ))
     return 0
 
 
@@ -182,10 +217,13 @@ def main(argv):
     a.add_argument("--all", action="store_true", help="ask every question (144 requests), not just one")
     a.add_argument("--dir", default="pairs")
     a.add_argument("--engine")
+    a.add_argument("--results", help="score these answers instead of <dir>/results.json, e.g. the published pairs-results.json")
     o = a.parse_args(argv)
     if o.what == "score" and not o.engine:
         a.error("score needs --engine")
-    return ask(o.dir, o.all) if o.what == "ask" else score(o.dir, o.engine)
+    if o.what == "ask":
+        return ask(o.dir, o.all)
+    return score(o.results or os.path.join(o.dir, "results.json"), o.dir, o.engine)
 
 
 if __name__ == "__main__":

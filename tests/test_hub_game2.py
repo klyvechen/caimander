@@ -1,10 +1,14 @@
 """The second game note: its numbers are worked out from the two records and checked here the other way round."""
+import importlib.util
 import json
 import os
 import re
 import shutil
+import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 from caimander.hub import articles, game, site
 from tests.test_hub_game import ROOT, read
@@ -34,18 +38,44 @@ class SecondGameTest(unittest.TestCase):
         embedded = json.loads(read(ROOT, "articles", "xiangqi-look-ahead", "game.json"))["rescore"]["games"]
         self.assertEqual({k: {str(r["n"]): [r["loss"], r["red_score"]] for r in v["plies"]} for k, v in again.items()}, embedded)
         head = self.pages["zh"].split('class="mtoc"')[0]
-        self.assertEqual(4, head.count("<li><b>") + head.count("<li>正在"))
+        self.assertEqual(4, re.search(r'<ul class="points">(.*?)</ul>', head, re.S).group(1).count("<li>"))
         def figures(game, side, upto):
             rows = [r for r in again[game]["plies"] if r["side"] == side and r["n"] <= upto]
             return [r["n"] for r in rows if r["loss"] >= 200], "%.1f" % (sum(min(1000, r["loss"]) for r in rows) / len(rows))
         self.assertEqual((([17, 27], "107.5"), ([14, 22, 26, 28], "153.1")), (figures("game1", "w", 30), figures("game1", "b", 30)))
         self.assertEqual((([], "28.3"), ([], "23.1")), (figures("game3", "w", 30), figures("game3", "b", 30)))
         self.assertEqual(([43, 49, 53], [50, 54]), (figures("game3", "w", 54)[0], figures("game3", "b", 54)[0]))
-        for said in ("Claude 2→0、Astra 4→0", "107.5→28.3、153.1→23.1", "Claude 出現 3 次、Astra 2 次大失誤（當時算是各 2 次）"):
+        for said in ("都看不出差別", "Claude 2→0、Astra 4→0", "A（先推三步）最低", "只有 12 題、一種棋、兩個模型"):
             self.assertIn(said, head)
         page = self.pages["zh"]
-        for said in ("<td>106.5</td>", "<td>151.6</td>", "<td>107.5</td>", "約 4.5 兵（當時算 4.9）", "重算這步虧 251 分"):
+        for said in ("紅方 107.5→28.3，黑方 153.1→23.1", "Claude 有 3 次、Astra 2 次大失誤（當時算是各 2 次）", "<td>106.5</td>", "<td>151.6</td>", "<td>107.5</td>", "約 4.5 兵（當時算 4.9）", "重算這步虧 251 分"):
             self.assertIn(said, page)
+
+    def test_the_paired_test_comes_out_of_its_answers(self):
+        folder = os.path.join(ROOT, "docs", "experiments", "xiangqi")
+        published = json.loads(read(folder, "pairs-scores.json"))
+        rows = json.loads(read(folder, "pairs-results.json"))
+        self.assertEqual(144, len(rows))
+        rules = types.SimpleNamespace(start_fen=lambda v: "")      # stands in for pyffish: only the counting is used
+        with mock.patch.dict(sys.modules, {"pyffish": rules}), mock.patch.object(sys, "path", [folder] + sys.path), \
+                mock.patch.object(sys, "dont_write_bytecode", True):
+            for name in ("common", "prompt"):
+                sys.modules.pop(name, None)
+            found = importlib.util.spec_from_file_location("xiangqi_pairs", os.path.join(folder, "pairs.py"))
+            pairs = importlib.util.module_from_spec(found)
+            found.loader.exec_module(pairs)
+            for name in ("common", "prompt"):
+                sys.modules.pop(name, None)
+        loss = {(int(k.split()[0]), k.split()[1]): v for k, v in published["losses"].items()}
+        counted = json.loads(json.dumps(pairs.variants(rows, loss)))
+        self.assertEqual({k: published[k] for k in counted}, counted)
+        embedded = json.loads(read(ROOT, "articles", "xiangqi-look-ahead", "game.json"))["pairs"]
+        self.assertEqual({k: published[k] for k in embedded}, embedded)
+        ways = {a: counted["all"]["GPT-6.3 Astra " + a]["against_base"] for a in ("A_ahead", "B_check", "C_xhigh", "D_list")}
+        self.assertTrue(all(w["p"] > 0.0125 for w in ways.values()))
+        self.assertEqual([-36.1, -16.4, -7.7, -66.5], [w["mean_change"] for w in ways.values()])
+        for said in ("<td>A：先推三步</td>" if False else "A：先推三步", "-36.1", "-66.5", "-39.4", "38 步有 8 步差超過 20"):
+            self.assertIn(said, self.pages["zh"])
 
     def test_later_play_is_counted_on_its_own(self):
         pieces = {x["key"]: x for x in json.loads(read(ROOT, "articles", "xiangqi-look-ahead", "game.json"))["extra"]}

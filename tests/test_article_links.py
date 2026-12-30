@@ -13,7 +13,7 @@ from tests.test_hub_game import ROOT, read
 BASE = "https://caimander.com"
 # the words of the limit that the first sentence must carry, by article and language
 LIMIT = {"xiangqi": {"en": "unfinished game", "zh": "只有一盤、沒有下完"},
-         "xiangqi-look-ahead": {"en": "unfinished game", "zh": "只下了一局、沒下完"},
+         "xiangqi-look-ahead": {"en": "no difference to be seen", "zh": "看不出差別"},
          "roommeter": {"en": "one run", "zh": "每組只跑一次"},
          "decision-placement": {"en": "no model", "zh": "沒有跑"}}
 RELATED = {"xiangqi": "xiangqi-look-ahead", "xiangqi-look-ahead": "xiangqi", "roommeter": "decision-placement", "decision-placement": "roommeter"}

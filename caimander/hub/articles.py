@@ -373,7 +373,7 @@ def _check_game(d, folder):
           and all(both(d.get(k)) for k in ("title", "summary", "question", "task"))
           and ("compare_with" not in d or (isinstance(d["compare_with"], str) and ID.fullmatch(d["compare_with"])))
           and both(d.get("badge")) and ("card" not in d or both(d["card"])) and all(both(n) for n in d.get("notes", {}).values())
-          and all(isinstance(s, dict) and KEY.fullmatch(s["id"]) and both(s["title"]) and s.get("block") in (None, "player", "moves", "stats", "compare", "tokens", "rules", "next_rules", "hashes")
+          and all(isinstance(s, dict) and KEY.fullmatch(s["id"]) and both(s["title"]) and s.get("block") in (None, "player", "moves", "stats", "compare", "tokens", "rules", "next_rules", "hashes", "pairs", "pairs_illegal", "pairs_positions")
                   and all((URL.fullmatch(x["url"]) or re.fullmatch(r"\.\./[a-z0-9-]{1,48}/(#[a-z][a-z0-9-]{0,30})?", x["url"])) and both(x["text"])     # or another article
                           for x in s.get("links", []))
                   for s in d["sections"]))
@@ -581,6 +581,12 @@ def build_game(d, L, templates, repo, base, titles):
             body.append(game.full_text(data["rules"], game.WORDS[L]["full_rules"], L))
         elif s.get("block") == "next_rules":
             body.append(game.full_text(data["next_rules"].split("\n"), game.WORDS[L]["full_next"], L))
+        elif s.get("block") == "pairs":
+            body.append(game.pairs_table(data, L))
+        elif s.get("block") == "pairs_illegal":
+            body.append(game.pairs_table(data, L, "without_illegal"))
+        elif s.get("block") == "pairs_positions":
+            body.append(game.pairs_positions(data, L))
         elif s.get("block") == "hashes":
             body.append(game.hash_table(data, L))
         if s.get("links"):

@@ -8,6 +8,8 @@
 | `common.py` | 棋規、當裁判的引擎、兩個命令列模型 |
 | `play.py` | 下棋，沒指定就只下一步 |
 | `pairs.py` | 12 個局面的配對測試：提問、評分 |
+| `pairs-results.json` | 配對測試我們的 144 個答案（整理過：走法、是否合法、時間與 token；沒有原始回覆） |
+| `pairs-scores.json` | 它們的分數；`pairs.py score --results pairs-results.json` 可重算 |
 | `rescore.py` | 核對公開的棋譜，不用任何模型把分數重算一次 |
 | `rescore.json` | 五局的重算結果，兩篇筆記跨局比較以它為準 |
 
