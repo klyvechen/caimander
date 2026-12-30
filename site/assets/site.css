@@ -12,7 +12,7 @@ body {margin:0;font:18px/1.62 system-ui,sans-serif;background:white;color:var(--
 html:lang(zh) body {font-family:"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.75}
 html:lang(zh-Hans) body {font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
 html:lang(zh-Hans) [lang="zh-Hant"] {font-family:"PingFang TC","Microsoft JhengHei",sans-serif}
-.hans-note {font-size:14px;margin:0;padding:0 0 24px}
+footer .wrap>p.hans-note {display:block;font-size:14px;margin:0;padding:0 0 24px}
 .wrap {width:min(1200px,90%);margin:auto}
 a,summary,button {min-height:44px;min-width:44px;cursor:pointer;text-underline-offset:4px}
 a {display:inline-flex;align-items:center;max-width:100%;gap:10px;color:var(--blue);font-weight:650;vertical-align:middle}
@@ -283,8 +283,8 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
   .langs a {padding:0 3px}
 }
 @media(max-width:374px) {
-  .brand {font-size:20px}
-  .brand svg {width:29px;height:28px}
+  header .brand {font-size:20px}
+  header .brand svg {width:29px;height:28px}
 }
 .doc .downloads {list-style:none;padding:0}
 .downloads .btn {display:inline-flex;align-items:center;margin-top:0}

@@ -105,6 +105,14 @@ class SiteTest(unittest.TestCase):
                 left = set(outside_originals(text)) & TRADITIONAL
                 self.assertEqual(set(), left, rel)
 
+    def test_the_words_of_the_real_charts_are_converted(self):
+        for name in ("roommeter", "decision-placement"):
+            page = self.made["zh-hans/articles/%s/index.html" % name]
+            words = "".join(re.findall(r"<text\b[^>]*>([^<]*)</text>", page))
+            self.assertRegex(words, "[\u4e00-\u9fff]", name)
+            self.assertEqual(set(), set(words) & TRADITIONAL, name)
+        self.assertIn(">不适用<", "".join(self.made[r] for r in self.made if r.startswith("zh-hans/articles/")))
+
     def test_originals_are_word_for_word(self):
         quoted = []
         for name in os.listdir(os.path.join(ROOT, "articles")):
