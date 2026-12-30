@@ -16,8 +16,7 @@
 - Python 3.9 以上，`pip install pyffish==0.0.91`（GPL-3）。
 - [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish)，tag `fairy_sf_14`，commit `f3e6969d11d1bec17eba26e7ae0e629ad4af71dd`（GPL-3）。
 - 兩者都不在本專案裡（本專案是 MIT 授權），請從它們自己的網址下載。
-- **授權。** 這裡的程式依本專案的 MIT 授權。`play.py`、`pairs.py`、`rescore.py`、`common.py` 執行時會載入 GPL-3 的 pyffish；
-  如果你把這些程式和 pyffish 或 Fairy-Stockfish 合在一起散布，那個組合要依 GPL-3 的條款。本專案不附、不安裝、也不散布這兩者。
+- **授權。** common.py、play.py、pairs.py、rescore.py 會 import pyffish，並執行 Fairy-Stockfish；兩者都是 GPL-3。這幾支腳本本身是我們寫的，以本專案的 MIT 授權提供。如果你把它們和 pyffish 或 Fairy-Stockfish 一起散佈（例如打包、做成映像檔），那一整包要照 GPL-3。prompt.py 只用標準函式庫。
 - 要下棋：自己登入好的 `claude` 和 `codex` 命令列工具。我們用的是 Claude Code 2.1.346、codex-cli 0.172.0。
 
 我們的編譯方式（Apple 晶片；其他處理器沒試過）：

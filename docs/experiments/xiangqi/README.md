@@ -17,9 +17,9 @@
 - Python 3.9 or later, and `pip install pyffish==0.0.91` (GPL-3).
 - [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish), tag `fairy_sf_14`, commit `f3e6969d11d1bec17eba26e7ae0e629ad4af71dd` (GPL-3).
 - Neither is in this repository, which is under the MIT licence; download them from their own projects.
-- **Licences.** The programs here are under this project's MIT licence. `play.py`, `pairs.py`, `rescore.py` and `common.py` load
-  pyffish, which is under the GPL-3, when you run them; if you pass on a combination of these programs with pyffish or Fairy-Stockfish,
-  the GPL-3's terms apply to that combination. This project does not include, install or distribute either.
+- **Licences.** common.py, play.py, pairs.py and rescore.py import pyffish and run Fairy-Stockfish; both are under the GPL-3. These
+  scripts are our own and are offered under this project's MIT licence. If you pass them on together with pyffish or Fairy-Stockfish (in a
+  package or an image, say), that whole bundle has to follow the GPL-3. prompt.py uses the standard library only.
 - To play: your own `claude` and `codex` command-line tools, signed in. We used Claude Code 2.1.346 and codex-cli 0.172.0.
 
 The engine as we built it (Apple silicon; other processors were not tried):
