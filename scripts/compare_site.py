@@ -4,8 +4,9 @@
     python3 scripts/compare_site.py origin/site-live https://<project>.pages.dev      (after `git fetch`; or a zip instead)
 
 Every file of that commit must come back byte for byte (an index.html at its folder's address, 404.html as the answer to an unknown
-address, _headers not at all). It prints the status and headers of the front page, one .md file and an unknown address.
+address, _headers not at all). A stylesheet or script is asked for as the pages link it, with ?v=<hash of the file>. It prints the status and headers of the front page, one .md file and an unknown address.
 Redirects are not followed. Exit code 1 when anything differs."""
+import hashlib
 import os
 import subprocess
 import sys
@@ -63,7 +64,8 @@ def compare(zip_path, base):
             status, body = 200, missing_body
         else:
             path = name[:-len("index.html")] if name == "index.html" or name.endswith("/index.html") else name
-            status, _, body = get(base + urllib.parse.quote(path))
+            stamp = "?v=" + hashlib.sha256(data).hexdigest()[:10] if name.startswith("assets/") and name.endswith((".css", ".js")) else ""
+            status, _, body = get(base + urllib.parse.quote(path) + stamp)
         if status != 200:
             wrong.append("%s: status %d" % (name, status))
         elif body != data:

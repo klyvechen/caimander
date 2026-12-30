@@ -5,6 +5,7 @@ is a piece this module made from escaped parts. A template that uses a field thi
 and the flow template must hold the three fixed fields, so a template cannot drop the reminder."""
 import html
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -243,6 +244,38 @@ def _follow_base(source, path, base):
         f.write(text)
 
 
+ASSET = re.compile(r'((?:href|src)="(?:[^":?#]*/)?assets/([\w.-]+\.(?:css|js)))(?:\?v=[0-9a-f]*)?"')
+
+
+def _stamp(out):
+    """Every page's links to the stylesheet and scripts carry a hash of the file, so a cache in front of the site cannot pair a new
+    page with an old file. The files keep their names. This rewrites the hand-written pages under out too."""
+    hashes = {}
+
+    def stamped(m):
+        name = m.group(2)
+        if name not in hashes:
+            try:
+                with open(os.path.join(out, "assets", name), "rb") as f:
+                    hashes[name] = hashlib.sha256(f.read()).hexdigest()[:10]
+            except OSError:
+                hashes[name] = None
+        return m.group(0) if hashes[name] is None else '%s?v=%s"' % (m.group(1), hashes[name])
+
+    for root, dirs, files in os.walk(out):
+        dirs[:] = [d for d in dirs if d != "templates" and not os.path.islink(os.path.join(root, d))]
+        for name in files:
+            path = os.path.join(root, name)
+            if not name.endswith(".html") or os.path.islink(path):
+                continue
+            with open(path, encoding="utf-8", newline="") as f:
+                text = f.read()
+            new = ASSET.sub(stamped, text)
+            if new != text:
+                with open(path, "w", encoding="utf-8", newline="") as f:
+                    f.write(new)
+
+
 def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None, untranslated=None):
     """Writes the pages of the (already checked) workflows under out; returns the number of pages.
 
@@ -288,6 +321,7 @@ def build(workflows, out, templates_dir, repo, base, article_list=(), faq=None, 
                 f.write(hans.strip(text) if not rel.startswith("zh/") else text)
         _simplified(out, base, untranslated)
         _follow_base(os.path.join(templates_dir, "404.html"), os.path.join(out, "404.html"), base)
+        _stamp(out)
         with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
             f.write(sitemap(out, base, dated, skip))
     except (OSError, UnicodeError):  # a fixed message: the error text could carry a path or a piece of a workflow
