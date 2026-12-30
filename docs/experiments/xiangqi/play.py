@@ -68,7 +68,7 @@ def main(argv):
         print("this game has ended:", g["ended"])
         return 0
     engine = c.Engine(o.engine)
-    print("This asks your own claude and codex accounts, one request a move (more when a move is sent back): up to %d moves now." % o.moves)
+    print("This asks your own claude and codex accounts, at least one request a move (more when an answer is sent back): up to %d moves now." % o.moves)
     for _ in range(o.moves):
         if g["result"]:
             break

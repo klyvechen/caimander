@@ -17,12 +17,16 @@
 - Python 3.9 or later, and `pip install pyffish==0.0.91` (GPL-3).
 - [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish), tag `fairy_sf_14`, commit `f3e6969d11d1bec17eba26e7ae0e629ad4af71dd` (GPL-3).
 - Neither is in this repository, which is under the MIT licence; download them from their own projects.
+- **Licences.** The programs here are under this project's MIT licence. `play.py`, `pairs.py`, `rescore.py` and `common.py` load
+  pyffish, which is under the GPL-3, when you run them; if you pass on a combination of these programs with pyffish or Fairy-Stockfish,
+  the GPL-3's terms apply to that combination. This project does not include, install or distribute either.
 - To play: your own `claude` and `codex` command-line tools, signed in. We used Claude Code 2.1.346 and codex-cli 0.172.0.
 
 The engine as we built it (Apple silicon; other processors were not tried):
 
 ```sh
 git clone --depth 1 --branch fairy_sf_14 https://github.com/fairy-stockfish/Fairy-Stockfish
+git -C Fairy-Stockfish rev-parse HEAD   # must print f3e6969d11d1bec17eba26e7ae0e629ad4af71dd, or do not build
 sed -i.bak 's/CXXFLAGS += -fexperimental-new-pass-manager/CXXFLAGS +=/' Fairy-Stockfish/src/Makefile   # newer clang refuses this flag
 make -C Fairy-Stockfish/src -j8 build ARCH=apple-silicon COMP=clang largeboards=yes nnue=no
 ```
@@ -34,6 +38,11 @@ every search. Whether another processor or build gives the same numbers was not 
 
 Claude runs with its tools off (`--tools ""`), GPT in a read-only sandbox, each in an empty folder. Requests use your own accounts.
 `play.py` asks for one move and `pairs.py ask` for one answer unless you say more. A safety stop with no move ends the game, by the rule.
+Unreadable answers are counted over the whole game: at the fifth it pauses.
+
+- The raw replies in `raw/` carry paths of your machine and session details: look before you share or commit them.
+- GPT's read-only sandbox can still read files on your disk, and `codex` uses your own settings. `tool_calls` in the state shows whether
+  a tool was used; in our records it is 0 throughout.
 
 ## Not the same bytes as what ran
 

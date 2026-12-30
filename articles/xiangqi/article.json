@@ -392,12 +392,12 @@
    "zh": [
     "git、Python 3.9 以上、C++ 編譯器。",
     "規則函式庫 pyffish 0.0.91 和引擎 Fairy-Stockfish 14（commit f3e6969d）。兩者是 GPL-3 授權，不在本專案（MIT）裡，要自己下載。",
-    "要下棋：自己的 claude 和 codex 命令列帳號。這盤我們每步問一次（退回重走和中止另計），30 步約 30 多次提問，用的是你自己的額度。"
+    "要下棋：自己的 claude 和 codex 命令列帳號，用你自己的額度。至少每步問一次（30 步至少 30 次）；不合法退回、讀不懂和中止會多問。"
    ],
    "en": [
     "git, Python 3.9 or later, a C++ compiler.",
     "The rules library pyffish 0.0.91 and the engine Fairy-Stockfish 14 (commit f3e6969d). Both are under the GPL-3 and are not part of this project (MIT): download them yourself.",
-    "To play: your own claude and codex command-line accounts. One request a move (sent-back moves and stops are extra): a little over 30 requests for 30 moves, on your own usage."
+    "To play: your own claude and codex command-line accounts, on your own usage. At least one request a move (at least 30 for 30 moves); sent-back and unreadable answers and stops add more."
    ]
   },
   "steps": [
@@ -407,9 +407,14 @@
     "run": "git clone https://github.com/klyvechen/caimander\ncd caimander\npython3 -m venv .venv\n.venv/bin/pip install pyffish==0.0.91"
    },
    {
-    "zh": "下載並編譯引擎。下面是 Apple 晶片的指令；其他機器把 ARCH 換成引擎說明裡的值（我們沒試過）。第二行是拿掉新版 clang 不認得的一個編譯參數。",
-    "en": "Get and build the engine. These are the commands for Apple silicon; on another machine give ARCH the value the engine's own notes name (not tried by us). The second line removes one flag newer clang does not know.",
-    "run": "git clone --depth 1 --branch fairy_sf_14 https://github.com/fairy-stockfish/Fairy-Stockfish ../fsf\nsed -i.bak 's/CXXFLAGS += -fexperimental-new-pass-manager/CXXFLAGS +=/' ../fsf/src/Makefile\nmake -C ../fsf/src -j8 build ARCH=apple-silicon COMP=clang largeboards=yes nnue=no"
+    "zh": "下載引擎，再核對 commit：第二行印出的應該是 f3e6969d11d1bec17eba26e7ae0e629ad4af71dd，不同就不要編譯。",
+    "en": "Get the engine and check the commit: the second line should print f3e6969d11d1bec17eba26e7ae0e629ad4af71dd; if it does not, do not build.",
+    "run": "git clone --depth 1 --branch fairy_sf_14 https://github.com/fairy-stockfish/Fairy-Stockfish ../fsf\ngit -C ../fsf rev-parse HEAD"
+   },
+   {
+    "zh": "編譯引擎。下面是 Apple 晶片的指令；其他機器把 ARCH 換成引擎說明裡的值（我們沒試過）。第一行是拿掉新版 clang 不認得的一個編譯參數。",
+    "en": "Build the engine. These are the commands for Apple silicon; on another machine give ARCH the value the engine's own notes name (not tried by us). The first line removes one flag newer clang does not know.",
+    "run": "sed -i.bak 's/CXXFLAGS += -fexperimental-new-pass-manager/CXXFLAGS +=/' ../fsf/src/Makefile\nmake -C ../fsf/src -j8 build ARCH=apple-silicon COMP=clang largeboards=yes nnue=no"
    },
    {
     "zh": "不問任何模型，先核對公開的棋譜：每一步合法、每一步之後的盤面和紀錄相同。",

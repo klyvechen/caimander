@@ -79,8 +79,19 @@ class ArticleLinksTest(unittest.TestCase):
         for name in ("README.md", "README.zh-TW.md"):
             self.assertNotIn("\\n", read(ROOT, "docs", "experiments", "xiangqi", name))
 
+    def test_one_block_does_not_hold_a_small_and_a_large_number_of_requests(self):
+        for i, d in self.arts.items():
+            for step in d["reproduce"]["steps"]:
+                asking = [line for line in step.get("run", "").split("\n") if "play.py" in line or "pairs.py ask" in line]
+                large = [line for line in asking if "--all" in line or "--moves" in line]
+                self.assertTrue(not large or len(asking) == 1, (i, asking))
+                if any("--all" in line for line in large):
+                    self.assertIn("144", step["zh"])
+                    self.assertIn("144", step["en"])
+
     def test_an_article_without_the_section_does_not_build(self):
-        for change in (lambda d: d.pop("reproduce"), lambda d: d["reproduce"].update(level="easy"), lambda d: d["reproduce"].update(steps=[])):
+        for change in (lambda d: d.pop("reproduce"), lambda d: d["reproduce"].update(level="easy"), lambda d: d["reproduce"].update(steps=[]),
+                       lambda d: d["reproduce"]["steps"][0].update(en=" ")):
             folder = tempfile.mkdtemp()
             self.addCleanup(shutil.rmtree, folder)
             os.makedirs(os.path.join(folder, "roommeter"))

@@ -69,5 +69,17 @@ class OneFolderOneGameTest(unittest.TestCase):
                 sys.modules.pop(name, None)
 
 
+class NotShippedTest(unittest.TestCase):
+    def test_pyffish_is_in_no_package_dependency_or_workflow(self):
+        """It is under the GPL-3: the programs that load it are read and run by the reader, and nothing of ours installs or ships it."""
+        named = [os.path.join(ROOT, "pyproject.toml")]
+        for top in (".github", "caimander", "hub_service", "deploy", "scripts", "site"):
+            for folder, _, files in os.walk(os.path.join(ROOT, top)):
+                named += [os.path.join(folder, n) for n in files if n.endswith((".py", ".yml", ".yaml", ".toml", ".sh", ".txt", ".service"))]
+        for path in named:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                self.assertNotIn("pyffish", f.read(), os.path.relpath(path, ROOT))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -81,7 +81,8 @@ def ask(folder, everything):
     have = {(r["ply"], r["model"], r["arm"], r["round"]) for r in done}
     todo = [(round_, n, model, arm) for round_ in (1, 2) for n, model, arm in jobs(round_) if (n, model, arm, round_) not in have]
     all_moves = game()
-    print("This asks your own claude and codex accounts: %d requests now." % (len(todo) if everything else min(1, len(todo))))
+    print("This asks your own claude and codex accounts: at least %d requests now; one that errs is asked again, at most 3 times."
+          % (len(todo) if everything else min(1, len(todo))))
     for round_, n, model, arm in todo if everything else todo[:1]:
         row = {"ply": n, "model": model, "arm": arm, "round": round_, "move": None, "legal": False, "errors": []}
         while True:

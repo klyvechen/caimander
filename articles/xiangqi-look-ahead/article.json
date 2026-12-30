@@ -297,12 +297,12 @@
    "zh": [
     "git、Python 3.9 以上、C++ 編譯器。",
     "規則函式庫 pyffish 0.0.91 和引擎 Fairy-Stockfish 14（commit f3e6969d）。兩者是 GPL-3 授權，不在本專案（MIT）裡，要自己下載。",
-    "要下棋：自己的 claude 和 codex 命令列帳號，用你自己的額度。我們第三局 54 步問了 55 次左右（最後一次沒有走法）；配對測試是 144 次。"
+    "要下棋：自己的 claude 和 codex 命令列帳號，用你自己的額度。下棋至少每步問一次（第三局 54 步至少 55 次）；配對測試至少 144 次，出錯會重問，每題最多 3 次。"
    ],
    "en": [
     "git, Python 3.9 or later, a C++ compiler.",
     "The rules library pyffish 0.0.91 and the engine Fairy-Stockfish 14 (commit f3e6969d). Both are under the GPL-3 and are not part of this project (MIT): download them yourself.",
-    "To play: your own claude and codex command-line accounts, on your own usage. Our third game took about 55 requests for 54 moves (the last gave no move); the paired test is 144 requests."
+    "To play: your own claude and codex command-line accounts, on your own usage. A game takes at least one request a move (at least 55 for the 54 moves of game three); the paired test at least 144, and a question that errs is asked again, at most 3 times."
    ]
   },
   "steps": [
@@ -312,9 +312,14 @@
     "run": "git clone https://github.com/klyvechen/caimander\ncd caimander\npython3 -m venv .venv\n.venv/bin/pip install pyffish==0.0.91"
    },
    {
-    "zh": "下載並編譯引擎。下面是 Apple 晶片的指令；其他機器把 ARCH 換成引擎說明裡的值（我們沒試過）。第二行是拿掉新版 clang 不認得的一個編譯參數。",
-    "en": "Get and build the engine. These are the commands for Apple silicon; on another machine give ARCH the value the engine's own notes name (not tried by us). The second line removes one flag newer clang does not know.",
-    "run": "git clone --depth 1 --branch fairy_sf_14 https://github.com/fairy-stockfish/Fairy-Stockfish ../fsf\nsed -i.bak 's/CXXFLAGS += -fexperimental-new-pass-manager/CXXFLAGS +=/' ../fsf/src/Makefile\nmake -C ../fsf/src -j8 build ARCH=apple-silicon COMP=clang largeboards=yes nnue=no"
+    "zh": "下載引擎，再核對 commit：第二行印出的應該是 f3e6969d11d1bec17eba26e7ae0e629ad4af71dd，不同就不要編譯。",
+    "en": "Get the engine and check the commit: the second line should print f3e6969d11d1bec17eba26e7ae0e629ad4af71dd; if it does not, do not build.",
+    "run": "git clone --depth 1 --branch fairy_sf_14 https://github.com/fairy-stockfish/Fairy-Stockfish ../fsf\ngit -C ../fsf rev-parse HEAD"
+   },
+   {
+    "zh": "編譯引擎。下面是 Apple 晶片的指令；其他機器把 ARCH 換成引擎說明裡的值（我們沒試過）。第一行是拿掉新版 clang 不認得的一個編譯參數。",
+    "en": "Build the engine. These are the commands for Apple silicon; on another machine give ARCH the value the engine's own notes name (not tried by us). The first line removes one flag newer clang does not know.",
+    "run": "sed -i.bak 's/CXXFLAGS += -fexperimental-new-pass-manager/CXXFLAGS +=/' ../fsf/src/Makefile\nmake -C ../fsf/src -j8 build ARCH=apple-silicon COMP=clang largeboards=yes nnue=no"
    },
    {
     "zh": "不問任何模型，先核對公開的棋譜：每一步合法、每一步之後的盤面和紀錄相同。",
@@ -337,9 +342,19 @@
     "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --black ahead --dir game4 --moves 200"
    },
    {
-    "zh": "配對測試：預設只問 1 題；--all 才問全部 144 次。全部答完才能評分。測試還沒跑完，我們的答案和結果之後才放。第一行問到的第一題是問 GPT 的，所以需要 codex。",
-    "en": "The paired test asks one question by default; --all asks all 144. Scoring needs every answer. Our own run is not finished; its answers and results will be added later. The first question of the first line goes to GPT, so it needs codex.",
-    "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py ask\n.venv/bin/python docs/experiments/xiangqi/pairs.py ask --all\n.venv/bin/python docs/experiments/xiangqi/pairs.py score --engine ../fsf/src/stockfish"
+    "zh": "配對測試，先問 1 題。第一題是問 GPT 的，所以需要 codex。我們這次還沒跑完，答案和結果之後才放。",
+    "en": "The paired test: one question first. It goes to GPT, so it needs codex. Our own run is not finished; its answers and results will be added later.",
+    "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py ask"
+   },
+   {
+    "zh": "問完全部：會問至少 144 次，用你自己的額度；出錯會重問，每題最多 3 次。中斷後同一個指令接著問。",
+    "en": "All the questions: at least 144 requests on your own usage; a question that errs is asked again, at most 3 times. After a stop the same command goes on.",
+    "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py ask --all"
+   },
+   {
+    "zh": "全部答完才能評分（不問模型）。",
+    "en": "Scoring, once every answer is in (no model).",
+    "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py score --engine ../fsf/src/stockfish"
    }
   ],
   "get": {

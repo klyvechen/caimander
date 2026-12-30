@@ -301,7 +301,8 @@ def _reproduce_ok(r):
     lines = lambda v: isinstance(v, dict) and all(isinstance(v.get(k), list) and all(isinstance(x, str) for x in v[k]) for k, _ in LANGS)
     return (isinstance(r, dict) and r.get("level") in ("full", "differs", "partial") and all(lines(r.get(k)) for k in ("need", "get", "differs", "cannot"))
             and isinstance(r.get("steps"), list) and len(r["steps"]) > 0
-            and all(isinstance(x, dict) and all(isinstance(x.get(k), str) for k, _ in LANGS) and isinstance(x.get("run", ""), str) for x in r["steps"]))
+            and all(isinstance(x, dict) and all(isinstance(x.get(k), str) and x[k].strip() for k, _ in LANGS) and isinstance(x.get("run", ""), str)
+                    for x in r["steps"]))
 
 
 def reproduce(d, L):
