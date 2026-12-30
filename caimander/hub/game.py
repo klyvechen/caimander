@@ -108,12 +108,13 @@ def check(game):
     tokens_ok = lambda calls: isinstance(calls, list) and all(isinstance(c, list) and len(c) == 4 and all(type(x) is int for x in c) for c in calls)
     if not (isinstance(game, dict) and isinstance(game.get("plies"), list) and all(isinstance(p, dict) for p in game["plies"])):
         return False
-    x = game.get("extra")
-    ok = ok and (x is None or (isinstance(x, dict) and isinstance(x.get("plies"), list) and isinstance(x.get("rules"), list) and isinstance(x.get("prompt"), str)
-                               and type(x.get("stopped_at")) is int and type(x.get("safety_stops")) is int
-                               and all(isinstance(p, dict) and p.get("side") in ("w", "b") and type(p.get("n")) is int and texts_ok(p.get("prompts"))
-                                       and all(MOVE.fullmatch(p.get(k, "")) for k in ("move", "engine_best")) and FEN.fullmatch(p.get("fen", ""))
-                                       and all(type(p.get(k)) is int for k in ("score_best", "red_score", "output_tokens")) for p in x["plies"])))
+    piece = lambda x: (isinstance(x, dict) and isinstance(x.get("plies"), list) and texts_ok(x.get("rules")) and isinstance(x.get("prompt"), str)
+                       and isinstance(x.get("title"), str) and x.get("key") in ("x", "g4", "g5") and isinstance(x.get("from_start"), bool)
+                       and all(type(x.get(k)) is int for k in ("stopped_at", "safety_stops")) and type(x.get("empty_at", 0)) is int
+                       and all(isinstance(p, dict) and p.get("side") in ("w", "b") and type(p.get("n")) is int and texts_ok(p.get("prompts"))
+                               and all(MOVE.fullmatch(p.get(k, "")) for k in ("move", "engine_best")) and FEN.fullmatch(p.get("fen", ""))
+                               and all(type(p.get(k)) is int for k in ("score_best", "red_score", "output_tokens")) for p in x["plies"]))
+    ok = ok and all(piece(x) for x in game.get("extra", []))
     ok = ok and ("download_note" not in game or both(game["download_note"])) and isinstance(game.get("next_rules", ""), str)
     ok = ok and all(tokens_ok(v) for v in game.get("first_game_usage", {}).values()) and all(tokens_ok(p.get("usage", [])) for p in game["plies"])
     ok = ok and all(isinstance(r.get("name"), str) and isinstance(r.get("time"), str)
@@ -165,13 +166,16 @@ def values(game, L):
     for p in game.get("game2", {}).get("plies", []):
         out["two%d" % p["n"]] = _as_written(notation(before, p["move"], L), L)
         before = p["fen"]
-    if "extra" in game:                                  # played on afterwards: counted on its own
-        before = game["plies"][-1]["fen"]
-        for p in game["extra"]["plies"]:
-            out["x%d" % p["n"]] = _as_written(notation(before, p["move"], L), L)
+    for x in game.get("extra", []):                      # play after the game ended: each piece is counted on its own
+        before, key = START if x["from_start"] else game["plies"][-1]["fen"], x["key"]
+        for p in x["plies"]:
+            out["%s_%d" % (key, p["n"])] = _as_written(notation(before, p["move"], L), L)
             before = p["fen"]
-        for side, row in judged(game["extra"]["plies"], len(game["extra"]["plies"])).items():
-            out.update({"x_%s_big" % side: len(row["big"]), "x_%s_mean" % side: "%.1f" % row["mean"], "x_%s_biglist" % side: _numbers(row["big"], L)})
+        sides = judged(x["plies"], len(x["plies"]))
+        for side, row in sides.items():
+            out.update({"%s_%s_big" % (key, side): len(row["big"]), "%s_%s_mean" % (key, side): "%.1f" % row["mean"]})
+        out.update({"%s_len" % key: len(x["plies"]), "%s_stop" % key: x["stopped_at"], "%s_big" % key: sum(len(r["big"]) for r in sides.values()),
+                    "%s_empty" % key: x.get("empty_at", "")})
     if "other" in game:                                  # this game beside another one (game["other"])
         for key, (_, sides) in compared(game).items():
             for side, row in sides.items():
@@ -422,14 +426,16 @@ def record_text(game, title):
         out += ["FEN: " + p["fen"], "", "引擎首選：%s（深度 %d）" % (moves["best%d" % n], p["depth"]),
                 "照首選走：紅 %s；照實際走完後：紅 %s" % (moves["before%d" % n], moves["after%d" % n]),
                 "%s：%s" % (w["verdict"], comment(p, moves, "zh")), w["time"].format(s=p["seconds"], t=p["output_tokens"])]
-    if "extra" in game:
-        x, fen = game["extra"], game["plies"][-1]["fen"]
-        out += ["", "## 延長賽（另一段，不併入上面的數字）"] + ["- " + line for line in x["rules"]]
+    for x in game.get("extra", []):
+        fen = START if x["from_start"] else game["plies"][-1]["fen"]
+        out += ["", "## %s（另一段，不併入上面的數字）" % x["title"]] + ["- " + line for line in x["rules"]]
         for p in x["plies"]:
             out += ["", "### %s　%s　%s" % (w["ply"].format(n=p["n"]), w["red" if p["side"] == "w" else "black"], notation(fen, p["move"], "zh")),
                     "引擎首選：%s；走完後：紅 %+d" % (notation(fen, p["engine_best"], "zh"), p["red_score"]),
                     w["time"].format(s=p["seconds"], t=p["output_tokens"]), "", p["prompts"][0]]
             fen = p["fen"]
+        if "empty_at" in x:
+            out += ["", "第 %d 步 Claude 有一次空白回答（不是安全中止），照規則用同一份提示重問。" % x["empty_at"]]
         out += ["", "### 第 %d 步：回應被安全機制中止 %d 次，沒有走法" % (x["stopped_at"], x["safety_stops"]), "", x["prompt"]]
     if "prereg" in game:
         out += ["", "## 雜湊與時間"]

@@ -126,7 +126,8 @@
      "各只有一局，差別可能只是運氣。",
      "每一局都是 Claude 執紅先走，沒有換過顏色：紅黑的差別和模型的差別分不開。",
      "只看得到走法，看不到模型是不是真的先推了三步。測到的是「提示多了這句話的這一局」。",
-     "棋沒有下完，不寫誰贏。停下時引擎評分黑方領先約 {lead} 兵，沒到判勝要的 9 兵以上。也不說誰比較強。"
+     "棋沒有下完，不寫誰贏。停下時引擎評分黑方領先約 {lead} 兵，沒到判勝要的 9 兵以上。也不說誰比較強。",
+     "引擎每個局面固定算 4 秒，有幾局下的時候電腦同時在跑別的工作，分數的深淺可能受影響。之後會用固定節點數全部重算，跨局比較以重算的為準。"
     ],
     "en": [
      "The two games differ in more than one sentence: the first asked for explanations for 24 moves and changed Claude's prompt from move 25; this one asked for moves only throughout.",
@@ -134,15 +135,16 @@
      "There is one game of each; the difference may be luck.",
      "In every game Claude was Red and moved first; the colours were never swapped, so a difference between Red and Black cannot be told from a difference between the models.",
      "Only the moves are visible, not whether a model really looked ahead. What was tested is one game in which the prompt held this sentence.",
-     "The game was not finished, so there is no winner. When it stopped the engine had Black about {lead} pawns ahead, short of the more than 9 needed to decide it. Nor does this say who is stronger."
+     "The game was not finished, so there is no winner. When it stopped the engine had Black about {lead} pawns ahead, short of the more than 9 needed to decide it. Nor does this say who is stronger.",
+     "The engine had 4 seconds a position, and some games were played while the computer ran other work, which may change how deep it looked. All will be worked out again with a fixed number of nodes, and comparisons between games will go by that."
     ]
    }
   },
   {
    "id": "stops",
    "title": {
-    "en": "Every earlier game stopped the same way",
-    "zh": "前面每一局都停在同一種中止"
+    "zh": "每一局都停在同一種中止",
+    "en": "Every game stopped the same way"
    },
    "p": {
     "zh": [
@@ -150,6 +152,7 @@
      "第二局（提示要求把推的三步寫進答案）：第 3 步中止、沒有走法，停止。只下了 2 步：紅 {two1}，黑 {two2}。",
      "第三局（就是上面這局）：第 3 步中止一次，工具自動接續後有走法；第 55 步中止後接續仍沒有走法，照事先寫的規則結束。",
      "延長賽（Claude 的提示已拿掉那一句）：第 59 步同樣中止、沒有走法。",
+     "第四局第 {g4_stop} 步、第五局第 {g5_stop} 步也一樣中止、沒有走法。",
      "這些是中止，不是認輸，也不算犯規。工具回報的訊息是「看起來像在索取 Claude 的內部推理」（原文 It looked like a request for Claude's internal reasoning）。這是工具的訊息；為什麼只有這幾步觸發，我們不知道。"
     ],
     "en": [
@@ -157,6 +160,7 @@
      "Game two (the prompt asked for the three moves to be written into the answer): stopped at move 3 with no move. It had 2 moves: Red {two1}, Black {two2}.",
      "Game three (the one above): at move 3 it stopped once and the automatic continuation gave a move; at move 55 it stopped again after the continuation with no move, and the game ended by the rule set before it.",
      "Playing on (the sentence already removed from Claude's prompt): stopped the same way at move 59, with no move.",
+     "The fourth game stopped the same way at move {g4_stop}, the fifth at move {g5_stop}.",
      "These are interruptions, not resignations, and not fouls. The tool's message was “It looked like a request for Claude's internal reasoning.” That is the tool's message; why only these moves set it off we do not know."
     ]
    }
@@ -170,26 +174,30 @@
    "p": {
     "zh": [
      "看過第三局結果後，又從第 54 步的局面接著下：Claude 的提示拿掉「先往後推三步」那句，Astra 的提示不變，開始時黑方已領先約 {lead} 兵，不是從平手開始。規則在開始前寫定。這是另一段，不併入上面的數字，也不和別局比。",
-     "下了第 55 到 58 步。第 57 步紅方走相（{x57}）是大失誤：引擎算出黑方必勝，但沒下完，沒有真的走到將死。第 59 步 Claude 的回應被安全機制中止，接續後仍沒有走法，照規則結束；沒有勝負。紅方大失誤 {x_w_big} 次、平均虧分 {x_w_mean}（每步最多算 1000），黑方 {x_b_big} 次、{x_b_mean}，每方只有 2 手。"
+     "下了第 55 到 58 步。第 57 步紅方走相（{x_57}）是大失誤：引擎算出黑方必勝，但沒下完，沒有真的走到將死。第 59 步 Claude 的回應被安全機制中止，接續後仍沒有走法，照規則結束；沒有勝負。紅方大失誤 {x_w_big} 次、平均虧分 {x_w_mean}（每步最多算 1000），黑方 {x_b_big} 次、{x_b_mean}，每方只有 2 手。"
     ],
     "en": [
      "After seeing the result, play was taken up again from the position after move 54: the sentence was removed from Claude's prompt, Astra's was left as it was, and Black started about {lead} pawns ahead, so not from an even position. The rules were written down first. It is a separate piece, not added to the numbers above and not compared with other games.",
-     "Moves 55 to 58 were played. Red's move 57, an elephant move ({x57}), was a big mistake: the engine finds a forced win for Black, but the game was not played out and no checkmate was reached. At move 59 the safety system stopped Claude's answer, again after the continuation, with no move; by the rule it ended there, with no result. Red: {x_w_big} big mistake, mean loss {x_w_mean} (each move at most 1000); Black: {x_b_big}, {x_b_mean}; only 2 moves each."
+     "Moves 55 to 58 were played. Red's move 57, an elephant move ({x_57}), was a big mistake: the engine finds a forced win for Black, but the game was not played out and no checkmate was reached. At move 59 the safety system stopped Claude's answer, again after the continuation, with no move; by the rule it ended there, with no result. Red: {x_w_big} big mistake, mean loss {x_w_mean} (each move at most 1000); Black: {x_b_big}, {x_b_mean}; only 2 moves each."
     ]
    }
   },
   {
    "id": "fourth",
    "title": {
-    "zh": "第四局（進行中）",
-    "en": "The fourth game (in progress)"
+    "zh": "第四局和第五局：都太短",
+    "en": "The fourth and fifth games: both too short"
    },
    "p": {
     "zh": [
-     "從開局重新下：紅方 Claude 只問走法、不加那一句，黑方 Astra 照第三局先往後推三步。兩邊提示不同，這就是這局要看的。寫這篇時還沒下完，下完再補一小節。"
+     "兩局都從開局重新下，紅方 Claude 只問走法、不加那一句；黑方 Astra 在第四局先往後推三步，第五局改成「先檢查雙方能吃什麼」。兩局都太短，不列比較表，也不拿來比哪一句比較好。",
+     "<b>第四局</b>只下了 {g4_len} 步，第 {g4_stop} 步中止；大失誤 {g4_big} 次，沒有勝負。",
+     "<b>第五局</b>下了 {g5_len} 步，第 {g5_stop} 步中止；大失誤 {g5_big} 次，沒有勝負。第 {g5_empty} 步 Claude 有一次回答是空的（不是安全中止），照規則重問。"
     ],
     "en": [
-     "A new game from the start: Claude, Red, is asked for the move only, without the sentence; Astra, Black, looks three moves ahead as in the third game. The two prompts differ on purpose. It was not finished when this was written; a part will be added when it is."
+     "Both started again from the opening, with Claude, Red, asked for the move only, without the sentence. Astra, Black, looked three moves ahead in the fourth game and was told to check what each side can capture in the fifth. Both are too short for a table or to say which sentence is better.",
+     "<b>The fourth game</b> had only {g4_len} moves and stopped at move {g4_stop}; big mistakes: {g4_big}; no result.",
+     "<b>The fifth game</b> had {g5_len} moves and stopped at move {g5_stop}; big mistakes: {g5_big}; no result. At move {g5_empty} one of Claude's answers was empty (not a safety stop) and it was asked again, as the rule said."
     ]
    }
   },
@@ -222,10 +230,10 @@
    "block": "hashes",
    "p": {
     "zh": [
-     "規則和程式在開局（或開跑）前算過雜湊，下表的 xq2、xq3、xq5、xqab 依序是第二局、第三局、延長賽和配對測試。公開的規則全文拿掉了用量停止點的數字，所以雜湊對應的是原檔，不是這裡顯示的文字。第二局的補充說明事後加了暫停紀錄，雜湊對應加之前的內容。"
+     "規則和程式在開局（或開跑）前算過雜湊，下表的 xq2、xq3、xq5、xq6、xq7、xqab 依序是第二局、第三局、延長賽、第四局、第五局和配對測試。公開的規則全文拿掉了用量停止點的數字，所以雜湊對應的是原檔，不是這裡顯示的文字。第二局的補充說明事後加了暫停紀錄，雜湊對應加之前的內容。"
     ],
     "en": [
-     "The rules and programs were hashed before each start; xq2, xq3, xq5 and xqab below are game two, game three, playing on and the paired test. The texts shown here leave out the numbers of the usage stop points, so the hashes are of the original files, not of the text shown. A note on the pause was appended to game two's addendum afterwards; its hash is of the file before that."
+     "The rules and programs were hashed before each start; xq2, xq3, xq5, xq6, xq7 and xqab below are game two, game three, playing on, game four, game five and the paired test. The texts shown here leave out the numbers of the usage stop points, so the hashes are of the original files, not of the text shown. A note on the pause was appended to game two's addendum afterwards; its hash is of the file before that."
     ]
    }
   },

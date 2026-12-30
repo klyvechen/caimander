@@ -41,13 +41,16 @@ class SecondGameTest(unittest.TestCase):
         self.assertEqual({"w": [43, 53], "b": [50, 54]}, later)
         self.assertIn("31 步以後兩邊各出現 2 次大失誤", head)
 
-    def test_the_play_on_is_counted_on_its_own(self):
-        extra = json.loads(read(ROOT, "articles", "xiangqi-2", "game.json"))["extra"]
-        red = [max(0, min(1000, p["score_best"] - p["red_score"])) for p in extra["plies"] if p["side"] == "w"]
-        black = [max(0, min(1000, p["score_best"] + p["red_score"])) for p in extra["plies"] if p["side"] == "b"]
-        self.assertEqual(([7, 1000], [3, 0], 59), (red, black, extra["stopped_at"]))
-        self.assertIn("紅方大失誤 1 次、平均虧分 503.5（每步最多算 1000），黑方 0 次、1.5", self.pages["zh"])
-        self.assertIn("延長賽（另一段", self.text)
+    def test_later_play_is_counted_on_its_own(self):
+        pieces = {x["key"]: x for x in json.loads(read(ROOT, "articles", "xiangqi-2", "game.json"))["extra"]}
+        big = lambda x: sum(max(0, min(1000, p["score_best"] - (1 if p["side"] == "w" else -1) * p["red_score"])) >= 200 for p in x["plies"])
+        self.assertEqual([(4, 59, 1), (10, 11, 0), (16, 17, 0)], [(len(pieces[k]["plies"]), pieces[k]["stopped_at"], big(pieces[k])) for k in ("x", "g4", "g5")])
+        page = self.pages["zh"]
+        self.assertIn("紅方大失誤 1 次、平均虧分 503.5（每步最多算 1000），黑方 0 次、1.5", page)
+        self.assertIn("只下了 10 步，第 11 步中止；大失誤 0 次", page)
+        self.assertIn("下了 16 步，第 17 步中止；大失誤 0 次", page)
+        for title in ("延長賽", "第四局", "第五局"):
+            self.assertIn("## %s（另一段" % title, self.text)
 
     def test_the_token_tables(self):
         tokens = game.tokens(dict(game.load(os.path.join(ROOT, "articles", "xiangqi-2", "game.json")), other={"plies": plies("xiangqi")}))
