@@ -8,7 +8,7 @@ import string
 import unittest
 from datetime import date, datetime, timedelta, timezone
 
-from caimander import board, config, i18n, spec
+from caimander import answers, board, config, i18n, spec
 from caimander.collect import Collected
 from caimander.sources.base import AgentSnapshot
 
@@ -111,6 +111,14 @@ class I18nTest(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True)
         self.assertEqual(0, done.returncode, done.stderr.decode())
+
+    def test_what_an_agent_reads_by_its_opening_is_not_converted(self):
+        self.addCleanup(i18n.set_lang, "en")
+        i18n.set_lang("zh-Hans")
+        line = i18n.t("ask.lost_line", id="pick")
+        self.assertEqual("%s card=pick" % answers.PREFIX, line)
+        self.assertEqual("没有 caimander 加的条目，没有要改的。", i18n.t("guard.nothing_to_remove"))
+        self.assertEqual("条目", i18n.t("app.privacy.col.what"))
 
     def test_language_choice(self):
         self.assertEqual("zh-Hant", i18n.from_env({"LANG": "zh_TW.UTF-8"}))

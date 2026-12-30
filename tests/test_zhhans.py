@@ -35,7 +35,7 @@ def outside_originals(text):
 class TableTest(unittest.TestCase):
     def test_words_are_matched_once_the_longest_first(self):
         for said, meant in (("資料夾裡的檔案和文件", "文件夹里的文件和文档"), ("個人資料、給人讀的資料", "个人资料、给人读的资料"),
-                            ("訊息", "消息"), ("進度檔、改檔、存檔、記錄檔", "进度文件、改文件、存档、日志文件"),
+                            ("訊息", "消息"), ("工作階段、自訂、遠端", "会话、自定义、远程"), ("進度檔、改檔、存檔、記錄檔", "进度文件、改文件、存档、日志文件"),
                             ("唯讀的紀錄、埠、內文、註解、實作、產業、採 MIT 授權", "只读的记录、端口、正文、注释、实现、行业、采用 MIT 授权"), ("照著做的著作很顯著", "照着做的著作很显著"), ("程式碼與寫程式", "代码与写代码"),
                             ("「帳號」{n} klyvechen/caimander", "“账号”{n} klyvechen/caimander")):
             self.assertEqual(meant, zhhans.convert(said), said)

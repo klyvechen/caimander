@@ -1682,6 +1682,9 @@ class _Tables(dict):
         # never written by hand; what a person or an agent wrote never goes through this
         table = {k: zhhans.convert(value) for k, value in ZH.items()}
         table["app.lang.self"] = "简体中文"
+        table["ask.lost_line"] = ZH["ask.lost_line"]           # the agent knows it by its opening (answers.PREFIX): not converted
+        for k in ("guard.nothing_to_remove", "app.privacy.col.what"):          # an entry of a list, not a 项目 (project)
+            table[k] = zhhans.convert(ZH[k].replace("項目", "条目"))
         self[key] = table
         return table
 
