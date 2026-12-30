@@ -177,6 +177,8 @@ def values(game, L):
             for side, row in sides.items():
                 out.update({"%s_%s_big" % (key, side): len(row["big"]), "%s_%s_mean" % (key, side): "%.1f" % row["mean"],
                             "%s_%s_biglist" % (key, side): _numbers(row["big"], L)})
+        both = [out["all_w_big"], out["all_b_big"]]     # the same number on both sides is said once
+        out["all_big_each"] = str(both[0]) if both[0] == both[1] else _numbers(both, L)
         for key, row in tokens(game).items():
             out.update({"%s_%s" % (key, name): "{:,}".format(v) for name, v in row.items()})
         out["lead"] = "%.1f" % (abs(game["plies"][-1]["red_score"]) / 100)

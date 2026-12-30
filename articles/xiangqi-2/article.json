@@ -124,6 +124,7 @@
      "兩盤不只差一句話：第一盤前 24 步要寫解說，第 25 步起給 Claude 的提示又改過；這局從頭到尾只回走法。",
      "兩盤走出的局面不同，難易也可能不同。",
      "各只有一局，差別可能只是運氣。",
+     "每一局都是 Claude 執紅先走，沒有換過顏色：紅黑的差別和模型的差別分不開。",
      "只看得到走法，看不到模型是不是真的先推了三步。測到的是「提示多了這句話的這一局」。",
      "棋沒有下完，不寫誰贏。停下時引擎評分黑方領先約 {lead} 兵，沒到判勝要的 9 兵以上。也不說誰比較強。"
     ],
@@ -131,6 +132,7 @@
      "The two games differ in more than one sentence: the first asked for explanations for 24 moves and changed Claude's prompt from move 25; this one asked for moves only throughout.",
      "The two games reached different positions, which may be easier or harder.",
      "There is one game of each; the difference may be luck.",
+     "In every game Claude was Red and moved first; the colours were never swapped, so a difference between Red and Black cannot be told from a difference between the models.",
      "Only the moves are visible, not whether a model really looked ahead. What was tested is one game in which the prompt held this sentence.",
      "The game was not finished, so there is no winner. When it stopped the engine had Black about {lead} pawns ahead, short of the more than 9 needed to decide it. Nor does this say who is stronger."
     ]
@@ -139,8 +141,8 @@
   {
    "id": "stops",
    "title": {
-    "en": "Every game stopped the same way",
-    "zh": "每一局都停在同一種中止"
+    "en": "Every earlier game stopped the same way",
+    "zh": "前面每一局都停在同一種中止"
    },
    "p": {
     "zh": [
@@ -168,11 +170,26 @@
    "p": {
     "zh": [
      "看過第三局結果後，又從第 54 步的局面接著下：Claude 的提示拿掉「先往後推三步」那句，Astra 的提示不變，開始時黑方已領先約 {lead} 兵，不是從平手開始。規則在開始前寫定。這是另一段，不併入上面的數字，也不和別局比。",
-     "下了第 55 到 58 步。第 57 步紅方 {x57} 是大失誤，走完後引擎算出黑方有殺棋。第 59 步 Claude 的回應被安全機制中止，接續後仍沒有走法，照規則結束；沒有勝負。紅方大失誤 {x_w_big} 次、平均虧分 {x_w_mean}（每步最多算 1000），黑方 {x_b_big} 次、{x_b_mean}，每方只有 2 手。"
+     "下了第 55 到 58 步。第 57 步紅方走相（{x57}）是大失誤：引擎算出黑方必勝，但沒下完，沒有真的走到將死。第 59 步 Claude 的回應被安全機制中止，接續後仍沒有走法，照規則結束；沒有勝負。紅方大失誤 {x_w_big} 次、平均虧分 {x_w_mean}（每步最多算 1000），黑方 {x_b_big} 次、{x_b_mean}，每方只有 2 手。"
     ],
     "en": [
      "After seeing the result, play was taken up again from the position after move 54: the sentence was removed from Claude's prompt, Astra's was left as it was, and Black started about {lead} pawns ahead, so not from an even position. The rules were written down first. It is a separate piece, not added to the numbers above and not compared with other games.",
-     "Moves 55 to 58 were played. Red's move 57, {x57}, was a big mistake: after it the engine found a forced mate for Black. At move 59 the safety system stopped Claude's answer, again after the continuation, with no move; by the rule it ended there, with no result. Red: {x_w_big} big mistake, mean loss {x_w_mean} (each move at most 1000); Black: {x_b_big}, {x_b_mean}; only 2 moves each."
+     "Moves 55 to 58 were played. Red's move 57, an elephant move ({x57}), was a big mistake: the engine finds a forced win for Black, but the game was not played out and no checkmate was reached. At move 59 the safety system stopped Claude's answer, again after the continuation, with no move; by the rule it ended there, with no result. Red: {x_w_big} big mistake, mean loss {x_w_mean} (each move at most 1000); Black: {x_b_big}, {x_b_mean}; only 2 moves each."
+    ]
+   }
+  },
+  {
+   "id": "fourth",
+   "title": {
+    "zh": "第四局（進行中）",
+    "en": "The fourth game (in progress)"
+   },
+   "p": {
+    "zh": [
+     "從開局重新下：紅方 Claude 只問走法、不加那一句，黑方 Astra 照第三局先往後推三步。兩邊提示不同，這就是這局要看的。寫這篇時還沒下完，下完再補一小節。"
+    ],
+    "en": [
+     "A new game from the start: Claude, Red, is asked for the move only, without the sentence; Astra, Black, looks three moves ahead as in the third game. The two prompts differ on purpose. It was not finished when this was written; a part will be added when it is."
     ]
    }
   },
@@ -186,11 +203,13 @@
    "p": {
     "zh": [
      "同樣 12 個局面，讓 Astra 用四種方法各下兩次，和沒有加任何一句的問法逐題比。判斷標準開跑前就寫定。題目只有 12 題，多半會是「看不出差別」。",
-     "結果出來會更新這篇，無論好壞；原文和日期保留，另加一段「更新」。"
+     "結果出來會更新這篇，無論好壞；原文和日期保留，另加一段「更新」。",
+     "下面規則全文裡「用最好的方法下第四局」的安排後來改了：第四局改為正常的 Claude（不加那一句）對「先往後推三步」的 Astra。配對測試的題目、提示、評分不變。"
     ],
     "en": [
      "Astra plays the same 12 positions twice with each of four methods, compared position by position with the plain question. How it will be judged was written down before it started. With only 12 positions the likely answer is that no difference can be seen.",
-     "This note will be updated with the result, good or bad; the text and its date stay, and an “update” part is added."
+     "This note will be updated with the result, good or bad; the text and its date stay, and an “update” part is added.",
+     "The full text below plans a fourth game with the best method; that was changed: the fourth game is Claude without the sentence against Astra with it. The positions, prompts and scoring of the paired test are unchanged."
     ]
    }
   },
@@ -246,13 +265,13 @@
  "points": {
   "zh": [
    "<b>結果：</b>提示加一句「先往後推三步」的這一局，前 30 步大失誤 Claude {g1_w_big}→{g3_w_big}、Astra {g1_b_big}→{g3_b_big} 次；平均每步虧分 {g1_w_mean}→{g3_w_mean}、{g1_b_mean}→{g3_b_mean}。",
-   "<b>沒有撐到最後：</b>31 步以後兩邊各出現 {all_w_big}、{all_b_big} 次大失誤。",
+   "<b>沒有撐到最後：</b>31 步以後兩邊各出現 {all_big_each} 次大失誤。",
    "<b>還不能說是那句話的功勞：</b>各只有一局，第一局還要邊下邊寫解說。",
    "正在用 12 題同題對照測試驗證，結果出來會更新。"
   ],
   "en": [
    "<b>Adding “look three moves ahead”:</b> in the first 30 moves, big mistakes Claude {g1_w_big}→{g3_w_big}, Astra {g1_b_big}→{g3_b_big}; mean loss {g1_w_mean}→{g3_w_mean}, {g1_b_mean}→{g3_b_mean}.",
-   "<b>It did not last:</b> after move 30 the two made {all_w_big} and {all_b_big} big mistakes.",
+   "<b>It did not last:</b> after move 30 each side made {all_big_each} big mistakes.",
    "<b>No credit to the sentence yet:</b> one game each, and the first also asked for explanations.",
    "A 12-position test is running; updates to follow."
   ]

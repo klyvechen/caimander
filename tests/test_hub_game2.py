@@ -39,7 +39,7 @@ class SecondGameTest(unittest.TestCase):
         self.assertIn("106.5→24.3、151.6→19.6", head)
         later = {side: [n for n, v in losses("xiangqi-2", side, 54).items() if v >= 200] for side in "wb"}
         self.assertEqual({"w": [43, 53], "b": [50, 54]}, later)
-        self.assertIn("31 步以後兩邊各出現 2、2 次大失誤", head)
+        self.assertIn("31 步以後兩邊各出現 2 次大失誤", head)
 
     def test_the_play_on_is_counted_on_its_own(self):
         extra = json.loads(read(ROOT, "articles", "xiangqi-2", "game.json"))["extra"]
