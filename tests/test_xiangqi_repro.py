@@ -1,9 +1,15 @@
 """The published programs of the xiangqi notes (docs/experiments/xiangqi/) write the same prompts as the games used: every
 recorded prompt is rebuilt from the record. Standard library only; the rules library and the engine are not needed."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import sys
+import tempfile
+import types
 import unittest
+from unittest import mock
 
 from tests.test_hub_game import ROOT, read
 
@@ -36,6 +42,31 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(10, self.rebuilt(extra["g4"], b="ahead"))
         self.assertEqual(16, self.rebuilt(extra["g5"], b="check"))
         self.assertEqual(p.SYSTEM, first["system_prompt"])
+
+
+class OneFolderOneGameTest(unittest.TestCase):
+    def test_a_game_never_goes_on_with_other_prompts(self):
+        folder = os.path.join(ROOT, "docs", "experiments", "xiangqi")
+        rules = types.SimpleNamespace(start_fen=lambda v: START)       # stands in for pyffish, which the tests do not need
+        with mock.patch.dict(sys.modules, {"pyffish": rules}), mock.patch.object(sys, "path", [folder] + sys.path), \
+                mock.patch.object(sys, "dont_write_bytecode", True), tempfile.TemporaryDirectory() as work:
+            for name in ("common", "prompt"):
+                sys.modules.pop(name, None)
+            found = importlib.util.spec_from_file_location("xiangqi_play", os.path.join(folder, "play.py"))
+            play = importlib.util.module_from_spec(found)
+            found.loader.exec_module(play)
+            state = os.path.join(work, "game.json")
+            for how in ({"how": {"first_game": True, "red": "none", "black": "none"}}, {}):      # another kind, and an unknown one
+                with open(state, "w", encoding="utf-8") as f:
+                    json.dump(dict(how, moves=["h3e3"], plies=[], fouls={"w": 0, "b": 0}, result=None), f)
+                before = read(state)
+                with mock.patch.object(play.c, "Engine") as engine, mock.patch.object(play.c, "ask") as ask, \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(2, play.main(["--engine", "none", "--dir", work, "--black", "ahead"]))
+                self.assertIn("--dir", out.getvalue())
+                self.assertEqual((0, 0, before), (engine.call_count, ask.call_count, read(state)))
+            for name in ("common", "prompt"):
+                sys.modules.pop(name, None)
 
 
 if __name__ == "__main__":

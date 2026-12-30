@@ -4,7 +4,8 @@
     python3 play.py --engine /path/to/stockfish --black ahead                 one move, to see that it works
     python3 play.py --engine /path/to/stockfish --black ahead --moves 200     a whole game
 
-The state is kept in <dir>/game.json and the same command goes on where it stopped."""
+The state is kept in <dir>/game.json and the same command goes on where it stopped. A folder holds one kind of game: with other
+prompts, give another --dir."""
 import argparse
 import json
 import os
@@ -47,10 +48,16 @@ def main(argv):
     o = a.parse_args(argv)
     os.makedirs(o.dir, exist_ok=True)
     state = os.path.join(o.dir, "game.json")
-    g = {"moves": [], "plies": [], "fouls": {"w": 0, "b": 0}, "unreadable": 0, "result": None}
+    # which prompts this game is played with: a game never goes on with other ones
+    how = {"first_game": o.first_game, "red": "none" if o.first_game else o.red, "black": "none" if o.first_game else o.black}
+    g = {"how": how, "moves": [], "plies": [], "fouls": {"w": 0, "b": 0}, "unreadable": 0, "result": None}
     if os.path.exists(state):
         with open(state, encoding="utf-8") as f:
             g = json.load(f)
+        if g.get("how") != how:
+            print("%s holds a game played with other prompts: %s\nThis command asks for %s. Give it another folder with --dir."
+                  % (o.dir, json.dumps(g.get("how")), json.dumps(how)))
+            return 2
 
     def save():
         with open(state + ".tmp", "w", encoding="utf-8") as f:

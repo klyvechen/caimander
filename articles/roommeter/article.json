@@ -640,9 +640,9 @@
     "run": "cd docs/experiments/0001-team-shapes\npython3 public_tests.py -- python3 \"$PWD/runs/A-1/roommeter.py\"\npython3 public_tests.py -- python3 \"$PWD/runs/B-1/roommeter.py\""
    },
    {
-    "zh": "要重跑 agent：先照 scripts/exp/README.md 讀完限制，用假 agent 走一次流程，再在隔離帳號裡正式跑。",
-    "en": "To run agents again: read scripts/exp/README.md first, walk the flow once with its fake agent, then run for real in the isolated account.",
-    "run": "cd ../../..\nmkdir -p ../dry/control\nscripts/exp/run-all.sh --exp docs/experiments/0001-team-shapes --runs ../dry/runs --control ../dry/control --dry-run"
+    "zh": "要重跑 agent：先照 scripts/exp/README.md 讀完限制，用假 agent 走一次流程（下面的指令只寫 ../dry，不碰你的 ~/.claude）。請不要搬動或刪除自己的 ~/.claude；正式跑只在隔離帳號。要再走一次假流程，先換一個空資料夾。",
+    "en": "To run agents again: read scripts/exp/README.md first and walk the flow once with its fake agent (these commands write only under ../dry and do not touch your ~/.claude). Do not move or delete your own ~/.claude; real runs belong in the isolated account only. To walk the flow again, use a new empty folder.",
+    "run": "cd ../../..\nmkdir -p ../dry/control ../dry/projects ../dry/tmp\nscripts/exp/run-all.sh --exp docs/experiments/0001-team-shapes --runs ../dry/runs --control ../dry/control --projects ../dry/projects --tmp ../dry/tmp --dry-run"
    }
   ],
   "get": {

@@ -329,7 +329,7 @@
    {
     "zh": "下一步試試看（問 1 次）。--red、--black 是加在那一方提示裡的句子：none 不加、ahead 先往後推三步、check 先檢查吃子。",
     "en": "Try one move (one request). --red and --black choose the sentence added to that side's prompt: none, ahead (look three moves ahead) or check (check the captures first).",
-    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --red ahead --black ahead"
+    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --red ahead --black ahead --dir game3"
    },
    {
     "zh": "整局：加 --moves 200。第三局是 --red ahead --black ahead；第四局是 --black ahead；第五局是 --black check。延長賽是從第三局第 54 步接著下，這支程式沒有提供。",
@@ -337,18 +337,18 @@
     "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --black ahead --dir game4 --moves 200"
    },
    {
-    "zh": "配對測試：預設只問 1 題；--all 才問全部 144 次。全部答完才能評分。測試還沒跑完，我們的答案和結果之後才放。",
-    "en": "The paired test asks one question by default; --all asks all 144. Scoring needs every answer. Our own run is not finished; its answers and results will be added later.",
+    "zh": "配對測試：預設只問 1 題；--all 才問全部 144 次。全部答完才能評分。測試還沒跑完，我們的答案和結果之後才放。第一行問到的第一題是問 GPT 的，所以需要 codex。",
+    "en": "The paired test asks one question by default; --all asks all 144. Scoring needs every answer. Our own run is not finished; its answers and results will be added later. The first question of the first line goes to GPT, so it needs codex.",
     "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py ask\n.venv/bin/python docs/experiments/xiangqi/pairs.py ask --all\n.venv/bin/python docs/experiments/xiangqi/pairs.py score --engine ../fsf/src/stockfish"
    }
   ],
   "get": {
    "zh": [
-    "規則核對會列出五局各幾步、都合法且盤面相同。這部分換任何機器都應該一樣。",
+    "規則核對會列出五局各幾步、都合法且盤面相同。這部分換任何機器都應該一樣。第二局只下了 2 步、第 3 步中止，所以不在內。",
     "重算分數會寫出 rescore-mine.json，並和公開的 docs/experiments/xiangqi/rescore.json 比。比的是這份固定節點的重算，不是每步 4 秒的當時紀錄（game.json 裡的分數只是當時紀錄，不會重現）。不同處理器結果是否相同沒有驗過。"
    ],
    "en": [
-    "The rules check lists the five games, their lengths, and that every move is legal and every position matches. This part should be the same on any machine.",
+    "The rules check lists the five games, their lengths, and that every move is legal and every position matches. This part should be the same on any machine. The second game had only 2 moves and stopped at move 3, so it is not among them.",
     "The scoring writes rescore-mine.json and compares it with the published docs/experiments/xiangqi/rescore.json. That is the fixed-node scoring, not the four-seconds-a-move scores taken during play (those in game.json are a record of the time and will not come out again). Whether another processor gives the same numbers was not checked."
    ]
   },

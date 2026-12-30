@@ -424,21 +424,21 @@
    {
     "zh": "下一步試試看（會問 1 次模型）。這盤的提示有兩段：前 24 步兩邊都要寫解說；第 25 步起紅方只問走法、黑方照舊，程式依步數自動切換。",
     "en": "Try one move (asks a model once). This game had two kinds of prompt: for the first 24 moves both sides explain; from move 25 Red is asked for the move only and Black as before. The program switches by move number.",
-    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --first-game"
+    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --first-game --dir game1"
    },
    {
     "zh": "整局：同一個指令加 --moves，數字是最多再下幾步（我們這盤停在第 30 步）。",
     "en": "A whole game: the same command with --moves, the most moves to play now (ours stopped at move 30).",
-    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --first-game --moves 30"
+    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --first-game --dir game1 --moves 30"
    }
   ],
   "get": {
    "zh": [
-    "規則核對會列出五局各幾步、都合法且盤面相同。這部分換任何機器都應該一樣。",
+    "規則核對會列出五局各幾步、都合法且盤面相同。這部分換任何機器都應該一樣。第二局只下了 2 步、第 3 步中止，所以不在內。",
     "重算分數會寫出 rescore-mine.json，並和公開的 docs/experiments/xiangqi/rescore.json 比。比的是這份固定節點的重算，不是每步 4 秒的當時紀錄（game.json 裡的分數只是當時紀錄，不會重現）。不同處理器結果是否相同沒有驗過。"
    ],
    "en": [
-    "The rules check lists the five games, their lengths, and that every move is legal and every position matches. This part should be the same on any machine.",
+    "The rules check lists the five games, their lengths, and that every move is legal and every position matches. This part should be the same on any machine. The second game had only 2 moves and stopped at move 3, so it is not among them.",
     "The scoring writes rescore-mine.json and compares it with the published docs/experiments/xiangqi/rescore.json. That is the fixed-node scoring, not the four-seconds-a-move scores taken during play (those in game.json are a record of the time and will not come out again). Whether another processor gives the same numbers was not checked."
    ]
   },

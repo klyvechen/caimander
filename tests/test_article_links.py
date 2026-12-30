@@ -67,6 +67,18 @@ class ArticleLinksTest(unittest.TestCase):
                 for name in re.findall(r"(?:docs|scripts)/[\w./-]+\.(?:py|sh)", step.get("run", "")):
                     self.assertTrue(os.path.isfile(os.path.join(ROOT, name)), name)
 
+    def test_the_commands_can_be_followed_in_order(self):
+        for i in ("xiangqi", "xiangqi-look-ahead"):
+            for step in self.arts[i]["reproduce"]["steps"]:
+                for line in step.get("run", "").split("\n"):
+                    if "play.py" in line:
+                        self.assertIn(" --dir game", line, (i, line))
+        dry = self.arts["roommeter"]["reproduce"]["steps"][-1]["run"]
+        for option in ("--runs", "--control", "--projects", "--tmp"):       # none of the runner's defaults in the reader's home
+            self.assertIn(option + " ../dry/", dry)
+        for name in ("README.md", "README.zh-TW.md"):
+            self.assertNotIn("\\n", read(ROOT, "docs", "experiments", "xiangqi", name))
+
     def test_an_article_without_the_section_does_not_build(self):
         for change in (lambda d: d.pop("reproduce"), lambda d: d["reproduce"].update(level="easy"), lambda d: d["reproduce"].update(steps=[])):
             folder = tempfile.mkdtemp()

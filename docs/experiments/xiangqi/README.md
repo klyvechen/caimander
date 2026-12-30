@@ -9,7 +9,8 @@
 | `common.py` | the board rules, the referee engine and the two command-line models |
 | `play.py` | plays a game, one move unless told otherwise |
 | `pairs.py` | the paired test on twelve positions: asks, then scores |
-| `rescore.py` | checks the published records, and works every score out again without any model |\n| `rescore.json` | that second scoring of all five games, the one the notes compare games by |
+| `rescore.py` | checks the published records, and works every score out again without any model |
+| `rescore.json` | that second scoring of all five games, the one the notes compare games by |
 
 ## Needed
 
