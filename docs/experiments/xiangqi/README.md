@@ -45,6 +45,8 @@ Unreadable answers are counted over the whole game: at the fifth it pauses.
 - The raw replies in `raw/` carry paths of your machine and session details: look before you share or commit them.
 - GPT's read-only sandbox can still read files on your disk, and `codex` uses your own settings. `tool_calls` in the state shows whether
   a tool was used; in our records it is 0 throughout.
+- `safety_stops` comes from the result line of the `claude` command and depends on its version (seen in 2.1.346: the number of stops, 0
+  for none). A version that does not give it: it is recorded as unknown (`null`) with a note, never as 0.
 
 ## Not the same bytes as what ran
 

@@ -65,7 +65,7 @@ class BuildTest(Case):
                     self.assertEqual(data["title"][lang], html.unescape(title))
                     self.assertIn(f'<time>{data["published"]}</time>', entry)
                     calc = data.get("kind") == "calculation"
-                    label = {"en": "Unfinished game", "zh": "未下完的棋局"}[lang] if data.get("kind") == "game" else articles.L10N[lang]["calc_tag" if calc else "experiment_tag"]
+                    label = data["tag"][lang] if "tag" in data else {"en": "Unfinished game", "zh": "未下完的棋局"}[lang] if data.get("kind") == "game" else articles.L10N[lang]["calc_tag" if calc else "experiment_tag"]
                     css = "tag calculation" if calc else "tag"
                     self.assertIn(f'<b class="{css}">{label}</b>', entry)
             self.assertEqual(["xiangqi-look-ahead", "xiangqi", "decision-placement", "roommeter"], linked)     # newest first

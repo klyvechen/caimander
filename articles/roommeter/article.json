@@ -2,7 +2,7 @@
  "id": "roommeter",
  "sample": false,
  "published": "2026-12-20",
- "updated": "2026-12-30",
+ "updated": "2026-12-31",
  "author": "caimander maintainers",
  "author_url": "https://github.com/klyvechen/caimander",
  "data_url": "https://github.com/klyvechen/caimander/tree/3482ca3ea85bf03f09406c298d7774c7695d6eba/docs/experiments/0001-team-shapes",
@@ -613,8 +613,8 @@
   "decision-placement"
  ],
  "update": {
-  "en": "30 December 2026: the opening is now key points and the results come before the method; no number or conclusion changed.",
-  "zh": "2026 年 12 月 30 日：開頭改成重點，結果移到方法前面；數字和結論沒有改。"
+  "en": "31 December 2026: the opening is now key points and the results come before the method; no number or conclusion changed.",
+  "zh": "2026 年 12 月 31 日：開頭改成重點，結果移到方法前面；數字和結論沒有改。"
  },
  "reproduce": {
   "level": "partial",

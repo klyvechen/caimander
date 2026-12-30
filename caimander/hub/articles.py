@@ -26,7 +26,7 @@ L10N = {
                data_link="Raw data", code_link="Code of setup", group_label="Setup",
                list_title="Research notes", swipe="Swipe the table sideways to see every column.", experiment_tag="Experiment", list_summary="Experiments and notes on running AI agent teams with caimander.",
                update_title="Update", related_title="Related articles",
-               redo_title="Do it again yourself", redo_need="What you need", redo_steps="Steps", redo_get="What you get",
+               redo_title="Do it again yourself", redo_command="Commands of step %d", redo_need="What you need", redo_steps="Steps", redo_get="What you get",
                redo_differs="What will differ", redo_cannot="What cannot be done", level_full="Can be worked out again completely",
                level_differs="Can be done the same way; results will differ", level_partial="Only partly",
                published="Published", updated="Updated", by="By", model="Model", roles="Roles",
@@ -49,7 +49,7 @@ L10N = {
                data_link="原始資料", code_link="程式碼：組", group_label="組",
                list_title="研究筆記", swipe="左右滑動表格，可以看到所有欄位。", experiment_tag="實驗", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
                update_title="更新", related_title="相關文章",
-               redo_title="自己重做一次", redo_need="需要什麼", redo_steps="步驟", redo_get="會得到什麼", redo_differs="哪些會不同",
+               redo_title="自己重做一次", redo_command="步驟 %d 的指令", redo_need="需要什麼", redo_steps="步驟", redo_get="會得到什麼", redo_differs="哪些會不同",
                redo_cannot="做不到的部分", level_full="可完全重算", level_differs="可照做，結果會不同", level_partial="只能部分重做",
                published="發布", updated="更新", by="作者", model="模型", roles="角色",
                table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用", concurrent="同時執行",
@@ -285,7 +285,8 @@ def _templates(folder, key):
 def _extras_ok(d):
     """What any kind of article may also give: the key points over the article, related articles, and what an update changed."""
     lines = lambda v, most: isinstance(v, list) and 0 < len(v) <= most and all(isinstance(x, str) for x in v)
-    return (("points" not in d or (isinstance(d["points"], dict) and all(lines(d["points"].get(k), 4) for k, _ in LANGS)))
+    return (("tag" not in d or (isinstance(d["tag"], dict) and all(isinstance(d["tag"].get(k), str) for k, _ in LANGS)))
+            and ("points" not in d or (isinstance(d["points"], dict) and all(lines(d["points"].get(k), 4) for k, _ in LANGS)))
             and ("related" not in d or (lines(d["related"], 6) and all(ID.fullmatch(x) for x in d["related"])))
             and ("update" not in d or (isinstance(d["update"], dict) and all(isinstance(d["update"].get(k), str) for k, _ in LANGS))))
 
@@ -310,7 +311,11 @@ def reproduce(d, L):
     t, r = L10N[L], d["reproduce"]
     items = lambda key: "<ul>%s</ul>" % "".join("<li>%s</li>" % _bold(x) for x in r[key][L]) if r[key][L] else ""
     part = lambda key: "<h3>%s</h3>%s" % (e(t["redo_" + key]), items(key)) if r[key][L] else ""
-    steps = "".join("<li>%s%s</li>" % (_bold(x[L]), "<pre><code>%s</code></pre>" % e(x["run"]) if x.get("run") else "") for x in r["steps"])
+    def command(n, run):          # a block that scrolls sideways: it can be reached by keyboard, and each has its own name
+        return ('<pre class="cmd" tabindex="0" role="region" aria-label="%s"><code>%s</code></pre>' % (e(t["redo_command"] % n), e(run))
+                if run else "")
+
+    steps = "".join("<li>%s%s</li>" % (_bold(x[L]), command(n, x.get("run"))) for n, x in enumerate(r["steps"], 1))
     return ('<h2 id="reproduce">%s</h2>\n<p><b>%s</b></p>\n%s<h3>%s</h3><ol>%s</ol>%s'
             % (e(t["redo_title"]), e(t["level_" + r["level"]]), part("need"), e(t["redo_steps"]), steps,
                "".join(part(k) for k in ("get", "differs", "cannot"))))
@@ -463,6 +468,14 @@ def load(folder):
                     data["game"]["other"] = game.load(os.path.join(folder, data["compare_with"], "game.json"))
                     if not game.check(data["game"]["other"]):
                         raise ValueError("other game")
+                # the {numbers} of the fields every output uses (pages, lists, the files for AI) are filled in here, once
+                for L, _ in LANGS:
+                    named = game.values(data["game"], L)
+                    for k in ("title", "summary", "card", "question", "task"):
+                        if k in data:
+                            data[k][L] = data[k][L].format_map(named)
+                    if "limits" in data:
+                        data["limits"][L] = [x.format_map(named) for x in data["limits"][L]]
                 source = read_regular(os.path.join(folder, name, "game.json"), 1024 * 1024).decode("utf-8")
                 data["files"] = {"game.json": source, "record.txt": "\ufeff" + game.record_text(data["game"], data["title"]["zh"].format_map(
                     game.values(data["game"], "zh")))}
@@ -560,7 +573,7 @@ def build_game(d, L, templates, repo, base, titles):
 
     for s in d["sections"]:
         toc.append('<li><a href="#%s">%s</a></li>' % (s["id"], e(s["title"][L])))
-        body.append('<h2 id="%s">%s</h2>' % (s["id"], e(s["title"][L])))
+        body.append('<h2 id="%s">%s</h2>' % (s["id"], _heading_html(s["title"][L])))
         body += ["<p>%s</p>" % say(x) for x in s.get("p", {}).get(L, [])]
         if s.get("list"):
             body.append("<ul>%s</ul>" % "".join("<li>%s</li>" % say(x) for x in s["list"][L]))
@@ -581,10 +594,9 @@ def build_game(d, L, templates, repo, base, titles):
             body.append(game.full_text(data["rules"], game.WORDS[L]["full_rules"], L))
         elif s.get("block") == "next_rules":
             body.append(game.full_text(data["next_rules"].split("\n"), game.WORDS[L]["full_next"], L))
-        elif s.get("block") == "pairs":
-            body.append(game.pairs_table(data, L))
-        elif s.get("block") == "pairs_illegal":
-            body.append(game.pairs_table(data, L, "without_illegal"))
+        elif s.get("block") in ("pairs", "pairs_illegal"):
+            body.append('<p class="swipe">%s</p>' % e(t["swipe"]))
+            body.append(game.pairs_table(data, L, "all" if s["block"] == "pairs" else "without_illegal", s["title"][L]))
         elif s.get("block") == "pairs_positions":
             body.append(game.pairs_positions(data, L))
         elif s.get("block") == "hashes":
@@ -622,7 +634,7 @@ def build_list(arts, L, templates, base):
         sample = '<span class="tag-sample">%s</span>' % e(t["sample_tag"]) if d["sample"] else ""
         if d.get("kind") == "calculation":
             return sample + '<span class="tag-sample">%s</span>' % e(t["calc_tag"])
-        return sample + '<span class="tag">%s</span>' % e(game.WORDS[L]["tag"] if d.get("kind") == "game" else t["experiment_tag"])
+        return sample + '<span class="tag">%s</span>' % e(d["tag"][L] if "tag" in d else game.WORDS[L]["tag"] if d.get("kind") == "game" else t["experiment_tag"])
 
     items = "".join(templates["article-item"].substitute(
         href=d["id"] + "/", title=e(txt(d["title"], L)), title_html=_heading_html(txt(d["title"], L)), summary=e(txt(d.get("card", d["summary"]), L)), published=d["published"],

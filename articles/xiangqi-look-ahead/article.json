@@ -3,8 +3,8 @@
  "kind": "game",
  "compare_with": "xiangqi",
  "sample": false,
- "published": "2026-12-30",
- "updated": "2026-12-30",
+ "published": "2026-12-31",
+ "updated": "2026-12-31",
  "author": "caimander maintainers",
  "author_url": "https://github.com/klyvechen/caimander",
  "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi-look-ahead/game.json",
@@ -346,8 +346,8 @@
   "en": [
    "<b>Same 12 positions:</b> none of four prompts shows a difference from the plain question. This is the main result.",
    "<b>Whole game:</b> with “look three moves ahead”, big mistakes by move 30: Claude {g1_w_big}→{g3_w_big}, Astra {g1_b_big}→{g3_b_big}. One game, other conditions.",
-   "<b>A hint only:</b> the rules list scored lowest; with illegal answers left out, A (look ahead) does.",
-   "<b>Limits:</b> 12 positions, one game, two models."
+   "<b>A hint only:</b> the rules list had the lowest mean loss; with illegal answers left out, A (look ahead) does.",
+   "<b>Limits:</b> 12 positions, one kind of game, two models."
   ]
  },
  "related": [
@@ -462,5 +462,9 @@
    "zh": "固定節點重算這步虧 {again49} 分，算大失誤；上面的引擎點評是當時的分數。",
    "en": "In the second scoring this move lost {again49}, a big mistake; the engine check above is from the scores of the time."
   }
+ },
+ "tag": {
+  "en": "Controlled test",
+  "zh": "對照測試"
  }
 }

@@ -113,7 +113,8 @@ def ask(side, text, folder, tag, effort="high"):
         raise Pause("no answer within %d seconds" % TIMEOUT)
     with open(os.path.join(raw, "%s-%d.jsonl" % (tag, time.time_ns())), "x", encoding="utf-8") as f:
         f.write(p.stdout)
-    said, tokens, tools, stops, bad = "", 0, 0, 0, ""
+    said, tokens, tools, bad = "", 0, 0, ""
+    stops = None if side == "w" else 0          # Claude says it in its result line; a version that does not: unknown, not 0
     for line in p.stdout.splitlines():
         try:
             d = json.loads(line)
@@ -121,7 +122,8 @@ def ask(side, text, folder, tag, effort="high"):
             continue
         if d.get("type") == "result":
             said, tokens = d.get("result") or "", d.get("usage", {}).get("output_tokens", 0)
-            stops += d.get("safety_stops") or 0
+            if "safety_stops" in d:
+                stops = d["safety_stops"] or 0
             if d.get("stop_reason") == "refusal":
                 raise Blocked("the answer was stopped by a safety system and there is no move")
             if d.get("is_error"):
@@ -137,6 +139,8 @@ def ask(side, text, folder, tag, effort="high"):
                 tools += 1
     if bad or not said:
         raise Pause((bad or p.stderr)[:400])
+    if stops is None:
+        print("note: this version of claude does not report safety_stops; recorded as unknown", file=sys.stderr)
     return said, time.time() - started, tokens, tools, stops
 
 

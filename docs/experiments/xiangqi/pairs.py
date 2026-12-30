@@ -192,6 +192,9 @@ def score(path, folder, engine_path):
     if len(rows) != len(jobs(1)) * 2:
         print("only %d of %d answers: nothing is scored" % (len(rows), len(jobs(1)) * 2))
         return 1
+    unknown = sum(r.get("safety_stops", 0) is None for r in rows)
+    if unknown:
+        print("note: %d answers do not say whether they went on after a safety stop; they are counted as if they did not" % unknown)
     all_moves = game()
     wanted = {(r["ply"], r["move"]) for r in rows if r["legal"]}
     one, two = losses(all_moves, wanted, NODES, engine_path), losses(all_moves, wanted, 2 * NODES, engine_path)

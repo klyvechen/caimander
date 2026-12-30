@@ -294,7 +294,7 @@ def pair_values(game):
     return out
 
 
-def pairs_table(game, L, variant="all"):
+def pairs_table(game, L, variant="all", name=None):
     """Each way of asking against the plain one: the main count, or the one with the illegal answers left out."""
     w = WORDS[L]
     head = [w[k] for k in ("p_way", "p_change", "p_p", "p_mean", "p_n", "p_better", "p_big", "p_illegal", "t_out")]     # a phone shows the first
@@ -305,7 +305,7 @@ def pairs_table(game, L, variant="all"):
         rows.append([w["arm_" + short], "—" if base else _signed(against["mean_change"]), "—" if base else "%.2f" % against["p"],
                      "%.1f" % row["mean_loss"], row["positions"], "—" if base else "%d／%d／%d" % (against["better"], against["worse"], against["same"]),
                      row["big_losses_200"], row["illegal"], "{:,}".format(round(row["tokens_mean"]))])
-    return _table(w["p_way"], head, rows, "ways")
+    return _table(name or w["p_way"], head, rows, "ways")            # named by its section: the two are told apart
 
 
 def pairs_positions(game, L):

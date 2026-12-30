@@ -3,7 +3,7 @@
  "kind": "game",
  "sample": false,
  "published": "2026-12-29",
- "updated": "2026-12-30",
+ "updated": "2026-12-31",
  "author": "caimander maintainers",
  "author_url": "https://github.com/klyvechen/caimander",
  "data_url": "https://github.com/klyvechen/caimander/blob/main/articles/xiangqi/game.json",
@@ -383,8 +383,8 @@
   "xiangqi-look-ahead"
  ],
  "update": {
-  "en": "30 December 2026: the opening is now key points; we played more games with one sentence added to the prompt, look three moves ahead, written up separately. No number or conclusion changed.",
-  "zh": "2026 年 12 月 30 日：開頭改成重點；我們又下了幾盤，提示多加一句「先往後推三步」，寫在另一篇。數字和結論沒有改。"
+  "en": "31 December 2026: the opening is now key points; we played more games with one sentence added to the prompt, look three moves ahead, written up separately. No number or conclusion changed.",
+  "zh": "2026 年 12 月 31 日：開頭改成重點；我們又下了幾盤，提示多加一句「先往後推三步」，寫在另一篇。數字和結論沒有改。"
  },
  "reproduce": {
   "level": "differs",

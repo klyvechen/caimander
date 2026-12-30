@@ -67,6 +67,45 @@ class ArticleLinksTest(unittest.TestCase):
                 for name in re.findall(r"(?:docs|scripts)/[\w./-]+\.(?:py|sh)", step.get("run", "")):
                     self.assertTrue(os.path.isfile(os.path.join(ROOT, name)), name)
 
+    def test_no_placeholder_is_left_in_anything_built(self):
+        """A {name} in a page or a file for AI was not filled in. Not looked at: code (<pre>, <code>, fenced blocks, backticks),
+        <script> (JSON-LD) and <style>, whose braces are their own, and the JSON, CSS and JS files."""
+        looked = 0
+        for folder, _, files in os.walk(self.out):
+            for name in (n for n in files if n.endswith((".html", ".md", ".txt", ".xml"))):
+                text = read(folder, name)
+                text = re.sub(r"<(pre|code|script|style)\b.*?</\1>|```.*?```|`[^`\n]*`", "", text, flags=re.S)
+                self.assertEqual([], re.findall(r"\{[a-z][A-Za-z0-9_]*\}", text), os.path.relpath(os.path.join(folder, name), self.out))
+                looked += 1
+        self.assertGreater(looked, 20)
+
+    def test_commands_and_tables_can_be_told_apart_and_reached(self):
+        for i in self.arts:
+            for prefix in ("", "zh", "zh-hans"):
+                page = self.page(prefix, i)
+                names = re.findall(r'role="region" aria-label="([^"]*)"', page)
+                self.assertEqual(len(names), len(set(names)), (i, prefix, names))
+                for tag in re.findall(r"<pre\b[^>]*>", page):
+                    self.assertIn('class="cmd" tabindex="0" role="region" aria-label="', tag, (i, prefix))
+
+    def test_headings_keep_their_words_together(self):
+        page = self.page("zh", "xiangqi-look-ahead")
+        headings = "".join(re.findall(r"<h[12][^>]*>(.*?)</h[12]>", page, re.S))
+        for word in ("配對測試", "第 54 步", "不合法答案", "比較好", "比較多"):
+            self.assertIn('<span class="phrase">%s</span>' % word, headings)
+
+    def test_the_wide_tables_say_they_scroll(self):
+        for prefix, said in (("", "Swipe the table"), ("zh", "左右滑動表格"), ("zh-hans", "左右滑动表格")):
+            self.assertEqual(2, self.page(prefix, "xiangqi-look-ahead").count('<p class="swipe">' + said), prefix)
+
+    def test_the_dates_of_this_publication(self):
+        self.assertEqual("2026-12-31", self.arts["xiangqi-look-ahead"]["published"])
+        for i, d in self.arts.items():
+            self.assertEqual("2026-12-31", d["updated"], i)
+            if "update" in d:
+                self.assertTrue(d["update"]["zh"].startswith("2026 年 12 月 31 日："), i)
+                self.assertTrue(d["update"]["en"].startswith("31 December 2026:"), i)
+
     def test_the_commands_can_be_followed_in_order(self):
         for i in ("xiangqi", "xiangqi-look-ahead"):
             for step in self.arts[i]["reproduce"]["steps"]:
