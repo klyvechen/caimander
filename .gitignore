@@ -26,3 +26,8 @@ dist/
 /site/zh/llms-full.txt
 /site/workflows/index.json
 /site/**/index.md
+
+# written by docs/experiments/xiangqi/ when run from the repository root
+/game*/
+/pairs/
+/rescore-mine.json

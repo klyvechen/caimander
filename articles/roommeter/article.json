@@ -615,5 +615,63 @@
  "update": {
   "en": "30 December 2026: the opening is now key points and the results come before the method; no number or conclusion changed.",
   "zh": "2026 年 12 月 30 日：開頭改成重點，結果移到方法前面；數字和結論沒有改。"
+ },
+ "reproduce": {
+  "level": "partial",
+  "need": {
+   "zh": [
+    "git 和 Python 3.9 以上。",
+    "要重跑 agent：自己的 claude 帳號，以及一個隔離的電腦帳號（執行時不問權限）。我們量到的時間是 A 23:18、B 14:02，兩組同時跑；token 沒取得。"
+   ],
+   "en": [
+    "git and Python 3.9 or later.",
+    "To run the agents again: your own claude account and an isolated computer account (the runs ask for no permission). We measured 23:18 (A) and 14:02 (B), run at the same time; tokens were not obtained."
+   ]
+  },
+  "steps": [
+   {
+    "zh": "下載本專案。",
+    "en": "Get this project.",
+    "run": "git clone https://github.com/klyvechen/caimander\ncd caimander"
+   },
+   {
+    "zh": "用公開的 15 個驗收測試檢查我們那兩次做出來的程式（不問模型）。",
+    "en": "Check the two programs our runs built with the 15 public acceptance tests (no model).",
+    "run": "cd docs/experiments/0001-team-shapes\npython3 public_tests.py -- python3 \"$PWD/runs/A-1/roommeter.py\"\npython3 public_tests.py -- python3 \"$PWD/runs/B-1/roommeter.py\""
+   },
+   {
+    "zh": "要重跑 agent：先照 scripts/exp/README.md 讀完限制，用假 agent 走一次流程，再在隔離帳號裡正式跑。",
+    "en": "To run agents again: read scripts/exp/README.md first, walk the flow once with its fake agent, then run for real in the isolated account.",
+    "run": "cd ../../..\nscripts/exp/run-all.sh --dry-run"
+   }
+  ],
+  "get": {
+   "zh": [
+    "兩個程式都是 PASS 15/15。",
+    "題目（STAGE1–3.md）、角色（roles/）、評分程式（grade.py 等）都在同一個資料夾。"
+   ],
+   "en": [
+    "Both programs: PASS 15/15.",
+    "The task (STAGE1–3.md), the roles (roles/) and the scoring programs (grade.py and others) are in the same folder."
+   ]
+  },
+  "differs": {
+   "zh": [
+    "agent 每次做出的程式都不同；模型更新後也可能不同。公開的 15 個測試只看基本功能，不是文章裡的 190 個。"
+   ],
+   "en": [
+    "Agents build a different program every time, and updated models may differ. The 15 public tests only check the basics; they are not the article's 190."
+   ]
+  },
+  "cannot": {
+   "zh": [
+    "190 個隱藏測試沒有公開（之後的組別還要用），只公開雜湊（SHA256SUMS）；所以通過率、回歸數無法重算。",
+    "盲審用的是另一個模型的判斷，重做不會一樣。"
+   ],
+   "en": [
+    "The 190 hidden tests are not published (later setups still need them), only their hashes (SHA256SUMS), so the pass rates and regressions cannot be worked out again.",
+    "The blind review is another model's judgement and will not repeat."
+   ]
+  }
  }
 }

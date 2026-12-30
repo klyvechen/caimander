@@ -279,5 +279,87 @@
  },
  "related": [
   "xiangqi"
- ]
+ ],
+ "reproduce": {
+  "level": "differs",
+  "need": {
+   "zh": [
+    "git、Python 3.9 以上、C++ 編譯器。",
+    "規則函式庫 pyffish 0.0.91 和引擎 Fairy-Stockfish 14（commit f3e6969d）。兩者是 GPL-3 授權，不在本專案（MIT）裡，要自己下載。",
+    "要下棋：自己的 claude 和 codex 命令列帳號，用你自己的額度。我們第三局 54 步問了 55 次左右（最後一次沒有走法）；配對測試是 144 次。"
+   ],
+   "en": [
+    "git, Python 3.9 or later, a C++ compiler.",
+    "The rules library pyffish 0.0.91 and the engine Fairy-Stockfish 14 (commit f3e6969d). Both are under the GPL-3 and are not part of this project (MIT): download them yourself.",
+    "To play: your own claude and codex command-line accounts, on your own usage. Our third game took about 55 requests for 54 moves (the last gave no move); the paired test is 144 requests."
+   ]
+  },
+  "steps": [
+   {
+    "zh": "下載本專案和規則函式庫。",
+    "en": "Get this project and the rules library.",
+    "run": "git clone https://github.com/klyvechen/caimander\ncd caimander\npython3 -m venv .venv\n.venv/bin/pip install pyffish==0.0.91"
+   },
+   {
+    "zh": "下載並編譯引擎。下面是 Apple 晶片的指令；其他機器把 ARCH 換成引擎說明裡的值（我們沒試過）。第二行是拿掉新版 clang 不認得的一個編譯參數。",
+    "en": "Get and build the engine. These are the commands for Apple silicon; on another machine give ARCH the value the engine's own notes name (not tried by us). The second line removes one flag newer clang does not know.",
+    "run": "git clone --depth 1 --branch fairy_sf_14 https://github.com/fairy-stockfish/Fairy-Stockfish ../fsf\nsed -i.bak 's/CXXFLAGS += -fexperimental-new-pass-manager/CXXFLAGS +=/' ../fsf/src/Makefile\nmake -C ../fsf/src -j8 build ARCH=apple-silicon COMP=clang largeboards=yes nnue=no"
+   },
+   {
+    "zh": "不問任何模型，先核對公開的棋譜：每一步合法、每一步之後的盤面和紀錄相同。",
+    "en": "Without asking any model, check the published records: every move legal, every position as recorded.",
+    "run": ".venv/bin/python docs/experiments/xiangqi/rescore.py --rules-only"
+   },
+   {
+    "zh": "只重算分數（不問模型）：固定 300 萬節點、每次搜尋開新的引擎程序。全部 5 局要跑一陣子；先試一局可加 --game game4。",
+    "en": "Only work the scores out again (no model): 3,000,000 nodes and a new engine process for every search. All five games take a while; add --game game4 to try one first.",
+    "run": ".venv/bin/python docs/experiments/xiangqi/rescore.py --engine ../fsf/src/stockfish"
+   },
+   {
+    "zh": "下一步試試看（問 1 次）。--red、--black 是加在那一方提示裡的句子：none 不加、ahead 先往後推三步、check 先檢查吃子。",
+    "en": "Try one move (one request). --red and --black choose the sentence added to that side's prompt: none, ahead (look three moves ahead) or check (check the captures first).",
+    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --red ahead --black ahead"
+   },
+   {
+    "zh": "整局：加 --moves 200。第三局是 --red ahead --black ahead；第四局是 --black ahead；第五局是 --black check。延長賽是從第三局第 54 步接著下，這支程式沒有提供。",
+    "en": "A whole game: add --moves 200. Game three is --red ahead --black ahead; game four --black ahead; game five --black check. Playing on from move 54 of game three is not offered by this program.",
+    "run": ".venv/bin/python docs/experiments/xiangqi/play.py --engine ../fsf/src/stockfish --black ahead --dir game4 --moves 200"
+   },
+   {
+    "zh": "配對測試：預設只問 1 題；--all 才問全部 144 次。全部答完才能評分。測試還沒跑完，我們的答案和結果之後才放。",
+    "en": "The paired test asks one question by default; --all asks all 144. Scoring needs every answer. Our own run is not finished; its answers and results will be added later.",
+    "run": ".venv/bin/python docs/experiments/xiangqi/pairs.py ask\n.venv/bin/python docs/experiments/xiangqi/pairs.py ask --all\n.venv/bin/python docs/experiments/xiangqi/pairs.py score --engine ../fsf/src/stockfish"
+   }
+  ],
+  "get": {
+   "zh": [
+    "規則核對會列出五局各幾步、都合法且盤面相同。這部分換任何機器都應該一樣。",
+    "重算分數會寫出 rescore-mine.json，並和公開的 docs/experiments/xiangqi/rescore.json 比。比的是這份固定節點的重算，不是每步 4 秒的當時紀錄（game.json 裡的分數只是當時紀錄，不會重現）。不同處理器結果是否相同沒有驗過。"
+   ],
+   "en": [
+    "The rules check lists the five games, their lengths, and that every move is legal and every position matches. This part should be the same on any machine.",
+    "The scoring writes rescore-mine.json and compares it with the published docs/experiments/xiangqi/rescore.json. That is the fixed-node scoring, not the four-seconds-a-move scores taken during play (those in game.json are a record of the time and will not come out again). Whether another processor gives the same numbers was not checked."
+   ]
+  },
+  "differs": {
+   "zh": [
+    "模型每次回答都不同：重下是看方向是否相近，不會逐字相同。模型更新或下架後也可能不同。",
+    "公開的程式和當時跑的不是同一份位元組：拿掉了讀用量紀錄與本機路徑的部分，合併成一套。改了什麼和原檔雜湊寫在 docs/experiments/xiangqi/README.zh-TW.md。提示詞經測試逐字相同。"
+   ],
+   "en": [
+    "A model answers differently every time: playing again shows whether things lean the same way, never the same words. Results may also change when a model is updated or withdrawn.",
+    "The published programs are not byte for byte what ran: reading usage records and local paths were taken out and the copies merged. The changes and the original files' hashes are in docs/experiments/xiangqi/README.md. The prompts are tested to be the same, byte for byte."
+   ]
+  },
+  "cannot": {
+   "zh": [
+    "Claude 的回應如果被安全機制中止、沒有走法，程式照規則結束該局。不要換說法重送。",
+    "延長賽沒有對應的指令。"
+   ],
+   "en": [
+    "If a safety system stops Claude's answer and no move comes, the program ends the game there, by the rule. It is not reworded and sent again.",
+    "There is no command for playing on after game three."
+   ]
+  }
+ }
 }

@@ -26,6 +26,9 @@ L10N = {
                data_link="Raw data", code_link="Code of setup", group_label="Setup",
                list_title="Research notes", swipe="Swipe the table sideways to see every column.", experiment_tag="Experiment", list_summary="Experiments and notes on running AI agent teams with caimander.",
                update_title="Update", related_title="Related articles",
+               redo_title="Do it again yourself", redo_need="What you need", redo_steps="Steps", redo_get="What you get",
+               redo_differs="What will differ", redo_cannot="What cannot be done", level_full="Can be worked out again completely",
+               level_differs="Can be done the same way; results will differ", level_partial="Only partly",
                published="Published", updated="Updated", by="By", model="Model", roles="Roles",
                table_caption="{m}: every run", show_numbers="Show the numbers", na="Does not apply", concurrent="Run at the same time",
                pilot="pilot", pilot_only_note="Each setup has only its pilot run so far. Each ring is that run; there is no mean, and one run cannot rank the setups.",
@@ -46,6 +49,8 @@ L10N = {
                data_link="原始資料", code_link="程式碼：組", group_label="組",
                list_title="研究筆記", swipe="左右滑動表格，可以看到所有欄位。", experiment_tag="實驗", list_summary="用 caimander 帶 AI agent 團隊的實驗和筆記。",
                update_title="更新", related_title="相關文章",
+               redo_title="自己重做一次", redo_need="需要什麼", redo_steps="步驟", redo_get="會得到什麼", redo_differs="哪些會不同",
+               redo_cannot="做不到的部分", level_full="可完全重算", level_differs="可照做，結果會不同", level_partial="只能部分重做",
                published="發布", updated="更新", by="作者", model="模型", roles="角色",
                table_caption="{m}：每一次的結果", show_numbers="看數字", na="不適用", concurrent="同時執行",
                pilot="試跑", pilot_only_note="目前每組只有試跑。每個圓圈就是那一次的結果，沒有平均；只跑一次，不能拿來分高下。",
@@ -241,14 +246,14 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 URL = re.compile(r"https://[^\s\"'<>]{1,300}")
 KEY = re.compile(r"[a-z][a-z0-9-]{0,30}")
 KINDS = ("experiment", "calculation", "game")  # a calculation: nothing was run; a game: one played game (game.py)
-REQUIRED = {"article": ("sample_html", "note_html"), "article-game": ("sample_html", "note_html"), "article-item": ("sample_html",)}  # a template cannot drop these markings
+REQUIRED = {"article": ("sample_html", "note_html", "reproduce_html"), "article-game": ("sample_html", "note_html"), "article-item": ("sample_html",)}  # a template cannot drop these markings
 NOTE = {("game", "en"): "<b>One game, and not finished.</b> It does not show which model plays better, or how either model usually plays.",
         ("game", "zh"): "<b>只有一盤，而且沒下完。</b>不能說明哪個模型比較強，也不能代表它們平常的表現。",
         ("experiment", "en"): "<b>Small sample.</b> A few runs of one task: read this as one case, not a conclusion.",
         ("experiment", "zh"): "<b>樣本很小。</b>只是同一個任務跑了幾次：請當成一個案例看，不是定論。",
         ("calculation", "en"): "<b>A calculation, not an experiment.</b> No model was run; the numbers are worked out from assumptions.",
         ("calculation", "zh"): "<b>這是試算，不是實驗：</b>沒有跑任何模型，數字由假設算出。"}
-NAMES = {"article": {"lead_html", "top_note_html", "tail_html", "tail_toc_html", "heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
+NAMES = {"article": {"reproduce_html", "lead_html", "top_note_html", "tail_html", "tail_toc_html", "heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
                      "updated", "author", "author_url", "sample_html", "question", "task", "measures", "fixed", "groups_html",
                      "charts_html", "findings_html", "limits_html", "links_html", "discuss_url", "note_html", "corrections_nav_html",
                      "corrections_block_html", "setups_title", "results_toc", "results_title", "findings_title", "limits_title"},
@@ -290,12 +295,33 @@ def _bold(text):
     return e(text).replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
 
 
+def _reproduce_ok(r):
+    """Every article says how to do it again (docs/research-article.md): what is needed, the steps, what comes out, what will
+    differ and what cannot be done, with one of three levels."""
+    lines = lambda v: isinstance(v, dict) and all(isinstance(v.get(k), list) and all(isinstance(x, str) for x in v[k]) for k, _ in LANGS)
+    return (isinstance(r, dict) and r.get("level") in ("full", "differs", "partial") and all(lines(r.get(k)) for k in ("need", "get", "differs", "cannot"))
+            and isinstance(r.get("steps"), list) and len(r["steps"]) > 0
+            and all(isinstance(x, dict) and all(isinstance(x.get(k), str) for k, _ in LANGS) and isinstance(x.get("run", ""), str) for x in r["steps"]))
+
+
+def reproduce(d, L):
+    """The section "do it again" (#reproduce), after the limits."""
+    t, r = L10N[L], d["reproduce"]
+    items = lambda key: "<ul>%s</ul>" % "".join("<li>%s</li>" % _bold(x) for x in r[key][L]) if r[key][L] else ""
+    part = lambda key: "<h3>%s</h3>%s" % (e(t["redo_" + key]), items(key)) if r[key][L] else ""
+    steps = "".join("<li>%s%s</li>" % (_bold(x[L]), "<pre><code>%s</code></pre>" % e(x["run"]) if x.get("run") else "") for x in r["steps"])
+    return ('<h2 id="reproduce">%s</h2>\n<p><b>%s</b></p>\n%s<h3>%s</h3><ol>%s</ol>%s'
+            % (e(t["redo_title"]), e(t["level_" + r["level"]]), part("need"), e(t["redo_steps"]), steps,
+               "".join(part(k) for k in ("get", "differs", "cannot"))))
+
+
 def _lead(d, L, summary, say=_bold):
     """The key points stand where the summary would, so they are read without scrolling; the summary stays the page's
-    description. Without points, the summary."""
+    description. Without points, the summary. Under them, the way to "do it again"."""
+    redo = '<p class="redo"><a href="#reproduce">%s</a></p>' % e(L10N[L]["redo_title"])
     if "points" not in d:
-        return "<p>%s</p>" % e(summary)
-    return '<ul class="points">%s</ul>' % "".join("<li>%s</li>" % say(x) for x in d["points"][L])
+        return "<p>%s</p>%s" % (e(summary), redo)
+    return '<ul class="points">%s</ul>%s' % ("".join("<li>%s</li>" % say(x) for x in d["points"][L]), redo)
 
 
 def _tail(d, L, titles):
@@ -314,7 +340,7 @@ def _tail(d, L, titles):
 def _check(d, folder):
     """The fields that reach a page without e() or in a class, an id or a URL; anything else that is wrong raises when the
     page is made."""
-    if isinstance(d, dict) and not _extras_ok(d):
+    if isinstance(d, dict) and not (_extras_ok(d) and _reproduce_ok(d.get("reproduce"))):
         raise BuildError(i18n.t("hub.article_bad", name=_safe(folder)))
     if isinstance(d, dict) and d.get("kind") == "game":
         _check_game(d, folder)
@@ -506,6 +532,7 @@ def build_page(d, L, templates, repo, base, titles):
             t["corrections_title"], t["corrections_lead"], corrections(d, L)),
         results_toc=t["calc_results_title" if calc and L == "zh" else "results_toc"],
         **{k: t[("calc_" if calc else "") + k] for k in ("setups_title", "results_title", "findings_title", "limits_title")},
+        reproduce_html=reproduce(d, L),
         findings_html="".join(f"<li>{e(x)}</li>" for x in d["findings"][L]),
         limits_html="".join(f"<li>{e(x)}</li>" for x in d.get("limits", {}).get(L, [])), links_html=links,
         discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
@@ -523,7 +550,13 @@ def build_game(d, L, templates, repo, base, titles):
     named = game.values(data, L)                       # the numbers and moves a text names come from game.json
     say = lambda text: e(text.format_map(named)).replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")   # bold is the one mark
     canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
-    body, toc = [], []
+    body, toc, redone = [], [], False
+
+    def redo():
+        toc.append('<li><a href="#reproduce">%s</a></li>' % e(t["redo_title"]))
+        body.append(reproduce(d, L))
+        return True
+
     for s in d["sections"]:
         toc.append('<li><a href="#%s">%s</a></li>' % (s["id"], e(s["title"][L])))
         body.append('<h2 id="%s">%s</h2>' % (s["id"], e(s["title"][L])))
@@ -551,10 +584,14 @@ def build_game(d, L, templates, repo, base, titles):
             body.append(game.hash_table(data, L))
         if s.get("links"):
             body.append("<ul>%s</ul>" % "".join('<li><a href="%s">%s</a></li>' % (e(x["url"]), e(x["text"][L])) for x in s["links"]))
+        if s["id"] in ("limits", "cannot") and not redone:
+            redone = redo()
     title, summary = d["title"][L].format_map(named), d["summary"][L].format_map(named)
     ld = {"@context": "https://schema.org", "@type": "Article", "headline": title, "description": summary, "inLanguage": t["lang"],
           "datePublished": d["published"], "dateModified": d["updated"], "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},
           "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
+    if not redone:
+        redo()
     tail, tail_toc = _tail(d, L, titles)
     body.append(tail)
     toc.append(tail_toc)

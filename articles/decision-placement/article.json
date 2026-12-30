@@ -230,5 +230,50 @@
  "update": {
   "en": "30 December 2026: the opening is now key points and the results come before the method; no number or conclusion changed.",
   "zh": "2026 年 12 月 30 日：開頭改成重點，結果移到方法前面；數字和結論沒有改。"
+ },
+ "reproduce": {
+  "level": "full",
+  "need": {
+   "zh": [
+    "git 和 Python 3.9 以上。不需要任何模型或帳號。"
+   ],
+   "en": [
+    "git and Python 3.9 or later. No model and no account."
+   ]
+  },
+  "steps": [
+   {
+    "zh": "下載本專案。",
+    "en": "Get this project.",
+    "run": "git clone https://github.com/klyvechen/caimander\ncd caimander"
+   },
+   {
+    "zh": "跑試算。",
+    "en": "Run the calculation.",
+    "run": "python3 docs/experiments/decision-placement/simulate.py"
+   }
+  ],
+  "get": {
+   "zh": [
+    "每檔 10 條時，inline context +83.3%（全文寫在程式碼裡）、pointer +9.2%（一行加編號）、separate +2.1%（完全分開）；就是圖上的數字。",
+    "injected（工具自動送上）context +25.5%、sent +10.7%。"
+   ],
+   "en": [
+    "With 10 decisions a file: inline context +83.3% (full text in the code), pointer +9.2% (a line and a number), separate +2.1% (apart): the numbers of the charts.",
+    "injected (a tool sends the notes) context +25.5%, sent +10.7%."
+   ]
+  },
+  "differs": {
+   "zh": [
+    "沒有：同一份程式和常數，每次結果相同。改 simulate.py 裡的假設數字，結果就跟著變。"
+   ],
+   "en": [
+    "Nothing: the same program and constants give the same result. Change the assumed numbers in simulate.py and the results change."
+   ]
+  },
+  "cannot": {
+   "zh": [],
+   "en": []
+  }
  }
 }

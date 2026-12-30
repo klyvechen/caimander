@@ -1,5 +1,6 @@
 """The four research notes: each opens with its key points, says its limit in the first sentence wherever only that is shown, keeps
 its own address, and every link between them leads somewhere."""
+import json
 import os
 import re
 import shutil
@@ -53,6 +54,30 @@ class ArticleLinksTest(unittest.TestCase):
                 self.assertNotIn('class="note warn"', head, (i, prefix))
                 self.assertNotIn("&lt;b&gt;", head, (i, prefix))
                 self.assertIn('href="../%s/"' % RELATED[i], page.split('id="related"')[1], (i, prefix))
+
+    def test_every_article_says_how_to_do_it_again(self):
+        levels = {"decision-placement": "full", "roommeter": "partial", "xiangqi": "differs", "xiangqi-look-ahead": "differs"}
+        self.assertEqual(levels, {i: d["reproduce"]["level"] for i, d in self.arts.items()})
+        for i, d in self.arts.items():
+            for prefix in ("", "zh", "zh-hans"):
+                page = self.page(prefix, i)
+                self.assertEqual(1, page.count('id="reproduce"'), (i, prefix))
+                self.assertIn('href="#reproduce"', page.split('class="mtoc"')[0], (i, prefix))
+            for step in d["reproduce"]["steps"]:                    # every program a command names is in the repository
+                for name in re.findall(r"(?:docs|scripts)/[\w./-]+\.(?:py|sh)", step.get("run", "")):
+                    self.assertTrue(os.path.isfile(os.path.join(ROOT, name)), name)
+
+    def test_an_article_without_the_section_does_not_build(self):
+        for change in (lambda d: d.pop("reproduce"), lambda d: d["reproduce"].update(level="easy"), lambda d: d["reproduce"].update(steps=[])):
+            folder = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, folder)
+            os.makedirs(os.path.join(folder, "roommeter"))
+            data = json.loads(read(ROOT, "articles", "roommeter", "article.json"))
+            change(data)
+            with open(os.path.join(folder, "roommeter", "article.json"), "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            with self.assertRaises(site.BuildError):
+                articles.load(folder)
 
     def test_each_page_names_its_own_address(self):
         sitemap = read(self.out, "sitemap.xml")

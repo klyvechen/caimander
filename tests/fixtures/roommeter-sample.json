@@ -716,5 +716,6 @@
         "zh": "示意：審查者的理由，取自方法文件。"
       }
     }
-  ]
+  ],
+ "reproduce": {"level": "partial", "need": {"zh": ["甲"], "en": ["a"]}, "steps": [{"zh": "跑", "en": "Run", "run": "true"}], "get": {"zh": ["乙"], "en": ["b"]}, "differs": {"zh": [], "en": []}, "cannot": {"zh": [], "en": []}}
 }
