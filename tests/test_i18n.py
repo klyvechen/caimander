@@ -1,4 +1,6 @@
 """Both languages have every message, render without a missing key, and English has no CJK."""
+import sys
+import subprocess
 import glob
 import os
 import re
@@ -100,6 +102,15 @@ class I18nTest(unittest.TestCase):
         i18n.set_lang("zh-Hans")
         self.assertEqual("到 專案檔案 回复", i18n.t("card.reply_to", who="專案檔案"))       # the name stays as written
         self.assertEqual("config: 最外层必须是对象", i18n.t("config.top"))
+
+    def test_the_simplified_table_is_not_paid_for_by_the_other_languages(self):
+        code = ("import sys\nfrom caimander import i18n\nimport caimander.guard.cli\n"
+                "for lang in ('en', 'zh-Hant'):\n    i18n.set_lang(lang); i18n.t('config.top')\n"
+                "assert 'caimander.zhhans' not in sys.modules\n"
+                "i18n.set_lang('zh-Hans'); assert i18n.t('config.top') == 'config: 最外层必须是对象'\n")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True)
+        self.assertEqual(0, done.returncode, done.stderr.decode())
 
     def test_language_choice(self):
         self.assertEqual("zh-Hant", i18n.from_env({"LANG": "zh_TW.UTF-8"}))

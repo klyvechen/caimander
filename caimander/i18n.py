@@ -5,8 +5,6 @@ A key missing from one table is a test failure (tests/test_i18n.py), never a key
 """
 import os
 
-from . import zhhans
-
 LANGS = ("en", "zh-Hant", "zh-Hans")
 
 EN = {
@@ -1674,11 +1672,21 @@ ZH = {
     "hub.industry.other": "其他",
 }
 
-# Simplified is never written by hand: what a person or an agent wrote never goes through this.
-ZH_HANS = {key: zhhans.convert(value) for key, value in ZH.items()}
-ZH_HANS["app.lang.self"] = "简体中文"
+class _Tables(dict):
+    """The Simplified table is made when it is first asked for: the guard's hook runs on every tool call, and the other two
+    languages do not pay for it."""
+    def __missing__(self, key):
+        if key != "zh-Hans":
+            raise KeyError(key)
+        from . import zhhans
+        # never written by hand; what a person or an agent wrote never goes through this
+        table = {k: zhhans.convert(value) for k, value in ZH.items()}
+        table["app.lang.self"] = "简体中文"
+        self[key] = table
+        return table
 
-TEXT = {"en": EN, "zh-Hant": ZH, "zh-Hans": ZH_HANS}
+
+TEXT = _Tables({"en": EN, "zh-Hant": ZH})
 # One language per process: the config's, or LANG's for commands that read no config.
 _lang = "en"
 
