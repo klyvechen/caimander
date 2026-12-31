@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} · caimander</title>
+<meta name="description" content="${summary}">
+<link rel="canonical" href="${canonical}">
+<link rel="alternate" hreflang="${lang}" href="${canonical}">
+<link rel="alternate" hreflang="${alt_lang}" href="${alt_url}">
+<link rel="alternate" hreflang="x-default" href="${canonical}">
+<meta property="og:type" content="article">
+<meta property="article:published_time" content="${published}">
+<meta property="article:modified_time" content="${updated}">
+<meta property="og:site_name" content="caimander">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${summary}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:image" content="${og_image}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="caimander: which agent is waiting on you? One local board for your AI coding agents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dceeff">
+<link rel="icon" href="${root}favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${root}assets/site.css">
+<script type="application/ld+json">${jsonld}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap">
+<a class="brand" href="${root}"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<nav aria-label="Main">
+<a href="${root}articles/" aria-current="page">Research</a>
+<a href="${root}workflows/">Workflow</a>
+<a href="${root}install/">Install</a>
+<a href="${root}contribute/">Contribute</a>
+<a href="https://github.com/klyvechen/caimander">GitHub</a>
+</nav>
+<a class="lang" href="${alt_url}" hreflang="${alt_lang}" lang="${alt_lang}">${alt_label}</a>
+</div></header>
+<main id="main"><div class="sky playsky"><div class="wrap intro"><h1>${heading_html}</h1></div></div>
+<div class="wrap"><noscript><p class="note">This board needs JavaScript, which is off in this browser.</p></noscript>
+<div class="xqp" hidden>
+<p class="xqp-status" role="status"></p>
+<div class="xqp-board"><svg class="xq" viewBox="0 0 9 10" aria-hidden="true"><path d="M.5 0.5H8.5M.5 1.5H8.5M.5 2.5H8.5M.5 3.5H8.5M.5 4.5H8.5M.5 5.5H8.5M.5 6.5H8.5M.5 7.5H8.5M.5 8.5H8.5M.5 9.5H8.5M0.5 .5V9.5M1.5 .5V4.5M1.5 5.5V9.5M2.5 .5V4.5M2.5 5.5V9.5M3.5 .5V4.5M3.5 5.5V9.5M4.5 .5V4.5M4.5 5.5V9.5M5.5 .5V4.5M5.5 5.5V9.5M6.5 .5V4.5M6.5 5.5V9.5M7.5 .5V4.5M7.5 5.5V9.5M8.5 .5V9.5M3.5 .5l2 2M5.5 .5l-2 2M3.5 7.5l2 2M5.5 7.5l-2 2" fill="none" stroke="#6b4a22" stroke-width=".03"/><g fill="#6b4a22" font-size=".45" text-anchor="middle"><text x="2.5" y="5.16">楚河</text><text x="6.5" y="5.16">漢界</text></g></svg><div class="xqp-cells" role="group" aria-label="Xiangqi board. Arrow keys move between points, Enter picks up and puts down."></div></div>
+<div class="xqp-controls">
+<label>You play <select class="xqp-side"><option value="1">Red (first)</option><option value="-1">Black</option></select></label>
+<label>Program <select class="xqp-level"><option value="easy">Weak</option><option value="normal" selected>Normal</option></select></label>
+<button type="button" class="xqp-new">New game</button><button type="button" class="xqp-undo">Take back</button><button type="button" class="xqp-retry" hidden>Ask again</button>
+</div>
+<ol class="xqp-log" aria-label="Moves of this game" tabindex="0"></ol>
+<ul hidden><li data-k="yours">Your move.</li><li data-k="thinking"> The program is thinking…</li><li data-k="check">Check! </li><li data-k="youMoved">You moved</li><li data-k="programMoved">The program moved</li><li data-k="stop">. </li><li data-k="won">You win: </li><li data-k="lost">The program wins: </li><li data-k="draw">Draw: </li><li data-k="mate">checkmate.</li><li data-k="stale">no legal move left.</li><li data-k="repeat">the same position three times.</li><li data-k="quiet">60 moves each without a capture.</li><li data-k="failed">The program could not answer.</li><li data-k="red">Red</li><li data-k="black">Black</li><li data-k="n1">general</li><li data-k="n2">advisor</li><li data-k="n3">elephant</li><li data-k="n4">horse</li><li data-k="n5">chariot</li><li data-k="n6">cannon</li><li data-k="n7">soldier</li><li data-k="empty">Empty point</li><li data-k="picked">, picked up</li><li data-k="can">, can move here</li><li data-k="to">to</li><li data-k="op">+-=</li><li data-k="front">+</li><li data-k="rear">-</li></ul>
+</div></div>
+<div class="wrap intro">${badge_html}${lead_html}
+<ul class="meta"><li>Published <b><time datetime="${published}">${published}</time></b></li><li>Updated <b><time datetime="${updated}">${updated}</time></b></li><li>By <a href="${author_url}">${author}</a></li></ul></div>
+<div class="wrap doc">
+<article>
+<details class="mtoc"><summary>On this page</summary><ol>
+${toc_html}</ol></details>
+${body_html}
+<h2 id="discuss">Discuss</h2>
+<div class="disc"><p>Ran something similar, or see a flaw in the method? Say so in the open.</p><a class="btn" href="${discuss_url}">Discuss on GitHub</a></div>
+</article>
+<nav class="toc" aria-label="On this page"><b>On this page</b><ol>
+${toc_html}</ol></nav>
+</div></main>
+<footer><div class="wrap">
+<a class="brand" href="${root}"><svg width="37" height="35" viewBox="0 0 40 38" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" fill="#ffcf48"><rect x="3" y="3" width="34" height="27" rx="8"/><path d="M8 35h24" stroke-linecap="round"/></g><rect x="8" y="8" width="24" height="17" rx="5" fill="currentColor"/><path stroke="white" stroke-width="3" stroke-linecap="round" d="M16 14v5m8-5v5"/></svg>caimander</a>
+<div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no third-party scripts. Examples use made-up names.</p></div>
+<p><a href="${root}what-is/">What is caimander</a> · <a href="${root}faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
+</div></footer>
+<script src="${root}assets/xiangqi.js"></script>
+<script src="${root}assets/play.js"></script>
+</body>
+</html>

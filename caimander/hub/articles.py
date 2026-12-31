@@ -246,6 +246,7 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 URL = re.compile(r"https://[^\s\"'<>]{1,300}")
 KEY = re.compile(r"[a-z][a-z0-9-]{0,30}")
 KINDS = ("experiment", "calculation", "game")  # a calculation: nothing was run; a game: one played game (game.py)
+WRITTEN = ("game", "play")           # written section by section; "play" opens with a board to play on (site/assets/play.js)
 REQUIRED = {"article": ("sample_html", "note_html", "reproduce_html"), "article-game": ("sample_html", "note_html"), "article-item": ("sample_html",)}  # a template cannot drop these markings
 NOTE = {("game", "en"): "<b>One game, and not finished.</b> It does not show which model plays better, or how either model usually plays.",
         ("game", "zh"): "<b>只有一盤，而且沒下完。</b>不能說明哪個模型比較強，也不能代表它們平常的表現。",
@@ -261,6 +262,7 @@ NAMES = {"article": {"reproduce_html", "lead_html", "top_note_html", "tail_html"
          "article-game": {"heading_html", "lang", "root", "og_image", "title", "summary", "canonical", "alt_url", "alt_lang", "alt_label", "jsonld", "published",
                           "updated", "author", "author_url", "lead_html", "sample_html", "note_html", "badge_html", "toc_html", "body_html", "discuss_url"},
          "article-item": {"href", "title", "title_html", "summary", "published", "sample_html"}}
+NAMES["article-play"] = NAMES["article-game"]
 SAMPLE = {"en": '<p class="note sample"><b>Placeholder numbers.</b> The experiment has not finished. Every number and chart on this page is made up to show the layout; real results replace them when the runs are done.</p>',
           "zh": '<p class="note sample"><b>示意數字。</b>實驗還沒跑完，這頁所有數字和圖表都是為了排版編的假數字，跑完後會換成真實結果。</p>'}
 LANGS = (("en", ""), ("zh", "zh/"))
@@ -348,7 +350,7 @@ def _check(d, folder):
     page is made."""
     if isinstance(d, dict) and not (_extras_ok(d) and _reproduce_ok(d.get("reproduce"))):
         raise BuildError(i18n.t("hub.article_bad", name=_safe(folder)))
-    if isinstance(d, dict) and d.get("kind") == "game":
+    if isinstance(d, dict) and d.get("kind") in WRITTEN:
         _check_game(d, folder)
         return
     ok = (isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]) and d["id"] == folder
@@ -623,6 +625,34 @@ def build_game(d, L, templates, repo, base, titles):
         toc_html="".join(toc), badge_html='<p><span class="tag-sample">%s</span></p>' % say(d["badge"][L]), body_html="\n".join(body), discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
 
 
+def build_play(d, L, templates, repo, base, titles):
+    t, prefix = L10N[L], dict(LANGS)[L]
+    other = dict(LANGS)["zh" if L == "en" else "en"]
+    canonical = "%s/%sarticles/%s/" % (base, prefix, d["id"])
+    body, toc = [], []
+    for s in d["sections"]:
+        toc.append('<li><a href="#%s">%s</a></li>' % (s["id"], e(s["title"][L])))
+        body.append('<h2 id="%s">%s</h2>' % (s["id"], _heading_html(s["title"][L])))
+        body += ["<p>%s</p>" % _bold(x) for x in s.get("p", {}).get(L, [])]
+        if s.get("links"):
+            body.append("<ul>%s</ul>" % "".join('<li><a href="%s">%s</a></li>' % (e(x["url"]), e(x["text"][L])) for x in s["links"]))
+    toc.append('<li><a href="#reproduce">%s</a></li>' % e(t["redo_title"]))
+    body.append(reproduce(d, L))
+    tail, tail_toc = _tail(d, L, titles)
+    body.append(tail)
+    title, summary = d["title"][L], d["summary"][L]
+    ld = {"@context": "https://schema.org", "@type": "Article", "headline": title, "description": summary, "inLanguage": t["lang"],
+          "datePublished": d["published"], "dateModified": d["updated"], "author": {"@type": "Person", "name": d["author"], "url": d["author_url"]},
+          "image": base + "/assets/og.png", "mainEntityOfPage": canonical, "isAccessibleForFree": True}
+    return templates["article-play"].substitute(
+        lead_html=_lead(d, L, summary), heading_html=_heading_html(title), lang=t["lang"], root="../" * (3 if prefix else 2),
+        og_image=base + "/assets/og.png", title=e(title), summary=e(summary), canonical=canonical,
+        alt_url="%s/%sarticles/%s/" % (base, other, d["id"]), alt_lang=t["alt_lang"], alt_label=ALT_LABEL[t["lang"]], jsonld=_json(ld),
+        published=d["published"], updated=d["updated"], author=e(d["author"]), author_url=e(d["author_url"]), sample_html="",
+        note_html="", toc_html="".join(toc + [tail_toc]), badge_html='<p><span class="tag-sample">%s</span></p>' % e(d["badge"][L]),
+        body_html="\n".join(body), discuss_url="https://github.com/%s/discussions?discussions_q=%s" % (repo, d["id"]))
+
+
 def build_list(arts, L, templates, base):
     t = L10N[L]
     prefix = dict(LANGS)[L]
@@ -671,7 +701,7 @@ def pages(arts, templates_dir, repo, base):
                 skip.add(prefix + "articles/index.html")
             for d in arts:
                 rel = "%sarticles/%s/index.html" % (prefix, d["id"])
-                out[rel] = (build_game if d.get("kind") == "game" else build_page)(d, L, templates, repo, base, titles)
+                out[rel] = {"game": build_game, "play": build_play}.get(d.get("kind"), build_page)(d, L, templates, repo, base, titles)
                 dated[rel] = d["updated"]
                 if d["sample"]:
                     skip.add(rel)

@@ -1,4 +1,4 @@
-"""The four research notes: each opens with its key points, says its limit in the first sentence wherever only that is shown, keeps
+"""The research notes: each opens with its key points, says its limit in the first sentence wherever only that is shown, keeps
 its own address, and every link between them leads somewhere."""
 import json
 import os
@@ -15,8 +15,10 @@ BASE = "https://caimander.com"
 LIMIT = {"xiangqi": {"en": "unfinished game", "zh": "只有一盤、沒有下完"},
          "xiangqi-look-ahead": {"en": "no difference to be seen", "zh": "看不出差別"},
          "roommeter": {"en": "one run", "zh": "每組只跑一次"},
-         "decision-placement": {"en": "no model", "zh": "沒有跑"}}
-RELATED = {"xiangqi": "xiangqi-look-ahead", "xiangqi-look-ahead": "xiangqi", "roommeter": "decision-placement", "decision-placement": "roommeter"}
+         "decision-placement": {"en": "no model", "zh": "沒有跑"},
+         "xiangqi-play": {"en": "weak program", "zh": "程式很弱"}}
+RELATED = {"xiangqi": "xiangqi-look-ahead", "xiangqi-look-ahead": "xiangqi", "roommeter": "decision-placement", "decision-placement": "roommeter",
+           "xiangqi-play": "xiangqi"}
 
 
 class ArticleLinksTest(unittest.TestCase):
@@ -56,7 +58,7 @@ class ArticleLinksTest(unittest.TestCase):
                 self.assertIn('href="../%s/"' % RELATED[i], page.split('id="related"')[1], (i, prefix))
 
     def test_every_article_says_how_to_do_it_again(self):
-        levels = {"decision-placement": "full", "roommeter": "partial", "xiangqi": "differs", "xiangqi-look-ahead": "differs"}
+        levels = {"decision-placement": "full", "roommeter": "partial", "xiangqi": "differs", "xiangqi-look-ahead": "differs", "xiangqi-play": "full"}
         self.assertEqual(levels, {i: d["reproduce"]["level"] for i, d in self.arts.items()})
         for i, d in self.arts.items():
             for prefix in ("", "zh", "zh-hans"):

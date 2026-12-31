@@ -234,6 +234,7 @@ python3 -m caimander hub build --repo owner/name --base-url https://owner.github
 
 What we tried and calculated, each with its limits:
 
+- [Play xiangqi against a small program](https://caimander.com/articles/xiangqi-play/)
 - [Does telling an AI to look three moves ahead make it play better?](https://caimander.com/articles/xiangqi-look-ahead/)
 - [Two AIs at xiangqi: do their reasons match their moves?](https://caimander.com/articles/xiangqi/)
 - [A calculation: should the "why" live in the code or beside it?](https://caimander.com/articles/decision-placement/)

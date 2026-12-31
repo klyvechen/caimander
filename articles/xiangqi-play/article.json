@@ -1,0 +1,206 @@
+{
+ "id": "xiangqi-play",
+ "kind": "play",
+ "published": "2026-12-31",
+ "updated": "2026-12-31",
+ "sample": false,
+ "author": "klyvechen",
+ "author_url": "https://github.com/klyvechen",
+ "data_url": "https://github.com/klyvechen/caimander/blob/main/site/assets/xiangqi.js",
+ "tag": {
+  "en": "Play it",
+  "zh": "可以玩"
+ },
+ "badge": {
+  "en": "Play it here",
+  "zh": "點開就能下"
+ },
+ "title": {
+  "en": "Play xiangqi against a small program",
+  "zh": "和程式下一盤象棋"
+ },
+ "summary": {
+  "en": "A weak program to play xiangqi against, running in your browser. The game stays in your browser and is not sent anywhere.",
+  "zh": "程式很弱，但打開就能下：一個在你瀏覽器裡跑的象棋小程式。棋局只在你的瀏覽器裡，不會送出。"
+ },
+ "points": {
+  "en": [
+   "Tap a piece, then a marked point. Choose your side and a weak or normal program; you can take moves back.",
+   "The opponent is a weak program, not a language model: it counts pieces and where they stand, a few moves ahead.",
+   "The game stays in your browser and is not sent anywhere. Reloading the page starts over.",
+   "The draw rules are simplified: perpetual check and perpetual chase are not judged."
+  ],
+  "zh": [
+   "點棋子，再點標出的位置。可以選紅黑、程式弱或一般，也可以悔棋。",
+   "對手是一個很弱的程式，不是語言模型：它只算子力和位置，往後看幾步。",
+   "棋局只在你的瀏覽器裡，不會送出。重新整理頁面就從頭開始。",
+   "和棋規則是簡化的：不判長將、長捉。"
+  ]
+ },
+ "question": {
+  "en": "Can a game of xiangqi be played on this page, with no server?",
+  "zh": "不靠伺服器，能不能在這一頁下完一盤象棋？"
+ },
+ "task": {
+  "en": "Play red or black against the program on this page.",
+  "zh": "在這一頁執紅或執黑和程式下棋。"
+ },
+ "limits": {
+  "en": [
+   "The program is weak, and its strength has not been measured.",
+   "No judging of perpetual check or chase.",
+   "Checked in headless browsers only unless said otherwise."
+  ],
+  "zh": [
+   "程式很弱，棋力沒有量過。",
+   "不判長將、長捉。",
+   "除非另外註明，只在無畫面的瀏覽器裡檢查過。"
+  ]
+ },
+ "sections": [
+  {
+   "id": "how",
+   "title": {
+    "en": "How to play",
+    "zh": "怎麼下"
+   },
+   "p": {
+    "en": [
+     "Red moves first. Tap one of your pieces and the points it can go to are marked; tap one of them. The last move is outlined, and a king in check is ringed in red.",
+     "With a keyboard: Tab reaches the board, the arrow keys move between points, Enter picks a piece up and puts it down, Escape lets it go. A screen reader is told each move."
+    ],
+    "zh": [
+     "紅方先走。點自己的棋子，能走的位置會標出來，再點其中一個。上一步的起點和終點有框，被將軍的將帥有紅圈。",
+     "鍵盤：Tab 進到棋盤，方向鍵在點之間移動，Enter 拿起和放下棋子，Esc 放棄。讀屏軟體會念出每一步。"
+    ]
+   }
+  },
+  {
+   "id": "program",
+   "title": {
+    "en": "How the program thinks",
+    "zh": "程式怎麼想"
+   },
+   "p": {
+    "en": [
+     "It tries moves and replies, scores the board by the pieces left and where they stand, and keeps the best line (alpha-beta search). Weak looks two half-moves ahead and is often careless on purpose; normal looks as far as it can in about a second.",
+     "It runs in a Web Worker, so the page stays usable while it thinks. It was written for this site and takes no code from other chess programs."
+    ],
+    "zh": [
+     "它試走自己和對方的棋，用剩下的棋子和位置打分，挑最好的一路（alpha-beta 搜尋）。「弱」只看兩步（一來一往），還故意常常不小心；「一般」在大約一秒內能看多深就看多深。",
+     "它在 Web Worker 裡跑，想棋時頁面不會卡住。程式是為本站寫的，沒有拿其他棋類程式的程式碼。"
+    ]
+   }
+  },
+  {
+   "id": "rules",
+   "title": {
+    "en": "Rules and what is simplified",
+    "zh": "規則與簡化的地方"
+   },
+   "p": {
+    "en": [
+     "The page holds you to the usual rules: blocked horses and elephants, the palace, soldiers after the river, the cannon's screen, the two generals never facing each other, and no move that leaves your own general attacked. A side with no legal move loses, checkmated or not.",
+     "<b>Simplified:</b> the same position a third time is a draw, and so is 60 moves by each side without a capture. Full rules forbid perpetual check and perpetual chase; this page does not judge them."
+    ],
+    "zh": [
+     "頁面照一般規則擋棋：蹩馬腿、塞象眼、九宮、過河兵、炮架、將帥不照面、不可送將。無棋可走的一方輸，不管有沒有被將軍。",
+     "<b>簡化：</b>同一局面出現第三次算和棋，雙方各 60 步沒有吃子也算和棋。完整規則禁止長將和長捉，本頁不判。"
+    ]
+   }
+  },
+  {
+   "id": "privacy",
+   "title": {
+    "en": "What leaves your browser",
+    "zh": "什麼會離開你的瀏覽器"
+   },
+   "p": {
+    "en": [
+     "The game stays in your browser and is not sent anywhere: the page is not allowed to connect to any server from its script. Loading the page itself is an ordinary web request, which the hosting service handles like any other."
+    ],
+    "zh": [
+     "棋局只在你的瀏覽器裡，不會送出：這一頁的安全設定不允許它的程式連到任何伺服器。載入網頁本身仍是一般的網路請求，由代管服務照常處理。"
+    ]
+   }
+  },
+  {
+   "id": "research",
+   "title": {
+    "en": "Two AIs playing xiangqi",
+    "zh": "兩個 AI 下象棋的研究"
+   },
+   "p": {
+    "en": [
+     "We have watched language models play this game; the two notes are below."
+    ],
+    "zh": [
+     "我們看過語言模型下象棋，兩篇紀錄在下面。"
+    ]
+   },
+   "links": [
+    {
+     "url": "../xiangqi/",
+     "text": {
+      "en": "Two AIs play xiangqi: do their reasons match their moves?",
+      "zh": "兩個 AI 下象棋：理由和走法對得上嗎？"
+     }
+    },
+    {
+     "url": "../xiangqi-look-ahead/",
+     "text": {
+      "en": "Does telling an AI to look three moves ahead help?",
+      "zh": "叫 AI 先往後推三步，棋會下得比較好嗎？"
+     }
+    }
+   ]
+  }
+ ],
+ "related": [
+  "xiangqi",
+  "xiangqi-look-ahead"
+ ],
+ "reproduce": {
+  "level": "full",
+  "need": {
+   "en": [
+    "This repository, Python 3.9 or later and Node.js (for the tests only)."
+   ],
+   "zh": [
+    "這個倉庫、Python 3.9 以上、Node.js（只有測試用）。"
+   ]
+  },
+  "steps": [
+   {
+    "en": "Hold the rules against the stored positions.",
+    "zh": "拿存好的題庫逐一比對規則。",
+    "run": "node tests/xiangqi_rules.js"
+   },
+   {
+    "en": "Or make the positions again with pyffish (GPL-3, not part of this project), then run the first step.",
+    "zh": "或用 pyffish（GPL-3，不屬於本專案）重新產生題庫，再跑第一步。",
+    "run": "python3 -m venv v\nv/bin/pip install pyffish==0.0.91\nv/bin/python scripts/xiangqi_positions.py"
+   }
+  ],
+  "get": {
+   "en": [
+    "The first step ends with a line that starts with ok and counts the positions."
+   ],
+   "zh": [
+    "第一步最後印出一行 ok 開頭的題數統計。"
+   ]
+  },
+  "differs": {
+   "en": [
+    "The program's own moves vary from game to game: it breaks ties by chance."
+   ],
+   "zh": [
+    "程式下的棋每局不同：分數相近時用亂數挑。"
+   ]
+  },
+  "cannot": {
+   "en": [],
+   "zh": []
+  }
+ }
+}

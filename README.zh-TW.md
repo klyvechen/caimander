@@ -235,6 +235,7 @@ python3 -m caimander hub build --repo owner/name --base-url https://owner.github
 
 我們試過和算過的事，每篇都寫了限制：
 
+- [和程式下一盤象棋](https://caimander.com/zh/articles/xiangqi-play/)
 - [叫 AI 先往後推三步，棋會下得比較好嗎？](https://caimander.com/zh/articles/xiangqi-look-ahead/)
 - [兩個 AI 下象棋：理由和走法對得上嗎？](https://caimander.com/zh/articles/xiangqi/)
 - [試算：「為什麼這樣寫」該放在程式碼裡，還是分開放？](https://caimander.com/zh/articles/decision-placement/)
