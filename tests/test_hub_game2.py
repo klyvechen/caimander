@@ -102,7 +102,7 @@ class SecondGameTest(unittest.TestCase):
             self.assertIn("<td>%s</td>" % number, self.pages["zh"])
 
     def test_newest_first_and_the_two_notes_link_each_other(self):
-        self.assertEqual(["xiangqi-look-ahead", "xiangqi", "decision-placement", "roommeter"], re.findall(r'href="([a-z0-9-]+)/"', self.listed.split("<main")[1]))
+        self.assertEqual(["xiangqi-play", "xiangqi-look-ahead", "xiangqi", "decision-placement", "roommeter"], re.findall(r'href="([a-z0-9-]+)/"', self.listed.split("<main")[1]))
         self.assertIn('href="../xiangqi/"', self.pages["zh"])
         self.assertIn('href="../xiangqi/#moves"', self.pages["zh"])
 

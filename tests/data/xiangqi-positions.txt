@@ -1,4 +1,4 @@
-# pyffish 0.0.91 (not part of this project), written by scripts/xiangqi_positions.py
+# pyffish 0.0.91 (not part of this project), written by tests/xiangqi_positions.py
 # 2286 positions: 86 from the published games, 2000 from random games, 200 small ones with no move
 # in check: 176; checkmate: 104; stalemate: 101
 rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b|a6a5a9a7a9a8b7a7b7b0b7b3b7b4b7b5b7b6b7b8b7c7b7d7b7e7b7f7b7g7b9a7b9c7c6c5c9a7c9e7d9e8e6e5e9e8f9e8g6g5g9e7g9i7h7c7h7d7h7e7h7f7h7g7h7h1h7h2h7h3h7h4h7h5h7h6h7h8h7i7h9g7h9i7i6i5i9i7i9i8|0

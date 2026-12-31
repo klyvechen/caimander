@@ -3,7 +3,7 @@
 site/assets/xiangqi.js against (tests/test_xiangqi_play.py). Run on a developer's machine only: it needs pyffish (GPL-3),
 which is not part of this project and is not installed in CI.
 
-    python3 -m venv v && v/bin/pip install pyffish==0.0.91 && v/bin/python scripts/xiangqi_positions.py
+    python3 -m venv v && v/bin/pip install pyffish==0.0.91 && v/bin/python tests/xiangqi_positions.py
 
 The positions: every board in the records of the published games, then random games from the start, then small random
 positions kept only when the side to move has no move, since games seldom reach those (both with a fixed seed). The first
@@ -126,7 +126,7 @@ def main():
             ends[check] += 1
             seen[found.split("|")[0]] = found
     kinds = [x.split("|") for x in seen.values()]
-    head = ["# pyffish %s (not part of this project), written by scripts/xiangqi_positions.py" % ".".join(map(str, sf.version())),
+    head = ["# pyffish %s (not part of this project), written by tests/xiangqi_positions.py" % ".".join(map(str, sf.version())),
             "# %d positions: %d from the published games, %d from random games, %d small ones with no move"
             % (len(seen), recorded, RANDOM_POSITIONS, 2 * EACH_END),
             "# in check: %d; checkmate: %d; stalemate: %d" % (sum(c == "1" for _, _, c in kinds),

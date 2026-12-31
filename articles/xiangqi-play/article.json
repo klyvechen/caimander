@@ -179,7 +179,7 @@
    {
     "en": "Or make the positions again with pyffish (GPL-3, not part of this project), then run the first step.",
     "zh": "或用 pyffish（GPL-3，不屬於本專案）重新產生題庫，再跑第一步。",
-    "run": "python3 -m venv v\nv/bin/pip install pyffish==0.0.91\nv/bin/python scripts/xiangqi_positions.py"
+    "run": "python3 -m venv v\nv/bin/pip install pyffish==0.0.91\nv/bin/python tests/xiangqi_positions.py"
    }
   ],
   "get": {
