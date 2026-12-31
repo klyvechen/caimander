@@ -21,7 +21,7 @@ spec.loader.exec_module(nft_sample)
 class NftJobTest(unittest.TestCase):
     def setUp(self):
         text = read("docs", "hub-workflow.yml")
-        self.job = text[text.index("\n  nft:\n"):]
+        self.job = text[text.index("\n  nft:\n"):text.index("\n  tests:\n")]
 
     def test_it_runs_on_a_push_and_by_hand_never_for_a_pull_request_on_the_vms_release_and_only_reads(self):
         self.assertIn("if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'", self.job)

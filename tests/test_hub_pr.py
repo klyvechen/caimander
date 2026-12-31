@@ -416,6 +416,16 @@ class WorkflowFileTest(unittest.TestCase):
         self.assertNotIn("needs:", self.untrusted_job)
         self.assertIn("persist-credentials: false", self.untrusted_job)
 
+    def test_the_whole_suite_runs_after_a_push_only_reading_and_needs_node(self):
+        job = self.text[self.text.index("\n  tests:\n"):]
+        self.assertIn("if: github.event_name == 'push'\n", job)
+        self.assertIn("permissions:\n      contents: read", job)
+        self.assertIn("persist-credentials: false", job)
+        for word in ("secrets.", "needs:", "continue-on-error"):
+            self.assertNotIn(word, job)
+        self.assertIn("run: node --version\n", job)
+        self.assertIn("run: python3 -m unittest discover -s tests -t .\n", job)
+
     def test_the_workflow_publishes_nothing(self):
         for word in ("deploy-pages", "upload-pages-artifact", "HUB_PAGES", "pages: write", "id-token"):
             self.assertNotIn(word, self.text, word)
