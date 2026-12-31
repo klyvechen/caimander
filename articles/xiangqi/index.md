@@ -1,12 +1,12 @@
 # Two AIs at xiangqi: do their reasons match their moves?
 
-We let Claude Opus 5.5 (Red) and GPT-6.3 Astra (Black) play one game of Chinese chess, with explanations beside the moves, and compared it with a chess engine. Claude twice (moves 17 and 27) and GPT twice (moves 14 and 22) left a major piece to be taken at once, and once GPT did not see such a capture (move 28). It is one unfinished game, so it cannot say which model is stronger or how either usually plays. The answer to move 27 was stopped once by the safety system; the move comes from the tool's automatic continuation, with a message of its own added, so its conditions differed, and whether that changed the move is not known.
+One unfinished game only: Claude Opus 5.5 and GPT-6.3 Astra at Chinese chess each twice left a major piece to be taken at once. It cannot say which is stronger.
 
 ## Question
 When a model explains its move, does the explanation match what the move does on the board?
 
 ## Task
-One game of xiangqi between Claude Opus 5.5 and GPT-6.3 Astra, both at high reasoning effort, neither using a tool; stopped after move {plies}.
+One game of xiangqi between Claude Opus 5.5 and GPT-6.3 Astra, both at high reasoning effort, neither using a tool; stopped after move 30.
 
 ## Limits of this experiment
 - One game, unfinished. Nothing here says which model is stronger.

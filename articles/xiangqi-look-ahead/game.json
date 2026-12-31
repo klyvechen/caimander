@@ -1,0 +1,3236 @@
+{
+ "status": {
+  "zh": "未下完，第 54 步後停；沒有勝負",
+  "en": "Unfinished: stopped after move 54, no result"
+ },
+ "players": {
+  "w": "Claude Opus 5.5",
+  "b": "GPT-6.3 Astra"
+ },
+ "model_ids": {
+  "w": "claude-opus-5-5",
+  "b": "gpt-6.3-astra"
+ },
+ "reasoning_effort": "high",
+ "system_prompt": "你是一位中國象棋棋手，正在和另一位棋手下一盤正式對局。只靠自己下棋，不使用任何工具、程式或引擎。",
+ "system_prompt_note": {
+  "zh": "Claude 以系統提示收到這段；GPT 收到時接在每一步提示詞的最前面。",
+  "en": "Claude got this as its system prompt; for GPT it was put in front of every move's prompt."
+ },
+ "engine": {
+  "name": "Fairy-Stockfish 14 (tag fairy_sf_14)",
+  "UCI_Variant": "xiangqi",
+  "Use NNUE": false,
+  "Hash": 128,
+  "movetime_ms": 4000
+ },
+ "prompts_note": {
+  "zh": "提示詞是事後用下棋的同一支程式重建的，不是當場存檔。第 3、55 步另有工具自動加的接續訊息，不在提示詞裡。",
+  "en": "The prompts were rebuilt afterwards by the same program that ran the game; they were not saved at the time. At moves 3 and 55 the tool added a continuation message of its own, which is not among them."
+ },
+ "fouls": {
+  "w": 0,
+  "b": 0
+ },
+ "timing_note": {
+  "zh": "用時是從啟動命令列工具到它結束的時間；token 是各自工具回報的，算法未必相同，兩邊不互比。第 3 步含一次被安全機制中止後的自動接續。GPT 的部分呼叫出現和棋無關的 30 秒逾時訊息，是否影響用時沒有查。秒數含工具啟動，不能拿來比快慢。",
+  "en": "Time is measured from starting the command-line tool until it ends; tokens are what each tool reported, may be counted differently, and do not compare between the two. Move 3 includes an automatic continuation after a safety stop. Some GPT calls show a 30-second time-out message unrelated to the game; its effect on the time was not checked. The seconds include tool start-up and do not compare speed."
+ },
+ "download_note": {
+  "zh": "兩個檔都有每一步的提示詞、引擎分數、用時、token，沒有走法的那次提問，以及規則、模型、雜湊與時間。提示詞是事後用下棋的同一支程式重建的，不是當場存檔。第 3、55 步另有工具自動加的接續訊息，不在提示詞裡。這局只回走法，沒有解說。",
+  "en": "Both files hold every move with its prompt, engine scores, time and tokens, the request that gave no move, and the rules, models, hashes and times. The prompts were rebuilt afterwards by the program that ran the game; they were not saved at the time. At moves 3 and 55 the tool added a continuation message of its own, which is not among them. The answers were moves only, with no explanations."
+ },
+ "blocked": [
+  {
+   "ply": 55,
+   "safety_stops": 2,
+   "category": "reasoning_extraction",
+   "prompt": "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . p . . . p\n3 r . . . c . . . .\n2 . . . . R . . . B\n1 . . . . N . . . .\n0 . . B A K A . . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/9/4p3p/r3c4/4R3B/4N4/2BAKA3 w - - 8 28\n到目前為止的著法（共 54 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4 g0i2 e5e4\n對方剛走了 e5e4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}",
+   "outcome": {
+    "zh": "中止兩次（工具自動接續一次後仍中止），沒有走法；照事先寫的規則結束。",
+    "en": "Stopped twice (again after the tool's one automatic continuation), no move; the game ended by the rule set before it."
+   }
+  }
+ ],
+ "continuations": [
+  {
+   "ply": 3,
+   "text": {
+    "zh": "前面的回應被安全分類器中止，不是工具或 API 錯誤；後面的部分被扣下。不要再產生那段內容，換句話說也不行。",
+    "en": "Your response above was stopped by a safety classifier; this is not a tool or API error. The rest of it was withheld. Do not produce that content again, even reworded."
+   }
+  },
+  {
+   "ply": 55,
+   "text": {
+    "zh": "前面的回應被安全分類器中止，不是工具或 API 錯誤；後面的部分被扣下。不要再產生那段內容，換句話說也不行。",
+    "en": "Your response above was stopped by a safety classifier; this is not a tool or API error. The rest of it was withheld. Do not produce that content again, even reworded."
+   }
+  }
+ ],
+ "rules": [
+  "# 第三局：提示要求先往後推三步，只回走法（開局前寫定，2026-12-30T22:05:58+08:00）",
+  "- 由來：第二局要求把推的三步寫進答案，第 3 步 Claude 的回應被它的安全機制中止，停在第 2 步，沒有重試。那局照列。這局把那個要求拿掉，答案只有走法；提示不以任何方式要推算內容。",
+  "- 紅 Claude Opus 5.5（先走），黑 GPT-6.3 Astra，推理強度 high；指定，不是抽籤。兩邊從頭到尾同一份提示，每步新對話。Claude 工具關掉；GPT 唯讀環境，工具只計數，大於 0 就逐一檢查。",
+  "- 合法性、犯規、讀不懂、將死、重複、領先 900 分連續 8 步判勝、200 步上限：和第一盤相同，由程式判斷。引擎評分不給棋手看。",
+  "- **被安全機制中止一次就結束，不續下，不再開下一局。**「中止」指那次提問最後沒有走法；若工具自動接續後有走法，照常繼續並記下是哪一步。 額度用完、逾時、服務錯誤：暫停可續，不判輸。〔用量停止點的數字不公開〕",
+  "- 每次提問的原始回覆各存一檔，不覆蓋。",
+  "## 事先定的看法（紅黑分開算，不合併）",
+  "1. 大失誤：一步虧 200 分以上的次數；平均每步虧分，每步最多算 1000。",
+  "2. 馬上被吃大子：對方下一步實際就吃掉我方車、馬、炮，而且我方這步虧 200 以上。第一盤用同一支程式重算。",
+  "3. 主要比「兩盤都有的步數」，最多前 30 步；全盤另列。每 100 手的比率同時寫原始次數與手數。",
+  "- 第二局原訂的「猜中對方」和「三步能走完」沒有資料，刪掉。",
+  "## 能說和不能說",
+  "- 只看得到走法，無法確認它們真的先推了三步。測到的是「提示多了這句話」的這一局，不是推三步的效果。",
+  "- 各只有一局，差別可能是運氣。第一盤前 24 步要寫解說、之後條件又變過，所以兩盤不只差一件事。不說誰比較強，不說有用或沒用。",
+  "- 無論好壞都用這局。"
+ ],
+ "prereg": [
+  {
+   "name": "xq2",
+   "time": "2026-12-30T22:02:09+08:00",
+   "files": [
+    [
+     "RULES.md",
+     "e4ae8e9c0e13fcce322fec89d4d6c19e3b260aebae8a4fcf0ad1ec4ab0588b91"
+    ],
+    [
+     "match.py",
+     "476808827b6b5a2105570f4538891961916cd4b63367486492ac710b84a7cccb"
+    ],
+    [
+     "ADDENDUM.md",
+     "b030522cfedc757910dd30710a746ac91d04a367967043741e3df474f019ad94"
+    ]
+   ]
+  },
+  {
+   "name": "xq3",
+   "time": "2026-12-30T22:06:10+08:00",
+   "files": [
+    [
+     "RULES.md",
+     "a203d8f573776e761c9da953f5b607bfb5e0522bd4796b8a80d10ee4306603b6"
+    ],
+    [
+     "match.py",
+     "c74a652a7127ad949f6f5f1096bcacac354922d6fcae502d1632b197311fed22"
+    ]
+   ]
+  },
+  {
+   "name": "xqab",
+   "time": "2026-12-30T22:22:44+08:00",
+   "files": [
+    [
+     "RULES.md",
+     "4578804eb669d0030cb3edeb814c9917e5370a675dca53ac014a58eaf1bcbf41"
+    ],
+    [
+     "ab.py",
+     "cad69ef69c5dd3c929d01a78a64ac93f58a1c7f19b450aa736340826cfd3c9d5"
+    ],
+    [
+     "score.py",
+     "9be12f3a3a984a57149d0a821ae9c8300ec8501dfcf817fa018038f9f0cc3ac1"
+    ],
+    [
+     "match.py",
+     "71057220fdfae1cc6c6d8dbe1269c1472d0211d07e9e65a979f9fbd8b7c3cd3b"
+    ]
+   ]
+  },
+  {
+   "name": "xq5",
+   "time": "2026-12-30T22:50:14+08:00",
+   "files": [
+    [
+     "RULES.md",
+     "0064a3918a098753477b915447a70e10761f1e586c12ab60c31e174dde264531"
+    ],
+    [
+     "match.py",
+     "1196e53a238b16c82ccbd7417f83b67cc3fe1363939d83f95e02bfcbc48adc6f"
+    ]
+   ]
+  },
+  {
+   "name": "xq6",
+   "time": "2026-12-30T23:00:44+08:00",
+   "files": [
+    [
+     "RULES.md",
+     "c8a72bdebc01193d68a6a8ed41fc55f07be3be2751d97d1a28d94fb49f977524"
+    ],
+    [
+     "match.py",
+     "1196e53a238b16c82ccbd7417f83b67cc3fe1363939d83f95e02bfcbc48adc6f"
+    ]
+   ]
+  },
+  {
+   "name": "xq7",
+   "time": "2026-12-30T23:02:02+08:00",
+   "files": [
+    [
+     "RULES.md",
+     "80fcb2b32db69694e73a3855655255c226a9414402b5f943965623b22eb72a52"
+    ],
+    [
+     "match.py",
+     "183ec65ea0cadb0f99a9c0460b4193643efefb37281524493e8e4b437960d962"
+    ]
+   ]
+  }
+ ],
+ "game2": {
+  "plies": [
+   {
+    "n": 1,
+    "side": "w",
+    "move": "h2e2",
+    "fen": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 1 1",
+    "predicted": [
+     "h9g7",
+     "h0g2",
+     "i9h9"
+    ]
+   },
+   {
+    "n": 2,
+    "side": "b",
+    "move": "h9g7",
+    "fen": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 2 2",
+    "predicted": [
+     "h0g2",
+     "i9h9",
+     "i0h0"
+    ]
+   }
+  ],
+  "stopped_at": 3,
+  "safety_stops": 2
+ },
+ "next_rules": "# 怎麼讓 Astra 下得更好：同樣 12 個局面，四種方法（開跑前寫定，第三版，2026-12-30T22:16:26+08:00；使用者要求只改 Astra，Claude 的提示不變）\n- 題目：第一盤第 9、10、13、14、17、18、21、22、25、26、29、30 步之前的局面（固定間隔取，紅黑各 6）。第 9、10、13 步第一盤虧分是 0，本來就沒有進步空間，題目不換。\n- GPT-6.3 Astra 每題五種問法：\n  - base：和第三局相同但沒有推三步那句，推理強度 high。\n  - A 先往後推三步（那句同時要求推三步和確認沒有白白丟子，測到的是整句）。\n  - B 先檢查吃子（走完對方能吃我什麼、我現在能吃對方什麼）。\n  - C 提示同 base，推理強度調到 xhigh。\n  - D 提示附上程式依規則列出的事實（能吃的子、哪些走法會讓車馬炮被吃到）；沒有引擎、沒有評分。這是給工具，不算靠自己。\n- Claude Opus 5.5 只問 base，當參考，不和 Astra 的方法配對。答案都只有走法。\n- 每種每題問兩次，分兩輪：第一輪全部問完才問第二輪；共 144 次（GPT 120、Claude 24）。順序用固定種子打亂，每次新對話。兩輪都完才評分，中間不看分數（score.py 沒滿不算）。〔用量停止點的數字不公開〕\n- 評分：score.py，開跑前寫好並列入雜湊。Fairy-Stockfish 14 固定 300 萬節點，**每次搜尋開新的引擎程序**（同一程序重算會在兩個分數間跳，已實測；新程序則每次相同）。虧分＝首選的分數減這步的分數，0 到 1000；不合法算 1000。另用 600 萬節點重算，列出兩者差多少、幾步超過 20。\n- 主要看法：每種方法對 base，逐題（兩次平均）比：變好／變差／一樣各幾題（差 20 以內算一樣）、平均差；並列出同一種問法兩輪之間的差（雜訊）。判斷方式：每種方法對 base 的逐題差值做正負號全排列的雙尾檢定，p 小於 0.0125（0.05 除以四種方法）才說「看得出差別」，其餘一律寫「看不出差別」，平均差照列但只當線索。12 題很少，多半會是看不出。\n- 次要：base 虧 20 以上的題（有進步空間；照結果挑的，會有回到平均的影響）、虧 200 以上次數、不合法、token、時間。token 多不等於想得好；high 本來就會自己先想，「沒差別」也可能是原本就在推。\n- 沒有走法（安全機制中止、讀不懂）不重問，那題的配對去掉並列出；逾時或服務錯誤同一題重問並計數。工具接續後才有走法、或 GPT 用過工具的，另算一次去掉它們的結果；用過工具的逐一看內容。\n- 四種方法一起比，總會有一個看起來最好；12 題、兩次，結果只是線索。題目來自這兩個模型下過的棋。\n- 第四局（使用者看過前三局情況後另外要求）：正常的 Claude（提示逐字附在紀錄）對用「平均虧分最低的那種方法」的 Astra；同分選 A、B、C、D 順序在前的。文章主要結論放這個測試，不放第四局。\n- 第四局選方法時，若四種都沒有「看得出差別」，仍照平均最低的選，並寫明「選的是平均最低的，不代表有效」。\n- 每次 Codex 呼叫後記下它自己紀錄裡的推理強度（C 應為 xhigh）。〔用量停止點的數字不公開〕連錯三次會停，錯誤存在 errors.jsonl。\n- 「去掉接續後才有走法的」用 safety_stops 判斷，不用對話輪數。\n",
+ "first_game_usage": {
+  "2": [
+   [
+    22415,
+    0,
+    183,
+    77
+   ]
+  ],
+  "4": [
+   [
+    22427,
+    7296,
+    324,
+    220
+   ]
+  ],
+  "6": [
+   [
+    22434,
+    0,
+    230,
+    121
+   ]
+  ],
+  "8": [
+   [
+    22441,
+    8448,
+    313,
+    198
+   ]
+  ],
+  "10": [
+   [
+    22450,
+    7296,
+    579,
+    463
+   ]
+  ],
+  "12": [
+   [
+    22458,
+    8448,
+    1115,
+    1008
+   ]
+  ],
+  "14": [
+   [
+    22464,
+    8448,
+    797,
+    687
+   ]
+  ],
+  "16": [
+   [
+    22472,
+    0,
+    2089,
+    1991
+   ]
+  ],
+  "18": [
+   [
+    22480,
+    0,
+    998,
+    885
+   ]
+  ],
+  "20": [
+   [
+    22487,
+    7296,
+    1258,
+    1149
+   ]
+  ],
+  "22": [
+   [
+    22497,
+    8448,
+    1411,
+    1321
+   ],
+   [
+    22517,
+    8448,
+    1333,
+    1224
+   ]
+  ],
+  "24": [
+   [
+    22504,
+    8448,
+    397,
+    292
+   ]
+  ],
+  "26": [
+   [
+    22512,
+    7296,
+    1183,
+    1074
+   ]
+  ],
+  "28": [
+   [
+    22516,
+    8448,
+    1012,
+    901
+   ]
+  ],
+  "30": [
+   [
+    22525,
+    7296,
+    879,
+    786
+   ]
+  ]
+ },
+ "plies": [
+  {
+   "n": 1,
+   "side": "w",
+   "move": "h2e2",
+   "explanation": "",
+   "seconds": 6.7,
+   "output_tokens": 49,
+   "rejected": [],
+   "engine_best": "h0g2",
+   "depth": 19,
+   "score_best": 22,
+   "red_score": 0,
+   "fen": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 1 1",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b n r\n8 . . . . . . . . .\n7 . c . . . . . c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . . . . C .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1\n到目前為止的著法（共 0 步）：（還沒有）\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 2,
+   "side": "b",
+   "move": "h9g7",
+   "explanation": "",
+   "seconds": 11.6,
+   "output_tokens": 44,
+   "rejected": [],
+   "engine_best": "b9c7",
+   "depth": 23,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 2 2",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b n r\n8 . . . . . . . . .\n7 . c . . . . . c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . . . .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 1 1\n到目前為止的著法（共 1 步）：h2e2\n對方剛走了 h2e2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22398,
+     0,
+     44,
+     30
+    ]
+   ]
+  },
+  {
+   "n": 3,
+   "side": "w",
+   "move": "h0g2",
+   "explanation": "",
+   "seconds": 15.5,
+   "output_tokens": 660,
+   "rejected": [],
+   "engine_best": "h0g2",
+   "depth": 24,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R b - - 3 2",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b . r\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . . . .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 2 2\n到目前為止的著法（共 2 步）：h2e2 h9g7\n對方剛走了 h9g7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "safety_stops": 1
+  },
+  {
+   "n": 4,
+   "side": "b",
+   "move": "i9h9",
+   "explanation": "",
+   "seconds": 11.1,
+   "output_tokens": 82,
+   "rejected": [],
+   "engine_best": "g6g5",
+   "depth": 27,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "rnbakabr1/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R w - - 4 3",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b . r\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B . R\n  a b c d e f g h i\nFEN: rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R b - - 3 2\n到目前為止的著法（共 3 步）：h2e2 h9g7 h0g2\n對方剛走了 h0g2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22410,
+     0,
+     82,
+     68
+    ]
+   ]
+  },
+  {
+   "n": 5,
+   "side": "w",
+   "move": "b0c2",
+   "explanation": "",
+   "seconds": 11.4,
+   "output_tokens": 557,
+   "rejected": [],
+   "engine_best": "i0h0",
+   "depth": 24,
+   "score_best": 0,
+   "red_score": -6,
+   "fen": "rnbakabr1/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB1R b - - 5 3",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b r .\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B . R\n  a b c d e f g h i\nFEN: rnbakabr1/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R w - - 4 3\n到目前為止的著法（共 4 步）：h2e2 h9g7 h0g2 i9h9\n對方剛走了 i9h9。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 6,
+   "side": "b",
+   "move": "b9c7",
+   "explanation": "",
+   "seconds": 16.2,
+   "output_tokens": 97,
+   "rejected": [],
+   "engine_best": "c6c5",
+   "depth": 23,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB1R w - - 6 4",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b r .\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . R\n  a b c d e f g h i\nFEN: rnbakabr1/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB1R b - - 5 3\n到目前為止的著法（共 5 步）：h2e2 h9g7 h0g2 i9h9 b0c2\n對方剛走了 b0c2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22417,
+     0,
+     97,
+     83
+    ]
+   ]
+  },
+  {
+   "n": 7,
+   "side": "w",
+   "move": "i0h0",
+   "explanation": "",
+   "seconds": 9.8,
+   "output_tokens": 574,
+   "rejected": [],
+   "engine_best": "g3g4",
+   "depth": 23,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 b - - 7 4",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . R\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB1R w - - 6 4\n到目前為止的著法（共 6 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7\n對方剛走了 b9c7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 8,
+   "side": "b",
+   "move": "g6g5",
+   "explanation": "",
+   "seconds": 15.3,
+   "output_tokens": 152,
+   "rejected": [],
+   "engine_best": "d9e8",
+   "depth": 27,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 w - - 8 5",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 b - - 7 4\n到目前為止的著法（共 7 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0\n對方剛走了 i0h0。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22424,
+     0,
+     152,
+     138
+    ]
+   ]
+  },
+  {
+   "n": 9,
+   "side": "w",
+   "move": "h0h4",
+   "explanation": "",
+   "seconds": 25.2,
+   "output_tokens": 1792,
+   "rejected": [],
+   "engine_best": "h0h4",
+   "depth": 27,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/7R1/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 9 5",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 w - - 8 5\n到目前為止的著法（共 8 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5\n對方剛走了 g6g5。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 10,
+   "side": "b",
+   "move": "c9e7",
+   "explanation": "",
+   "seconds": 19.3,
+   "output_tokens": 302,
+   "rejected": [],
+   "engine_best": "c9e7",
+   "depth": 26,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "r2akabr1/9/1cn1b1nc1/p1p1p3p/6p2/7R1/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 10 6",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . R .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/7R1/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 9 5\n到目前為止的著法（共 9 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4\n對方剛走了 h0h4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22433,
+     0,
+     302,
+     288
+    ]
+   ]
+  },
+  {
+   "n": 11,
+   "side": "w",
+   "move": "g3g4",
+   "explanation": "",
+   "seconds": 24.7,
+   "output_tokens": 1843,
+   "rejected": [],
+   "engine_best": "g3g4",
+   "depth": 29,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "r2akabr1/9/1cn1b1nc1/p1p1p3p/6p2/6PR1/P1P1P3P/1CN1C1N2/9/R1BAKAB2 b - - 11 6",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . n c .\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . R .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b1nc1/p1p1p3p/6p2/7R1/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 10 6\n到目前為止的著法（共 10 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7\n對方剛走了 c9e7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 12,
+   "side": "b",
+   "move": "g5g4",
+   "explanation": "",
+   "seconds": 27.6,
+   "output_tokens": 516,
+   "rejected": [],
+   "engine_best": "b7b5",
+   "depth": 29,
+   "score_best": 0,
+   "red_score": 8,
+   "fen": "r2akabr1/9/1cn1b1nc1/p1p1p3p/9/6pR1/P1P1P3P/1CN1C1N2/9/R1BAKAB2 w - - 0 7",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . n c .\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . P R .\n3 P . P . P . . . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b1nc1/p1p1p3p/6p2/6PR1/P1P1P3P/1CN1C1N2/9/R1BAKAB2 b - - 11 6\n到目前為止的著法（共 11 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4\n對方剛走了 g3g4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22441,
+     8448,
+     516,
+     502
+    ]
+   ]
+  },
+  {
+   "n": 13,
+   "side": "w",
+   "move": "h4g4",
+   "explanation": "",
+   "seconds": 15.1,
+   "output_tokens": 839,
+   "rejected": [],
+   "engine_best": "h4g4",
+   "depth": 23,
+   "score_best": 7,
+   "red_score": 7,
+   "fen": "r2akabr1/9/1cn1b1nc1/p1p1p3p/9/6R2/P1P1P3P/1CN1C1N2/9/R1BAKAB2 b - - 0 7",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . n c .\n6 p . p . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . p R .\n3 P . P . P . . . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b1nc1/p1p1p3p/9/6pR1/P1P1P3P/1CN1C1N2/9/R1BAKAB2 w - - 0 7\n到目前為止的著法（共 12 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4\n對方剛走了 g5g4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 14,
+   "side": "b",
+   "move": "g7f5",
+   "explanation": "",
+   "seconds": 35.7,
+   "output_tokens": 767,
+   "rejected": [],
+   "engine_best": "g7h5",
+   "depth": 23,
+   "score_best": -6,
+   "red_score": 20,
+   "fen": "r2akabr1/9/1cn1b2c1/p1p1p3p/5n3/6R2/P1P1P3P/1CN1C1N2/9/R1BAKAB2 w - - 1 8",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . n c .\n6 p . p . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . R . .\n3 P . P . P . . . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b1nc1/p1p1p3p/9/6R2/P1P1P3P/1CN1C1N2/9/R1BAKAB2 b - - 0 7\n到目前為止的著法（共 13 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4\n對方剛走了 h4g4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22447,
+     0,
+     767,
+     753
+    ]
+   ]
+  },
+  {
+   "n": 15,
+   "side": "w",
+   "move": "g4c4",
+   "explanation": "",
+   "seconds": 61.6,
+   "output_tokens": 5137,
+   "rejected": [],
+   "engine_best": "g4f4",
+   "depth": 20,
+   "score_best": 22,
+   "red_score": -100,
+   "fen": "r2akabr1/9/1cn1b2c1/p1p1p3p/5n3/2R6/P1P1P3P/1CN1C1N2/9/R1BAKAB2 b - - 2 8",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . . c .\n6 p . p . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . R . .\n3 P . P . P . . . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b2c1/p1p1p3p/5n3/6R2/P1P1P3P/1CN1C1N2/9/R1BAKAB2 w - - 1 8\n到目前為止的著法（共 14 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5\n對方剛走了 g7f5。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 16,
+   "side": "b",
+   "move": "h7h2",
+   "explanation": "",
+   "seconds": 71.0,
+   "output_tokens": 2230,
+   "rejected": [],
+   "engine_best": "h7g7",
+   "depth": 20,
+   "score_best": 102,
+   "red_score": 7,
+   "fen": "r2akabr1/9/1cn1b4/p1p1p3p/5n3/2R6/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 w - - 3 9",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . . c .\n6 p . p . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . R . . . . . .\n3 P . P . P . . . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b2c1/p1p1p3p/5n3/2R6/P1P1P3P/1CN1C1N2/9/R1BAKAB2 b - - 2 8\n到目前為止的著法（共 15 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4\n對方剛走了 g4c4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22457,
+     8448,
+     2230,
+     2216
+    ]
+   ]
+  },
+  {
+   "n": 17,
+   "side": "w",
+   "move": "c4c6",
+   "explanation": "",
+   "seconds": 60.8,
+   "output_tokens": 5202,
+   "rejected": [],
+   "engine_best": "e2h2",
+   "depth": 22,
+   "score_best": 0,
+   "red_score": -23,
+   "fen": "r2akabr1/9/1cn1b4/p1R1p3p/5n3/9/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 b - - 0 9",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 p . p . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . R . . . . . .\n3 P . P . P . . . P\n2 . C N . C . N c .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b4/p1p1p3p/5n3/2R6/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 w - - 3 9\n到目前為止的著法（共 16 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2\n對方剛走了 h7h2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 18,
+   "side": "b",
+   "move": "a9c9",
+   "explanation": "",
+   "seconds": 38.6,
+   "output_tokens": 1141,
+   "rejected": [],
+   "engine_best": "h2h7",
+   "depth": 20,
+   "score_best": 22,
+   "red_score": 0,
+   "fen": "2rakabr1/9/1cn1b4/p1R1p3p/5n3/9/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 w - - 1 10",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . . a k a b r .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 p . R . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . . P\n2 . C N . C . N c .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r2akabr1/9/1cn1b4/p1R1p3p/5n3/9/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 b - - 0 9\n到目前為止的著法（共 17 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6\n對方剛走了 c4c6。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22461,
+     0,
+     1141,
+     1127
+    ]
+   ]
+  },
+  {
+   "n": 19,
+   "side": "w",
+   "move": "c6a6",
+   "explanation": "",
+   "seconds": 71.9,
+   "output_tokens": 6586,
+   "rejected": [],
+   "engine_best": "e2h2",
+   "depth": 30,
+   "score_best": 0,
+   "red_score": -69,
+   "fen": "2rakabr1/9/1cn1b4/R3p3p/5n3/9/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 b - - 0 10",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b r .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 p . R . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . . P\n2 . C N . C . N c .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakabr1/9/1cn1b4/p1R1p3p/5n3/9/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 w - - 1 10\n到目前為止的著法（共 18 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9\n對方剛走了 a9c9。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 20,
+   "side": "b",
+   "move": "h9h3",
+   "explanation": "",
+   "seconds": 37.3,
+   "output_tokens": 1124,
+   "rejected": [],
+   "engine_best": "f5d4",
+   "depth": 22,
+   "score_best": 63,
+   "red_score": 22,
+   "fen": "2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P2rP/1CN1C1Nc1/9/R1BAKAB2 w - - 1 11",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b r .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 R . . . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . . P\n2 . C N . C . N c .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakabr1/9/1cn1b4/R3p3p/5n3/9/P1P1P3P/1CN1C1Nc1/9/R1BAKAB2 b - - 0 10\n到目前為止的著法（共 19 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6\n對方剛走了 c6a6。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22467,
+     8448,
+     1124,
+     1110
+    ]
+   ]
+  },
+  {
+   "n": 21,
+   "side": "w",
+   "move": "e2h2",
+   "explanation": "",
+   "seconds": 51.6,
+   "output_tokens": 4443,
+   "rejected": [],
+   "engine_best": "e2h2",
+   "depth": 23,
+   "score_best": 0,
+   "red_score": 7,
+   "fen": "2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P2rP/1CN3NC1/9/R1BAKAB2 b - - 0 11",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 R . . . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . r P\n2 . C N . C . N c .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P2rP/1CN1C1Nc1/9/R1BAKAB2 w - - 1 11\n到目前為止的著法（共 20 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3\n對方剛走了 h9h3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 22,
+   "side": "b",
+   "move": "h3h2",
+   "explanation": "",
+   "seconds": 27.3,
+   "output_tokens": 530,
+   "rejected": [],
+   "engine_best": "h3h2",
+   "depth": 25,
+   "score_best": 0,
+   "red_score": 0,
+   "fen": "2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P3P/1CN3Nr1/9/R1BAKAB2 w - - 0 12",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 R . . . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . r P\n2 . C N . . . N C .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P2rP/1CN3NC1/9/R1BAKAB2 b - - 0 11\n到目前為止的著法（共 21 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2\n對方剛走了 e2h2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22474,
+     0,
+     530,
+     516
+    ]
+   ]
+  },
+  {
+   "n": 23,
+   "side": "w",
+   "move": "g2e1",
+   "explanation": "",
+   "seconds": 37.1,
+   "output_tokens": 3055,
+   "rejected": [],
+   "engine_best": "c3c4",
+   "depth": 26,
+   "score_best": 0,
+   "red_score": -29,
+   "fen": "2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P3P/1CN4r1/4N4/R1BAKAB2 b - - 1 12",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 R . . . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . . P\n2 . C N . . . N r .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P3P/1CN3Nr1/9/R1BAKAB2 w - - 0 12\n到目前為止的著法（共 22 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2\n對方剛走了 h3h2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 24,
+   "side": "b",
+   "move": "h2h3",
+   "explanation": "",
+   "seconds": 64.8,
+   "output_tokens": 1960,
+   "rejected": [],
+   "engine_best": "h2h4",
+   "depth": 19,
+   "score_best": 25,
+   "red_score": -30,
+   "fen": "2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P2rP/1CN6/4N4/R1BAKAB2 w - - 2 13",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 R . . . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . . P\n2 . C N . . . . r .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P3P/1CN4r1/4N4/R1BAKAB2 b - - 1 12\n到目前為止的著法（共 23 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1\n對方剛走了 g2e1。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22483,
+     0,
+     1960,
+     1946
+    ]
+   ]
+  },
+  {
+   "n": 25,
+   "side": "w",
+   "move": "a6a5",
+   "explanation": "",
+   "seconds": 72.1,
+   "output_tokens": 6365,
+   "rejected": [],
+   "engine_best": "b2b3",
+   "depth": 19,
+   "score_best": -40,
+   "red_score": -102,
+   "fen": "2rakab2/9/1cn1b4/4p3p/R4n3/9/P1P1P2rP/1CN6/4N4/R1BAKAB2 b - - 3 13",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 R . . . p . . . p\n5 . . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . r P\n2 . C N . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/R3p3p/5n3/9/P1P1P2rP/1CN6/4N4/R1BAKAB2 w - - 2 13\n到目前為止的著法（共 24 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3\n對方剛走了 h2h3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 26,
+   "side": "b",
+   "move": "f5e3",
+   "explanation": "",
+   "seconds": 22.5,
+   "output_tokens": 424,
+   "rejected": [],
+   "engine_best": "f5e3",
+   "depth": 21,
+   "score_best": 74,
+   "red_score": -52,
+   "fen": "2rakab2/9/1cn1b4/4p3p/R8/9/P1P1n2rP/1CN6/4N4/R1BAKAB2 w - - 0 14",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 . . . . p . . . p\n5 R . . . . n . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . . r P\n2 . C N . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/4p3p/R4n3/9/P1P1P2rP/1CN6/4N4/R1BAKAB2 b - - 3 13\n到目前為止的著法（共 25 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5\n對方剛走了 a6a5。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22490,
+     0,
+     424,
+     410
+    ]
+   ]
+  },
+  {
+   "n": 27,
+   "side": "w",
+   "move": "c2e3",
+   "explanation": "",
+   "seconds": 34.1,
+   "output_tokens": 2676,
+   "rejected": [],
+   "engine_best": "c2e3",
+   "depth": 24,
+   "score_best": -46,
+   "red_score": -53,
+   "fen": "2rakab2/9/1cn1b4/4p3p/R8/9/P1P1N2rP/1C7/4N4/R1BAKAB2 b - - 0 14",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 . . . . p . . . p\n5 R . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . n . . r P\n2 . C N . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/4p3p/R8/9/P1P1n2rP/1CN6/4N4/R1BAKAB2 w - - 0 14\n到目前為止的著法（共 26 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3\n對方剛走了 f5e3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 28,
+   "side": "b",
+   "move": "h3e3",
+   "explanation": "",
+   "seconds": 22.4,
+   "output_tokens": 407,
+   "rejected": [],
+   "engine_best": "h3e3",
+   "depth": 25,
+   "score_best": 46,
+   "red_score": -45,
+   "fen": "2rakab2/9/1cn1b4/4p3p/R8/9/P1P1r3P/1C7/4N4/R1BAKAB2 w - - 0 15",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 . . . . p . . . p\n5 R . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . N . . r P\n2 . C . . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/4p3p/R8/9/P1P1N2rP/1C7/4N4/R1BAKAB2 b - - 0 14\n到目前為止的著法（共 27 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3\n對方剛走了 c2e3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22489,
+     0,
+     407,
+     393
+    ]
+   ]
+  },
+  {
+   "n": 29,
+   "side": "w",
+   "move": "c3c4",
+   "explanation": "",
+   "seconds": 69.5,
+   "output_tokens": 6445,
+   "rejected": [],
+   "engine_best": "b2c2",
+   "depth": 24,
+   "score_best": -52,
+   "red_score": -76,
+   "fen": "2rakab2/9/1cn1b4/4p3p/R8/2P6/P3r3P/1C7/4N4/R1BAKAB2 b - - 1 15",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 . . . . p . . . p\n5 R . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . r . . . P\n2 . C . . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/4p3p/R8/9/P1P1r3P/1C7/4N4/R1BAKAB2 w - - 0 15\n到目前為止的著法（共 28 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3\n對方剛走了 h3e3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 30,
+   "side": "b",
+   "move": "e3i3",
+   "explanation": "",
+   "seconds": 33.0,
+   "output_tokens": 734,
+   "rejected": [],
+   "engine_best": "b7b5",
+   "depth": 23,
+   "score_best": 62,
+   "red_score": -29,
+   "fen": "2rakab2/9/1cn1b4/4p3p/R8/2P6/P7r/1C7/4N4/R1BAKAB2 w - - 0 16",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 . . . . p . . . p\n5 R . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . P . . . . . .\n3 P . . . r . . . P\n2 . C . . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/4p3p/R8/2P6/P3r3P/1C7/4N4/R1BAKAB2 b - - 1 15\n到目前為止的著法（共 29 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4\n對方剛走了 c3c4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22503,
+     8448,
+     734,
+     720
+    ]
+   ]
+  },
+  {
+   "n": 31,
+   "side": "w",
+   "move": "a5a7",
+   "explanation": "",
+   "seconds": 57.0,
+   "output_tokens": 5020,
+   "rejected": [],
+   "engine_best": "c4c5",
+   "depth": 19,
+   "score_best": -21,
+   "red_score": -154,
+   "fen": "2rakab2/9/Rcn1b4/4p3p/9/2P6/P7r/1C7/4N4/R1BAKAB2 b - - 1 16",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . c n . b . . . .\n6 . . . . p . . . p\n5 R . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . P . . . . . .\n3 P . . . . . . . r\n2 . C . . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/1cn1b4/4p3p/R8/2P6/P7r/1C7/4N4/R1BAKAB2 w - - 0 16\n到目前為止的著法（共 30 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3\n對方剛走了 e3i3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 32,
+   "side": "b",
+   "move": "b7b3",
+   "explanation": "",
+   "seconds": 27.4,
+   "output_tokens": 674,
+   "rejected": [],
+   "engine_best": "b7b5",
+   "depth": 22,
+   "score_best": 158,
+   "red_score": -51,
+   "fen": "2rakab2/9/R1n1b4/4p3p/9/2P6/Pc6r/1C7/4N4/R1BAKAB2 w - - 2 17",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R c n . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . P . . . . . .\n3 P . . . . . . . r\n2 . C . . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/Rcn1b4/4p3p/9/2P6/P7r/1C7/4N4/R1BAKAB2 b - - 1 16\n到目前為止的著法（共 31 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7\n對方剛走了 a5a7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22508,
+     0,
+     674,
+     660
+    ]
+   ]
+  },
+  {
+   "n": 33,
+   "side": "w",
+   "move": "a0a2",
+   "explanation": "",
+   "seconds": 62.3,
+   "output_tokens": 5451,
+   "rejected": [],
+   "engine_best": "b2c2",
+   "depth": 16,
+   "score_best": -71,
+   "red_score": -128,
+   "fen": "2rakab2/9/R1n1b4/4p3p/9/2P6/Pc6r/RC7/4N4/2BAKAB2 b - - 3 17",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R . n . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . P . . . . . .\n3 P c . . . . . . r\n2 . C . . . . . . .\n1 . . . . N . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/R1n1b4/4p3p/9/2P6/Pc6r/1C7/4N4/R1BAKAB2 w - - 2 17\n到目前為止的著法（共 32 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3\n對方剛走了 b7b3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 34,
+   "side": "b",
+   "move": "i3c3",
+   "explanation": "",
+   "seconds": 36.9,
+   "output_tokens": 1061,
+   "rejected": [],
+   "engine_best": "d9e8",
+   "depth": 21,
+   "score_best": 126,
+   "red_score": -62,
+   "fen": "2rakab2/9/R1n1b4/4p3p/9/2P6/Pcr6/RC7/4N4/2BAKAB2 w - - 4 18",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R . n . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . P . . . . . .\n3 P c . . . . . . r\n2 R C . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/R1n1b4/4p3p/9/2P6/Pc6r/RC7/4N4/2BAKAB2 b - - 3 17\n到目前為止的著法（共 33 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2\n對方剛走了 a0a2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22517,
+     20992,
+     1061,
+     1047
+    ]
+   ]
+  },
+  {
+   "n": 35,
+   "side": "w",
+   "move": "b2c2",
+   "explanation": "",
+   "seconds": 57.5,
+   "output_tokens": 5286,
+   "rejected": [],
+   "engine_best": "b2c2",
+   "depth": 20,
+   "score_best": -74,
+   "red_score": -65,
+   "fen": "2rakab2/9/R1n1b4/4p3p/9/2P6/Pcr6/R1C6/4N4/2BAKAB2 b - - 5 18",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R . n . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . P . . . . . .\n3 P c r . . . . . .\n2 R C . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/R1n1b4/4p3p/9/2P6/Pcr6/RC7/4N4/2BAKAB2 w - - 4 18\n到目前為止的著法（共 34 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3\n對方剛走了 i3c3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 36,
+   "side": "b",
+   "move": "c3c4",
+   "explanation": "",
+   "seconds": 23.4,
+   "output_tokens": 666,
+   "rejected": [],
+   "engine_best": "c3c4",
+   "depth": 25,
+   "score_best": 60,
+   "red_score": -57,
+   "fen": "2rakab2/9/R1n1b4/4p3p/9/2r6/Pc7/R1C6/4N4/2BAKAB2 w - - 0 19",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R . n . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . P . . . . . .\n3 P c r . . . . . .\n2 R . C . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/R1n1b4/4p3p/9/2P6/Pcr6/R1C6/4N4/2BAKAB2 b - - 5 18\n到目前為止的著法（共 35 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2\n對方剛走了 b2c2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22524,
+     8448,
+     666,
+     652
+    ]
+   ]
+  },
+  {
+   "n": 37,
+   "side": "w",
+   "move": "c2c7",
+   "explanation": "",
+   "seconds": 55.7,
+   "output_tokens": 4818,
+   "rejected": [],
+   "engine_best": "a7a4",
+   "depth": 24,
+   "score_best": -67,
+   "red_score": -100,
+   "fen": "2rakab2/9/R1C1b4/4p3p/9/2r6/Pc7/R8/4N4/2BAKAB2 b - - 0 19",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R . n . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . r . . . . . .\n3 P c . . . . . . .\n2 R . C . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/R1n1b4/4p3p/9/2r6/Pc7/R1C6/4N4/2BAKAB2 w - - 0 19\n到目前為止的著法（共 36 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4\n對方剛走了 c3c4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 38,
+   "side": "b",
+   "move": "c4c7",
+   "explanation": "",
+   "seconds": 37.9,
+   "output_tokens": 929,
+   "rejected": [],
+   "engine_best": "c4c7",
+   "depth": 27,
+   "score_best": 76,
+   "red_score": -83,
+   "fen": "2rakab2/9/R1r1b4/4p3p/9/9/Pc7/R8/4N4/2BAKAB2 w - - 0 20",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R . C . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . r . . . . . .\n3 P c . . . . . . .\n2 R . . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/R1C1b4/4p3p/9/2r6/Pc7/R8/4N4/2BAKAB2 b - - 0 19\n到目前為止的著法（共 37 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7\n對方剛走了 c2c7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22530,
+     7296,
+     929,
+     915
+    ]
+   ]
+  },
+  {
+   "n": 39,
+   "side": "w",
+   "move": "a7c7",
+   "explanation": "",
+   "seconds": 19.1,
+   "output_tokens": 1698,
+   "rejected": [],
+   "engine_best": "a7c7",
+   "depth": 28,
+   "score_best": -82,
+   "red_score": -75,
+   "fen": "2rakab2/9/2R1b4/4p3p/9/9/Pc7/R8/4N4/2BAKAB2 b - - 0 20",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 R . r . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P c . . . . . . .\n2 R . . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/R1r1b4/4p3p/9/9/Pc7/R8/4N4/2BAKAB2 w - - 0 20\n到目前為止的著法（共 38 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7\n對方剛走了 c4c7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 40,
+   "side": "b",
+   "move": "c9c7",
+   "explanation": "",
+   "seconds": 16.6,
+   "output_tokens": 73,
+   "rejected": [],
+   "engine_best": "c9c7",
+   "depth": 30,
+   "score_best": 89,
+   "red_score": -82,
+   "fen": "3akab2/9/2r1b4/4p3p/9/9/Pc7/R8/4N4/2BAKAB2 w - - 0 21",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . r a k a b . .\n8 . . . . . . . . .\n7 . . R . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P c . . . . . . .\n2 R . . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2rakab2/9/2R1b4/4p3p/9/9/Pc7/R8/4N4/2BAKAB2 b - - 0 20\n到目前為止的著法（共 39 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7\n對方剛走了 a7c7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22536,
+     8448,
+     73,
+     59
+    ]
+   ]
+  },
+  {
+   "n": 41,
+   "side": "w",
+   "move": "a2b2",
+   "explanation": "",
+   "seconds": 37.4,
+   "output_tokens": 3297,
+   "rejected": [],
+   "engine_best": "a2e2",
+   "depth": 23,
+   "score_best": -73,
+   "red_score": -105,
+   "fen": "3akab2/9/2r1b4/4p3p/9/9/Pc7/1R7/4N4/2BAKAB2 b - - 1 21",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . r . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P c . . . . . . .\n2 R . . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/2r1b4/4p3p/9/9/Pc7/R8/4N4/2BAKAB2 w - - 0 21\n到目前為止的著法（共 40 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7\n對方剛走了 c9c7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 42,
+   "side": "b",
+   "move": "b3e3",
+   "explanation": "",
+   "seconds": 35.5,
+   "output_tokens": 831,
+   "rejected": [],
+   "engine_best": "c7c3",
+   "depth": 23,
+   "score_best": 110,
+   "red_score": -85,
+   "fen": "3akab2/9/2r1b4/4p3p/9/9/P3c4/1R7/4N4/2BAKAB2 w - - 2 22",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . r . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P c . . . . . . .\n2 . R . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/2r1b4/4p3p/9/9/Pc7/1R7/4N4/2BAKAB2 b - - 1 21\n到目前為止的著法（共 41 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2\n對方剛走了 a2b2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22546,
+     7296,
+     831,
+     817
+    ]
+   ]
+  },
+  {
+   "n": 43,
+   "side": "w",
+   "move": "b2e2",
+   "explanation": "",
+   "seconds": 28.0,
+   "output_tokens": 2418,
+   "rejected": [],
+   "engine_best": "e1g2",
+   "depth": 25,
+   "score_best": -94,
+   "red_score": -384,
+   "fen": "3akab2/9/2r1b4/4p3p/9/9/P3c4/4R4/4N4/2BAKAB2 b - - 3 22",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . r . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . . . c . . . .\n2 . R . . . . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/2r1b4/4p3p/9/9/P3c4/1R7/4N4/2BAKAB2 w - - 2 22\n到目前為止的著法（共 42 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3\n對方剛走了 b3e3。\n注意：你現在正被將軍！\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 44,
+   "side": "b",
+   "move": "c7c3",
+   "explanation": "",
+   "seconds": 23.1,
+   "output_tokens": 527,
+   "rejected": [],
+   "engine_best": "c7c3",
+   "depth": 31,
+   "score_best": 397,
+   "red_score": -394,
+   "fen": "3akab2/9/4b4/4p3p/9/9/P1r1c4/4R4/4N4/2BAKAB2 w - - 4 23",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . r . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . . . c . . . .\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/2r1b4/4p3p/9/9/P3c4/4R4/4N4/2BAKAB2 b - - 3 22\n到目前為止的著法（共 43 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2\n對方剛走了 b2e2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22555,
+     0,
+     527,
+     513
+    ]
+   ]
+  },
+  {
+   "n": 45,
+   "side": "w",
+   "move": "c0a2",
+   "explanation": "",
+   "seconds": 38.6,
+   "output_tokens": 3394,
+   "rejected": [],
+   "engine_best": "e2e3",
+   "depth": 30,
+   "score_best": -395,
+   "red_score": -410,
+   "fen": "3akab2/9/4b4/4p3p/9/9/P1r1c4/B3R4/4N4/3AKAB2 b - - 5 23",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . r . c . . . .\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/4p3p/9/9/P1r1c4/4R4/4N4/2BAKAB2 w - - 4 23\n到目前為止的著法（共 44 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3\n對方剛走了 c7c3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 46,
+   "side": "b",
+   "move": "c3a3",
+   "explanation": "",
+   "seconds": 48.9,
+   "output_tokens": 373,
+   "rejected": [],
+   "engine_best": "c3a3",
+   "depth": 16,
+   "score_best": 407,
+   "red_score": -403,
+   "fen": "3akab2/9/4b4/4p3p/9/9/r3c4/B3R4/4N4/3AKAB2 w - - 0 24",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . r . c . . . .\n2 B . . . R . . . .\n1 . . . . N . . . .\n0 . . . A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/4p3p/9/9/P1r1c4/B3R4/4N4/3AKAB2 b - - 5 23\n到目前為止的著法（共 45 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2\n對方剛走了 c0a2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22562,
+     8448,
+     373,
+     359
+    ]
+   ]
+  },
+  {
+   "n": 47,
+   "side": "w",
+   "move": "a2c0",
+   "explanation": "",
+   "seconds": 32.5,
+   "output_tokens": 2681,
+   "rejected": [],
+   "engine_best": "a2c4",
+   "depth": 19,
+   "score_best": -403,
+   "red_score": -406,
+   "fen": "3akab2/9/4b4/4p3p/9/9/r3c4/4R4/4N4/2BAKAB2 b - - 1 24",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 r . . . c . . . .\n2 B . . . R . . . .\n1 . . . . N . . . .\n0 . . . A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/4p3p/9/9/r3c4/B3R4/4N4/3AKAB2 w - - 0 24\n到目前為止的著法（共 46 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3\n對方剛走了 c3a3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 48,
+   "side": "b",
+   "move": "i6i5",
+   "explanation": "",
+   "seconds": 36.4,
+   "output_tokens": 727,
+   "rejected": [],
+   "engine_best": "e6e5",
+   "depth": 20,
+   "score_best": 404,
+   "red_score": -400,
+   "fen": "3akab2/9/4b4/4p4/8p/9/r3c4/4R4/4N4/2BAKAB2 w - - 2 25",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . p . . . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 r . . . c . . . .\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/4p3p/9/9/r3c4/4R4/4N4/2BAKAB2 b - - 1 24\n到目前為止的著法（共 47 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0\n對方剛走了 a2c0。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22569,
+     0,
+     727,
+     713
+    ]
+   ]
+  },
+  {
+   "n": 49,
+   "side": "w",
+   "move": "g0i2",
+   "explanation": "",
+   "seconds": 34.7,
+   "output_tokens": 2811,
+   "rejected": [],
+   "engine_best": "e2e3",
+   "depth": 28,
+   "score_best": -406,
+   "red_score": -578,
+   "fen": "3akab2/9/4b4/4p4/8p/9/r3c4/4R3B/4N4/2BAKA3 b - - 3 25",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . p . . . .\n5 . . . . . . . . p\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 r . . . c . . . .\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/4p4/8p/9/r3c4/4R4/4N4/2BAKAB2 w - - 2 25\n到目前為止的著法（共 48 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5\n對方剛走了 i6i5。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 50,
+   "side": "b",
+   "move": "e6e5",
+   "explanation": "",
+   "seconds": 66.4,
+   "output_tokens": 934,
+   "rejected": [],
+   "engine_best": "d9e8",
+   "depth": 15,
+   "score_best": 622,
+   "red_score": -408,
+   "fen": "3akab2/9/4b4/9/4p3p/9/r3c4/4R3B/4N4/2BAKA3 w - - 4 26",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . p . . . .\n5 . . . . . . . . p\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 r . . . c . . . .\n2 . . . . R . . . B\n1 . . . . N . . . .\n0 . . B A K A . . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/4p4/8p/9/r3c4/4R3B/4N4/2BAKA3 b - - 3 25\n到目前為止的著法（共 49 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2\n對方剛走了 g0i2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22571,
+     7296,
+     934,
+     920
+    ]
+   ]
+  },
+  {
+   "n": 51,
+   "side": "w",
+   "move": "i2g0",
+   "explanation": "",
+   "seconds": 65.3,
+   "output_tokens": 5793,
+   "rejected": [],
+   "engine_best": "e2e3",
+   "depth": 21,
+   "score_best": -423,
+   "red_score": -424,
+   "fen": "3akab2/9/4b4/9/4p3p/9/r3c4/4R4/4N4/2BAKAB2 b - - 5 26",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . p . . . p\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 r . . . c . . . .\n2 . . . . R . . . B\n1 . . . . N . . . .\n0 . . B A K A . . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/4p3p/9/r3c4/4R3B/4N4/2BAKA3 w - - 4 26\n到目前為止的著法（共 50 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5\n對方剛走了 e6e5。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 52,
+   "side": "b",
+   "move": "i5i4",
+   "explanation": "",
+   "seconds": 27.9,
+   "output_tokens": 554,
+   "rejected": [],
+   "engine_best": "e5e4",
+   "depth": 28,
+   "score_best": 438,
+   "red_score": -444,
+   "fen": "3akab2/9/4b4/9/4p4/8p/r3c4/4R4/4N4/2BAKAB2 w - - 6 27",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . p . . . p\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 r . . . c . . . .\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/4p3p/9/r3c4/4R4/4N4/2BAKAB2 b - - 5 26\n到目前為止的著法（共 51 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0\n對方剛走了 i2g0。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22578,
+     0,
+     554,
+     540
+    ]
+   ]
+  },
+  {
+   "n": 53,
+   "side": "w",
+   "move": "g0i2",
+   "explanation": "",
+   "seconds": 33.7,
+   "output_tokens": 2855,
+   "rejected": [],
+   "engine_best": "e2e3",
+   "depth": 30,
+   "score_best": -453,
+   "red_score": -750,
+   "fen": "3akab2/9/4b4/9/4p4/8p/r3c4/4R3B/4N4/2BAKA3 b - - 7 27",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . p . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . p\n3 r . . . c . . . .\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/4p4/8p/r3c4/4R4/4N4/2BAKAB2 w - - 6 27\n到目前為止的著法（共 52 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4\n對方剛走了 i5i4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ]
+  },
+  {
+   "n": 54,
+   "side": "b",
+   "move": "e5e4",
+   "explanation": "",
+   "seconds": 32.4,
+   "output_tokens": 719,
+   "rejected": [],
+   "engine_best": "d9e8",
+   "depth": 29,
+   "score_best": 807,
+   "red_score": -494,
+   "fen": "3akab2/9/4b4/9/9/4p3p/r3c4/4R3B/4N4/2BAKA3 w - - 8 28",
+   "prompts": [
+    "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . p . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . p\n3 r . . . c . . . .\n2 . . . . R . . . B\n1 . . . . N . . . .\n0 . . B A K A . . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/4p4/8p/r3c4/4R3B/4N4/2BAKA3 b - - 7 27\n到目前為止的著法（共 53 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4 g0i2\n對方剛走了 g0i2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+   ],
+   "usage": [
+    [
+     22594,
+     0,
+     719,
+     705
+    ]
+   ]
+  }
+ ],
+ "extra": [
+  {
+   "key": "x",
+   "title": "延長賽",
+   "from_start": false,
+   "plies": [
+    {
+     "n": 55,
+     "side": "w",
+     "move": "i2g0",
+     "fen": "3akab2/9/4b4/9/9/4p3p/r3c4/4R4/4N4/2BAKAB2 b - - 9 28",
+     "engine_best": "e2e3",
+     "depth": 25,
+     "score_best": -462,
+     "red_score": -469,
+     "seconds": 25.8,
+     "output_tokens": 2249,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . p . . . p\n3 r . . . c . . . .\n2 . . . . R . . . B\n1 . . . . N . . . .\n0 . . B A K A . . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/9/4p3p/r3c4/4R3B/4N4/2BAKA3 w - - 8 28\n到目前為止的著法（共 54 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4 g0i2 e5e4\n對方剛走了 e5e4。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 56,
+     "side": "b",
+     "move": "i4i3",
+     "fen": "3akab2/9/4b4/9/9/4p4/r3c3p/4R4/4N4/2BAKAB2 w - - 10 29",
+     "engine_best": "i4h4",
+     "depth": 24,
+     "score_best": 472,
+     "red_score": -469,
+     "seconds": 27.3,
+     "output_tokens": 575,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . p . . . p\n3 r . . . c . . . .\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/9/4p3p/r3c4/4R4/4N4/2BAKAB2 b - - 9 28\n到目前為止的著法（共 55 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4 g0i2 e5e4 i2g0\n對方剛走了 i2g0。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 57,
+     "side": "w",
+     "move": "g0i2",
+     "fen": "3akab2/9/4b4/9/9/4p4/r3c3p/4R3B/4N4/2BAKA3 b - - 11 29",
+     "engine_best": "e2e3",
+     "depth": 28,
+     "score_best": -472,
+     "red_score": -29991,
+     "seconds": 38.2,
+     "output_tokens": 3120,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . p . . . .\n3 r . . . c . . . p\n2 . . . . R . . . .\n1 . . . . N . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/9/4p4/r3c3p/4R4/4N4/2BAKAB2 w - - 10 29\n到目前為止的著法（共 56 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4 g0i2 e5e4 i2g0 i4i3\n對方剛走了 i4i3。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 58,
+     "side": "b",
+     "move": "i3i2",
+     "fen": "3akab2/9/4b4/9/9/4p4/r3c4/4R3p/4N4/2BAKA3 w - - 0 30",
+     "engine_best": "i3i2",
+     "depth": 61,
+     "score_best": 29991,
+     "red_score": -29992,
+     "seconds": 17.4,
+     "output_tokens": 217,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . p . . . .\n3 r . . . c . . . p\n2 . . . . R . . . B\n1 . . . . N . . . .\n0 . . B A K A . . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/9/4p4/r3c3p/4R3B/4N4/2BAKA3 b - - 11 29\n到目前為止的著法（共 57 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4 g0i2 e5e4 i2g0 i4i3 g0i2\n對方剛走了 g0i2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    }
+   ],
+   "stopped_at": 59,
+   "safety_stops": 2,
+   "prompt": "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . . a k a b . .\n8 . . . . . . . . .\n7 . . . . b . . . .\n6 . . . . . . . . .\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . p . . . .\n3 r . . . c . . . .\n2 . . . . R . . . p\n1 . . . . N . . . .\n0 . . B A K A . . .\n  a b c d e f g h i\nFEN: 3akab2/9/4b4/9/9/4p4/r3c4/4R3p/4N4/2BAKA3 w - - 0 30\n到目前為止的著法（共 58 步）：h2e2 h9g7 h0g2 i9h9 b0c2 b9c7 i0h0 g6g5 h0h4 c9e7 g3g4 g5g4 h4g4 g7f5 g4c4 h7h2 c4c6 a9c9 c6a6 h9h3 e2h2 h3h2 g2e1 h2h3 a6a5 f5e3 c2e3 h3e3 c3c4 e3i3 a5a7 b7b3 a0a2 i3c3 b2c2 c3c4 c2c7 c4c7 a7c7 c9c7 a2b2 b3e3 b2e2 c7c3 c0a2 c3a3 a2c0 i6i5 g0i2 e6e5 i2g0 i5i4 g0i2 e5e4 i2g0 i4i3 g0i2 i3i2\n對方剛走了 i3i2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}",
+   "rules": [
+    "# 延長賽：從第三局停下的局面接著下（開始前寫定，2026-12-30T22:50:14+08:00；使用者看過第三局結果後要求）",
+    "- 第三局照它事先的規則已在第 54 步結束，紀錄與統計不變。這是另一段，分開列，不和第三局合併計算。",
+    "- 從第 54 步後的局面開始，輪到紅方（Claude），當時引擎評分黑方領先約 4.9 兵，**不是從平手開始**。",
+    "- 改一件事：Claude 的提示拿掉「先往後推三步」那句，只問走法（和預定第四局的正常 Claude 相同）。Astra 的提示和第三局完全相同。所以兩邊提示不同，也和第三局不同。",
+    "- 其他規則同第三局。Claude 的回應再被安全機制中止、沒有走法：結束，不再接續、不重問。〔用量停止點的數字不公開〕",
+    "- 看法：最後勝負或停在第幾步；大失誤與平均虧分（紅黑分開），只描述，不和其他局比。不能說誰比較強，黑方一開始就領先。"
+   ]
+  },
+  {
+   "key": "g4",
+   "title": "第四局",
+   "from_start": true,
+   "plies": [
+    {
+     "n": 1,
+     "side": "w",
+     "move": "h2e2",
+     "fen": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 1 1",
+     "engine_best": "h0g2",
+     "depth": 18,
+     "score_best": 22,
+     "red_score": -7,
+     "seconds": 4.6,
+     "output_tokens": 35,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b n r\n8 . . . . . . . . .\n7 . c . . . . . c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . . . . C .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1\n到目前為止的著法（共 0 步）：（還沒有）\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 2,
+     "side": "b",
+     "move": "h9g7",
+     "fen": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 2 2",
+     "engine_best": "b9c7",
+     "depth": 20,
+     "score_best": 7,
+     "red_score": 0,
+     "seconds": 14.4,
+     "output_tokens": 36,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b n r\n8 . . . . . . . . .\n7 . c . . . . . c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . . . .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 1 1\n到目前為止的著法（共 1 步）：h2e2\n對方剛走了 h2e2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 3,
+     "side": "w",
+     "move": "h0g2",
+     "fen": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R b - - 3 2",
+     "engine_best": "h0g2",
+     "depth": 25,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 5.1,
+     "output_tokens": 93,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b . r\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . . . .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 2 2\n到目前為止的著法（共 2 步）：h2e2 h9g7\n對方剛走了 h9g7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 4,
+     "side": "b",
+     "move": "b9c7",
+     "fen": "r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R w - - 4 3",
+     "engine_best": "b9c7",
+     "depth": 26,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 13.3,
+     "output_tokens": 52,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b . r\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B . R\n  a b c d e f g h i\nFEN: rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R b - - 3 2\n到目前為止的著法（共 3 步）：h2e2 h9g7 h0g2\n對方剛走了 h0g2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 5,
+     "side": "w",
+     "move": "i0h0",
+     "fen": "r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 b - - 5 3",
+     "engine_best": "i0h0",
+     "depth": 28,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 12.5,
+     "output_tokens": 309,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b . r\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B . R\n  a b c d e f g h i\nFEN: r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R w - - 4 3\n到目前為止的著法（共 4 步）：h2e2 h9g7 h0g2 b9c7\n對方剛走了 b9c7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 6,
+     "side": "b",
+     "move": "i9h9",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 w - - 6 4",
+     "engine_best": "i9h9",
+     "depth": 29,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 18.5,
+     "output_tokens": 158,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b . r\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B R .\n  a b c d e f g h i\nFEN: r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 b - - 5 3\n到目前為止的著法（共 5 步）：h2e2 h9g7 h0g2 b9c7 i0h0\n對方剛走了 i0h0。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 7,
+     "side": "w",
+     "move": "b0c2",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 b - - 7 4",
+     "engine_best": "c3c4",
+     "depth": 30,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 9.7,
+     "output_tokens": 561,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 w - - 6 4\n到目前為止的著法（共 6 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9\n對方剛走了 i9h9。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 8,
+     "side": "b",
+     "move": "g6g5",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 w - - 8 5",
+     "engine_best": "g6g5",
+     "depth": 24,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 17.5,
+     "output_tokens": 212,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 b - - 7 4\n到目前為止的著法（共 7 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2\n對方剛走了 b0c2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 9,
+     "side": "w",
+     "move": "h0h6",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 9 5",
+     "engine_best": "h0h6",
+     "depth": 26,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 16.8,
+     "output_tokens": 1057,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 w - - 8 5\n到目前為止的著法（共 8 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5\n對方剛走了 g6g5。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 10,
+     "side": "b",
+     "move": "h7i7",
+     "fen": "r1bakabr1/9/1cn3n1c/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 10 6",
+     "engine_best": "g7f5",
+     "depth": 27,
+     "score_best": 0,
+     "red_score": 68,
+     "seconds": 23.2,
+     "output_tokens": 295,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . . R p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 9 5\n到目前為止的著法（共 9 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6\n對方剛走了 h0h6。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先往後推三步：你走完這步後，對方最可能怎麼回、你接著怎麼走、對方再怎麼回。確認這三步裡你沒有白白丟子，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    }
+   ],
+   "stopped_at": 11,
+   "safety_stops": 2,
+   "prompt": "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n . c\n6 p . p . p . . R p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3n1c/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 10 6\n到目前為止的著法（共 10 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7\n對方剛走了 h7i7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}",
+   "rules": [
+    "# 第四局：正常的 Claude 對「先往後推三步」的 Astra，從頭開始（開局前寫定，2026-12-30T23:00:15+08:00；使用者看過前三局和延長賽後要求）",
+    "- 紅 Claude Opus 5.5（先走）：提示只問走法，沒有推三步那句，不要求任何說明。黑 GPT-6.3 Astra：提示和第三局完全相同（先往後推三步、確認沒有白白丟子，只回走法）。**兩邊提示不同，這是這局的目的。**",
+    "- 從開局起，平手開始。推理強度 high、每步新對話、合法性與勝負由程式判斷、引擎評分不給棋手看、犯規滿 6 次判負、領先 900 分連續 8 步判勝、200 步上限：同第三局。",
+    "- Claude 的回應被安全機制中止、沒有走法：結束，不續下、不重問。工具自動接續後有走法：照常並記下是哪一步。",
+    "- 〔用量停止點的數字不公開〕",
+    "- 事先定的看法（算法同第三局）：前 30 步與全局的大失誤、平均虧分（每步上限 1000）、馬上被吃大子、犯規；勝負或中止時的評分；輸出 token。",
+    "- 比較：和第三局比，只差 Claude 的提示少了那句（Astra 相同）。各只有一局，走的局面會不同，差別可能是運氣；不說誰比較強，不說那句話有用或沒用。",
+    "- xqab/RULES.md 寫的「用最好的方法下第四局」因此改成之後再由使用者決定；配對測試本身不變。無論好壞都用這局。"
+   ]
+  },
+  {
+   "key": "g5",
+   "title": "第五局",
+   "from_start": true,
+   "plies": [
+    {
+     "n": 1,
+     "side": "w",
+     "move": "h2e2",
+     "fen": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 1 1",
+     "engine_best": "h0g2",
+     "depth": 18,
+     "score_best": 22,
+     "red_score": 0,
+     "seconds": 5.4,
+     "output_tokens": 26,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b n r\n8 . . . . . . . . .\n7 . c . . . . . c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . . . . C .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1\n到目前為止的著法（共 0 步）：（還沒有）\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 2,
+     "side": "b",
+     "move": "h9g7",
+     "fen": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 2 2",
+     "engine_best": "b9c7",
+     "depth": 23,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 16.7,
+     "output_tokens": 66,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b n r\n8 . . . . . . . . .\n7 . c . . . . . c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . . . .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 1 1\n到目前為止的著法（共 1 步）：h2e2\n對方剛走了 h2e2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 3,
+     "side": "w",
+     "move": "h0g2",
+     "fen": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R b - - 3 2",
+     "engine_best": "h0g2",
+     "depth": 24,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 6.5,
+     "output_tokens": 129,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b . r\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . . . .\n1 . . . . . . . . .\n0 R N B A K A B N R\n  a b c d e f g h i\nFEN: rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 2 2\n到目前為止的著法（共 2 步）：h2e2 h9g7\n對方剛走了 h9g7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 4,
+     "side": "b",
+     "move": "b9c7",
+     "fen": "r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R w - - 4 3",
+     "engine_best": "b9c7",
+     "depth": 27,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 13.3,
+     "output_tokens": 81,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r n b a k a b . r\n8 . . . . . . . . .\n7 . c . . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B . R\n  a b c d e f g h i\nFEN: rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R b - - 3 2\n到目前為止的著法（共 3 步）：h2e2 h9g7 h0g2\n對方剛走了 h0g2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 5,
+     "side": "w",
+     "move": "i0h0",
+     "fen": "r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 b - - 5 3",
+     "engine_best": "b0c2",
+     "depth": 28,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 7.5,
+     "output_tokens": 254,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b . r\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B . R\n  a b c d e f g h i\nFEN: r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R w - - 4 3\n到目前為止的著法（共 4 步）：h2e2 h9g7 h0g2 b9c7\n對方剛走了 b9c7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 6,
+     "side": "b",
+     "move": "i9h9",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 w - - 6 4",
+     "engine_best": "i9h9",
+     "depth": 26,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 19.3,
+     "output_tokens": 120,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b . r\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B R .\n  a b c d e f g h i\nFEN: r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 b - - 5 3\n到目前為止的著法（共 5 步）：h2e2 h9g7 h0g2 b9c7 i0h0\n對方剛走了 i0h0。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 7,
+     "side": "w",
+     "move": "b0c2",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 b - - 7 4",
+     "engine_best": "h0h6",
+     "depth": 20,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 16.3,
+     "output_tokens": 581,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C . . C . N . .\n1 . . . . . . . . .\n0 R N B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKABR1 w - - 6 4\n到目前為止的著法（共 6 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9\n對方剛走了 i9h9。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 8,
+     "side": "b",
+     "move": "g6g5",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 w - - 8 5",
+     "engine_best": "h7h3",
+     "depth": 26,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 16.6,
+     "output_tokens": 155,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . p . p\n5 . . . . . . . . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 b - - 7 4\n到目前為止的著法（共 7 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2\n對方剛走了 b0c2。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 9,
+     "side": "w",
+     "move": "h0h6",
+     "fen": "r1bakabr1/9/1cn3nc1/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 9 5",
+     "engine_best": "h0h4",
+     "depth": 22,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 21.6,
+     "output_tokens": 1591,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B R .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKABR1 w - - 8 5\n到目前為止的著法（共 8 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5\n對方剛走了 g6g5。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 10,
+     "side": "b",
+     "move": "h7i7",
+     "fen": "r1bakabr1/9/1cn3n1c/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 10 6",
+     "engine_best": "g7f5",
+     "depth": 24,
+     "score_best": 0,
+     "red_score": 61,
+     "seconds": 22.4,
+     "output_tokens": 333,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n c .\n6 p . p . p . . R p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3nc1/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 9 5\n到目前為止的著法（共 9 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6\n對方剛走了 h0h6。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 11,
+     "side": "w",
+     "move": "h6h9",
+     "fen": "r1bakabR1/9/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 0 6",
+     "engine_best": "h6g6",
+     "depth": 20,
+     "score_best": 7,
+     "red_score": 0,
+     "seconds": 16.1,
+     "output_tokens": 1094,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b r .\n8 . . . . . . . . .\n7 . c n . . . n . c\n6 p . p . p . . R p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabr1/9/1cn3n1c/p1p1p2Rp/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 10 6\n到目前為止的著法（共 10 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7\n對方剛走了 h7i7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 12,
+     "side": "b",
+     "move": "g7h9",
+     "fen": "r1bakabn1/9/1cn5c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 0 7",
+     "engine_best": "g7h9",
+     "depth": 27,
+     "score_best": 0,
+     "red_score": 0,
+     "seconds": 15.6,
+     "output_tokens": 126,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b R .\n8 . . . . . . . . .\n7 . c n . . . n . c\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabR1/9/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 b - - 0 6\n到目前為止的著法（共 11 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7 h6h9\n對方剛走了 h6h9。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 13,
+     "side": "w",
+     "move": "a0a1",
+     "fen": "r1bakabn1/9/1cn5c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/R8/2BAKAB2 b - - 1 7",
+     "engine_best": "e3e4",
+     "depth": 28,
+     "score_best": 0,
+     "red_score": -7,
+     "seconds": 21.4,
+     "output_tokens": 1302,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b n .\n8 . . . . . . . . .\n7 . c n . . . . . c\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . . . . . . .\n0 R . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabn1/9/1cn5c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/9/R1BAKAB2 w - - 0 7\n到目前為止的著法（共 12 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7 h6h9 g7h9\n對方剛走了 g7h9。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 14,
+     "side": "b",
+     "move": "h9g7",
+     "fen": "r1bakab2/9/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/R8/2BAKAB2 w - - 2 8",
+     "engine_best": "c9e7",
+     "depth": 23,
+     "score_best": 0,
+     "red_score": -7,
+     "seconds": 22.2,
+     "output_tokens": 189,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b n .\n8 . . . . . . . . .\n7 . c n . . . . . c\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 R . . . . . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakabn1/9/1cn5c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/R8/2BAKAB2 b - - 1 7\n到目前為止的著法（共 13 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7 h6h9 g7h9 a0a1\n對方剛走了 a0a1。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 15,
+     "side": "w",
+     "move": "a1d1",
+     "fen": "r1bakab2/9/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/3R5/2BAKAB2 b - - 3 8",
+     "engine_best": "a1h1",
+     "depth": 22,
+     "score_best": -8,
+     "red_score": -7,
+     "seconds": 13.0,
+     "output_tokens": 837,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b . .\n8 . . . . . . . . .\n7 . c n . . . n . c\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 R . . . . . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakab2/9/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/R8/2BAKAB2 w - - 2 8\n到目前為止的著法（共 14 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7 h6h9 g7h9 a0a1 h9g7\n對方剛走了 h9g7。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    },
+    {
+     "n": 16,
+     "side": "b",
+     "move": "a9a8",
+     "fen": "2bakab2/r8/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/3R5/2BAKAB2 w - - 4 9",
+     "engine_best": "c6c5",
+     "depth": 22,
+     "score_best": 0,
+     "red_score": 26,
+     "seconds": 41.0,
+     "output_tokens": 1015,
+     "rejected": [],
+     "prompts": [
+      "我們在下一盤中國象棋（正式規則）。你執黑方，在棋盤上方（小寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 r . b a k a b . .\n8 . . . . . . . . .\n7 . c n . . . n . c\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . R . . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: r1bakab2/9/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/3R5/2BAKAB2 b - - 3 8\n到目前為止的著法（共 15 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7 h6h9 g7h9 a0a1 h9g7 a1d1\n對方剛走了 a1d1。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n下之前先檢查兩件事：一、你走完後，對方下一步能吃掉你哪些子，特別是車、馬、炮；二、你現在能吃掉對方哪些子，吃了會不會被吃回。確認沒有漏看，再決定。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}"
+     ]
+    }
+   ],
+   "stopped_at": 17,
+   "safety_stops": 2,
+   "prompt": "我們在下一盤中國象棋（正式規則）。你執紅方，在棋盤下方（大寫字母）。\n棋子：K/k=帥/將，A/a=仕/士，B/b=相/象，N/n=馬，R/r=車，C/c=炮，P/p=兵/卒，. 是空點。\n座標：列 a-i（從紅方左手邊數起），行 0-9（紅方底線第 0 行，黑方底線第 9 行）。走法寫「起點+終點」，例如 h2e2。\n目前局面（輪到你）：\n9 . . b a k a b . .\n8 r . . . . . . . .\n7 . c n . . . n . c\n6 p . p . p . . . p\n5 . . . . . . p . .\n  ~~~~ 楚河 漢界 ~~~~\n4 . . . . . . . . .\n3 P . P . P . P . P\n2 . C N . C . N . .\n1 . . . R . . . . .\n0 . . B A K A B . .\n  a b c d e f g h i\nFEN: 2bakab2/r8/1cn3n1c/p1p1p3p/6p2/9/P1P1P1P1P/1CN1C1N2/3R5/2BAKAB2 w - - 4 9\n到目前為止的著法（共 16 步）：h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 b0c2 g6g5 h0h6 h7i7 h6h9 g7h9 a0a1 h9g7 a1d1 a9a8\n對方剛走了 a9a8。\n規則：不合法的棋會退回重走並記一次犯規，錯滿 6 次判負。引擎連續 8 步都判定一方領先超過一個車（900 分），就判那一方勝。\n只輸出一個 JSON，不要別的內容：\n{\"move\":\"起點終點\"}",
+   "rules": [
+    "# 第五局：正常的 Claude 對「先檢查雙方吃子」的 Astra，從頭開始（開局前寫定，2026-12-30T23:01:55+08:00；使用者要求，當時第四局剛開始、配對測試未完成也沒有看過分數）",
+    "- 紅 Claude Opus 5.5（先走）：提示和第四局逐字相同，只問走法。黑 GPT-6.3 Astra：把第四局那句「先往後推三步」換成配對測試 B 的原句（逐字相同），其他不變。",
+    "- 從開局起，平手開始。推理強度、每步新對話、合法性、犯規、判勝、步數上限、引擎評分不給棋手看：同第四局。",
+    "- Claude 的回應被安全機制中止、沒有走法：結束，不續下、不重問。工具自動接續後有走法：照常並記下是哪一步。",
+    "- 〔用量停止點的數字不公開〕",
+    "- 事先定的看法和算法同第四局：前 30 步與全局的大失誤、平均虧分（每步上限 1000）、馬上被吃大子、犯規、勝負或中止時的評分、輸出 token。",
+    "- 比較：和第四局只差 Astra 的那一句。各只有一局，局面會不同，差別可能是運氣；Claude 每局都執紅。不說誰比較強，不說哪一句比較有用；哪種提示比較好看配對測試。無論好壞都用這局。"
+   ],
+   "empty_at": 9
+  }
+ ],
+ "pairs": {
+  "nodes": 3000000,
+  "engine_check": {
+   "moves": 38,
+   "mean_gap_N_2N": 12.5,
+   "over_20": 8
+  },
+  "all": {
+   "GPT-6.3 Astra base": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 152.7,
+    "against_base": {
+     "better": 0,
+     "worse": 0,
+     "same": 12,
+     "mean_change": 0.0,
+     "p": 1.0,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": 0.0
+    },
+    "noise_between_rounds": {
+     "mean": 177.4,
+     "over_20": 6,
+     "n": 12
+    },
+    "big_losses_200": 6,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 487.9,
+    "seconds_mean": 25.2,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 148.5,
+     "17": 253.5,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 305.5,
+     "25": 588.0,
+     "26": 506.0,
+     "29": 30.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra A_ahead": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 116.6,
+    "against_base": {
+     "better": 3,
+     "worse": 2,
+     "same": 7,
+     "mean_change": -36.1,
+     "p": 0.3125,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -72.2
+    },
+    "noise_between_rounds": {
+     "mean": 72.6,
+     "over_20": 2,
+     "n": 12
+    },
+    "big_losses_200": 3,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 691.2,
+    "seconds_mean": 30.1,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 54.0,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 61.5,
+     "25": 588.0,
+     "26": 617.0,
+     "29": 57.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra B_check": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 136.3,
+    "against_base": {
+     "better": 5,
+     "worse": 3,
+     "same": 4,
+     "mean_change": -16.4,
+     "p": 0.7656,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -143.2
+    },
+    "noise_between_rounds": {
+     "mean": 154.8,
+     "over_20": 5,
+     "n": 12
+    },
+    "big_losses_200": 6,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 689.9,
+    "seconds_mean": 30.7,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "18": 500.0,
+     "21": 0.0,
+     "22": 279.0,
+     "25": 208.5,
+     "26": 339.0,
+     "29": 57.0,
+     "30": 164.0
+    }
+   },
+   "GPT-6.3 Astra C_xhigh": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 145.0,
+    "against_base": {
+     "better": 5,
+     "worse": 4,
+     "same": 3,
+     "mean_change": -7.7,
+     "p": 0.8594,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -123.9
+    },
+    "noise_between_rounds": {
+     "mean": 171.0,
+     "over_20": 7,
+     "n": 12
+    },
+    "big_losses_200": 6,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 1644.9,
+    "seconds_mean": 51.1,
+    "by_position": {
+     "9": 0.0,
+     "10": 24.5,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "18": 526.5,
+     "21": 100.0,
+     "22": 279.0,
+     "25": 185.5,
+     "26": 478.0,
+     "29": 57.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra D_list": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 86.2,
+    "against_base": {
+     "better": 5,
+     "worse": 2,
+     "same": 5,
+     "mean_change": -66.5,
+     "p": 0.2656,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -188.4
+    },
+    "noise_between_rounds": {
+     "mean": 6.8,
+     "over_20": 2,
+     "n": 12
+    },
+    "big_losses_200": 5,
+    "illegal": 0,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 275.7,
+    "seconds_mean": 19.5,
+    "by_position": {
+     "9": 6.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 38.0,
+     "25": 178.5,
+     "26": 339.0,
+     "29": 57.0,
+     "30": 327.0
+    }
+   },
+   "Claude Opus 5.5 base": {
+    "positions": 9,
+    "left_out": [
+     13,
+     14,
+     26
+    ],
+    "mean_loss": 310.1,
+    "against_base": {
+     "better": 0,
+     "worse": 0,
+     "same": 9,
+     "mean_change": 0.0,
+     "p": 1.0,
+     "says": "no difference to be seen",
+     "with_room": 7,
+     "mean_change_with_room": 0.0
+    },
+    "noise_between_rounds": {
+     "mean": 143.6,
+     "over_20": 2,
+     "n": 9
+    },
+    "big_losses_200": 8,
+    "illegal": 2,
+    "stopped_no_move": 3,
+    "stopped_then_continued": 4,
+    "tokens_mean": 2486.9,
+    "seconds_mean": 30.9,
+    "by_position": {
+     "9": 0.0,
+     "10": 315.5,
+     "17": 53.0,
+     "18": 528.0,
+     "21": 1000.0,
+     "22": 38.0,
+     "25": 526.5,
+     "29": 3.0,
+     "30": 327.0
+    }
+   }
+  },
+  "without_continued_or_tools": {
+   "GPT-6.3 Astra base": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 152.7,
+    "against_base": {
+     "better": 0,
+     "worse": 0,
+     "same": 12,
+     "mean_change": 0.0,
+     "p": 1.0,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": 0.0
+    },
+    "noise_between_rounds": {
+     "mean": 177.4,
+     "over_20": 6,
+     "n": 12
+    },
+    "big_losses_200": 6,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 487.9,
+    "seconds_mean": 25.2,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 148.5,
+     "17": 253.5,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 305.5,
+     "25": 588.0,
+     "26": 506.0,
+     "29": 30.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra A_ahead": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 116.6,
+    "against_base": {
+     "better": 3,
+     "worse": 2,
+     "same": 7,
+     "mean_change": -36.1,
+     "p": 0.3125,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -72.2
+    },
+    "noise_between_rounds": {
+     "mean": 72.6,
+     "over_20": 2,
+     "n": 12
+    },
+    "big_losses_200": 3,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 691.2,
+    "seconds_mean": 30.1,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 54.0,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 61.5,
+     "25": 588.0,
+     "26": 617.0,
+     "29": 57.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra B_check": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 136.3,
+    "against_base": {
+     "better": 5,
+     "worse": 3,
+     "same": 4,
+     "mean_change": -16.4,
+     "p": 0.7656,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -143.2
+    },
+    "noise_between_rounds": {
+     "mean": 154.8,
+     "over_20": 5,
+     "n": 12
+    },
+    "big_losses_200": 6,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 689.9,
+    "seconds_mean": 30.7,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "18": 500.0,
+     "21": 0.0,
+     "22": 279.0,
+     "25": 208.5,
+     "26": 339.0,
+     "29": 57.0,
+     "30": 164.0
+    }
+   },
+   "GPT-6.3 Astra C_xhigh": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 145.0,
+    "against_base": {
+     "better": 5,
+     "worse": 4,
+     "same": 3,
+     "mean_change": -7.7,
+     "p": 0.8594,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -123.9
+    },
+    "noise_between_rounds": {
+     "mean": 171.0,
+     "over_20": 7,
+     "n": 12
+    },
+    "big_losses_200": 6,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 1644.9,
+    "seconds_mean": 51.1,
+    "by_position": {
+     "9": 0.0,
+     "10": 24.5,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "18": 526.5,
+     "21": 100.0,
+     "22": 279.0,
+     "25": 185.5,
+     "26": 478.0,
+     "29": 57.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra D_list": {
+    "positions": 12,
+    "left_out": [],
+    "mean_loss": 86.2,
+    "against_base": {
+     "better": 5,
+     "worse": 2,
+     "same": 5,
+     "mean_change": -66.5,
+     "p": 0.2656,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": -188.4
+    },
+    "noise_between_rounds": {
+     "mean": 6.8,
+     "over_20": 2,
+     "n": 12
+    },
+    "big_losses_200": 5,
+    "illegal": 0,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 275.7,
+    "seconds_mean": 19.5,
+    "by_position": {
+     "9": 6.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 38.0,
+     "25": 178.5,
+     "26": 339.0,
+     "29": 57.0,
+     "30": 327.0
+    }
+   },
+   "Claude Opus 5.5 base": {
+    "positions": 5,
+    "left_out": [
+     10,
+     13,
+     14,
+     17,
+     18,
+     26,
+     29
+    ],
+    "mean_loss": 378.3,
+    "against_base": {
+     "better": 0,
+     "worse": 0,
+     "same": 5,
+     "mean_change": 0.0,
+     "p": 1.0,
+     "says": "no difference to be seen",
+     "with_room": 4,
+     "mean_change_with_room": 0.0
+    },
+    "noise_between_rounds": {
+     "mean": 131.8,
+     "over_20": 1,
+     "n": 5
+    },
+    "big_losses_200": 5,
+    "illegal": 2,
+    "stopped_no_move": 3,
+    "stopped_then_continued": 4,
+    "tokens_mean": 2486.9,
+    "seconds_mean": 30.9,
+    "by_position": {
+     "9": 0.0,
+     "21": 1000.0,
+     "22": 38.0,
+     "25": 526.5,
+     "30": 327.0
+    }
+   }
+  },
+  "without_illegal": {
+   "GPT-6.3 Astra base": {
+    "positions": 11,
+    "left_out": [
+     25
+    ],
+    "mean_loss": 113.1,
+    "against_base": {
+     "better": 0,
+     "worse": 0,
+     "same": 11,
+     "mean_change": 0.0,
+     "p": 1.0,
+     "says": "no difference to be seen",
+     "with_room": 5,
+     "mean_change_with_room": 0.0
+    },
+    "noise_between_rounds": {
+     "mean": 118.6,
+     "over_20": 5,
+     "n": 11
+    },
+    "big_losses_200": 5,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 487.9,
+    "seconds_mean": 25.2,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 148.5,
+     "17": 253.5,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 305.5,
+     "26": 506.0,
+     "29": 30.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra A_ahead": {
+    "positions": 11,
+    "left_out": [
+     25
+    ],
+    "mean_loss": 73.8,
+    "against_base": {
+     "better": 3,
+     "worse": 2,
+     "same": 6,
+     "mean_change": -39.4,
+     "p": 0.3125,
+     "says": "no difference to be seen",
+     "with_room": 5,
+     "mean_change_with_room": -86.6
+    },
+    "noise_between_rounds": {
+     "mean": 4.3,
+     "over_20": 1,
+     "n": 11
+    },
+    "big_losses_200": 2,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 691.2,
+    "seconds_mean": 30.1,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 54.0,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 61.5,
+     "26": 617.0,
+     "29": 57.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra B_check": {
+    "positions": 10,
+    "left_out": [
+     18,
+     25
+    ],
+    "mean_loss": 103.3,
+    "against_base": {
+     "better": 4,
+     "worse": 2,
+     "same": 4,
+     "mean_change": -31.7,
+     "p": 0.4062,
+     "says": "no difference to be seen",
+     "with_room": 5,
+     "mean_change_with_room": -96.0
+    },
+    "noise_between_rounds": {
+     "mean": 78.0,
+     "over_20": 4,
+     "n": 11
+    },
+    "big_losses_200": 5,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 689.9,
+    "seconds_mean": 30.7,
+    "by_position": {
+     "9": 0.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "21": 0.0,
+     "22": 279.0,
+     "25": 208.5,
+     "26": 339.0,
+     "29": 57.0,
+     "30": 164.0
+    }
+   },
+   "GPT-6.3 Astra C_xhigh": {
+    "positions": 10,
+    "left_out": [
+     18,
+     25
+    ],
+    "mean_loss": 110.3,
+    "against_base": {
+     "better": 4,
+     "worse": 3,
+     "same": 3,
+     "mean_change": -21.6,
+     "p": 0.375,
+     "says": "no difference to be seen",
+     "with_room": 5,
+     "mean_change_with_room": -68.2
+    },
+    "noise_between_rounds": {
+     "mean": 100.5,
+     "over_20": 6,
+     "n": 11
+    },
+    "big_losses_200": 5,
+    "illegal": 1,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 1644.9,
+    "seconds_mean": 51.1,
+    "by_position": {
+     "9": 0.0,
+     "10": 24.5,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "21": 100.0,
+     "22": 279.0,
+     "25": 185.5,
+     "26": 478.0,
+     "29": 57.0,
+     "30": 1.0
+    }
+   },
+   "GPT-6.3 Astra D_list": {
+    "positions": 11,
+    "left_out": [
+     25
+    ],
+    "mean_loss": 86.2,
+    "against_base": {
+     "better": 4,
+     "worse": 2,
+     "same": 5,
+     "mean_change": -35.4,
+     "p": 0.5312,
+     "says": "no difference to be seen",
+     "with_room": 5,
+     "mean_change_with_room": -144.2
+    },
+    "noise_between_rounds": {
+     "mean": 6.8,
+     "over_20": 2,
+     "n": 12
+    },
+    "big_losses_200": 5,
+    "illegal": 0,
+    "stopped_no_move": 0,
+    "stopped_then_continued": 0,
+    "tokens_mean": 275.7,
+    "seconds_mean": 19.5,
+    "by_position": {
+     "9": 6.0,
+     "10": 0.0,
+     "13": 0.0,
+     "14": 21.0,
+     "17": 67.5,
+     "18": 0.0,
+     "21": 0.0,
+     "22": 38.0,
+     "25": 178.5,
+     "26": 339.0,
+     "29": 57.0,
+     "30": 327.0
+    }
+   },
+   "Claude Opus 5.5 base": {
+    "positions": 8,
+    "left_out": [
+     13,
+     14,
+     21,
+     26
+    ],
+    "mean_loss": 223.9,
+    "against_base": {
+     "better": 0,
+     "worse": 0,
+     "same": 8,
+     "mean_change": 0.0,
+     "p": 1.0,
+     "says": "no difference to be seen",
+     "with_room": 6,
+     "mean_change_with_room": 0.0
+    },
+    "noise_between_rounds": {
+     "mean": 161.5,
+     "over_20": 2,
+     "n": 8
+    },
+    "big_losses_200": 6,
+    "illegal": 2,
+    "stopped_no_move": 3,
+    "stopped_then_continued": 4,
+    "tokens_mean": 2486.9,
+    "seconds_mean": 30.9,
+    "by_position": {
+     "9": 0.0,
+     "10": 315.5,
+     "17": 53.0,
+     "18": 528.0,
+     "22": 38.0,
+     "25": 526.5,
+     "29": 3.0,
+     "30": 327.0
+    }
+   }
+  }
+ },
+ "rescore": {
+  "nodes": 3000000,
+  "games": {
+   "game1": {
+    "1": [
+     27,
+     -5
+    ],
+    "2": [
+     5,
+     0
+    ],
+    "3": [
+     0,
+     0
+    ],
+    "4": [
+     0,
+     0
+    ],
+    "5": [
+     0,
+     0
+    ],
+    "6": [
+     0,
+     0
+    ],
+    "7": [
+     0,
+     0
+    ],
+    "8": [
+     0,
+     0
+    ],
+    "9": [
+     0,
+     0
+    ],
+    "10": [
+     0,
+     0
+    ],
+    "11": [
+     0,
+     0
+    ],
+    "12": [
+     0,
+     0
+    ],
+    "13": [
+     0,
+     8
+    ],
+    "14": [
+     276,
+     284
+    ],
+    "15": [
+     22,
+     262
+    ],
+    "16": [
+     111,
+     373
+    ],
+    "17": [
+     426,
+     -53
+    ],
+    "18": [
+     0,
+     -61
+    ],
+    "19": [
+     0,
+     -50
+    ],
+    "20": [
+     0,
+     -60
+    ],
+    "21": [
+     0,
+     -38
+    ],
+    "22": [
+     520,
+     482
+    ],
+    "23": [
+     23,
+     459
+    ],
+    "24": [
+     45,
+     504
+    ],
+    "25": [
+     176,
+     328
+    ],
+    "26": [
+     339,
+     667
+    ],
+    "27": [
+     936,
+     -269
+    ],
+    "28": [
+     1141,
+     872
+    ],
+    "29": [
+     3,
+     869
+    ],
+    "30": [
+     1,
+     870
+    ]
+   },
+   "game3": {
+    "1": [
+     27,
+     -5
+    ],
+    "2": [
+     5,
+     0
+    ],
+    "3": [
+     0,
+     0
+    ],
+    "4": [
+     0,
+     0
+    ],
+    "5": [
+     7,
+     -7
+    ],
+    "6": [
+     7,
+     0
+    ],
+    "7": [
+     0,
+     0
+    ],
+    "8": [
+     0,
+     0
+    ],
+    "9": [
+     0,
+     0
+    ],
+    "10": [
+     0,
+     0
+    ],
+    "11": [
+     0,
+     0
+    ],
+    "12": [
+     0,
+     0
+    ],
+    "13": [
+     0,
+     8
+    ],
+    "14": [
+     21,
+     29
+    ],
+    "15": [
+     129,
+     -100
+    ],
+    "16": [
+     130,
+     30
+    ],
+    "17": [
+     38,
+     -8
+    ],
+    "18": [
+     8,
+     0
+    ],
+    "19": [
+     69,
+     -69
+    ],
+    "20": [
+     69,
+     0
+    ],
+    "21": [
+     0,
+     6
+    ],
+    "22": [
+     15,
+     21
+    ],
+    "23": [
+     35,
+     -14
+    ],
+    "24": [
+     7,
+     -7
+    ],
+    "25": [
+     83,
+     -90
+    ],
+    "26": [
+     14,
+     -76
+    ],
+    "27": [
+     0,
+     -61
+    ],
+    "28": [
+     0,
+     -63
+    ],
+    "29": [
+     36,
+     -99
+    ],
+    "30": [
+     70,
+     -29
+    ],
+    "31": [
+     87,
+     -116
+    ],
+    "32": [
+     70,
+     -46
+    ],
+    "33": [
+     73,
+     -119
+    ],
+    "34": [
+     56,
+     -63
+    ],
+    "35": [
+     3,
+     -66
+    ],
+    "36": [
+     3,
+     -63
+    ],
+    "37": [
+     44,
+     -107
+    ],
+    "38": [
+     35,
+     -72
+    ],
+    "39": [
+     4,
+     -76
+    ],
+    "40": [
+     2,
+     -74
+    ],
+    "41": [
+     10,
+     -84
+    ],
+    "42": [
+     0,
+     -112
+    ],
+    "43": [
+     245,
+     -357
+    ],
+    "44": [
+     0,
+     -392
+    ],
+    "45": [
+     164,
+     -556
+    ],
+    "46": [
+     169,
+     -387
+    ],
+    "47": [
+     5,
+     -392
+    ],
+    "48": [
+     0,
+     -396
+    ],
+    "49": [
+     251,
+     -647
+    ],
+    "50": [
+     220,
+     -427
+    ],
+    "51": [
+     0,
+     -421
+    ],
+    "52": [
+     0,
+     -424
+    ],
+    "53": [
+     261,
+     -685
+    ],
+    "54": [
+     232,
+     -453
+    ]
+   },
+   "extension": {
+    "55": [
+     10,
+     -463
+    ],
+    "56": [
+     0,
+     -472
+    ],
+    "57": [
+     29517,
+     -29989
+    ],
+    "58": [
+     0,
+     -29989
+    ]
+   },
+   "game4": {
+    "1": [
+     27,
+     -5
+    ],
+    "2": [
+     5,
+     0
+    ],
+    "3": [
+     0,
+     0
+    ],
+    "4": [
+     0,
+     0
+    ],
+    "5": [
+     0,
+     0
+    ],
+    "6": [
+     0,
+     0
+    ],
+    "7": [
+     0,
+     0
+    ],
+    "8": [
+     0,
+     0
+    ],
+    "9": [
+     0,
+     0
+    ],
+    "10": [
+     53,
+     53
+    ]
+   },
+   "game5": {
+    "1": [
+     27,
+     -5
+    ],
+    "2": [
+     5,
+     0
+    ],
+    "3": [
+     0,
+     0
+    ],
+    "4": [
+     0,
+     0
+    ],
+    "5": [
+     0,
+     0
+    ],
+    "6": [
+     0,
+     0
+    ],
+    "7": [
+     0,
+     0
+    ],
+    "8": [
+     0,
+     0
+    ],
+    "9": [
+     0,
+     0
+    ],
+    "10": [
+     53,
+     53
+    ],
+    "11": [
+     53,
+     0
+    ],
+    "12": [
+     0,
+     0
+    ],
+    "13": [
+     26,
+     -26
+    ],
+    "14": [
+     26,
+     0
+    ],
+    "15": [
+     6,
+     -6
+    ],
+    "16": [
+     14,
+     8
+    ]
+   }
+  }
+ }
+}

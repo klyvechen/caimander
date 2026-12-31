@@ -1,6 +1,6 @@
 # A calculation: should the "why" live in the code or beside it?
 
-Token arithmetic for three ways to give an AI agent the decisions behind the code. No model was run. With 10 decisions per file, full text in the code adds 83% compared with the code the agent reads; one warning line with a number adds 9%; keeping it fully apart adds 2%, but only if the agent looks it up 30% of the time, as we assumed. Four ways were calculated and three are drawn: the fourth, a tool that sends the decisions just before an edit, is not a place to keep the text but a tool to install, so its numbers are given in the text.
+No model was run: with 10 decision notes a file, full text in the code adds 83% to what an agent reads, one warning line with a number 9%, keeping it apart 2%. The last figure assumes the agent looks it up 30% of the time.
 
 This is a calculation, not an experiment: no model was run; the numbers are worked out from assumptions.
 

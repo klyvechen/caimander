@@ -1,6 +1,6 @@
 # Pilot case: two AI team setups build the same shared-rent electricity app
 
-The first pilot of the team-shape experiment: one Opus 5.5 agent (A) and a Sonnet 5.5 dev and qa pair (B) each built roommeter, a shared-rent electricity app, once, in three parts. One run per setup is a case, not a conclusion. After we relaxed ten hidden assertions, both reached 190 of 190; every change is listed below. The five-role setup (C) was voided this time.
+A pilot with one run per setup: after ten hidden tests were relaxed, a single agent and a two-agent team building the same electricity app both passed 190 of 190. It is one case and cannot rank them.
 
 ## Question
 Does splitting the work across roles buy better software, and what does it cost? This pilot only checks that the method works.

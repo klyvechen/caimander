@@ -17,9 +17,10 @@
 - [工作流程 #1](https://caimander.com/zh/workflows/software-squad/index.md)
 
 ## 文章
-- [試算：「為什麼這樣寫」該放在程式碼裡，還是分開放？](https://caimander.com/zh/articles/decision-placement/index.md): 試算。用 token 算術比較三種放法，看怎麼把程式碼背後的決策交給 AI agent。沒有實際跑任何模型。每檔 10 條決策時，全文寫在程式碼裡，和讀進來的程式碼相比多 83%；一行警告加編號多 9%；完全分開多 2%，但前提是假設 agent 只有 30% 會去查。算了四種放法，圖上只畫三種：第四種是工具在改檔前自動送上決策，它不是「放在哪裡」，而是要另外裝的工具，數字寫在內文。
-- [試跑案例：兩個 AI 隊形做同一個分租電費系統](https://caimander.com/zh/articles/roommeter/index.md): 團隊組合實驗的第一次試跑：單一 Opus 5.5 agent（A）和 Sonnet 5.5 的 dev 加 qa（B），各做一次分租電費系統 roommeter，分三段。每組只跑一次，這是案例，不是結論。我們放寬十項隱藏測試斷言之後，兩組都是 190／190，每一項怎麼改都列在下面。五個角色的 C 組這次作廢。
-- [兩個 AI 下象棋：理由和走法對得上嗎？](https://caimander.com/zh/articles/xiangqi/index.md): 我們讓 Claude Opus 5.5（紅）和 GPT-6.3 Astra（黑）下一盤中國象棋，走棋時附上解說，再用象棋引擎對照。Claude 兩次（第 17、27 步）、GPT 兩次（第 14、22 步）讓對方下一步可以直接吃掉大子，另有一次 GPT 沒看到可以吃（第 28 步）。只有一盤、沒有下完，不能說明誰比較強，也不能代表它們平常的表現。第 27 步的回應被安全機制中止過一次，走法來自工具加了訊息後的自動接續，條件和其他步不同，是否影響走法不知道。
+- [試算：「為什麼這樣寫」該放在程式碼裡，還是分開放？](https://caimander.com/zh/articles/decision-placement/index.md): 試算。沒有跑任何模型：每檔 10 條決策時，決策全文寫在程式碼裡讓 agent 多讀 83%，一行警告加編號多 9%，完全分開多 2%。最後一個數字假設 agent 只有 30% 會去查。
+- [試跑案例：兩個 AI 隊形做同一個分租電費系統](https://caimander.com/zh/articles/roommeter/index.md): 每組只跑一次的試跑：放寬十項隱藏測試後，單一 agent 和兩個 agent 的隊形做同一個分租電費系統，都通過 190／190。這是案例，分不出哪種分工比較好。
+- [兩個 AI 下象棋：理由和走法對得上嗎？](https://caimander.com/zh/articles/xiangqi/index.md): 只有一盤、沒有下完：Claude Opus 5.5 和 GPT-6.3 Astra 下中國象棋，各有兩次讓大子下一步就能被吃掉。不能說明誰比較強。
+- [叫 AI 先往後推三步，棋會下得比較好嗎？](https://caimander.com/zh/articles/xiangqi-look-ahead/index.md): 12 題對照測試看不出差別：同樣的局面，叫 GPT-6.3 Astra 先推三步、先檢查吃子、想更久或附上規則清單，和原本的問法比都分不出高下。另外下的一整局裡，加了「先推三步」前 30 步大失誤變少，但只有一局、條件不同。
 
 ## Optional
 - [給 AI 的完整文字（安裝、進度檔格式、常見問題、工作流程、文章）](https://caimander.com/zh/llms-full.txt)
