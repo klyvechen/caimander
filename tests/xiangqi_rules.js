@@ -54,4 +54,50 @@ for (const level of ['easy', 'normal']) {
 }
 assert.strictEqual(X.choose([], 'normal', { random: () => 0, time: 300 }).length, 4);
 assert(mates >= 100 && stales >= 100, 'ends');
+// how well it plays. Chance and time are given, so these runs are the same every time: a "tick" is one look at the clock
+const seeded = s => () => (s = (s * 48271) % 2147483647) / 2147483647;
+const play = (moves, level, random, fen) => {
+  let ticks = 0;
+  return X.choose(moves, level, { random, fen, time: 60, now: () => ++ticks });
+};
+const isMate = (fen, move) => (X.replay([move], fen).over || {}).why === 'mate';
+const allowsMate = (fen, move) => X.replay([move], fen).legal.some(reply => (X.replay([move, reply], fen).over || {}).why === 'mate');
+
+for (const [fen, move] of [['4k4/9/9/9/9/r8/9/9/9/R2K5 w', 'a0a4'],                 // a rook for nothing
+  ['4k4/9/9/9/9/r8/9/P8/9/C2K5 w', 'a0a4'],                                        // over a screen
+  ['4k4/9/9/9/9/9/9/1r7/9/N2K5 w', 'a0b2']]) {                                     // with the horse
+  assert.strictEqual(play([], 'normal', seeded(1), fen), move, fen);
+}
+let mated = 0, warded = 0;
+for (const line of lines) {
+  if (mated >= 20 && warded >= 20) break;
+  const fen = line.split('|')[0];
+  const legal = X.replay([], fen).legal;
+  if (!legal.length) continue;
+  const winning = legal.filter(move => isMate(fen, move));
+  if (winning.length) {
+    if (mated < 20) { mated++; assert(winning.includes(play([], 'normal', seeded(mated), fen)), 'mate in one: ' + fen); }
+  } else if (warded < 20) {
+    const bad = legal.filter(move => allowsMate(fen, move));
+    if (bad.length && bad.length < legal.length) { warded++; assert(!bad.includes(play([], 'normal', seeded(warded), fen)), 'walks into mate: ' + fen); }
+  }
+}
+assert(mated >= 10 && warded >= 10, 'mates in the positions: ' + mated + ', ' + warded);
+
+// "normal" against "easy", both colours; a game past 160 half-moves goes to whoever has a rook's worth more
+const tally = { win: 0, loss: 0, draw: 0 };
+for (let game = 0; game < 8; game++) {
+  const random = seeded(game + 1), moves = [], red = game % 2 === 0;
+  let state = X.replay(moves);
+  while (!state.over && moves.length < 160) {
+    moves.push(play(moves, (state.pos.side > 0) === red ? 'normal' : 'easy', random));
+    state = X.replay(moves);
+  }
+  const material = [...state.pos.board].reduce((n, p) => n + Math.sign(p) * [0, 0, 2, 2, 4, 9, 4.5, 1][Math.abs(p)], 0);
+  const winner = state.over ? state.over.winner : Math.abs(material) >= 9 ? Math.sign(material) : 0;
+  tally[!winner ? 'draw' : (winner > 0) === red ? 'win' : 'loss']++;
+}
+assert(tally.win >= 6 && tally.loss === 0, 'normal against easy: ' + JSON.stringify(tally));
+console.log('normal against easy', JSON.stringify(tally), 'mates played', mated, 'mates avoided', warded);
+
 console.log('ok', lines.length, 'positions,', checks, 'in check,', mates, 'checkmate,', stales, 'stalemate');

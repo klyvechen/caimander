@@ -16,7 +16,7 @@ LIMIT = {"xiangqi": {"en": "unfinished game", "zh": "只有一盤、沒有下完
          "xiangqi-look-ahead": {"en": "no difference to be seen", "zh": "看不出差別"},
          "roommeter": {"en": "one run", "zh": "每組只跑一次"},
          "decision-placement": {"en": "no model", "zh": "沒有跑"},
-         "xiangqi-play": {"en": "weak program", "zh": "程式很弱"}}
+         "xiangqi-play": {"en": "not measured", "zh": "棋力沒有量過"}}
 RELATED = {"xiangqi": "xiangqi-look-ahead", "xiangqi-look-ahead": "xiangqi", "roommeter": "decision-placement", "decision-placement": "roommeter",
            "xiangqi-play": "xiangqi"}
 

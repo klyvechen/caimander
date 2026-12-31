@@ -218,11 +218,16 @@ const Xiangqi = (() => {
 
   // The move to play after `moves`. "easy" looks two half-moves ahead and is often careless on purpose; "normal" looks
   // as far as it can in `time` milliseconds.
-  function choose(moves, level, { time = 1200, random = Math.random, now = Date.now } = {}) {
-    const { pos, seen, legal: list } = replay(moves);
+  function choose(moves, level, { time = 1200, random = Math.random, now = Date.now, fen = START } = {}) {
+    const { pos, seen, legal: list } = replay(moves, fen);
     if (!list.length) return null;
     const easy = level === 'easy';
-    let order = list.map(m => square(m.slice(0, 2)) * 128 + square(m.slice(2))).sort((a, b) => worth(pos, b) - worth(pos, a));
+    let order = list.map(m => square(m.slice(0, 2)) * 128 + square(m.slice(2)));
+    for (let i = order.length - 1; i > 0; i--) {                     // moves that score the same are played by chance
+      const j = Math.floor(random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    order.sort((a, b) => worth(pos, b) - worth(pos, a));
     const clock = { nodes: 0, now, until: Infinity };
     const start = now();
     let best = order[0];
@@ -234,9 +239,11 @@ const Xiangqi = (() => {
           const taken = make(copy, move);
           let score;
           if (seen.has(key(copy))) score = 0;                        // a position again: counted as a draw
-          else score = -search(copy, depth - 1, -MATE, easy ? MATE : -top + 1, 1, clock);
+          // "normal" only asks whether a move beats the best so far: a score that does not is a bound, so nothing
+          // may be added to it
+          else score = -search(copy, depth - 1, -MATE, easy || top === -Infinity ? MATE : -top, 1, clock);
           unmake(copy, move, taken);
-          score += random() * (easy ? 160 : 8);
+          if (easy) score += random() * 160;
           if (score > top) { top = score; found = move; }
         }
       } catch (stopped) {

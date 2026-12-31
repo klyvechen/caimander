@@ -26,7 +26,7 @@ class XiangqiPlayTest(unittest.TestCase):
             code = read(ROOT, "site", "assets", name)
             for word in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "fetch(", "XMLHttpRequest",
                          "WebSocket", "sendBeacon", "importScripts", "localStorage", "sessionStorage", "indexedDB", "document.cookie",
-                         "serviceWorker", ".style.", "setAttribute('style'", "blob:"):
+                         "serviceWorker", "EventSource", "import(", "new Function", "new Image", ".style.", "setAttribute('style'", "blob:"):
                 self.assertNotIn(word, code, (name, word))
 
     def test_the_page_needs_no_more_than_the_site_allows(self):
@@ -42,4 +42,8 @@ class XiangqiPlayTest(unittest.TestCase):
             self.assertEqual(list(SCRIPTS), found, folder)          # the rules first: play.js uses them
             self.assertIn('class="xqp-cells"', page)
             self.assertIn("<noscript>", page)
-        self.assertIn("将军", read(out, "zh-hans", "articles", "xiangqi-play", "index.html"))
+        hans = read(out, "zh-hans", "articles", "xiangqi-play", "index.html")
+        for word in ("将军", ">帅仕相马车炮兵<", ">将士象马车炮卒<", ">进退平<"):
+            self.assertIn(word, hans)
+        for name in SCRIPTS[1:]:          # the characters on the pieces come from the page, not from the script
+            self.assertIsNone(re.search("[帥仕相馬車炮兵將士象卒]", read(ROOT, "site", "assets", name)), name)

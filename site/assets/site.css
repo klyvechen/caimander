@@ -301,6 +301,7 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .xqp{max-width:max(320px,min(540px,62vh));margin:10px auto}
 .xqp-status{min-height:3.2em;margin:0 0 6px;font-weight:700}
 .xqp-board{position:relative;aspect-ratio:9/10;background:#eed9ac;border-radius:8px;touch-action:manipulation}
+.xqp-board>svg{font-family:"Songti TC","PMingLiU",serif}
 .xqp-board>svg,.xqp-cells{position:absolute;inset:0;width:100%;height:100%}
 .xqp-cells{display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(10,1fr)}
 .xqp-cells button{display:grid;place-items:center;position:relative;width:100%;height:100%;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;container-type:inline-size}
@@ -320,3 +321,23 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .xqp-controls button:disabled{opacity:.5}
 .xqp-log{display:grid;grid-template-columns:1fr 1fr;column-gap:2.5em;max-height:9.5em;overflow:auto;margin:0;padding-left:2.5em}
 .xqp-log:empty{display:none}
+/* a short upright phone: less above the board, so that it is all on the screen */
+@media (orientation:portrait) and (max-height:600px){
+.play header .wrap{padding:4px 0 0}
+.play header .brand,.play header .brand svg{font-size:18px}
+.play header .brand svg{width:24px;height:23px}
+.play header nav{font-size:13px;gap:0 2px}
+.play .sky.playsky .intro{padding-top:4px;padding-bottom:4px}
+.play .sky.playsky h1{font-size:1.05rem}
+.play .xqp{margin-top:4px}
+.play .xqp-status{min-height:1.6em;margin-bottom:2px;font-size:15px}
+}
+/* a phone on its side: the board as tall as the screen, the rest beside it */
+@media (orientation:landscape) and (max-height:500px){
+.xqp:not([hidden]){display:grid;max-width:none;grid-template-columns:min(82vh,55vw) minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:12px;align-items:start}
+.xqp-board{grid-column:1;grid-row:1/4}
+.xqp-controls{grid-template-columns:1fr;margin:0}
+.xqp-log{grid-template-columns:1fr;margin-top:8px}
+}
+/* a narrow screen: each list under its label, or the words in it are cut off */
+@media (orientation:portrait) and (max-width:480px){.xqp-controls label{flex-direction:column;align-items:stretch;gap:2px}}

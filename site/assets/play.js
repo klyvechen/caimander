@@ -7,8 +7,9 @@
   const say = {};
   for (const item of root.querySelectorAll('[data-k]')) say[item.dataset.k] = item.textContent;
   const english = document.documentElement.lang === 'en';
-  const words = english ? null : { red: '帥仕相馬車炮兵', black: '將士象馬車炮卒', op: say.op, front: say.front, rear: say.rear };
-  const GLYPHS = { 1: '帥仕相馬車炮兵', '-1': '將士象馬車炮卒' };
+  // the pieces' characters come from the page, so the Simplified page shows and says Simplified ones
+  const words = english ? null : { red: say.redPieces, black: say.blackPieces, op: say.op, front: say.front, rear: say.rear };
+  const GLYPHS = { 1: say.redPieces, '-1': say.blackPieces };
   const part = name => root.querySelector('.xqp-' + name);
   const board = part('cells'), status = part('status'), log = part('log');
 
@@ -119,7 +120,7 @@
       cell.className = [sq === selected && 'sel', to.includes(name) && 'to',
         (name === last.slice(0, 2) || name === last.slice(2)) && 'last',
         game.check && Math.abs(p) === 1 && side === game.pos.side && 'checked'].filter(Boolean).join(' ');
-      const what = p ? say[side > 0 ? 'red' : 'black'] + (english ? ' ' : '') + say['n' + Math.abs(p)] : say.empty;
+      const what = !p ? say.empty : english ? say[side > 0 ? 'red' : 'black'] + ' ' + say['n' + Math.abs(p)] : say[side > 0 ? 'red' : 'black'] + span.textContent;
       cell.setAttribute('aria-label', what + ' ' + name + (sq === selected ? say.picked : '') + (to.includes(name) ? say.can : ''));
     });
     status.textContent = tell();

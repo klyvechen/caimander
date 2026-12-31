@@ -20,19 +20,19 @@
   "zh": "和程式下一盤象棋"
  },
  "summary": {
-  "en": "A weak program to play xiangqi against, running in your browser. The game stays in your browser and is not sent anywhere.",
-  "zh": "程式很弱，但打開就能下：一個在你瀏覽器裡跑的象棋小程式。棋局只在你的瀏覽器裡，不會送出。"
+  "en": "A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser and is not sent anywhere.",
+  "zh": "棋力沒有量過，打開就能下：一個在你瀏覽器裡跑的象棋小程式。棋局只在你的瀏覽器裡，不會送出。"
  },
  "points": {
   "en": [
    "Tap a piece, then a marked point. Choose your side and a weak or normal program; you can take moves back.",
-   "The opponent is a weak program, not a language model: it counts pieces and where they stand, a few moves ahead.",
+   "The opponent is a simple program, not a language model: it counts pieces and where they stand, a few moves ahead.",
    "The game stays in your browser and is not sent anywhere. Reloading the page starts over.",
    "The draw rules are simplified: perpetual check and perpetual chase are not judged."
   ],
   "zh": [
    "點棋子，再點標出的位置。可以選紅黑、程式弱或一般，也可以悔棋。",
-   "對手是一個很弱的程式，不是語言模型：它只算子力和位置，往後看幾步。",
+   "對手是一個簡單的程式，不是語言模型：它只算子力和位置，往後看幾步。",
    "棋局只在你的瀏覽器裡，不會送出。重新整理頁面就從頭開始。",
    "和棋規則是簡化的：不判長將、長捉。"
   ]
@@ -47,12 +47,12 @@
  },
  "limits": {
   "en": [
-   "The program is weak, and its strength has not been measured.",
+   "Its strength has not been measured against people or other engines; only that “normal” beats “weak” in test games.",
    "No judging of perpetual check or chase.",
    "Checked in headless browsers only unless said otherwise."
   ],
   "zh": [
-   "程式很弱，棋力沒有量過。",
+   "棋力沒有和真人或其他引擎比過；只確認過測試對局裡「一般」贏「弱」。",
    "不判長將、長捉。",
    "除非另外註明，只在無畫面的瀏覽器裡檢查過。"
   ]
