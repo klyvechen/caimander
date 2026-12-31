@@ -150,7 +150,11 @@
   }
 
   part('new').addEventListener('click', start);
-  part('side').addEventListener('change', start);
+  // once the person has moved, another side waits for "new game": a change of the list must not throw a game away
+  part('side').addEventListener('change', () => {
+    if (moves.length < (human > 0 ? 1 : 2)) start();
+    else status.textContent = Number(part('side').value) === human ? tell() : say.later;
+  });
   part('retry').addEventListener('click', reply);
   part('undo').addEventListener('click', () => {
     drop();

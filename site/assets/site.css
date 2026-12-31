@@ -315,7 +315,7 @@ dt,.roles code,.handoffs code {font-weight:750;color:var(--blue)}
 .xqp-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .xqp-controls label{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .xqp-controls select{flex:1;min-width:0}
-.xqp-controls button{margin:0}
+.xqp-controls button{margin:0;justify-content:center;text-align:center}
 .xqp-controls select,.xqp-controls button{font:inherit;min-height:44px;padding:4px 12px;border:1px solid #8a96a3;border-radius:8px;background:#fff;color:inherit}
 .xqp-controls button:disabled{opacity:.5}
 .xqp-log{display:grid;grid-template-columns:1fr 1fr;column-gap:2.5em;max-height:9.5em;overflow:auto;margin:0;padding-left:2.5em}
