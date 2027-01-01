@@ -25,9 +25,18 @@ class XiangqiPlayTest(unittest.TestCase):
         for name in SCRIPTS:
             code = read(ROOT, "site", "assets", name)
             for word in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "fetch(", "XMLHttpRequest",
-                         "WebSocket", "sendBeacon", "importScripts", "localStorage", "sessionStorage", "indexedDB", "document.cookie",
+                         "WebSocket", "sendBeacon", "importScripts", "sessionStorage", "indexedDB", "document.cookie",
                          "serviceWorker", "EventSource", "import(", "new Function", "new Image", ".style.", "setAttribute('style'", "blob:"):
                 self.assertNotIn(word, code, (name, word))
+
+    def test_only_the_game_against_the_program_is_kept(self):
+        self.assertNotIn("localStorage", read(ROOT, "site", "assets", "xiangqi.js"))
+        code = read(ROOT, "site", "assets", "play.js")
+        self.assertIn("const KEEP = window.XiangqiOpponent ? null : 'caimander.xiangqi';", code)      # no key of any other kind
+        uses = [line for line in code.splitlines() if "localStorage" in line]
+        self.assertEqual(2, len(uses))
+        for line in uses:
+            self.assertIn("if (KEEP)", line)
 
     def test_the_page_needs_no_more_than_the_site_allows(self):
         out = tempfile.mkdtemp()

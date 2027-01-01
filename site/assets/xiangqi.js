@@ -150,13 +150,16 @@ const Xiangqi = (() => {
 
   const key = pos => placement(pos.board) + (pos.side > 0 ? ' w' : ' b');
 
-  // The game after `moves` (["h2e2", ...]) from the start; throws on a move that is not legal.
-  function replay(moves, fen = START) {
+  // The game after `moves` (["h2e2", ...]) from the start; throws on a move that is not legal. `each` sees every
+  // position with the move about to be made on it.
+  function replay(moves, fen = START, each) {
     const pos = parse(fen), seen = new Map([[key(pos), 1]]);
     let quiet = 0;
     for (const m of moves) {
+      if (seen.get(key(pos)) >= 3 || quiet >= QUIET_LIMIT) throw new Error('move after the end ' + m);
       const move = legal(pos).find(x => text(x) === m);
       if (move === undefined) throw new Error('illegal move ' + m);
+      if (each) each(pos, m);
       quiet = make(pos, move) ? 0 : quiet + 1;
       seen.set(key(pos), (seen.get(key(pos)) || 0) + 1);
     }
@@ -166,6 +169,17 @@ const Xiangqi = (() => {
     else if (seen.get(key(pos)) >= 3) over = { winner: 0, why: 'repeat' };
     else if (quiet >= QUIET_LIMIT) over = { winner: 0, why: 'quiet' };
     return { pos, seen, over, check: inCheck, legal: over ? [] : list.map(text) };
+  }
+
+  // A game kept in the browser comes back as text nobody has checked: {moves, side, level, game} if all of it holds, else
+  // null. `each` is replay's. At most 30 captures and 120 moves between two of them: under 3,800 moves, so 30,000 characters.
+  function restore(kept, each) {
+    try {
+      if (typeof kept !== 'string' || kept.length > 30000) return null;
+      const { moves, side, level } = JSON.parse(kept);
+      if (!Array.isArray(moves) || (side !== 1 && side !== -1) || (level !== 'easy' && level !== 'normal')) return null;
+      return { moves, side, level, game: replay(moves, START, each) };
+    } catch { return null; }
   }
 
   // ---- the program ----
@@ -281,7 +295,7 @@ const Xiangqi = (() => {
     return head + words.op[op] + digits[number - 1];
   }
 
-  return { src, START, parse, placement, replay, choose, notation, square, name, check, legal, text };
+  return { src, START, parse, placement, replay, restore, choose, notation, square, name, check, legal, text };
 })();
 
 if (typeof module !== 'undefined') module.exports = Xiangqi;

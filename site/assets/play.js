@@ -29,7 +29,15 @@
     };
   })();
 
-  let moves = [], names = [], game = X.replay([]), human = 1, selected = -1, asking = 0, failed = false, focus = 0;
+  let moves = [], names = [], game = X.replay([]), human = 1, selected = -1, asking = 0, failed = false, focus = 0, resumed = false;
+
+  // The game against the program is kept in this browser, so that leaving the page does not end it. Never beside another
+  // opponent.
+  const KEEP = window.XiangqiOpponent ? null : 'caimander.xiangqi';
+  function keep() {
+    // a browser may refuse to store (private window, storage off or full): the game goes on without being kept
+    try { if (KEEP) localStorage.setItem(KEEP, JSON.stringify({ moves, side: human, level: part('level').value })); } catch {}
+  }
 
   const cells = Array.from({ length: 90 }, (_, i) => {
     const cell = document.createElement('button');
@@ -65,19 +73,24 @@
     rove(i);
     if (!mine()) return;
     const sq = at(i);
-    if (targets().includes(X.name(sq))) { play(X.name(selected) + X.name(sq)); reply(); return; }
+    if (targets().includes(X.name(sq))) { resumed = false; play(X.name(selected) + X.name(sq)); reply(); return; }
     selected = sq !== selected && game.legal.some(m => X.square(m) === sq) ? sq : -1;
     draw();
   }
 
   // the move as it is written and, in English, as it is said
+  function write(pos, move) {
+    const written = X.notation(pos, move, words);
+    const piece = Math.abs(pos.board[X.square(move)]);
+    names.push({ side: pos.side, written, spoken: english ? say['n' + piece] + ' ' + move.slice(0, 2) + ' ' + say.to + ' ' + move.slice(2) + ' (' + written + ')' : written });
+  }
+
   function play(move) {
-    const written = X.notation(game.pos, move, words);
-    const piece = Math.abs(game.pos.board[X.square(move)]);
-    names.push({ side: game.pos.side, written, spoken: english ? say['n' + piece] + ' ' + move.slice(0, 2) + ' ' + say.to + ' ' + move.slice(2) + ' (' + written + ')' : written });
+    write(game.pos, move);
     moves.push(move);
     game = X.replay(moves);
     selected = -1;
+    keep();
   }
 
   async function reply() {
@@ -99,6 +112,10 @@
   }
 
   function tell() {
+    return (resumed ? say.resumed : '') + news();
+  }
+
+  function news() {
     const last = names[names.length - 1];
     const moved = last ? (last.side === human ? say.youMoved : say.programMoved) + ' ' + last.spoken + say.stop : '';
     if (game.over) {
@@ -141,12 +158,28 @@
 
   function start() {
     drop();
+    resumed = false;
     moves = [];
     names = [];
     game = X.replay([]);
     selected = -1;
     human = Number(part('side').value);
+    keep();
     rove(85);                             // the person's own general
+    reply();
+  }
+
+  // the game this browser kept, if it still holds; else a new one
+  function resume() {
+    let kept = null;
+    names = [];
+    try { if (KEEP) kept = X.restore(localStorage.getItem(KEEP), write); } catch {}
+    if (!kept) { start(); return; }
+    ({ moves, side: human, game } = kept);
+    part('side').value = String(human);
+    part('level').value = kept.level;
+    resumed = moves.length > 0;
+    rove(85);
     reply();
   }
 
@@ -159,12 +192,20 @@
   part('retry').addEventListener('click', reply);
   part('undo').addEventListener('click', () => {
     drop();
+    resumed = false;
     do { moves.pop(); names.pop(); } while (moves.length && (moves.length % 2 ? -1 : 1) !== human);
     game = X.replay(moves);
     selected = -1;
+    keep();
     reply();
+  });
+  part('level').addEventListener('change', keep);
+  // A phone may freeze the page while the program thinks, and its time limit then runs out: back on the screen, ask anew.
+  // Only the program, which costs nothing to ask again.
+  document.addEventListener('visibilitychange', () => {
+    if (KEEP && !document.hidden && !game.over && game.pos.side !== human) { drop(); reply(); }
   });
   cells.forEach(cell => { cell.tabIndex = -1; });
   root.hidden = false;
-  start();
+  resume();
 })();

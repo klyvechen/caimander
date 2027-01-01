@@ -39,6 +39,21 @@ assert.deepStrictEqual(X.replay(['a0a8'], '3k5/9/9/9/9/9/9/9/9/R3K4 w').over, { 
 assert.throws(() => X.replay(['h2h9x']));
 assert.throws(() => X.replay(['a0a5']));
 
+// a game kept in the browser: taken back only when every part of it holds
+const kept = (moves, side = 1, level = 'normal') => JSON.stringify({ moves, side, level });
+const back = X.restore(kept(['h2e2', 'h9g7'], -1, 'easy'));
+assert.deepStrictEqual([back.moves, back.side, back.level, back.game.pos.side], [['h2e2', 'h9g7'], -1, 'easy', 1]);
+assert.deepStrictEqual(X.restore(kept([])).moves, []);
+assert.strictEqual(X.restore(kept([...shuffle, ...shuffle])).moves.length, 8, 'a finished game comes back');
+for (const bad of [null, undefined, 7, '', 'x', 'null', '[]', '{}', '{"moves":"h2e2","side":1,"level":"easy"}',
+  kept(['a0a5']), kept(['h2e2', 'h2e2']), kept([1]), kept([null]), kept(['h2e2'], 2), kept(['h2e2'], '1'), kept([], 1, 'hard'),
+  kept([...shuffle, ...shuffle, 'b0c2']), kept([...shuffle, ...shuffle, ...shuffle]), kept([]) + ' '.repeat(30000)]) {
+  assert.strictEqual(X.restore(bad), null, String(bad).slice(0, 80));
+}
+const written = [];
+X.replay(['h2e2', 'h9g7'], X.START, (pos, move) => written.push(X.notation(pos, move)));
+assert.deepStrictEqual(written, ['C2=5', 'H8+7']);
+
 // notation, as in the articles (caimander/hub/game.py)
 const zh = { red: '帥仕相馬車炮兵', black: '將士象馬車炮卒', op: '進退平', front: '前', rear: '後' };
 assert.strictEqual(X.notation(X.parse(X.START), 'h2e2', zh), '炮二平五');

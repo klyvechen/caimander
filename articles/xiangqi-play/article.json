@@ -20,20 +20,20 @@
   "zh": "和程式下一盤象棋"
  },
  "summary": {
-  "en": "A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser and is not sent anywhere.",
-  "zh": "棋力沒有量過，打開就能下：一個在你瀏覽器裡跑的象棋小程式。棋局只在你的瀏覽器裡，不會送出。"
+  "en": "A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser, which remembers where you are, and is not sent anywhere.",
+  "zh": "棋力沒有量過，打開就能下：一個在你瀏覽器裡跑的象棋小程式。棋局只在你的瀏覽器裡，會記住你下到哪裡，不會送出。"
  },
  "points": {
   "en": [
    "Tap a piece, then a marked point. Choose your side and a weak or normal program; you can take moves back.",
    "The opponent is a simple program, not a language model: it counts pieces and where they stand, a few moves ahead.",
-   "The game stays in your browser and is not sent anywhere. Reloading the page starts over.",
+   "The game stays in your browser, which remembers where you are; it is not sent anywhere. “New game” starts over.",
    "The draw rules are simplified: perpetual check and perpetual chase are not judged."
   ],
   "zh": [
    "點棋子，再點標出的位置。可以選紅黑、程式弱或一般，也可以悔棋。",
    "對手是一個簡單的程式，不是語言模型：它只算子力和位置，往後看幾步。",
-   "棋局只在你的瀏覽器裡，不會送出。重新整理頁面就從頭開始。",
+   "棋局只在你的瀏覽器裡，會記住你下到哪裡，不會送出。按「開新局」才重來。",
    "和棋規則是簡化的：不判長將、長捉。"
   ]
  },
@@ -117,10 +117,10 @@
    },
    "p": {
     "en": [
-     "The game stays in your browser and is not sent anywhere: the page is not allowed to connect to any server from its script. Loading the page itself is an ordinary web request, which the hosting service handles like any other."
+     "The game stays in your browser and is not sent anywhere: the page is not allowed to connect to any server from its script. So that you can leave and come back, the moves, your side and the program's level are stored in the browser on this device (local storage). “New game” replaces them, and clearing the site's data removes them. Loading the page itself is an ordinary web request, which the hosting service handles like any other."
     ],
     "zh": [
-     "棋局只在你的瀏覽器裡，不會送出：這一頁的安全設定不允許它的程式連到任何伺服器。載入網頁本身仍是一般的網路請求，由代管服務照常處理。"
+     "棋局只在你的瀏覽器裡，不會送出：這一頁的安全設定不允許它的程式連到任何伺服器。為了讓你離開後能接著下，走法、你執哪一邊和程式強弱會存在這台裝置的瀏覽器裡（local storage）。按「開新局」會換掉，清除網站資料就會消失。載入網頁本身仍是一般的網路請求，由代管服務照常處理。"
     ]
    }
   },
