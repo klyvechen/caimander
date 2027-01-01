@@ -21,7 +21,7 @@
 - [试跑案例：两个 AI 队形做同一个分租电费系统](https://caimander.com/zh-hans/articles/roommeter/index.md): 每组只跑一次的试跑：放宽十项隐藏测试后，单一 agent 和两个 agent 的队形做同一个分租电费系统，都通过 190／190。这是案例，分不出哪种分工比较好。
 - [两个 AI 下象棋：理由和走法对得上吗？](https://caimander.com/zh-hans/articles/xiangqi/index.md): 只有一盘、没有下完：Claude Opus 5.5 和 GPT-6.3 Astra 下中国象棋，各有两次让大子下一步就能被吃掉。不能说明谁比较强。
 - [叫 AI 先往后推三步，棋会下得比较好吗？](https://caimander.com/zh-hans/articles/xiangqi-look-ahead/index.md): 12 题对照测试看不出差别：同样的局面，叫 GPT-6.3 Astra 先推三步、先检查吃子、想更久或附上规则清单，和原本的问法比都分不出高下。另外下的一整局里，加了“先推三步”前 30 步大失误变少，但只有一局、条件不同。
-- [和程序下一盘象棋](https://caimander.com/zh-hans/articles/xiangqi-play/index.md): 棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，不会送出。
+- [和程序下一盘象棋](https://caimander.com/zh-hans/articles/xiangqi-play/index.md): 棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，会记住你下到哪里，不会送出。
 
 ## Optional
 - [给 AI 的完整文字（安装、进度文件格式、常见问题、工作流程、文章）](https://caimander.com/zh-hans/llms-full.txt)

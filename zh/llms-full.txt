@@ -62,7 +62,7 @@ caimander 只聽 127.0.0.1，而且要用帶 token 的私人連結才看得到�
 頁面: https://caimander.com/zh/articles/xiangqi-look-ahead/
 
 ### 和程式下一盤象棋
-棋力沒有量過，打開就能下：一個在你瀏覽器裡跑的象棋小程式。棋局只在你的瀏覽器裡，不會送出。
+棋力沒有量過，打開就能下：一個在你瀏覽器裡跑的象棋小程式。棋局只在你的瀏覽器裡，會記住你下到哪裡，不會送出。
 頁面: https://caimander.com/zh/articles/xiangqi-play/
 
 ## 社群工作流程

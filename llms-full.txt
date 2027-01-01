@@ -62,7 +62,7 @@ No difference to be seen in a controlled test of 12 positions: asking GPT-6.3 As
 Page: https://caimander.com/articles/xiangqi-look-ahead/
 
 ### Play xiangqi against a small program
-A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser and is not sent anywhere.
+A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser, which remembers where you are, and is not sent anywhere.
 Page: https://caimander.com/articles/xiangqi-play/
 
 ## Community workflows

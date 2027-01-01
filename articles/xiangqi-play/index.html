@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Play xiangqi against a small program · caimander</title>
-<meta name="description" content="A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser and is not sent anywhere.">
+<meta name="description" content="A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser, which remembers where you are, and is not sent anywhere.">
 <link rel="canonical" href="https://caimander.com/articles/xiangqi-play/">
 <link rel="alternate" hreflang="en" href="https://caimander.com/articles/xiangqi-play/">
 <link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/articles/xiangqi-play/">
@@ -15,7 +15,7 @@
 <meta property="article:modified_time" content="2027-01-01">
 <meta property="og:site_name" content="caimander">
 <meta property="og:title" content="Play xiangqi against a small program">
-<meta property="og:description" content="A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser and is not sent anywhere.">
+<meta property="og:description" content="A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser, which remembers where you are, and is not sent anywhere.">
 <meta property="og:url" content="https://caimander.com/articles/xiangqi-play/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_TW">
@@ -27,7 +27,7 @@
 <meta name="theme-color" content="#dceeff">
 <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/site.css?v=a815353f4e">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Play xiangqi against a small program", "description": "A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser and is not sent anywhere.", "inLanguage": "en", "datePublished": "2027-01-01", "dateModified": "2027-01-01", "author": {"@type": "Person", "name": "klyvechen", "url": "https://github.com/klyvechen"}, "image": "https://caimander.com/assets/og.png", "mainEntityOfPage": "https://caimander.com/articles/xiangqi-play/", "isAccessibleForFree": true}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Play xiangqi against a small program", "description": "A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser, which remembers where you are, and is not sent anywhere.", "inLanguage": "en", "datePublished": "2027-01-01", "dateModified": "2027-01-01", "author": {"@type": "Person", "name": "klyvechen", "url": "https://github.com/klyvechen"}, "image": "https://caimander.com/assets/og.png", "mainEntityOfPage": "https://caimander.com/articles/xiangqi-play/", "isAccessibleForFree": true}</script>
 <link rel="alternate" type="text/markdown" href="https://caimander.com/articles/xiangqi-play/index.md">
 </head>
 <body class="play">
@@ -54,9 +54,9 @@
 <button type="button" class="xqp-new">New game</button><button type="button" class="xqp-undo">Take back</button><button type="button" class="xqp-retry" hidden>Ask again</button>
 </div>
 <ol class="xqp-log" aria-label="Moves of this game" tabindex="0"></ol>
-<ul hidden><li data-k="yours">Your move.</li><li data-k="thinking"> The program is thinking…</li><li data-k="check">Check! </li><li data-k="youMoved">You moved</li><li data-k="programMoved">The program moved</li><li data-k="stop">. </li><li data-k="won">You win: </li><li data-k="lost">The program wins: </li><li data-k="draw">Draw: </li><li data-k="mate">checkmate.</li><li data-k="stale">no legal move left.</li><li data-k="repeat">the same position three times.</li><li data-k="quiet">60 moves each without a capture.</li><li data-k="later">The new side starts with “New game”.</li><li data-k="failed">The program could not answer.</li><li data-k="redPieces">帥仕相馬車炮兵</li><li data-k="blackPieces">將士象馬車炮卒</li><li data-k="red">Red</li><li data-k="black">Black</li><li data-k="n1">general</li><li data-k="n2">advisor</li><li data-k="n3">elephant</li><li data-k="n4">horse</li><li data-k="n5">chariot</li><li data-k="n6">cannon</li><li data-k="n7">soldier</li><li data-k="empty">Empty point</li><li data-k="picked">, picked up</li><li data-k="can">, can move here</li><li data-k="to">to</li><li data-k="op">+-=</li><li data-k="front">+</li><li data-k="rear">-</li></ul>
+<ul hidden><li data-k="resumed">Continuing your last game. </li><li data-k="yours">Your move.</li><li data-k="thinking"> The program is thinking…</li><li data-k="check">Check! </li><li data-k="youMoved">You moved</li><li data-k="programMoved">The program moved</li><li data-k="stop">. </li><li data-k="won">You win: </li><li data-k="lost">The program wins: </li><li data-k="draw">Draw: </li><li data-k="mate">checkmate.</li><li data-k="stale">no legal move left.</li><li data-k="repeat">the same position three times.</li><li data-k="quiet">60 moves each without a capture.</li><li data-k="later">The new side starts with “New game”.</li><li data-k="failed">The program could not answer.</li><li data-k="redPieces">帥仕相馬車炮兵</li><li data-k="blackPieces">將士象馬車炮卒</li><li data-k="red">Red</li><li data-k="black">Black</li><li data-k="n1">general</li><li data-k="n2">advisor</li><li data-k="n3">elephant</li><li data-k="n4">horse</li><li data-k="n5">chariot</li><li data-k="n6">cannon</li><li data-k="n7">soldier</li><li data-k="empty">Empty point</li><li data-k="picked">, picked up</li><li data-k="can">, can move here</li><li data-k="to">to</li><li data-k="op">+-=</li><li data-k="front">+</li><li data-k="rear">-</li></ul>
 </div></div>
-<div class="wrap intro"><p><span class="tag-sample">Play it here</span></p><ul class="points"><li>Tap a piece, then a marked point. Choose your side and a weak or normal program; you can take moves back.</li><li>The opponent is a simple program, not a language model: it counts pieces and where they stand, a few moves ahead.</li><li>The game stays in your browser and is not sent anywhere. Reloading the page starts over.</li><li>The draw rules are simplified: perpetual check and perpetual chase are not judged.</li></ul><p class="redo"><a href="#reproduce">Do it again yourself</a></p>
+<div class="wrap intro"><p><span class="tag-sample">Play it here</span></p><ul class="points"><li>Tap a piece, then a marked point. Choose your side and a weak or normal program; you can take moves back.</li><li>The opponent is a simple program, not a language model: it counts pieces and where they stand, a few moves ahead.</li><li>The game stays in your browser, which remembers where you are; it is not sent anywhere. “New game” starts over.</li><li>The draw rules are simplified: perpetual check and perpetual chase are not judged.</li></ul><p class="redo"><a href="#reproduce">Do it again yourself</a></p>
 <ul class="meta"><li>Published <b><time datetime="2027-01-01">2027-01-01</time></b></li><li>Updated <b><time datetime="2027-01-01">2027-01-01</time></b></li><li>By <a href="https://github.com/klyvechen">klyvechen</a></li></ul></div>
 <div class="wrap doc">
 <article>
@@ -72,7 +72,7 @@
 <p>The page holds you to the usual rules: blocked horses and elephants, the palace, soldiers after the river, the cannon&#x27;s screen, the two generals never facing each other, and no move that leaves your own general attacked. A side with no legal move loses, checkmated or not.</p>
 <p><b>Simplified:</b> the same position a third time is a draw, and so is 60 moves by each side without a capture. Full rules forbid perpetual check and perpetual chase; this page does not judge them.</p>
 <h2 id="privacy"><span>What leaves your browser</span></h2>
-<p>The game stays in your browser and is not sent anywhere: the page is not allowed to connect to any server from its script. Loading the page itself is an ordinary web request, which the hosting service handles like any other.</p>
+<p>The game stays in your browser and is not sent anywhere: the page is not allowed to connect to any server from its script. So that you can leave and come back, the moves, your side and the program&#x27;s level are stored in the browser on this device (local storage). “New game” replaces them, and clearing the site&#x27;s data removes them. Loading the page itself is an ordinary web request, which the hosting service handles like any other.</p>
 <h2 id="research"><span>Two AIs playing xiangqi</span></h2>
 <p>We have watched language models play this game; the two notes are below.</p>
 <ul><li><a href="../xiangqi/">Two AIs play xiangqi: do their reasons match their moves?</a></li><li><a href="../xiangqi-look-ahead/">Does telling an AI to look three moves ahead help?</a></li></ul>
@@ -95,7 +95,7 @@ v/bin/python tests/xiangqi_positions.py</code></pre></li></ol><h3>What you get</
 <div><p>caimander is open source. Code: <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT licence</a>. Workflow content: <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>.</p><p>This site has no cookies, no trackers and no third-party scripts. Examples use made-up names.</p></div>
 <p><a href="../../what-is/">What is caimander</a> · <a href="../../faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">Format (SPEC)</a></p>
 </div></footer>
-<script src="../../assets/xiangqi.js?v=aba6ae4105"></script>
-<script src="../../assets/play.js?v=1c872767f8"></script>
+<script src="../../assets/xiangqi.js?v=c025ca4b99"></script>
+<script src="../../assets/play.js?v=b76d121786"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>和程序下一盘象棋 · caimander</title>
-<meta name="description" content="棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，不会送出。">
+<meta name="description" content="棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，会记住你下到哪里，不会送出。">
 <link rel="canonical" href="https://caimander.com/zh-hans/articles/xiangqi-play/">
 <link rel="alternate" hreflang="zh-Hant" href="https://caimander.com/zh/articles/xiangqi-play/">
 <link rel="alternate" hreflang="zh-Hans" href="https://caimander.com/zh-hans/articles/xiangqi-play/">
@@ -15,7 +15,7 @@
 <meta property="article:modified_time" content="2027-01-01">
 <meta property="og:site_name" content="caimander">
 <meta property="og:title" content="和程序下一盘象棋">
-<meta property="og:description" content="棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，不会送出。">
+<meta property="og:description" content="棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，会记住你下到哪里，不会送出。">
 <meta property="og:url" content="https://caimander.com/zh-hans/articles/xiangqi-play/">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
@@ -27,7 +27,7 @@
 <meta name="theme-color" content="#dceeff">
 <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../../assets/site.css?v=a815353f4e">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "和程序下一盘象棋", "description": "棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，不会送出。", "inLanguage": "zh-Hans", "datePublished": "2027-01-01", "dateModified": "2027-01-01", "author": {"@type": "Person", "name": "klyvechen", "url": "https://github.com/klyvechen"}, "image": "https://caimander.com/assets/og.png", "mainEntityOfPage": "https://caimander.com/zh-hans/articles/xiangqi-play/", "isAccessibleForFree": true}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "和程序下一盘象棋", "description": "棋力没有量过，打开就能下：一个在你浏览器里跑的象棋小程序。棋局只在你的浏览器里，会记住你下到哪里，不会送出。", "inLanguage": "zh-Hans", "datePublished": "2027-01-01", "dateModified": "2027-01-01", "author": {"@type": "Person", "name": "klyvechen", "url": "https://github.com/klyvechen"}, "image": "https://caimander.com/assets/og.png", "mainEntityOfPage": "https://caimander.com/zh-hans/articles/xiangqi-play/", "isAccessibleForFree": true}</script>
 <link rel="alternate" type="text/markdown" href="https://caimander.com/zh-hans/articles/xiangqi-play/index.md">
 </head>
 <body class="play">
@@ -54,9 +54,9 @@
 <button type="button" class="xqp-new">开新局</button><button type="button" class="xqp-undo">悔棋</button><button type="button" class="xqp-retry" hidden>再问一次</button>
 </div>
 <ol class="xqp-log" aria-label="这一局的棋谱" tabindex="0"></ol>
-<ul hidden><li data-k="yours">轮到你走。</li><li data-k="thinking">程序思考中…</li><li data-k="check">你被将军了！</li><li data-k="youMoved">你走</li><li data-k="programMoved">程序走</li><li data-k="stop">。</li><li data-k="won">你赢了：</li><li data-k="lost">程序赢了：</li><li data-k="draw">和棋：</li><li data-k="mate">将死。</li><li data-k="stale">无棋可走（困毙）。</li><li data-k="repeat">同一局面出现三次。</li><li data-k="quiet">双方各 60 步没有吃子。</li><li data-k="later">换边要按“开新局”才生效。</li><li data-k="failed">程序没有走出来。</li><li data-k="redPieces">帅仕相马车炮兵</li><li data-k="blackPieces">将士象马车炮卒</li><li data-k="red">红</li><li data-k="black">黑</li><li data-k="empty">空点</li><li data-k="picked">，已拿起</li><li data-k="can">，可以走到这里</li><li data-k="to">到</li><li data-k="op">进退平</li><li data-k="front">前</li><li data-k="rear">后</li></ul>
+<ul hidden><li data-k="resumed">接着上次的棋局。</li><li data-k="yours">轮到你走。</li><li data-k="thinking">程序思考中…</li><li data-k="check">你被将军了！</li><li data-k="youMoved">你走</li><li data-k="programMoved">程序走</li><li data-k="stop">。</li><li data-k="won">你赢了：</li><li data-k="lost">程序赢了：</li><li data-k="draw">和棋：</li><li data-k="mate">将死。</li><li data-k="stale">无棋可走（困毙）。</li><li data-k="repeat">同一局面出现三次。</li><li data-k="quiet">双方各 60 步没有吃子。</li><li data-k="later">换边要按“开新局”才生效。</li><li data-k="failed">程序没有走出来。</li><li data-k="redPieces">帅仕相马车炮兵</li><li data-k="blackPieces">将士象马车炮卒</li><li data-k="red">红</li><li data-k="black">黑</li><li data-k="empty">空点</li><li data-k="picked">，已拿起</li><li data-k="can">，可以走到这里</li><li data-k="to">到</li><li data-k="op">进退平</li><li data-k="front">前</li><li data-k="rear">后</li></ul>
 </div></div>
-<div class="wrap intro"><p><span class="tag-sample">点开就能下</span></p><ul class="points"><li>点棋子，再点标出的位置。可以选红黑、程序弱或一般，也可以悔棋。</li><li>对手是一个简单的程序，不是语言模型：它只算子力和位置，往后看几步。</li><li>棋局只在你的浏览器里，不会送出。刷新页面就从头开始。</li><li>和棋规则是简化的：不判长将、长捉。</li></ul><p class="redo"><a href="#reproduce">自己重做一次</a></p>
+<div class="wrap intro"><p><span class="tag-sample">点开就能下</span></p><ul class="points"><li>点棋子，再点标出的位置。可以选红黑、程序弱或一般，也可以悔棋。</li><li>对手是一个简单的程序，不是语言模型：它只算子力和位置，往后看几步。</li><li>棋局只在你的浏览器里，会记住你下到哪里，不会送出。按“开新局”才重来。</li><li>和棋规则是简化的：不判长将、长捉。</li></ul><p class="redo"><a href="#reproduce">自己重做一次</a></p>
 <ul class="meta"><li>发布 <b><time datetime="2027-01-01">2027-01-01</time></b></li><li>更新 <b><time datetime="2027-01-01">2027-01-01</time></b></li><li>作者 <a href="https://github.com/klyvechen">klyvechen</a></li></ul></div>
 <div class="wrap doc">
 <article>
@@ -72,7 +72,7 @@
 <p>页面照一般规则挡棋：蹩马腿、塞象眼、九宫、过河兵、炮架、将帅不照面、不可送将。无棋可走的一方输，不管有没有被将军。</p>
 <p><b>简化：</b>同一局面出现第三次算和棋，双方各 60 步没有吃子也算和棋。完整规则禁止长将和长捉，本页不判。</p>
 <h2 id="privacy"><span>什么会离开你的浏览器</span></h2>
-<p>棋局只在你的浏览器里，不会送出：这一页的安全设置不允许它的程序连到任何服务器。加载网页本身仍是一般的网络请求，由代管服务照常处理。</p>
+<p>棋局只在你的浏览器里，不会送出：这一页的安全设置不允许它的程序连到任何服务器。为了让你离开后能接着下，走法、你执哪一边和程序强弱会存在这台设备的浏览器里（local storage）。按“开新局”会换掉，清除网站数据就会消失。加载网页本身仍是一般的网络请求，由代管服务照常处理。</p>
 <h2 id="research"><span><span class="phrase">两个</span> AI 下<span class="phrase">象棋</span>的研究</span></h2>
 <p>我们看过语言模型下象棋，两篇记录在下面。</p>
 <ul><li><a href="../xiangqi/">两个 AI 下象棋：理由和走法对得上吗？</a></li><li><a href="../xiangqi-look-ahead/">叫 AI 先往后推三步，棋会下得比较好吗？</a></li></ul>
@@ -95,7 +95,7 @@ v/bin/python tests/xiangqi_positions.py</code></pre></li></ol><h3>会得到什�
 <div><p>caimander 是开源软件。代码采用 <a href="https://github.com/klyvechen/caimander/blob/main/LICENSE">MIT 授权</a>；工作流程内容采用 <a href="https://github.com/klyvechen/caimander/blob/main/workflows/LICENSE">CC BY 4.0</a>。</p><p>本站没有 cookie、追踪或任何第三方脚本。示例里的名称都是虚构的。</p></div>
 <p><a href="../../../zh-hans/what-is/">caimander 是什么</a> · <a href="../../../zh-hans/faq/">FAQ</a> · <a href="https://github.com/klyvechen/caimander">GitHub</a> · <a href="https://github.com/klyvechen/caimander/blob/main/SPEC.md">格式（SPEC）</a></p>
 </div><div class="wrap"><p class="hans-note">由繁体自动转换，<a href="https://github.com/klyvechen/caimander/issues/new">用词有误请回报</a>。</p></div></footer>
-<script src="../../../assets/xiangqi.js?v=aba6ae4105"></script>
-<script src="../../../assets/play.js?v=1c872767f8"></script>
+<script src="../../../assets/xiangqi.js?v=c025ca4b99"></script>
+<script src="../../../assets/play.js?v=b76d121786"></script>
 </body>
 </html>

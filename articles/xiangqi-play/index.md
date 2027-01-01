@@ -1,6 +1,6 @@
 # Play xiangqi against a small program
 
-A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser and is not sent anywhere.
+A simple program whose strength is not measured: play xiangqi against it in your browser. The game stays in your browser, which remembers where you are, and is not sent anywhere.
 
 ## Question
 Can a game of xiangqi be played on this page, with no server?
